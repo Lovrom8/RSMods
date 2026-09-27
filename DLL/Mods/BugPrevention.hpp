@@ -13,6 +13,9 @@ namespace BugPrevention {
 	void HideAudioExclusivityWarnings();
 	void PreventControllerAxisOverflow();
 	void PreventInvalidInputTreeRootCrash();
+	void FixIndexKeyTableOverflow();
+	void FixLyricsGlyphCountOverflow();
+	void FixPhraseDifficultyCacheOverflow();
 	void FixCalibrationSampleCount();
 	void FixModifyingFunctions();
 }
