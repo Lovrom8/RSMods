@@ -458,6 +458,18 @@
     <ClCompile Include="Wwise\Logging.cpp">
       <Filter>Wwise</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\AnchorPassSpeedup.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\BugPrevention.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\ProfileBackups.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\ProfileSaveStreaming.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Tests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1110,6 +1122,18 @@
     </ClInclude>
     <ClInclude Include="Wwise\PluginRegistration.hpp">
       <Filter>Wwise\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\AnchorPassSpeedup.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\BugPrevention.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\ProfileBackups.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\ProfileSaveStreaming.hpp">
+      <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Tests.hpp">
       <Filter>Main Headers</Filter>
