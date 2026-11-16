@@ -32,6 +32,13 @@
     <ProjectReference Include="..\GUI.Core\GUI.Core.csproj" />
   </ItemGroup>
 
+  <!-- Outfit is the interface font (SIL Open Font License; the license ships beside RSMods.exe). -->
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
+    <AvaloniaResource Include="Assets\rsmods-logo.png" />
+    <None Include="Assets\Fonts\Outfit-OFL.txt" Link="Outfit-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!--
     The shared Core's SoundPack work loads SevenZipSharp's 7z64.dll by path relative to the app base. Ship
     the whole RuntimeAssets/ tree beside the executable, preserving its relative layout via Link. Both build

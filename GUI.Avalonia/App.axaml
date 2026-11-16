@@ -25,31 +25,40 @@
             <x:Double x:Key="PageOuterMaxWidth">1264</x:Double>
             <x:Double x:Key="PageProseMaxWidth">820</x:Double>
 
+            <!-- Outfit (Medium, SemiBold, Bold), the interface font; Inter is the fallback. -->
+            <FontFamily x:Key="OutfitFont">avares://RSMods/Assets/Fonts#Outfit, fonts:Inter#Inter</FontFamily>
+
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="ShellHeaderBrush" Color="#1C1F25" />
-                    <SolidColorBrush x:Key="ShellNavBrush" Color="#16181D" />
-                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#22262D" />
-                    <SolidColorBrush x:Key="SurfaceBrush" Color="#2A2F37" />
-                    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#31373F" />
-                    <SolidColorBrush x:Key="CardBorderBrush" Color="#3A414B" />
-                    <SolidColorBrush x:Key="SubtleFillBrush" Color="#15181C" />
-                    <SolidColorBrush x:Key="NavHoverBrush" Color="#252A31" />
-                    <SolidColorBrush x:Key="NavCaptionBrush" Color="#7C838D" />
+                    <SolidColorBrush x:Key="ShellHeaderBrush" Color="#1E1F22" />
+                    <SolidColorBrush x:Key="ShellNavBrush" Color="#1E1F22" />
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#25272C" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#2B2D31" />
+                    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#35373D" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#3F4147" />
+                    <SolidColorBrush x:Key="SubtleFillBrush" Color="#1E1F22" />
+                    <SolidColorBrush x:Key="NavHoverBrush" Color="#35373D" />
+                    <SolidColorBrush x:Key="NavCaptionBrush" Color="#949BA4" />
+                    <SolidColorBrush x:Key="MutedTextBrush" Color="#C0C5CE" />
+                    <SolidColorBrush x:Key="LineBrush" Color="#858B96" />
+                    <SolidColorBrush x:Key="NeedsKeyBrush" Color="#F5CA83" />
                     <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#3A2F14" />
                     <SolidColorBrush x:Key="WarningBorderBrush" Color="#C7952B" />
                     <SolidColorBrush x:Key="DisabledTextBrush" Color="#5DFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="ShellHeaderBrush" Color="#ECEEF1" />
-                    <SolidColorBrush x:Key="ShellNavBrush" Color="#F3F4F6" />
-                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FAFBFC" />
+                    <SolidColorBrush x:Key="ShellHeaderBrush" Color="#E1E4E9" />
+                    <SolidColorBrush x:Key="ShellNavBrush" Color="#E1E4E9" />
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#EEF0F3" />
                     <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F1F3F5" />
-                    <SolidColorBrush x:Key="CardBorderBrush" Color="#DDE1E6" />
-                    <SolidColorBrush x:Key="SubtleFillBrush" Color="#EDEFF2" />
-                    <SolidColorBrush x:Key="NavHoverBrush" Color="#E6E8EC" />
-                    <SolidColorBrush x:Key="NavCaptionBrush" Color="#8A9099" />
+                    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#E9ECF0" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#D5DBE3" />
+                    <SolidColorBrush x:Key="SubtleFillBrush" Color="#E9ECF0" />
+                    <SolidColorBrush x:Key="NavHoverBrush" Color="#D5DBE3" />
+                    <SolidColorBrush x:Key="NavCaptionBrush" Color="#4B515C" />
+                    <SolidColorBrush x:Key="MutedTextBrush" Color="#4B515C" />
+                    <SolidColorBrush x:Key="LineBrush" Color="#7A828F" />
+                    <SolidColorBrush x:Key="NeedsKeyBrush" Color="#7A4A00" />
                     <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FFF4CE" />
                     <SolidColorBrush x:Key="WarningBorderBrush" Color="#D9A400" />
                     <SolidColorBrush x:Key="DisabledTextBrush" Color="#5C000000" />
@@ -222,5 +231,7 @@
             <Setter Property="Background" Value="{DynamicResource AccentBrushDark1}" />
             <Setter Property="TextBlock.Foreground" Value="White" />
         </Style>
+
+        <StyleInclude Source="avares://RSMods/Views/V2/V2Styles.axaml" />
     </Application.Styles>
 </Application>
