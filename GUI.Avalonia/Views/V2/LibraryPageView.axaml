@@ -1,0 +1,110 @@
+<UserControl
+    x:Class="RSMods.Views.V2.LibraryPageView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    xmlns:v2="clr-namespace:RSMods.Views.V2"
+    x:DataType="vm:LibraryPageViewModel">
+
+    <UserControl.DataTemplates>
+        <DataTemplate DataType="vm:ModCardViewModel">
+            <v2:ModCardView />
+        </DataTemplate>
+
+        <!-- Inside Load Profile Automatically: which profile it loads. -->
+        <DataTemplate DataType="vm:ProfileChoiceViewModel">
+            <StackPanel Spacing="10" IsVisible="{Binding IsAvailable}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsEnabled="{Binding ProfileToLoadField.IsEnabled, FallbackValue=True}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="fieldlabel" Text="Profile to load" />
+                        <TextBlock Classes="muted" FontSize="13" Text="{Binding ProfileToLoadHint}" />
+                    </StackPanel>
+                    <ComboBox
+                        Grid.Column="1"
+                        Width="240"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Profile to load"
+                        ItemsSource="{Binding Choices}"
+                        SelectedItem="{Binding Selected}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProfileChoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding AutoProfileField.IsEnabled, FallbackValue=True}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="fieldlabel" Text="Profile picked last" />
+                        <TextBlock Classes="muted" FontSize="13" Text="{Binding AutoProfileHint}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding PickedLastText}" />
+                    <Button Grid.Column="2" Classes="link" VerticalAlignment="Center" Content="Clear"
+                            AutomationProperties.Name="Clear the profile picked last"
+                            Command="{Binding ClearPickedLastCommand}" />
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Inside Backup Player Profiles: how many backups RSMods keeps. -->
+        <DataTemplate DataType="vm:BackupRetentionViewModel">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="fieldlabel" Text="Keep backups" />
+                        <TextBlock Classes="muted" FontSize="13" Text="How many of the backups taken when RSMods opens are kept." />
+                    </StackPanel>
+                    <NumericUpDown
+                        Grid.Column="1"
+                        Width="240"
+                        VerticalAlignment="Center"
+                        Minimum="1" Maximum="100000" Increment="1" FormatString="0"
+                        AutomationProperties.Name="Keep backups"
+                        IsEnabled="{Binding !Page.KeepEveryBackup}"
+                        Value="{Binding Page.NumberOfBackups}" />
+                </Grid>
+                <CheckBox Content="Keep every backup" IsChecked="{Binding Page.KeepEveryBackup}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Fast Profile Load/Save: its own card, greyed out while backups are off. -->
+        <DataTemplate DataType="vm:FastProfileCardViewModel">
+            <Border Classes="modcard" Classes.on="{Binding Field.Value}" IsEnabled="{Binding Field.IsEnabled}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="3">
+                        <TextBlock Classes="cardtitle" Text="{Binding Name}" />
+                        <TextBlock Classes="muted" Text="{Binding Description}" />
+                        <TextBlock Classes="muted" FontSize="13" Text="Needs Backup Player Profiles on. Takes effect the next time you start the game." />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        Classes="v2"
+                        VerticalAlignment="Top"
+                        AutomationProperties.Name="{Binding Name}"
+                        ToolTip.Tip="{Binding Hint}"
+                        IsChecked="{Binding Field.Value}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="page" MaxWidth="940">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="pagetitle" Text="Library &amp; profile" />
+                    <TextBlock Classes="muted" Text="How Rocksmith loads your profile and songs at startup, profile backups, and your song library." />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Bottom" FontSize="12" Text="{Binding StatusMessage}" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="10" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

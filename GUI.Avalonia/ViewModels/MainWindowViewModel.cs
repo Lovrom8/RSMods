@@ -14,6 +14,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly SettingsWarningPresenter _warnings;
     private readonly ThemeService _theme;
     private readonly StatusViewModel _status;
+    private readonly ModsPageViewModel _mods;
+    private readonly LibraryPageViewModel _library;
     private readonly ModSettingsViewModel _modSettings;
     private readonly ColorsViewModel _colors;
     private readonly RocksmithSettingsViewModel _rocksmith;
@@ -40,6 +42,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(
+        nameof(ShowModsCommand), nameof(ShowLibraryCommand), nameof(ShowAudioCommand), nameof(ShowMidiCommand),
+        nameof(ShowHotkeysCommand), nameof(ShowGuitarSpeakCommand),
         nameof(ShowModSettingsCommand), nameof(ShowColorsCommand), nameof(ShowRocksmithCommand),
         nameof(ShowAsioCommand), nameof(ShowThemesCommand), nameof(ShowProfilesCommand),
         nameof(ShowSoundPacksCommand), nameof(ShowSetAndForgetCommand), nameof(ShowTwitchCommand))]
@@ -55,7 +59,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     public string? ProfilesLockedReason =>
         !SectionsEnabled ? null
         : !_status.SavePathAvailable ? "Choose your save folder on the Home page to edit profiles."
-        : _backupProfile is { Value: false } ? "Turn on Backup Profile in Mod Settings to edit profiles. Edits need a backup to fall back on."
+        : _backupProfile is { Value: false } ? "Turn on Backup Player Profiles on Library & profile to edit profiles. Edits need a backup to fall back on."
         : _backingUpProfiles ? "Backing up your profiles before they can be edited…"
         : !_profilesBackedUp ? "Your profiles couldn't be backed up, so editing them stays locked. Turn Backup Profile off and on again to retry."
         : null;
@@ -70,6 +74,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         SettingsWarningPresenter warnings,
         ThemeService theme,
         StatusViewModel status,
+        ModsPageViewModel mods,
+        LibraryPageViewModel library,
         ModSettingsViewModel modSettings,
         ColorsViewModel colors,
         RocksmithSettingsViewModel rocksmith,
@@ -88,6 +94,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _warnings = warnings;
         _theme = theme;
         _status = status;
+        _mods = mods;
+        _library = library;
         _modSettings = modSettings;
         _colors = colors;
         _rocksmith = rocksmith;
@@ -173,8 +181,17 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             case NavigationTarget.Status:
                 ShowStatus();
                 break;
+            case NavigationTarget.Mods:
+                ShowMods();
+                break;
+            case NavigationTarget.Library:
+                ShowLibrary();
+                break;
             case NavigationTarget.ModSettings:
-                ShowModSettings();
+                if (parameter is ModSettingsLocation location)
+                    ShowModSettingsAt(location.EntryKey, location.Section);
+                else
+                    ShowModSettingsAt(parameter as string, "ModSettings");
                 break;
             case NavigationTarget.Colors:
                 await ShowColorsAsync();
@@ -233,6 +250,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
         // Settings are loaded now, so the settings screens can build their snapshots.
         _modSettings.Load();
+        _mods.Load();
+        _library.Load();
 
         // Switching Backup Profile in Mod Settings locks or unlocks the Profiles page straight away.
         _backupProfile = _modSettings.Coordinator.Find<BoolSettingFieldViewModel>("BackupProfile");
@@ -320,7 +339,34 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private void ShowStatus() => ShowPage(_status, "Status");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowMods() => ShowPage(_mods, "Mods");
+
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowLibrary() => ShowPage(_library, "Library");
+
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowModSettings() => ShowPage(_modSettings, "ModSettings");
+
+    // Audio, MIDI, Hotkeys and Guitar Speak aren't redesigned yet: each opens the classic Mod Settings list at the
+    // mod it covers, highlighted under its own name.
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowAudio() => ShowModSettingsAt("VolumeControlEnabled", "Audio");
+
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowMidi() => ShowModSettingsAt("AutoTuneForSong", "Midi");
+
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowHotkeys() => ShowModSettingsAt(null, "Hotkeys");
+
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowGuitarSpeak() => ShowModSettingsAt("GuitarSpeak", "GuitarSpeak");
+
+    private void ShowModSettingsAt(string? entryKey, string section)
+    {
+        if (entryKey is not null)
+            _modSettings.Select(entryKey);
+        ShowPage(_modSettings, section);
+    }
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private Task ShowColorsAsync() =>

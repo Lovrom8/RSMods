@@ -32,7 +32,7 @@ internal enum KeyCapturePhase
 /// loaded from <see cref="RsModsSettings"/> and saves each change a moment after it's made, as the WinForms
 /// configurator did, preserving round-trip comments and unknown entries.
 /// </summary>
-internal sealed partial class ModSettingsViewModel : ObservableObject
+internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindOwner
 {
     private readonly SettingsService _settingsService;
     private readonly IDialogService _dialogs;
@@ -330,6 +330,13 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
                 return true;
         }
 
+        await AssignKeyAsync(row, vkey);
+        return true;
+    }
+
+    /// <summary>Sets a bind after asking when another bind already uses the key.</summary>
+    public async Task AssignKeyAsync(KeybindRowViewModel row, string vkey)
+    {
         // A key bound twice triggers both mods, which is rarely what's meant; the other bind keeps its key either way.
         List<string> sharing = BindsUsing(vkey, except: row);
         if (sharing.Count > 0)
@@ -342,11 +349,28 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
                 "Use anyway",
                 "Cancel");
             if (!useAnyway)
-                return true;
+                return;
         }
 
         row.Vkey = vkey;
-        return true;
+    }
+
+    /// <summary>The key bind rows of the entry whose root setting is <paramref name="entryKey"/>; shared by every page.</summary>
+    public ObservableCollection<KeybindRowViewModel> KeybindsFor(string entryKey) =>
+        _allMods.FirstOrDefault(m => string.Equals(m.Entry.Key, entryKey, StringComparison.OrdinalIgnoreCase))?.Keybinds ?? [];
+
+    /// <summary>Every key bind row, to tell whether a key is already taken.</summary>
+    public IEnumerable<KeybindRowViewModel> AllKeybinds => _allMods.SelectMany(m => m.Keybinds);
+
+    /// <summary>Shows the mod whose entry starts with <paramref name="entryKey"/>, clearing a search that hides it.</summary>
+    public void Select(string entryKey)
+    {
+        ModItemViewModel? mod = _allMods.FirstOrDefault(m => string.Equals(m.Entry.Key, entryKey, StringComparison.OrdinalIgnoreCase));
+        if (mod is null)
+            return;
+        if (!mod.Matches(Filter))
+            Filter = string.Empty;
+        SelectedRow = mod;
     }
 
     /// <summary>The other binds set to <paramref name="vkey"/>, named by their mod, e.g. "Loop (Loop Start)".</summary>

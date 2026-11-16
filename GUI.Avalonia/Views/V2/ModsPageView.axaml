@@ -1,0 +1,107 @@
+<UserControl
+    x:Class="RSMods.Views.V2.ModsPageView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    xmlns:v2="clr-namespace:RSMods.Views.V2"
+    x:DataType="vm:ModsPageViewModel">
+
+    <UserControl.DataTemplates>
+        <DataTemplate DataType="vm:ModCardViewModel">
+            <v2:ModCardView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:MonitorPositionViewModel">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsEnabled="{Binding ModSettings.SecondaryMonitorEnabled}">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="fieldlabel" Text="{Binding ModSettings.SecondaryMonitorPositionText}" />
+                    <TextBlock Classes="muted" FontSize="13" Text="Drag this window to the monitor and spot you want the game to start on, then use its position." />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    Classes="link"
+                    VerticalAlignment="Center"
+                    Content="Use this window's position"
+                    Command="{Binding ModSettings.CaptureSecondaryMonitorPositionCommand}"
+                    CommandParameter="{Binding $parent[Window]}" />
+            </Grid>
+        </DataTemplate>
+        <!-- Cards under one group switch, on while any of them is on. -->
+        <DataTemplate DataType="vm:ModGroupBlockViewModel">
+            <Border Classes="modgroup">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="4,0,4,2">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="cardtitle" Text="{Binding Title}" />
+                            <TextBlock Classes="muted" Text="{Binding Description}" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            Classes="v2"
+                            VerticalAlignment="Top"
+                            AutomationProperties.Name="{Binding Title}"
+                            IsChecked="{Binding Group.IsOn}" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Cards}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="page" MaxWidth="940">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Classes="pagetitle" Text="Mods" />
+                        <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
+                    </StackPanel>
+                    <TextBlock Classes="muted" Text="Every mod on one page. The switch is the mod's state; changes save as you make them." />
+                </StackPanel>
+                <TextBox
+                    Grid.Column="1"
+                    Width="260"
+                    VerticalAlignment="Top"
+                    Watermark="Search mods"
+                    AutomationProperties.Name="Search mods"
+                    Text="{Binding Query}" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="Sort" />
+                <Button Classes="sort" Classes.picked="{Binding IsSortedByCategory}" Content="By category" Command="{Binding SortByCategoryCommand}" />
+                <Button Classes="sort" Classes.picked="{Binding IsSortedByEnabled}" Content="Enabled" Command="{Binding SortByEnabledCommand}" />
+                <Button Classes="sort" Classes.picked="{Binding IsSortedByName}" Content="A-Z" Command="{Binding SortByNameCommand}" />
+            </StackPanel>
+
+            <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No mods match this search." />
+
+            <ItemsControl ItemsSource="{Binding Sections}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="18" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ModSectionViewModel">
+                        <StackPanel Spacing="10">
+                            <TextBlock Classes="sectiontitle" IsVisible="{Binding HasTitle}" Text="{Binding Title}" />
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Spacing="10" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

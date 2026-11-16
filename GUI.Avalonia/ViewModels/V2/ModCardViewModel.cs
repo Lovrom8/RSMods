@@ -1,0 +1,193 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RSMods.Core.Settings;
+using RSMods.Services;
+using RSMods.Util;
+
+namespace RSMods.ViewModels;
+
+/// <summary>
+/// A mod card on a v2 page. In full mode it shows the card's switch, then each entry's switch, values and keys;
+/// on the Mods list, a mod set up on its own page shows only its switch (when it has one plain switch), its
+/// needs-a-key note and an Open link.
+/// </summary>
+internal sealed partial class ModCardViewModel : ObservableObject
+{
+    private readonly INavigationService _navigation;
+
+    public ModCardViewModel(ModCard card, bool isFull, ModCardSource source, INavigationService navigation,
+        IReadOnlySet<string>? hiddenValues = null)
+    {
+        Card = card;
+        IsFull = isFull;
+        _navigation = navigation;
+
+        Rows = isFull
+            ? card.Entries.Select(e => new ModEntryRowViewModel(e, ShowsHeader(card, e), source, hiddenValues)).ToList()
+            : [];
+
+        card.PropertyChanged += OnCardChanged;
+    }
+
+    public ModCard Card { get; }
+
+    /// <summary>Full card (switches, values and keys) rather than the Mods list's switch-and-link card.</summary>
+    public bool IsFull { get; }
+
+    public string Name => Card.Name;
+    public string? Description => Card.Description;
+    public bool HasDescription => Card.HasDescription;
+
+    public IReadOnlyList<ModEntryRowViewModel> Rows { get; }
+
+    public bool ShowSwitch => IsFull ? Card.HasSwitch : Card.ShowsSwitchOnList;
+
+    /// <summary>The Mods list card's note: the details are on the mod's own page.</summary>
+    public bool ShowNeedsKeyNote => !IsFull && Card.NeedsKey;
+
+    public bool ShowOpen => !IsFull && Card.HasOwnPage;
+
+    public string OpenLabel => OpensModSettings ? "Open in Mod Settings" : "Open " + ModPresentation.PageName(Card.Placement.Page);
+
+    // Audio, MIDI and Guitar Speak aren't redesigned yet, and the Appearance page (Custom Colors) holds the color
+    // editors only: their switches and values are in the classic Mod Settings list.
+    private bool OpensModSettings => Card.Placement.Page switch
+    {
+        ModPage.Audio or ModPage.Midi or ModPage.GuitarSpeak => true,
+        ModPage.Appearance => Card.ModId == "RainbowNotesMod",
+        _ => false,
+    };
+
+    /// <summary>Page-specific content shown after the entries (the Library page's backup and profile choices).</summary>
+    [ObservableProperty]
+    private object? _extra;
+
+    [RelayCommand]
+    private Task OpenAsync()
+    {
+        if (OpensModSettings)
+        {
+            var location = new ModSettingsLocation(Card.Entries.FirstOrDefault()?.Key, SectionOf(Card.Placement.Page));
+            return _navigation.NavigateToAsync(NavigationTarget.ModSettings, location);
+        }
+
+        return Card.Placement.Page switch
+        {
+            ModPage.Twitch => _navigation.NavigateToAsync(NavigationTarget.Twitch),
+            ModPage.Library => _navigation.NavigateToAsync(NavigationTarget.Library),
+            _ => _navigation.NavigateToAsync(NavigationTarget.Colors),
+        };
+    }
+
+    // The navigation item that stays highlighted while Mod Settings shows the mod.
+    private static string SectionOf(ModPage page) => page switch
+    {
+        ModPage.Audio => "Audio",
+        ModPage.Midi => "Midi",
+        ModPage.GuitarSpeak => "GuitarSpeak",
+        ModPage.Appearance => "Colors",
+        _ => "ModSettings",
+    };
+
+    // The card's own switch stands for a lone switch entry, so that entry doesn't repeat the card's title.
+    private static bool ShowsHeader(ModCard card, ModCardEntry entry) =>
+        card.IsGroup || (entry != card.SingleSwitch && card.Entries.Count > 1 && entry.Values.Count > 1);
+
+    private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ModCard.NeedsKey))
+            OnPropertyChanged(nameof(ShowNeedsKeyNote));
+    }
+}
+
+/// <summary>One entry inside a full card: its switch (in a group), values, key binds and needs-a-key note.</summary>
+internal sealed partial class ModEntryRowViewModel : ObservableObject
+{
+    private readonly ModCardSource _source;
+
+    public ModEntryRowViewModel(ModCardEntry entry, bool showHeader, ModCardSource source, IReadOnlySet<string>? hiddenValues)
+    {
+        Entry = entry;
+        ShowHeader = showHeader;
+        _source = source;
+        Values = hiddenValues is null ? entry.Values : entry.Values.Where(v => !hiddenValues.Contains(v.Key)).ToList();
+        Keys = entry.HasKeybinds ? source.ModSettings.KeybindsFor(entry.Key) : [];
+
+        entry.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ModCardEntry.IsOn))
+                OnPropertyChanged(nameof(KeysEnabled));
+            else if (e.PropertyName == nameof(ModCardEntry.NeedsKey))
+            {
+                OnPropertyChanged(nameof(NeedsKey));
+                OnPropertyChanged(nameof(SuggestedKeyText));
+                OnPropertyChanged(nameof(HasSuggestedKey));
+            }
+        };
+    }
+
+    public ModCardEntry Entry { get; }
+    public string Title => Entry.Title;
+    public string? Description => Entry.Description;
+    public bool HasDescription => ShowHeader && Entry.HasDescription;
+
+    /// <summary>The entry has its own title line (and its own switch when it has one).</summary>
+    public bool ShowHeader { get; }
+    public bool ShowSwitch => ShowHeader && Entry.CanSwitch;
+
+    public IReadOnlyList<SettingFieldViewModel> Values { get; }
+    public bool HasValues => Values.Count > 0;
+
+    /// <summary>The key bind rows Mod Settings owns and saves.</summary>
+    public ObservableCollection<KeybindRowViewModel> Keys { get; }
+    public bool HasKeys => Keys.Count > 0;
+
+    /// <summary>Keys of a switched-off entry are greyed out, like its values.</summary>
+    public bool KeysEnabled => !Entry.CanSwitch || Entry.IsOn;
+
+    public bool NeedsKey => Entry.NeedsKey;
+
+    /// <summary>"Use T": the DLL's default keys that no other bind has taken; null when there are none.</summary>
+    public string? SuggestedKeyText
+    {
+        get
+        {
+            var free = FreeSuggestions().Select(s => KeyConversion.VKeyToUI(s.Vkey)).ToList();
+            return free.Count == 0 ? null : "Use " + string.Join(" and ", free);
+        }
+    }
+
+    public bool HasSuggestedKey => SuggestedKeyText is not null;
+
+    [RelayCommand]
+    private async Task UseSuggestedKeyAsync()
+    {
+        foreach (var (row, vkey) in FreeSuggestions().ToList())
+            await _source.ModSettings.AssignKeyAsync(row, vkey);
+    }
+
+    private IEnumerable<(KeybindRowViewModel Row, string Vkey)> FreeSuggestions()
+    {
+        var taken = _source.ModSettings.AllKeybinds
+            .Select(r => r.Vkey)
+            .Where(k => !string.IsNullOrEmpty(k))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < Keys.Count && i < Entry.Keybinds.Count; i++)
+        {
+            string stored = Entry.Keybinds[i].Default;
+            string vkey = KeyConversion.VirtualKey(stored);
+            if (string.IsNullOrEmpty(vkey))
+                vkey = stored;
+            if (!string.IsNullOrEmpty(vkey) && string.IsNullOrEmpty(Keys[i].Vkey) && taken.Add(vkey))
+                yield return (Keys[i], vkey);
+        }
+    }
+}

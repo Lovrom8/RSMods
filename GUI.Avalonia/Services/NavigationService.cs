@@ -7,6 +7,9 @@ namespace RSMods.Services;
 public enum NavigationTarget
 {
     Status,
+    Mods,
+    Library,
+    // Parameter: the root setting key of the mod to show, or a ModSettingsLocation.
     ModSettings,
     Colors,
     Rocksmith,
@@ -17,6 +20,9 @@ public enum NavigationTarget
     SetAndForget,
     Twitch
 }
+
+/// <summary>A mod to show in Mod Settings and the navigation item that stays highlighted meanwhile.</summary>
+public sealed record ModSettingsLocation(string? EntryKey, string Section);
 
 public interface INavigationService
 {

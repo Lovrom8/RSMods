@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using RSMods;
 using RSMods.Util;
 
@@ -18,6 +19,7 @@ internal sealed partial class KeybindRowViewModel(KeybindItem item) : Observable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(KeyDisplay), nameof(ButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(ClearCommand))]
     private string _vkey = item.GetKey();
 
     /// <summary>True while the row's button waits for the key press to bind.</summary>
@@ -43,6 +45,12 @@ internal sealed partial class KeybindRowViewModel(KeybindItem item) : Observable
             return string.IsNullOrEmpty(ui) ? "—" : ui;
         }
     }
+
+    /// <summary>Unbinds the key. The INI keeps it present and empty, which turns the key off in the game.</summary>
+    [RelayCommand(CanExecute = nameof(IsBound))]
+    private void Clear() => Vkey = string.Empty;
+
+    private bool IsBound() => !string.IsNullOrEmpty(Vkey);
 
     /// <summary>Persists this row's value if it changed since it was loaded or last written.</summary>
     public void WriteBack()

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,7 +11,7 @@ namespace RSMods.Views;
 /// <summary>
 /// Shows a key bind and rebinds it in place: click it, then press a key (or the middle / a side mouse button).
 /// Clicking again or moving focus away cancels. The accepted keys and the reserved-key prompt come from
-/// <see cref="ModSettingsViewModel.CaptureKeybindAsync"/>.
+/// <see cref="IKeybindOwner.CaptureKeybindAsync"/>.
 /// </summary>
 internal sealed class KeyCaptureButton : Button
 {
@@ -25,7 +26,9 @@ internal sealed class KeyCaptureButton : Button
 
     private KeybindRowViewModel? Row => DataContext as KeybindRowViewModel;
 
-    private ModSettingsViewModel? Owner => this.FindAncestorOfType<ModSettingsView>()?.DataContext as ModSettingsViewModel;
+    // The nearest page that captures keys: Mod Settings, or a v2 page that hands the key to it.
+    private IKeybindOwner? Owner =>
+        this.GetVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<IKeybindOwner>().FirstOrDefault();
 
     protected override void OnClick()
     {
