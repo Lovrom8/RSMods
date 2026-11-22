@@ -134,6 +134,10 @@ namespace LnpSites {
 	inline constexpr Span kFrameBudgetLoad = { 0x1A598F, "DD 05 @E25CC0 8B 46 04 DD 98 B0 00 00 00" };
 	inline constexpr Span kFrameBudgetThirty = { 0xE25CC0, "00 00 00 00 00 00 3E 40" };
 
+	// RSBootService::OnInit's phase switch: it reads the phase at +0x48 and rejects values above 3.
+	// BootIntro holds the title's root stage until that phase reaches 3.
+	inline constexpr Span kBootPhaseRead = { 0x1A614D, "8B 46 48 83 F8 03 77 45" };
+
 	// The loft's first light set during registration, and NiCamera::SetViewFrustum.
 	inline constexpr Span kBootLoftLight = { 0x375A74, "83 7F 14 00 75 0C 6A 00 6A 00 53 33 C0 E8 5A 00 00 00" };
 	inline constexpr Span kSetViewFrustum = { 0x5D7F20, "55 8B EC 51 D9 42 10" };

@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "BootIntro.hpp"
+#include "../LnpSiteCheck.hpp"
 
 #include <atomic>
 #include <span>
@@ -22,6 +23,9 @@ namespace {
 	constexpr unsigned char integrateRootStageExpected[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x50 };
 	constexpr uintptr_t off_bootPhase = 0x48;
 	constexpr int bootPhaseIntroDone = 3;
+	// The phase switch that reads +0x48: mov eax,[esi+48h]; cmp eax,3; ja. Same bytes at the same place on
+	// both builds, so a build that moved the field fails the check and the hold never installs.
+	constexpr unsigned char bootPhaseReadExpected[] = { 0x8B, 0x46, 0x48, 0x83, 0xF8, 0x03, 0x77, 0x45 };
 
 	// Keep the splash at GRRenderContext+0xCC active until ReleaseSplash clears flag bit 0.
 	uintptr_t splashSite = 0;
@@ -140,6 +144,16 @@ void BootIntro::Remove() {
 	const uintptr_t unspawnRel = Offsets::startupUnspawnEntity
 		- (introStateFourCleanup + introCleanupCallOperand + sizeof(uint32_t));
 	memcpy(introStateFourCleanupExpected + introCleanupCallOperand, &unspawnRel, sizeof(uint32_t));
+	const uintptr_t bootPhaseRead = GameVersion::IsLearnAndPlay()
+		? (LnpSites::Matches(LnpSites::kBootPhaseRead) ? LnpSites::At(LnpSites::kBootPhaseRead) : 0)
+		: GameVersion::CheckedSite("INTRO", { "boot phase read", 0x005A4B8D, 0 }, bootPhaseReadExpected, nullptr,
+			sizeof(bootPhaseReadExpected));
+	if (!bootPhaseRead) {
+		MemUtil::FailBootPatchBundle();
+		LOG_WARNING("(INTRO) Boot phase read at +0x" << std::hex << off_bootPhase << std::dec
+			<< " not found; the root stage hold cannot be trusted, no changes made" << std::endl);
+		return;
+	}
 	if (!introStateTableEntry0 || !introStateFourCleanup || !integrateRootStage || !splashSite || !splashResume
 		|| !splashExpectedStart || !preLoadClickVtable || !introStateZero || !Offsets::startupUnspawnEntity
 		|| !MemUtil::MatchesBytes(introStateTableEntry0, introStateTableEntry0Expected)
