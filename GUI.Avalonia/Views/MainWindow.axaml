@@ -25,6 +25,9 @@
         <DataTemplate DataType="vm:LibraryPageViewModel">
             <v2:LibraryPageView />
         </DataTemplate>
+        <DataTemplate DataType="vm:HotkeysPageViewModel">
+            <v2:HotkeysPageView />
+        </DataTemplate>
         <DataTemplate DataType="vm:ModSettingsViewModel">
             <views:ModSettingsView />
         </DataTemplate>
@@ -55,7 +58,7 @@
     </Window.DataTemplates>
 
     <!-- v2 shell: the brand and one navigation list on the left, the page on the right. Pages not redesigned yet
-         keep their existing views; Audio, MIDI, Hotkeys and Guitar Speak open the classic Mod Settings list. -->
+         keep their existing views; Audio, MIDI and Guitar Speak open the classic Mod Settings list. -->
     <Grid>
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !SetupApp.IsRunning}">
         <Border Background="{DynamicResource ShellNavBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">

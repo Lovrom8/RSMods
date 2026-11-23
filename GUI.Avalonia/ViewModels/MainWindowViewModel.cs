@@ -16,6 +16,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly StatusViewModel _status;
     private readonly ModsPageViewModel _mods;
     private readonly LibraryPageViewModel _library;
+    private readonly HotkeysPageViewModel _hotkeys;
     private readonly ModSettingsViewModel _modSettings;
     private readonly ColorsViewModel _colors;
     private readonly RocksmithSettingsViewModel _rocksmith;
@@ -76,6 +77,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         StatusViewModel status,
         ModsPageViewModel mods,
         LibraryPageViewModel library,
+        HotkeysPageViewModel hotkeys,
         ModSettingsViewModel modSettings,
         ColorsViewModel colors,
         RocksmithSettingsViewModel rocksmith,
@@ -96,6 +98,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _status = status;
         _mods = mods;
         _library = library;
+        _hotkeys = hotkeys;
         _modSettings = modSettings;
         _colors = colors;
         _rocksmith = rocksmith;
@@ -252,6 +255,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _modSettings.Load();
         _mods.Load();
         _library.Load();
+        _hotkeys.Load();
 
         // Switching Backup Profile in Mod Settings locks or unlocks the Profiles page straight away.
         _backupProfile = _modSettings.Coordinator.Find<BoolSettingFieldViewModel>("BackupProfile");
@@ -345,18 +349,18 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private void ShowLibrary() => ShowPage(_library, "Library");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowHotkeys() => ShowPage(_hotkeys, "Hotkeys");
+
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowModSettings() => ShowPage(_modSettings, "ModSettings");
 
-    // Audio, MIDI, Hotkeys and Guitar Speak aren't redesigned yet: each opens the classic Mod Settings list at the
+    // Audio, MIDI and Guitar Speak aren't redesigned yet: each opens the classic Mod Settings list at the
     // mod it covers, highlighted under its own name.
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowAudio() => ShowModSettingsAt("VolumeControlEnabled", "Audio");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowMidi() => ShowModSettingsAt("AutoTuneForSong", "Midi");
-
-    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
-    private void ShowHotkeys() => ShowModSettingsAt(null, "Hotkeys");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowGuitarSpeak() => ShowModSettingsAt("GuitarSpeak", "GuitarSpeak");

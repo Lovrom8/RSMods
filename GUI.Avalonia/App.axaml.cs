@@ -83,6 +83,7 @@ public sealed class App : Application
             services.AddSingleton<ModCardSource>();
             services.AddSingleton<ModsPageViewModel>();
             services.AddSingleton<LibraryPageViewModel>();
+            services.AddSingleton<HotkeysPageViewModel>();
             services.AddTransient<ColorsViewModel>();
             services.AddTransient<RocksmithSettingsViewModel>();
             services.AddTransient<AsioSettingsViewModel>();

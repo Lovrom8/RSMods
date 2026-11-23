@@ -24,7 +24,13 @@ internal sealed class KeyCaptureButton : Button
         AddHandler(PointerPressedEvent, OnCapturePointer, RoutingStrategies.Tunnel);
     }
 
-    private KeybindRowViewModel? Row => DataContext as KeybindRowViewModel;
+    // A key row itself, or a Hotkeys page row that holds one.
+    private KeybindRowViewModel? Row => DataContext switch
+    {
+        KeybindRowViewModel row => row,
+        HotkeyRowViewModel hotkey => hotkey.Key,
+        _ => null,
+    };
 
     // The nearest page that captures keys: Mod Settings, or a v2 page that hands the key to it.
     private IKeybindOwner? Owner =>

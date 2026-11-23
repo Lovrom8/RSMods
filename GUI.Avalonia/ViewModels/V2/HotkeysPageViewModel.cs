@@ -1,0 +1,285 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using RSMods.Core.Settings;
+using RSMods.Services;
+using RSMods.Util;
+
+namespace RSMods.ViewModels;
+
+/// <summary>
+/// The v2 Hotkeys page: every key bind the mods declare in the manifest, grouped like the Mods page, plus the fixed
+/// Alt+Enter shortcut. The rows are the ones Mod Settings owns and saves, so a key set here shows on the Mods page
+/// and in the classic list. Keys the game or Windows handle are refused with a reason, and commands sharing a key
+/// are flagged.
+/// </summary>
+internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindOwner
+{
+    private readonly ModCardSource _source;
+    private readonly List<HotkeyRowViewModel> _rows = [];
+    private readonly Dictionary<KeybindRowViewModel, HotkeyRowViewModel> _byKey = [];
+    private List<HotkeySectionViewModel> _sections = [];
+    private readonly FixedHotkeyViewModel _altEnter = new(
+        "Toggle fullscreen",
+        "Alt + Enter",
+        "Forwards to the game's own fullscreen toggle. This one is built in and can't be changed.");
+    private bool _loaded;
+
+    public HotkeysPageViewModel(ModCardSource source)
+    {
+        _source = source;
+    }
+
+    public ObservableCollection<HotkeySectionViewModel> Sections { get; } = [];
+
+    [ObservableProperty]
+    private string _query = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasResults = true;
+
+    /// <summary>"22 set · 2 not set".</summary>
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    /// <summary>Commands that share a key; null when none do.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConflicts))]
+    private string? _conflictNote;
+
+    public bool HasConflicts => ConflictNote is not null;
+
+    /// <summary>Builds the rows; call once settings are loaded.</summary>
+    public void Load()
+    {
+        if (_loaded)
+            return;
+        _loaded = true;
+
+        var cards = new List<(string Section, HotkeyCardViewModel Card)>();
+        foreach (ModCard card in ModCardCatalog.Sort(_source.Cards, ModCardSort.Category))
+        {
+            var rows = new List<HotkeyRowViewModel>();
+            foreach (ModCardEntry entry in card.Entries.Where(e => e.HasKeybinds))
+            {
+                ObservableCollection<KeybindRowViewModel> keys = _source.ModSettings.KeybindsFor(entry.Key);
+                for (int i = 0; i < keys.Count; i++)
+                {
+                    string defaultKey = i < entry.Keybinds.Count ? entry.Keybinds[i].Default : string.Empty;
+                    var row = new HotkeyRowViewModel(_rows.Count.ToString(), keys[i], card.Name, defaultKey);
+                    row.Key.PropertyChanged += OnKeyChanged;
+                    rows.Add(row);
+                    _rows.Add(row);
+                    _byKey[keys[i]] = row;
+                }
+            }
+
+            if (rows.Count == 0)
+                continue;
+
+            string section = card.HasOwnPage ? ModPresentation.PageName(card.Placement.Page) : card.CategoryName;
+            cards.Add((section, new HotkeyCardViewModel(card, rows)));
+        }
+
+        _sections = cards
+            .GroupBy(c => c.Section)
+            .Select(g => new HotkeySectionViewModel(g.Key, g.Select(c => (object)c.Card).ToList()))
+            .ToList();
+        _sections.Add(new HotkeySectionViewModel("Fixed", [_altEnter]));
+
+        Refresh();
+        Rebuild();
+    }
+
+    /// <summary>
+    /// Offers a captured key to a row waiting for one. A key the game or Windows handle is refused with the reason
+    /// shown under the row, and the row keeps waiting; anything else goes through the same capture Mod Settings uses.
+    /// </summary>
+    public async Task<bool> CaptureKeybindAsync(KeybindRowViewModel row, string frameworkKeyName, KeyCapturePhase phase)
+    {
+        if (phase != KeyCapturePhase.Mouse && UnbindableKeys.Refusal(frameworkKeyName) is { } refusal)
+        {
+            if (_byKey.TryGetValue(row, out HotkeyRowViewModel? shown))
+                shown.Notice = refusal + " Press another key, or click away to cancel.";
+            return false;
+        }
+
+        return await _source.ModSettings.CaptureKeybindAsync(row, frameworkKeyName, phase);
+    }
+
+    partial void OnQueryChanged(string value) => Rebuild();
+
+    private void OnKeyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(KeybindRowViewModel.Vkey))
+            Refresh();
+    }
+
+    private void Refresh()
+    {
+        var conflicts = KeyConflicts.Find(_rows.Select(r => new KeyBinding(r.Id, r.Key.Vkey)));
+        var byId = _rows.ToDictionary(r => r.Id);
+
+        foreach (HotkeyRowViewModel row in _rows)
+        {
+            row.Conflict = conflicts.TryGetValue(row.Id, out IReadOnlyList<string>? others)
+                ? $"Shared with {string.Join(", ", others.Select(id => byId[id].FullName))}. Pressing the key triggers {(others.Count == 1 ? "both" : "all of them")}."
+                : null;
+        }
+
+        int bound = _rows.Count(r => r.IsBound);
+        Summary = $"{bound} set · {_rows.Count - bound} not set";
+
+        int sharing = conflicts.Count;
+        ConflictNote = sharing == 0 ? null : $"{sharing} commands share a key with another command. Pressing it triggers all of them.";
+    }
+
+    private void Rebuild()
+    {
+        Sections.Clear();
+        string query = Query.Trim();
+
+        foreach (HotkeySectionViewModel section in _sections)
+        {
+            List<object> items = section.Items.Where(i => Matches(section, i, query)).ToList();
+            if (items.Count > 0)
+                Sections.Add(new HotkeySectionViewModel(section.Title, items));
+        }
+
+        HasResults = Sections.Count > 0;
+    }
+
+    private static bool Matches(HotkeySectionViewModel section, object item, string query)
+    {
+        if (query.Length == 0 || Contains(section.Title, query))
+            return true;
+
+        return item switch
+        {
+            HotkeyCardViewModel card => Contains(card.Name, query) || card.Rows.Any(r => Contains(r.Label, query) || Contains(r.Key.KeyDisplay, query)),
+            FixedHotkeyViewModel fixedKey => Contains(fixedKey.Name, query) || Contains(fixedKey.KeyText, query),
+            _ => false,
+        };
+    }
+
+    private static bool Contains(string text, string query) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>A heading and the cards under it.</summary>
+internal sealed class HotkeySectionViewModel(string title, IReadOnlyList<object> items)
+{
+    public string Title { get; } = title;
+    public IReadOnlyList<object> Items { get; } = items;
+}
+
+/// <summary>One mod and the keys it listens for. A mod that is switched off keeps its keys, with a note.</summary>
+internal sealed class HotkeyCardViewModel : ObservableObject
+{
+    private readonly ModCard _card;
+
+    public HotkeyCardViewModel(ModCard card, IReadOnlyList<HotkeyRowViewModel> rows)
+    {
+        _card = card;
+        Rows = rows;
+        card.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ModCard.IsOn))
+                OnPropertyChanged(nameof(IsOff));
+        };
+    }
+
+    public string Name => _card.Name;
+    public IReadOnlyList<HotkeyRowViewModel> Rows { get; }
+
+    /// <summary>The mod has a switch and it is off, so its keys do nothing until it is on.</summary>
+    public bool IsOff => _card.HasSwitch && !_card.IsOn;
+}
+
+/// <summary>A shortcut the DLL fixes and the GUI can only show.</summary>
+internal sealed class FixedHotkeyViewModel(string name, string keyText, string description)
+{
+    public string Name { get; } = name;
+    public string KeyText { get; } = keyText;
+    public string Description { get; } = description;
+}
+
+/// <summary>
+/// One key bind on the Hotkeys page: the shared row Mod Settings saves, with what only this page shows (unbound state,
+/// the manifest default, a conflict, a refused key).
+/// </summary>
+internal sealed partial class HotkeyRowViewModel : ObservableObject
+{
+    private readonly string _cardName;
+
+    public HotkeyRowViewModel(string id, KeybindRowViewModel key, string cardName, string defaultKey)
+    {
+        Id = id;
+        Key = key;
+        _cardName = cardName;
+        HasNoDefault = string.IsNullOrEmpty(defaultKey);
+
+        key.PropertyChanged += (_, e) =>
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(KeybindRowViewModel.Vkey):
+                    OnPropertyChanged(nameof(IsBound));
+                    OnPropertyChanged(nameof(IsUnbound));
+                    OnPropertyChanged(nameof(ButtonText));
+                    OnPropertyChanged(nameof(Warning));
+                    OnPropertyChanged(nameof(HasWarning));
+                    break;
+                case nameof(KeybindRowViewModel.IsCapturing):
+                    // A refusal belongs to one attempt: a new attempt, or giving up, clears it.
+                    Notice = null;
+                    OnPropertyChanged(nameof(IsCapturing));
+                    OnPropertyChanged(nameof(ButtonText));
+                    break;
+            }
+        };
+    }
+
+    public string Id { get; }
+
+    /// <summary>The shared row; the key button captures into it.</summary>
+    public KeybindRowViewModel Key { get; }
+
+    public string Label => Key.DisplayName;
+
+    /// <summary>"Start Loop (Riff Repeater)", for naming this command next to another.</summary>
+    public string FullName =>
+        string.Equals(Label, _cardName, StringComparison.OrdinalIgnoreCase) ? Label : $"{Label} ({_cardName})";
+
+    /// <summary>The DLL ships this command with no key.</summary>
+    public bool HasNoDefault { get; }
+
+    public bool IsBound => !string.IsNullOrEmpty(Key.Vkey);
+    public bool IsUnbound => !IsBound;
+    public bool IsCapturing => Key.IsCapturing;
+
+    public string ButtonText => IsCapturing ? "Press a key…" : IsBound ? Key.KeyDisplay : "Not set";
+
+    public ICommand ClearCommand => Key.ClearCommand;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConflict))]
+    private string? _conflict;
+
+    public bool HasConflict => Conflict is not null;
+
+    /// <summary>Why the key just pressed was refused; cleared when the next attempt starts.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Warning), nameof(HasWarning))]
+    private string? _notice;
+
+    /// <summary>A refusal, or a key set earlier (in the INI) that the game or Windows handle.</summary>
+    public string? Warning => Notice ?? UnbindableKeys.Refusal(Key.Vkey);
+
+    public bool HasWarning => Warning is not null;
+}

@@ -107,6 +107,24 @@
     <Style Selector="Button.keycap.capturing">
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
+    <!-- No key set: quieter than a bound key, but still the thing to click. -->
+    <Style Selector="Button.keycap.unbound">
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontStyle" Value="Italic" />
+    </Style>
+    <Style Selector="Button.keycap.unbound.capturing">
+        <Setter Property="FontStyle" Value="Normal" />
+    </Style>
+    <!-- A key the DLL fixes: the same keycap look, nothing to click. -->
+    <Style Selector="Border.fixedkey">
+        <Setter Property="MinWidth" Value="112" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1,1,1,2" />
+        <Setter Property="CornerRadius" Value="6" />
+    </Style>
 
     <!-- v2 navigation: a page name with an optional second line. -->
     <Style Selector="Button.nav TextBlock.navsub">

@@ -1,0 +1,120 @@
+<UserControl
+    x:Class="RSMods.Views.V2.HotkeysPageView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    xmlns:views="clr-namespace:RSMods.Views"
+    x:DataType="vm:HotkeysPageViewModel">
+
+    <UserControl.DataTemplates>
+        <!-- One mod and its keys. -->
+        <DataTemplate DataType="vm:HotkeyCardViewModel">
+            <Border Classes="modcard">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <TextBlock Classes="cardtitle" Text="{Binding Name}" />
+                        <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding IsOff}" Text="Mod is off" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="12" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HotkeyRowViewModel">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <StackPanel Spacing="1" VerticalAlignment="Center">
+                                            <TextBlock Classes="fieldlabel" Text="{Binding Label}" />
+                                            <TextBlock Classes="muted" FontSize="12.5" IsVisible="{Binding HasNoDefault}" Text="No key by default" />
+                                        </StackPanel>
+                                        <views:KeyCaptureButton
+                                            Grid.Column="1"
+                                            Classes="keycap"
+                                            Classes.capturing="{Binding IsCapturing}"
+                                            Classes.unbound="{Binding IsUnbound}"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="{Binding Label, StringFormat='{}{0} key'}"
+                                            Content="{Binding ButtonText}" />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="link"
+                                            VerticalAlignment="Center"
+                                            Content="Clear"
+                                            AutomationProperties.Name="{Binding Label, StringFormat='Clear {0} key'}"
+                                            Command="{Binding ClearCommand}" />
+                                    </Grid>
+                                    <TextBlock Classes="needskey" IsVisible="{Binding HasWarning}" Text="{Binding Warning}" />
+                                    <TextBlock Classes="needskey" IsVisible="{Binding HasConflict}" Text="{Binding Conflict}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- A shortcut the DLL fixes: shown like a key, but nothing to click. -->
+        <DataTemplate DataType="vm:FixedHotkeyViewModel">
+            <Border Classes="modcard">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="3">
+                        <TextBlock Classes="cardtitle" Text="{Binding Name}" />
+                        <TextBlock Classes="muted" Text="{Binding Description}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="fixedkey" VerticalAlignment="Top">
+                        <TextBlock Text="{Binding KeyText}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="page" MaxWidth="940">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Classes="pagetitle" Text="Hotkeys" />
+                        <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
+                    </StackPanel>
+                    <TextBlock Classes="muted" Text="Click a key, then press the new one. Clear leaves a command without a key. Changes save as you make them." />
+                </StackPanel>
+                <TextBox
+                    Grid.Column="1"
+                    Width="260"
+                    VerticalAlignment="Top"
+                    Watermark="Search hotkeys"
+                    AutomationProperties.Name="Search hotkeys"
+                    Text="{Binding Query}" />
+            </Grid>
+
+            <TextBlock Classes="needskey" IsVisible="{Binding HasConflicts}" Text="{Binding ConflictNote}" />
+
+            <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No hotkeys match this search." />
+
+            <ItemsControl ItemsSource="{Binding Sections}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="18" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HotkeySectionViewModel">
+                        <StackPanel Spacing="10">
+                            <TextBlock Classes="sectiontitle" Text="{Binding Title}" />
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Spacing="10" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
