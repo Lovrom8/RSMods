@@ -185,12 +185,11 @@ namespace BugPrevention {
 
 
 	/// <summary>
-	/// Lets an input device that reports fewer than one channel through audio enumeration.
-	/// Added for a driver fault that made enumeration crash. Despite what this comment used to say,
-	/// it cannot be a null-pointer guard: the game tests the device for null and for a null first
-	/// member before this site, so the two instructions removed here are the channel-count test and
-	/// its branch. Whether admitting such a device is the right cure is unsettled; it behaves the
-	/// same on both builds.
+	/// Removes the game's "at least one input channel" test (the compare and its branch) from
+	/// PortAudio input enumeration. Added for a crash with drivers that list unavailable devices,
+	/// most likely an array sized from a channel maximum those devices leave too low; keeping them in
+	/// the count avoids it. Side effect: a device with no input channels can reach device selection.
+	/// It is not a null-pointer guard: the game tests the device for null before this site.
 	/// </summary>
 	void PreventPortAudioInDeviceCrash() {
 		const auto replacement = MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90);
