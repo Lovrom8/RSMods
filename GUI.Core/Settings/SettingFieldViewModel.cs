@@ -42,5 +42,21 @@ public abstract partial class SettingFieldViewModel(SettingDescriptor descriptor
 
     protected void NotifyValueChanged() => ValueChanged?.Invoke(this, EventArgs.Empty);
 
+    protected bool TryReadMigrationFallback(IniManager ini, out string value)
+    {
+        if (Descriptor.MigratesFrom is not { } legacy || ini.TryGetString(IniSection, IniKey, out _))
+        {
+            value = "";
+            return false;
+        }
+
+        if (ini.TryGetStringWithFallback(
+                IniSection, IniKey, NormalizeSection(legacy.Section), legacy.Name, out value))
+            return true;
+
+        value = Descriptor.Default;
+        return true;
+    }
+
     protected internal static string NormalizeSection(string section) => section.StartsWith('[') && section.EndsWith(']') ? section : $"[{section}]";
 }

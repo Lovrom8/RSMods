@@ -479,6 +479,12 @@ namespace RSMods
             }
         }
 
+        /// <summary>Reads the current value, then its legacy location, without adding a default.</summary>
+        public bool TryGetStringWithFallback(string section, string key, string legacySection, string legacyKey, out string value)
+        {
+            return TryGetString(section, key, out value) || TryGetString(legacySection, legacyKey, out value);
+        }
+
         public void SetString(string section, string key, string value)
         {
             lock (_gate)

@@ -61,7 +61,9 @@ public sealed partial class EnumSettingFieldViewModel : SettingFieldViewModel
 
     public override void Load(IniManager ini)
     {
-        string raw = ini.GetString(IniSection, IniKey, Descriptor.Default);
+        bool migrationFallback = TryReadMigrationFallback(ini, out string raw);
+        if (!migrationFallback)
+            raw = ini.GetString(IniSection, IniKey, Descriptor.Default);
 
         RefreshChoices();
 
@@ -78,7 +80,7 @@ public sealed partial class EnumSettingFieldViewModel : SettingFieldViewModel
 
         // The DLL compares the exact text, so a hand-edited "Song" reads as unknown in the game while the GUI
         // shows "song". Stay dirty so the next save writes the listed spelling.
-        IsDirty = !string.Equals(SelectedValue, raw, StringComparison.Ordinal);
+        IsDirty = !migrationFallback && !string.Equals(SelectedValue, raw, StringComparison.Ordinal);
     }
 
     public override void Save(IniManager ini)

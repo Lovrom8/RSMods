@@ -5,26 +5,6 @@ namespace RSMods.Core.Tests;
 
 public sealed class ManifestDefaultSeedingTests
 {
-    [Theory]
-    [InlineData(null, "on")]
-    [InlineData("on", "on")]
-    [InlineData("off", "off")]
-    public void LegacyForceProfileLoadDoesNotDecideAutoload(string? explicitValue, string expected)
-    {
-        using var directory = new TemporaryDirectory();
-        string path = directory.File("RSMods.ini");
-        System.IO.File.WriteAllText(path, "[Toggle Switches]\nForceProfileLoad=off\n[Mod Settings]\n" +
-            (explicitValue == null ? "" : $"ProfileAutoLoad={explicitValue}\n"));
-        var ini = new IniManager(path);
-        ini.Load();
-        RsModsSettings.SeedManifestDefaults(ini, new ManifestService());
-        ini.Save();
-
-        var reopened = new IniManager(path);
-        reopened.Load();
-        Assert.Equal(expected, reopened.GetString("[Mod Settings]", "ProfileAutoLoad"));
-    }
-
     private const string Missing = "<missing>";
 
     private const string Manifest = """

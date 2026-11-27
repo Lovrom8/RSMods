@@ -238,7 +238,8 @@ SettingDefs ProfileAutoLoadMod::Settings() const {
 		SettingDef::Toggle(Setting::ProfileAutoLoad, "ProfileAutoLoad", "Load Profile Automatically", "Mod Settings", "Mod Settings", "on")
 			.Hint("Loads your profile at startup without the profile screen.\n"
 				"Turn it off if you see problems with your profile at startup.")
-			.Heading(Framework::SettingHeading::SongsAndProfiles),
+			.Heading(Framework::SettingHeading::SongsAndProfiles)
+			.MigratesFrom("Toggle Switches", "ForceProfileLoad"),
 		SettingDef::String(Setting::ProfileToLoad, "Profile to Load")
 			.Hint("The name of the profile to load. Leave it empty to load the profile you picked last.")
 			.WithVisibleWhen(Setting::ProfileAutoLoad),

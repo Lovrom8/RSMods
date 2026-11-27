@@ -3146,6 +3146,10 @@
     "visibleWhen": null,
     "editor": null,
     "editedBy": null,
+    "migratesFrom": {
+      "section": "Toggle Switches",
+      "name": "ForceProfileLoad"
+    },
     "mod": "ProfileAutoLoadMod",
     "entry": "ProfileAutoLoad",
     "heading": "Songs & Profiles",

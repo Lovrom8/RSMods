@@ -31,7 +31,21 @@ namespace RSMods.Util
                 key => ini.SetString(section, name, key),
                 () =>
                 {
-                    string stored = ini.GetString(section, name, descriptor.Default);
+                    string stored;
+                    if (descriptor.MigratesFrom is { } legacy)
+                    {
+                        stored = ini.TryGetStringWithFallback(
+                            section, name,
+                            SettingFieldViewModel.NormalizeSection(legacy.Section), legacy.Name,
+                            out string value)
+                            ? value
+                            : descriptor.Default;
+                    }
+                    else
+                    {
+                        stored = ini.GetString(section, name, descriptor.Default);
+                    }
+
                     string virtualKey = KeyConversion.VirtualKey(stored);
                     return string.IsNullOrEmpty(virtualKey) ? stored : virtualKey;
                 });

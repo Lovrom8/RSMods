@@ -26,6 +26,15 @@ public sealed partial class BoolSettingFieldViewModel(SettingDescriptor descript
 
     public override void Load(IniManager ini)
     {
+        if (TryReadMigrationFallback(ini, out string fallback))
+        {
+            _isNumeric = DetermineIsNumeric(fallback);
+            Value = ParseBool(fallback, _defaultBool);
+            _initialValue = Value;
+            IsDirty = false;
+            return;
+        }
+
         string raw = ini.GetString(IniSection, IniKey, Descriptor.Default);
         _isNumeric = DetermineIsNumeric(raw);
 
@@ -35,6 +44,22 @@ public sealed partial class BoolSettingFieldViewModel(SettingDescriptor descript
         // The DLL compares the exact text ("on", or "1" in numeric sections), so a hand-edited "1", "ON" or "true"
         // reads as off in the game while the GUI shows it on. Stay dirty so the next save writes the canonical form.
         IsDirty = !string.Equals(GetCurrentStringValue(), raw.Trim(), StringComparison.Ordinal);
+    }
+
+    private static bool ParseBool(string raw, bool defaultValue)
+    {
+        string normalized = raw.Trim();
+        if (normalized.Equals("on", StringComparison.OrdinalIgnoreCase) ||
+            normalized.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+            normalized.Equals("yes", StringComparison.OrdinalIgnoreCase) || normalized == "1")
+            return true;
+
+        if (normalized.Equals("off", StringComparison.OrdinalIgnoreCase) ||
+            normalized.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+            normalized.Equals("no", StringComparison.OrdinalIgnoreCase) || normalized == "0")
+            return false;
+
+        return defaultValue;
     }
 
     private bool DetermineIsNumeric(string rawValue)

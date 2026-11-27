@@ -148,33 +148,60 @@ int main() {
 	Check("Key: unknown is 0", VirtualKeyFromName("VK_NOPE") == 0);
 	Check("Key: empty is 0", VirtualKeyFromName("") == 0);
 
-	// A current INI value takes precedence over the legacy location.
+	// Migration reads every declared setting type without changing the INI.
 	{
 		std::vector<SettingDef> migrating = {
 			SettingDef{ .key = "NewToggle", .ini = { "Mod Settings", "NewToggle" }, .type = SettingType::Bool, .def = "on" }
 				.MigratesFrom("Toggle Switches", "OldToggle"),
+			SettingDef{ .key = "NewInt", .ini = { "Mod Settings", "NewInt" }, .type = SettingType::Int, .def = "7" }
+				.MigratesFrom("Old Settings", "OldInt"),
+			SettingDef{ .key = "NewEnum", .ini = { "Mod Settings", "NewEnum" }, .type = SettingType::Enum, .def = "song" }
+				.MigratesFrom("Old Settings", "OldEnum"),
+			SettingDef{ .key = "NewString", .ini = { "Mod Settings", "NewString" }, .type = SettingType::String, .def = "default" }
+				.MigratesFrom("Old Settings", "OldString"),
+			SettingDef{ .key = "NewColor", .ini = { "Mod Settings", "NewColor" }, .type = SettingType::Color, .def = "ffffff" }
+				.MigratesFrom("Old Settings", "OldColor"),
+			SettingDef{ .key = "NewKey", .ini = { "Keybinds", "NewKey" }, .type = SettingType::Key, .def = "T" }
+				.MigratesFrom("Old Settings", "OldKey"),
 		};
 		Check("Migration: schema registers", Framework::SettingsSchema().Register(Owner(9), migrating));
 
-		FakeIni oldOn;
-		oldOn.entries["Toggle Switches|OldToggle"] = "on";
-		store.Load(oldOn, undeclared);
-		Check("Migration: old on -> new on", store.IsOn("NewToggle"));
+		const auto checkValues = [&](const FakeIni& source, const std::string& prefix,
+			bool toggle, int integer, std::string_view enumeration, std::string_view string,
+			std::string_view color, std::string_view key) {
+			store.Load(source, undeclared);
+			Check(prefix + "bool", toggle ? store.IsOn("NewToggle") : store.IsOff("NewToggle"));
+			Check(prefix + "int", store.Int("NewInt") == integer);
+			Check(prefix + "enum", store.Value("NewEnum") == enumeration);
+			Check(prefix + "string", store.Value("NewString") == string);
+			Check(prefix + "color", store.Value("NewColor") == color);
+			Check(prefix + "key", store.Value("NewKey") == key);
+		};
 
-		FakeIni oldOff;
-		oldOff.entries["Toggle Switches|OldToggle"] = "off";
-		store.Load(oldOff, undeclared);
-		Check("Migration: old off -> new off", store.IsOff("NewToggle"));
+		FakeIni legacy;
+		legacy.entries["Toggle Switches|OldToggle"] = "off";
+		legacy.entries["Old Settings|OldInt"] = "23";
+		legacy.entries["Old Settings|OldEnum"] = "startup";
+		legacy.entries["Old Settings|OldString"] = "old";
+		legacy.entries["Old Settings|OldColor"] = "abc123";
+		legacy.entries["Old Settings|OldKey"] = "K";
+		const auto original = legacy.entries;
+		checkValues(legacy, "Migration legacy: ", false, 23, "startup", "old", "abc123", "K");
+		store.SetValue("Unrelated", "on");
+		Check("Migration load and unrelated setting leave INI unchanged", legacy.entries == original);
+		Check("Migration does not create the new toggle key", !legacy.entries.contains("Mod Settings|NewToggle"));
+
+		FakeIni both = legacy;
+		both.entries["Mod Settings|NewToggle"] = "on";
+		both.entries["Mod Settings|NewInt"] = "31";
+		both.entries["Mod Settings|NewEnum"] = "manual";
+		both.entries["Mod Settings|NewString"] = "new";
+		both.entries["Mod Settings|NewColor"] = "fedcba";
+		both.entries["Keybinds|NewKey"] = "J";
+		checkValues(both, "Migration current wins: ", true, 31, "manual", "new", "fedcba", "J");
 
 		FakeIni neither;
-		store.Load(neither, undeclared);
-		Check("Migration: neither -> default on", store.IsOn("NewToggle"));
-
-		FakeIni both;
-		both.entries["Toggle Switches|OldToggle"] = "off";
-		both.entries["Mod Settings|NewToggle"] = "on";
-		store.Load(both, undeclared);
-		Check("Migration: the new location wins once it is set", store.IsOn("NewToggle"));
+		checkValues(neither, "Migration defaults: ", true, 7, "song", "default", "ffffff", "T");
 	}
 
 	if (g_failures > 0) {

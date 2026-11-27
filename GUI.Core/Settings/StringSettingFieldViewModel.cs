@@ -22,7 +22,9 @@ public sealed partial class StringSettingFieldViewModel(SettingDescriptor descri
 
     public override void Load(IniManager ini)
     {
-        Value = ini.GetString(IniSection, IniKey, Descriptor.Default);
+        Value = TryReadMigrationFallback(ini, out string fallback)
+            ? fallback
+            : ini.GetString(IniSection, IniKey, Descriptor.Default);
         _initialValue = Value;
         IsDirty = false;
     }

@@ -92,7 +92,7 @@ namespace Framework {
 		std::string entryTitle = {};                                     // That entry's title, when it isn't this setting's label
 		std::string listedUnder = {};                                    // Listed in this setting's entry without being gated on it
 
-		// Read the legacy INI location only when the current location is absent; DLL-only metadata.
+		// Read the legacy INI location only when the current location is absent; exported for the GUI fallback too.
 		struct IniLocation {
 			std::string section;
 			std::string name;

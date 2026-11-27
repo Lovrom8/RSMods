@@ -42,6 +42,17 @@ public sealed partial class NumericSettingFieldViewModel(SettingDescriptor descr
 
     public override void Load(IniManager ini)
     {
+        if (TryReadMigrationFallback(ini, out string fallback))
+        {
+            int storedFallback = int.TryParse(fallback, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)
+                ? parsed
+                : _defaultInt;
+            Value = (decimal)(storedFallback * ScaleFactor);
+            _initialValue = Value;
+            IsDirty = false;
+            return;
+        }
+
         int stored = ini.GetInt(IniSection, IniKey, _defaultInt);
         Value = (decimal)(stored * ScaleFactor);
         _initialValue = Value;

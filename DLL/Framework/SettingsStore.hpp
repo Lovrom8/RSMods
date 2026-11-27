@@ -46,12 +46,17 @@ namespace Framework {
 				next.strings[setting.key] = reader.GetValue(setting.section, setting.name, setting.def);
 
 			for (const auto& decl : SettingsSchema().GetAll()) {
+				const char* section = decl.ini.section.c_str();
+				const char* name = decl.ini.name.c_str();
+				if (!reader.GetValue(section, name, nullptr) && decl.migratesFrom) {
+					section = decl.migratesFrom->section.c_str();
+					name = decl.migratesFrom->name.c_str();
+				}
+
 				if (decl.type == SettingType::Int)
-					next.ints[decl.key] = static_cast<int>(reader.GetLongValue(decl.ini.section.c_str(), decl.ini.name.c_str(), decl.GetIntDefault()));
+					next.ints[decl.key] = static_cast<int>(reader.GetLongValue(section, name, decl.GetIntDefault()));
 				else {
-					const char* value = reader.GetValue(decl.ini.section.c_str(), decl.ini.name.c_str(), nullptr);
-					if (!value && decl.migratesFrom)
-						value = reader.GetValue(decl.migratesFrom->section.c_str(), decl.migratesFrom->name.c_str(), nullptr);
+					const char* value = reader.GetValue(section, name, nullptr);
 					next.strings[decl.key] = value ? value : decl.def;
 				}
 			}

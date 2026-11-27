@@ -103,22 +103,17 @@ namespace RSMods
         }
 
         /// <summary>
-        /// Writes each manifest setting's declared default where the INI has no value, as the store's own
-        /// properties do. Key binds and custom-editor launchers were never seeded, so they still aren't.
+        /// Writes defaults for settings without a legacy location. Settings with a fallback remain absent until
+        /// edited, so reading an old value never writes the new key.
         /// </summary>
         public static void SeedManifestDefaults(IniManager ini, IManifestService manifest)
         {
             foreach (SettingDescriptor setting in manifest.AllSettings)
             {
-                if (setting.Type == SettingType.Key || !string.IsNullOrEmpty(setting.Editor))
+                if (setting.Type == SettingType.Key || !string.IsNullOrEmpty(setting.Editor) || setting.MigratesFrom != null)
                     continue;
 
                 string section = SettingFieldViewModel.NormalizeSection(setting.Ini.Section);
-                if (setting.MigratesFrom is IniLocation legacy &&
-                    !ini.TryGetString(section, setting.Ini.Name, out _) &&
-                    ini.TryGetString(SettingFieldViewModel.NormalizeSection(legacy.Section), legacy.Name, out string value))
-                    ini.SetString(section, setting.Ini.Name, value);
-
                 ini.GetString(section, setting.Ini.Name, setting.Default);
             }
         }
