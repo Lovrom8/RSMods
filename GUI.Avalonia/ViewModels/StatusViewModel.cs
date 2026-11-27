@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,6 +9,7 @@ using RSMods.Core;
 using RSMods.Core.Update;
 using RSMods.Data;
 using RSMods.Services;
+using RSMods.Util;
 
 namespace RSMods.ViewModels;
 
@@ -40,7 +42,34 @@ internal sealed partial class StatusViewModel : ObservableObject
     private string _statusMessage = "Resolving your Rocksmith 2014 install…";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DebugLogEnabled), nameof(HasRocksmithFolder))]
     private string? _rocksmithFolder;
+
+    public bool HasRocksmithFolder => !string.IsNullOrEmpty(RocksmithFolder);
+
+    /// <summary>RSMods_debug.txt in the Rocksmith folder; the game logs to it from its next start.</summary>
+    public bool DebugLogEnabled
+    {
+        get => HasRocksmithFolder && DebugLogFile.IsEnabled(RocksmithFolder!);
+        set
+        {
+            if (!HasRocksmithFolder || value == DebugLogEnabled)
+                return;
+            try
+            {
+                DebugLogFile.SetEnabled(RocksmithFolder!, value);
+                StatusMessage = value
+                    ? "Debug log on. Rocksmith writes RSMods_debug.txt from its next start."
+                    : "Debug log off.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Deleting fails while the game still has the log open.
+                StatusMessage = $"Could not change the debug log: {ex.Message}";
+            }
+            OnPropertyChanged();
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SavePathDisplay))]

@@ -37,6 +37,18 @@
                             Command="{Binding SetSavePathCommand}"
                             Content="Change…" />
                     </Grid>
+                    <Border Classes="divider" />
+                    <Grid Classes="action" ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="actionname" Text="Debug log" />
+                            <TextBlock TextWrapping="Wrap" Text="Writes RSMods_debug.txt in the Rocksmith folder from the next game start. Turn it on before reporting a problem." />
+                        </StackPanel>
+                        <CheckBox
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Write the RSMods debug log"
+                            IsChecked="{Binding DebugLogEnabled}"
+                            IsEnabled="{Binding HasRocksmithFolder}" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
