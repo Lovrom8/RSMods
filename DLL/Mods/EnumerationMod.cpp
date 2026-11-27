@@ -85,6 +85,23 @@ namespace {
 		}
 	};
 
+	EnumerationWatchPolicy::ChangeAction ConvertChangeAction(DWORD action) {
+		switch (action) {
+		case FILE_ACTION_ADDED:
+			return EnumerationWatchPolicy::ChangeAction::Added;
+		case FILE_ACTION_REMOVED:
+			return EnumerationWatchPolicy::ChangeAction::Removed;
+		case FILE_ACTION_MODIFIED:
+			return EnumerationWatchPolicy::ChangeAction::Modified;
+		case FILE_ACTION_RENAMED_OLD_NAME:
+			return EnumerationWatchPolicy::ChangeAction::RenamedOldName;
+		case FILE_ACTION_RENAMED_NEW_NAME:
+			return EnumerationWatchPolicy::ChangeAction::RenamedNewName;
+		default:
+			return EnumerationWatchPolicy::ChangeAction::Unknown;
+		}
+	}
+
 	void CollectNotificationChanges(const std::filesystem::path& folder, const DWORD* buffer,
 		DWORD byteCount, PendingChanges& pending) {
 		const auto* bytes = reinterpret_cast<const std::byte*>(buffer);
@@ -98,11 +115,18 @@ namespace {
 				return;
 
 			const std::wstring_view name(info->FileName, nameBytes / sizeof(wchar_t));
-			const std::filesystem::path changedPath = folder / std::wstring(name);
-			const DWORD attributes = GetFileAttributesW(changedPath.c_str());
-			const bool isDirectory = attributes != INVALID_FILE_ATTRIBUTES
-				&& (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-			if (EnumerationWatchPolicy::IsRelevantChange(name, isDirectory))
+			const auto action = ConvertChangeAction(info->Action);
+			bool isDirectory = false;
+			if (action != EnumerationWatchPolicy::ChangeAction::Unknown
+				&& action != EnumerationWatchPolicy::ChangeAction::Removed
+				&& action != EnumerationWatchPolicy::ChangeAction::RenamedOldName
+				&& !EnumerationWatchPolicy::EndsWithPsarc(name)) {
+				const std::filesystem::path changedPath = folder / std::wstring(name);
+				const DWORD attributes = GetFileAttributesW(changedPath.c_str());
+				isDirectory = attributes != INVALID_FILE_ATTRIBUTES
+					&& (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+			}
+			if (EnumerationWatchPolicy::IsRelevantChange(name, isDirectory, action))
 				pending.Record(name);
 
 			if (info->NextEntryOffset == 0)
@@ -294,6 +318,13 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 	const HANDLE changeHandleCreated = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 	const DWORD changeEventError = changeHandleCreated ? ERROR_SUCCESS : GetLastError();
 	UniqueHandle changeEvent(changeHandleCreated);
+	const bool watcherReady = stopEvent && changeEvent;
+	const DWORD watcherSetupError = stopEvent ? changeEventError : stopEventError;
+	const HANDLE stopHandle = stopEvent.get();
+	std::stop_callback stopCallback(st, [stopHandle] {
+		if (stopHandle)
+			SetEvent(stopHandle);
+	});
 	PendingChanges pending;
 
 	const auto waitForStop = [&](std::chrono::milliseconds duration) {
@@ -313,35 +344,6 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 		LOG_INFO("(ENUMERATION) DLC count fallback requested: " << oldCount << " -> " << currentCount
 			<< " entries" << std::endl);
 	};
-	const auto runCountFallback = [&](DWORD error) {
-		LOG_WARNING("(ENUMERATION) DLC watcher unavailable for " << folderName << " (error " << error
-			<< "); using count fallback at " << intervalMs.load() << " ms" << std::endl);
-		while (!GameState::GameLoaded) {
-			if (waitForStop(std::chrono::duration_cast<std::chrono::milliseconds>(kGameLoadedWait)))
-				return;
-		}
-
-		int previousCount = Enumeration::GetCurrentDLCCount();
-		while (!st.stop_requested()) {
-			if (waitForStop(pending.WaitDuration(intervalMs.load())))
-				return;
-
-			pending.SettleIfReady(automatic, enumerationRequested, EnumerationWatchPolicy::Clock::now());
-			recordFallbackChange(previousCount, Enumeration::GetCurrentDLCCount());
-		}
-	};
-
-	if (!stopEvent) {
-		runCountFallback(stopEventError);
-		return;
-	}
-
-	const HANDLE stopHandle = stopEvent.get();
-	std::stop_callback stopCallback(st, [stopHandle] { SetEvent(stopHandle); });
-	if (!changeEvent) {
-		runCountFallback(changeEventError);
-		return;
-	}
 
 	while (!GameState::GameLoaded) {
 		if (waitForStop(std::chrono::duration_cast<std::chrono::milliseconds>(kGameLoadedWait)))
@@ -355,11 +357,12 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 
 	while (!st.stop_requested()) {
 		UniqueHandle directory;
-		if (!pathError)
+		if (watcherReady && !pathError)
 			directory = OpenDlcDirectory(dlcFolder);
 
 		if (!directory) {
-			const DWORD error = pathError ? ERROR_PATH_NOT_FOUND : GetLastError();
+			const DWORD error = !watcherReady ? watcherSetupError
+				: pathError ? ERROR_PATH_NOT_FOUND : GetLastError();
 			if (!watcherUnavailableLogged) {
 				LOG_WARNING("(ENUMERATION) DLC watcher unavailable for " << folderName << " (error " << error
 					<< "); using count fallback at " << intervalMs.load() << " ms" << std::endl);

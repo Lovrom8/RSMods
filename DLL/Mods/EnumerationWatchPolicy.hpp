@@ -8,10 +8,16 @@ namespace EnumerationWatchPolicy {
 	inline constexpr auto kSettlePeriod = std::chrono::seconds{ 2 };
 	using Clock = std::chrono::steady_clock;
 
-	constexpr bool IsRelevantChange(std::wstring_view name, bool isDirectory) noexcept {
-		if (isDirectory)
-			return true;
+	enum class ChangeAction {
+		Added,
+		Removed,
+		Modified,
+		RenamedOldName,
+		RenamedNewName,
+		Unknown,
+	};
 
+	constexpr bool EndsWithPsarc(std::wstring_view name) noexcept {
 		constexpr std::wstring_view suffix = L".psarc";
 		if (name.size() < suffix.size())
 			return false;
@@ -25,6 +31,26 @@ namespace EnumerationWatchPolicy {
 				return false;
 		}
 		return true;
+	}
+
+	constexpr bool HasNoExtensionInLastComponent(std::wstring_view name) noexcept {
+		const std::size_t separator = name.find_last_of(L'\\');
+		const std::wstring_view component = name.substr(separator == std::wstring_view::npos ? 0 : separator + 1);
+		const std::size_t dot = component.find_last_of(L'.');
+		return dot == std::wstring_view::npos || dot == 0;
+	}
+
+	constexpr bool IsRelevantChange(std::wstring_view name, bool isDirectory, ChangeAction action) noexcept {
+		if (action == ChangeAction::Unknown)
+			return false;
+		if (EndsWithPsarc(name))
+			return true;
+
+		if (action == ChangeAction::Removed || action == ChangeAction::RenamedOldName) {
+			return HasNoExtensionInLastComponent(name);
+		}
+
+		return isDirectory;
 	}
 
 	constexpr bool IsSettled(Clock::time_point lastRelevant, Clock::time_point now) noexcept {

@@ -16,15 +16,29 @@ namespace {
 
 int main() {
 	using namespace std::chrono_literals;
+	using EnumerationWatchPolicy::ChangeAction;
 	using EnumerationWatchPolicy::Clock;
 	using EnumerationWatchPolicy::IsRelevantChange;
 	using EnumerationWatchPolicy::IsSettled;
 
-	Check(IsRelevantChange(L"custom.PSARC", false), "case-insensitive custom psarc suffix");
-	Check(IsRelevantChange(L"arrangement_p.psarc", false), "_p psarc suffix");
-	Check(!IsRelevantChange(L"song.psarc.bak", false), "suffix must end the name");
-	Check(!IsRelevantChange(L"readme.txt", false), "non-psarc file ignored");
-	Check(IsRelevantChange(L"song-folder", true), "directory records are relevant");
+	Check(IsRelevantChange(L"custom.PSARC", false, ChangeAction::Added),
+		"case-insensitive custom psarc suffix");
+	Check(IsRelevantChange(L"arrangement_p.psarc", false, ChangeAction::Modified), "_p psarc suffix");
+	Check(IsRelevantChange(L"gone.psarc", false, ChangeAction::Removed), "deleted psarc suffix");
+	Check(!IsRelevantChange(L"song.psarc.bak", false, ChangeAction::Added), "suffix must end the name");
+	Check(!IsRelevantChange(L"readme.txt", false, ChangeAction::Removed), "non-psarc file ignored");
+	Check(IsRelevantChange(L"SongPack", false, ChangeAction::Removed), "deleted folder without attributes");
+	Check(IsRelevantChange(L"SongPack", false, ChangeAction::RenamedOldName),
+		"moved-out folder without attributes");
+	Check(IsRelevantChange(L"parent.ext\\Song Pack", false, ChangeAction::RenamedOldName),
+		"extension check uses only the last component");
+	Check(!IsRelevantChange(L"SongPack.zip", false, ChangeAction::Removed),
+		"removed name with extension ignored");
+	Check(!IsRelevantChange(L"SongPack", false, ChangeAction::Added),
+		"new extensionless file needs directory attributes");
+	Check(IsRelevantChange(L"SongPack", true, ChangeAction::Added), "added directory record");
+	Check(IsRelevantChange(L"SongPack", true, ChangeAction::RenamedNewName), "renamed-in directory record");
+	Check(!IsRelevantChange(L"SongPack", true, ChangeAction::Unknown), "unknown action ignored");
 
 	const Clock::time_point lastRelevant{};
 	Check(!IsSettled(lastRelevant, lastRelevant + 1999ms), "settle waits for two quiet seconds");
