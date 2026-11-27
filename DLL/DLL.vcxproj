@@ -527,6 +527,7 @@
     <ClInclude Include="Mods\DrawMeshTags.hpp" />
     <ClInclude Include="Mods\Enumeration.hpp" />
     <ClInclude Include="Mods\EnumerationMod.hpp" />
+    <ClInclude Include="Mods\EnumerationWatchPolicy.hpp" />
     <ClInclude Include="Mods\NativeBegin.hpp" />
     <ClInclude Include="Mods\BootLoft.hpp" />
     <ClInclude Include="Mods\TitleFade.hpp" />
