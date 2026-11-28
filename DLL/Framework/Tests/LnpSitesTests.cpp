@@ -36,6 +36,7 @@ int main() {
 		kUplayListTick, kUplayConnectSkip, kUplayProfileServiceSlot, kUplayProfileServiceGetter, kUplayHideDialog,
 		kUplayDialogManagerHide, kUplayWin32Skip, kRdvMetadataEntry, kRdvMetadataNoop, kDlcStorePrefetch,
 		kDlcInstalledCheck, kFrameBudgetLoad, kFrameBudgetThirty, kBootLoftLight, kSetViewFrustum, kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
+		kSongListTickSlot, kSongListTick, kSongListRefreshFlagRead,
 		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
 		kCalibrationRms, kCalibrationMuteP1, kCalibrationMuteP2,
@@ -70,6 +71,8 @@ int main() {
 	Check(target(kUplayHideDialog, 17) == kUplayDialogManagerHide.rva, "hideDialog call target");
 	Check(target(kRrDimCall, 0) == kRrDimTarget.rva, "RR Dim call target");
 	Check(target(kPitchRoute, 0x52) == kPitchReference.rva, "pitch route call target");
+	Check(Expand(kSongListTickSlot.bytes, 0x001D0000, out)
+		&& out == std::vector<unsigned char>{ 0x10, 0x13, 0x42, 0x00 }, "LP song-list slot points to Tick");
 	Check(Expand(kPitchRoute.bytes, 0, out) && out.size() >= 0x40, "pitch route span");
 	for (size_t at : { size_t(0x2C), size_t(0x3C) }) {
 		if (out.size() < at + 4) { Check(false, "pitch manager operand present"); continue; }

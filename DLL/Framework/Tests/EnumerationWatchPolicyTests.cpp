@@ -20,6 +20,7 @@ int main() {
 	using EnumerationWatchPolicy::Clock;
 	using EnumerationWatchPolicy::IsRelevantChange;
 	using EnumerationWatchPolicy::IsSettled;
+	using EnumerationWatchPolicy::ShouldRefreshSongList;
 
 	Check(IsRelevantChange(L"custom.PSARC", false, ChangeAction::Added),
 		"case-insensitive custom psarc suffix");
@@ -44,6 +45,9 @@ int main() {
 	Check(!IsSettled(lastRelevant, lastRelevant + 1999ms), "settle waits for two quiet seconds");
 	Check(IsSettled(lastRelevant, lastRelevant + 2s), "settle at two quiet seconds");
 	Check(!IsSettled(lastRelevant + 1500ms, lastRelevant + 2500ms), "later event resets settle time");
+	Check(ShouldRefreshSongList(true, 0x12), "pending refresh runs on an idle song list");
+	Check(!ShouldRefreshSongList(false, 0x12), "idle song list needs a pending refresh");
+	Check(!ShouldRefreshSongList(true, 0x11), "pending refresh waits for the idle state");
 
 	if (failures == 0)
 		std::cout << "Enumeration watcher policy checks ALL PASS\n";

@@ -125,6 +125,11 @@ namespace LnpSites {
 	inline constexpr Span kDlcStorePrefetch = { 0x4DB03A, "50 56 E8 1F 07 00 00" };
 	inline constexpr Span kDlcInstalledCheck = { 0x4DAFC4, "50 8B 42 1C FF D0 88 44 24 5D 8B 46 1C C6 44 24 5F 01" };
 
+	// LAS song-list Tick and the existing focus-preserving refresh branch.
+	inline constexpr Span kSongListTickSlot = { 0xDB8B78, "@251310" };
+	inline constexpr Span kSongListTick = { 0x251310, "55 8B EC 83 E4 F8 83 EC 5C" };
+	inline constexpr Span kSongListRefreshFlagRead = { 0x2514FD, "8A 83 34 03 00 00 84 C0" };
+
 	// RSBootService::OnPreInit's frame budget load, and the 30.0 it loads.
 	inline constexpr Span kFrameBudgetLoad = { 0x1A598F, "DD 05 @E25CC0 8B 46 04 DD 98 B0 00 00 00" };
 	inline constexpr Span kFrameBudgetThirty = { 0xE25CC0, "00 00 00 00 00 00 3E 40" };

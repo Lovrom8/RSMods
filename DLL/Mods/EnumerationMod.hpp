@@ -20,6 +20,7 @@ public:
 	void OnShutdown(Framework::ModContext& c) override;
 
 	Framework::SettingDefs Settings() const override;
+	static void RequestSongListRefresh();
 
 private:
 	void UpdateSettings(const Framework::ModContext& c);

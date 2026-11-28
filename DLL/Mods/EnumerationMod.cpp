@@ -2,12 +2,28 @@
 #include "EnumerationMod.hpp"
 #include "EnumerationDrain.hpp"
 #include "EnumerationWatchPolicy.hpp"
+#include "../LnpSiteCheck.hpp"
 
 namespace {
 	constexpr auto kGameLoadedWait = std::chrono::seconds{ 5 };
-	constexpr auto kWatcherRetryDelay = std::chrono::seconds{ 1 };
 	constexpr DWORD kDlcChangeFilter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME
 		| FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE;
+	constexpr uintptr_t kSeptember2022SongListTickSlot = 0x011B7308;
+	constexpr uintptr_t kSeptember2022SongListTick = 0x00650500;
+	constexpr uintptr_t kSeptember2022RefreshFlagRead = 0x006506ED;
+	constexpr std::array<unsigned char, 4> kSeptember2022SongListTickPointer = { 0x00, 0x05, 0x65, 0x00 };
+	constexpr std::array<unsigned char, 9> kSongListTickPrologue = {
+		0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x5C
+	};
+	constexpr std::array<unsigned char, 8> kSongListRefreshFlagRead = {
+		0x8A, 0x83, 0x34, 0x03, 0x00, 0x00, 0x84, 0xC0
+	};
+
+	using SongListTickFn = int(__fastcall*)(void*, void*);
+	std::atomic<bool> g_songListRefreshPending = false;
+	SongListTickFn g_originalSongListTick = nullptr;
+	MemUtil::PreparedPatchSet g_songListRefreshPatch;
+	bool g_songListRefreshInstallAttempted = false;
 
 	struct HandleCloser {
 		void operator()(void* rawHandle) const noexcept {
@@ -25,65 +41,82 @@ namespace {
 		return handle == INVALID_HANDLE_VALUE ? UniqueHandle{} : UniqueHandle(handle);
 	}
 
-	std::string ToUtf8(std::wstring_view value) {
-		if (value.empty())
-			return {};
+	int __fastcall SongListTickHook(void* self, void* edx) {
+		auto* list = static_cast<unsigned char*>(self);
+		if (list && g_songListRefreshPending.load(std::memory_order_acquire)) {
+			std::uint32_t state = 0;
+			const uintptr_t stateAddress = reinterpret_cast<uintptr_t>(list) + 0x10C;
+			if (MemUtil::TryRead(stateAddress, state)
+				&& EnumerationWatchPolicy::ShouldRefreshSongList(true, state)
+				&& g_songListRefreshPending.exchange(false, std::memory_order_acq_rel))
+				list[0x334] = 1;
+		}
 
-		const int byteCount = WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()),
-			nullptr, 0, nullptr, nullptr);
-		if (byteCount <= 0)
-			return {};
-
-		std::string result(static_cast<std::size_t>(byteCount), '\0');
-		WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), result.data(),
-			byteCount, nullptr, nullptr);
-		return result;
+		return g_originalSongListTick(self, edx);
 	}
 
-	struct PendingChanges {
-		std::size_t count = 0;
-		std::wstring firstName;
-		std::optional<EnumerationWatchPolicy::Clock::time_point> lastRelevant;
+	void InstallSongListRefresh() {
+		if (g_songListRefreshInstallAttempted)
+			return;
+		g_songListRefreshInstallAttempted = true;
 
-		void Record(std::wstring_view name) {
-			if (count == 0)
-				firstName.assign(name);
-			++count;
+		uintptr_t slotAddress = 0;
+		uintptr_t originalTick = 0;
+		std::vector<unsigned char> expectedSlotBytes;
+		bool codeSitesMatch = false;
+		switch (GameVersion::Current()) {
+		case Framework::GameVersion::Build::September2022:
+			slotAddress = kSeptember2022SongListTickSlot;
+			originalTick = kSeptember2022SongListTick;
+			expectedSlotBytes.assign(kSeptember2022SongListTickPointer.begin(),
+				kSeptember2022SongListTickPointer.end());
+			codeSitesMatch = MemUtil::MatchesBytes(originalTick, kSongListTickPrologue)
+				&& MemUtil::MatchesBytes(kSeptember2022RefreshFlagRead, kSongListRefreshFlagRead);
+			break;
+		case Framework::GameVersion::Build::LearnAndPlayDec2024: {
+			const auto base = static_cast<std::uint32_t>(LnpSites::Base());
+			slotAddress = LnpSites::At(LnpSites::kSongListTickSlot);
+			originalTick = LnpSites::At(LnpSites::kSongListTick);
+			codeSitesMatch = base
+				&& LnpSites::Expand(LnpSites::kSongListTickSlot.bytes, base, expectedSlotBytes)
+				&& LnpSites::Matches(LnpSites::kSongListTick)
+				&& LnpSites::Matches(LnpSites::kSongListRefreshFlagRead);
+			break;
+		}
+		default:
+			LOG_WARNING("(ENUMERATION) Song-list refresh disabled on an unsupported build" << std::endl);
+			return;
 		}
 
-		void RecordOverflow() {
-			Record(L"<buffer overflow>");
-			lastRelevant = EnumerationWatchPolicy::Clock::now();
+		if (!codeSitesMatch) {
+			LOG_WARNING("(ENUMERATION) Song-list refresh code did not match; slot left unchanged" << std::endl);
+			return;
 		}
 
-		void SettleIfReady(std::atomic<bool>& automatic, std::atomic<bool>& requested,
-			EnumerationWatchPolicy::Clock::time_point now) {
-			if (!lastRelevant || !EnumerationWatchPolicy::IsSettled(*lastRelevant, now))
-				return;
-
-			if (automatic.load()) {
-				requested.store(true, std::memory_order_release);
-				LOG_INFO("(ENUMERATION) DLC change settled: records=" << count
-					<< ", first=" << ToUtf8(firstName) << std::endl);
-			}
-			count = 0;
-			firstName.clear();
-			lastRelevant.reset();
+		const uintptr_t replacementTick = reinterpret_cast<uintptr_t>(&SongListTickHook);
+		MemUtil::PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(slotAddress);
+		request.kind = MemUtil::PreparedPatchKind::PointerStore;
+		request.expectedBytes = expectedSlotBytes;
+		request.replacementBytes = std::span<const unsigned char>(
+			reinterpret_cast<const unsigned char*>(&replacementTick), sizeof(replacementTick));
+		request.length = sizeof(void*);
+		if (!g_songListRefreshPatch.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1))) {
+			g_songListRefreshPatch.Report("(ENUMERATION) Song-list refresh");
+			g_songListRefreshPatch.Reset();
+			return;
 		}
 
-		std::chrono::milliseconds WaitDuration(int fallbackIntervalMs) const {
-			auto interval = std::chrono::milliseconds(fallbackIntervalMs);
-			if (lastRelevant) {
-				const auto now = EnumerationWatchPolicy::Clock::now();
-				if (!EnumerationWatchPolicy::IsSettled(*lastRelevant, now)) {
-					const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
-						EnumerationWatchPolicy::kSettlePeriod - (now - *lastRelevant));
-					interval = (std::min)(interval, remaining);
-				}
-			}
-			return interval;
+		LOG_INFO("(ENUMERATION) Song-list Tick slot at 0x" << std::hex << slotAddress << " points to 0x"
+			<< originalTick << std::dec << std::endl);
+		g_originalSongListTick = reinterpret_cast<SongListTickFn>(originalTick);
+		const auto result = g_songListRefreshPatch.Commit();
+		g_songListRefreshPatch.Report("(ENUMERATION) Song-list refresh");
+		if (result != MemUtil::PatchResult::Installed && result != MemUtil::PatchResult::RollbackIncomplete) {
+			g_songListRefreshPatch.Reset();
+			g_originalSongListTick = nullptr;
 		}
-	};
+	}
 
 	EnumerationWatchPolicy::ChangeAction ConvertChangeAction(DWORD action) {
 		switch (action) {
@@ -102,17 +135,18 @@ namespace {
 		}
 	}
 
-	void CollectNotificationChanges(const std::filesystem::path& folder, const DWORD* buffer,
-		DWORD byteCount, PendingChanges& pending) {
+	std::size_t CountRelevantChanges(const std::filesystem::path& folder, const DWORD* buffer,
+		DWORD byteCount) {
 		const auto* bytes = reinterpret_cast<const std::byte*>(buffer);
 		constexpr std::size_t headerSize = offsetof(FILE_NOTIFY_INFORMATION, FileName);
 		std::size_t offset = 0;
+		std::size_t count = 0;
 
 		while (offset + headerSize <= byteCount) {
 			const auto* info = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(bytes + offset);
 			const std::size_t nameBytes = info->FileNameLength;
 			if (nameBytes > byteCount - offset - headerSize || nameBytes % sizeof(wchar_t) != 0)
-				return;
+				break;
 
 			const std::wstring_view name(info->FileName, nameBytes / sizeof(wchar_t));
 			const auto action = ConvertChangeAction(info->Action);
@@ -127,110 +161,20 @@ namespace {
 					&& (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 			}
 			if (EnumerationWatchPolicy::IsRelevantChange(name, isDirectory, action))
-				pending.Record(name);
+				++count;
 
 			if (info->NextEntryOffset == 0)
-				return;
+				break;
 
 			const std::size_t nextOffset = info->NextEntryOffset;
 			if (nextOffset < headerSize + nameBytes)
-				return;
+				break;
 			offset += nextOffset;
 		}
+		return count;
 	}
 
-	enum class WatchResult {
-		Stopped,
-		Failed,
-	};
 
-	WatchResult WatchDlcDirectory(HANDLE directory, HANDLE stopEvent, HANDLE changeEvent,
-		const std::filesystem::path& folder, const std::string& folderName, std::stop_token st,
-		PendingChanges& pending, std::atomic<bool>& automatic, std::atomic<bool>& requested,
-		bool& readFailureLogged) {
-		std::array<DWORD, 16 * 1024> buffer{};
-		OVERLAPPED overlapped{};
-		const auto failRead = [&](DWORD error) {
-			if (!readFailureLogged) {
-				LOG_WARNING("(ENUMERATION) DLC watcher read failed for " << folderName << " (error " << error
-					<< "); retrying" << std::endl);
-				readFailureLogged = true;
-			}
-			return WatchResult::Failed;
-		};
-
-		while (!st.stop_requested()) {
-			ResetEvent(changeEvent);
-			overlapped = {};
-			overlapped.hEvent = changeEvent;
-			const BOOL readStarted = ReadDirectoryChangesW(directory, buffer.data(),
-				static_cast<DWORD>(sizeof(buffer)), TRUE, kDlcChangeFilter, nullptr, &overlapped, nullptr);
-			if (!readStarted) {
-				const DWORD error = GetLastError();
-				if (error == ERROR_NOTIFY_ENUM_DIR)
-					pending.RecordOverflow();
-				return failRead(error);
-			}
-
-			bool readPending = true;
-			for (;;) {
-				DWORD timeout = INFINITE;
-				if (pending.lastRelevant) {
-					const auto now = EnumerationWatchPolicy::Clock::now();
-					if (EnumerationWatchPolicy::IsSettled(*pending.lastRelevant, now)) {
-						pending.SettleIfReady(automatic, requested, now);
-						continue;
-					}
-					const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
-						EnumerationWatchPolicy::kSettlePeriod - (now - *pending.lastRelevant));
-					timeout = static_cast<DWORD>(remaining.count());
-				}
-
-				HANDLE waits[] = { stopEvent, changeEvent };
-				const DWORD waitResult = WaitForMultipleObjects(2, waits, FALSE, timeout);
-				if (waitResult == WAIT_OBJECT_0) {
-					CancelIoEx(directory, &overlapped);
-					WaitForSingleObject(changeEvent, INFINITE);
-					return WatchResult::Stopped;
-				}
-				if (waitResult == WAIT_TIMEOUT) {
-					pending.SettleIfReady(automatic, requested, EnumerationWatchPolicy::Clock::now());
-					continue;
-				}
-				if (waitResult != WAIT_OBJECT_0 + 1) {
-					const DWORD error = GetLastError();
-					if (readPending) {
-						CancelIoEx(directory, &overlapped);
-						WaitForSingleObject(changeEvent, INFINITE);
-					}
-					return failRead(error);
-				}
-
-				DWORD bytesReturned = 0;
-				const BOOL readCompleted = GetOverlappedResult(directory, &overlapped, &bytesReturned, FALSE);
-				readPending = false;
-				if (!readCompleted) {
-					const DWORD error = GetLastError();
-					if (error == ERROR_NOTIFY_ENUM_DIR)
-						pending.RecordOverflow();
-					return failRead(error);
-				}
-
-				readFailureLogged = false;
-				if (bytesReturned == 0) {
-					pending.RecordOverflow();
-				}
-				else {
-					const std::size_t countBeforeRead = pending.count;
-					CollectNotificationChanges(folder, buffer.data(), bytesReturned, pending);
-					if (pending.count != countBeforeRead)
-						pending.lastRelevant = EnumerationWatchPolicy::Clock::now();
-				}
-				break;
-			}
-		}
-		return WatchResult::Stopped;
-	}
 }
 
 using Framework::ModContext;
@@ -275,6 +219,7 @@ void EnumerationMod::OnInitialize(ModContext& c) {
 		"Force Enumeration");
 
 	UpdateSettings(c);
+	InstallSongListRefresh();
 	monitorThread = std::jthread([this](std::stop_token st) { MonitorDlcDirectory(st); });
 }
 
@@ -305,97 +250,115 @@ void EnumerationMod::UpdateSettings(const ModContext& c) {
 	intervalMs.store(c.Int(Setting::CheckForNewSongsInterval));
 }
 
-void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
-	std::error_code pathError;
-	std::filesystem::path dlcFolder = std::filesystem::current_path(pathError);
-	if (!pathError)
-		dlcFolder /= L"dlc";
-	const std::string folderName = pathError ? "<current directory unavailable>" : ToUtf8(dlcFolder.native());
+void EnumerationMod::RequestSongListRefresh() {
+	g_songListRefreshPending.store(true, std::memory_order_release);
+}
 
-	const HANDLE stopHandleCreated = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-	const DWORD stopEventError = stopHandleCreated ? ERROR_SUCCESS : GetLastError();
-	UniqueHandle stopEvent(stopHandleCreated);
-	const HANDLE changeHandleCreated = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-	const DWORD changeEventError = changeHandleCreated ? ERROR_SUCCESS : GetLastError();
-	UniqueHandle changeEvent(changeHandleCreated);
-	const bool watcherReady = stopEvent && changeEvent;
-	const DWORD watcherSetupError = stopEvent ? changeEventError : stopEventError;
+void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
+	using namespace std::chrono;
+	using EnumerationWatchPolicy::Clock;
+
+	wchar_t executable[MAX_PATH]{};
+	const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+	const auto folder = length && length < MAX_PATH
+		? std::filesystem::path(executable).parent_path() / L"dlc" : std::filesystem::path{};
+
+	UniqueHandle stopEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+	UniqueHandle changeEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));
 	const HANDLE stopHandle = stopEvent.get();
 	std::stop_callback stopCallback(st, [stopHandle] {
 		if (stopHandle)
 			SetEvent(stopHandle);
 	});
-	PendingChanges pending;
-
-	const auto waitForStop = [&](std::chrono::milliseconds duration) {
-		if (!stopEvent)
-			return WaitFor(st, duration);
-		return WaitForSingleObject(stopEvent.get(), static_cast<DWORD>(duration.count())) == WAIT_OBJECT_0;
-	};
-	const auto recordFallbackChange = [&](int& previousCount, int currentCount) {
-		if (previousCount == currentCount)
-			return;
-		const int oldCount = previousCount;
-		previousCount = currentCount;
-		if (!automatic.load())
-			return;
-
-		enumerationRequested.store(true, std::memory_order_release);
-		LOG_INFO("(ENUMERATION) DLC count fallback requested: " << oldCount << " -> " << currentCount
-			<< " entries" << std::endl);
-	};
 
 	while (!GameState::GameLoaded) {
-		if (waitForStop(std::chrono::duration_cast<std::chrono::milliseconds>(kGameLoadedWait)))
+		if (WaitFor(st, kGameLoadedWait))
 			return;
 	}
 
-	bool watcherUnavailableLogged = false;
-	bool readFailureLogged = false;
-	bool fallbackActive = false;
-	int previousDlcCount = 0;
+	UniqueHandle directory;
+	std::array<DWORD, 16 * 1024> buffer{};
+	std::optional<Clock::time_point> lastChange;
+	std::size_t records = 0;
+	std::optional<int> fallbackCount;
 
 	while (!st.stop_requested()) {
-		UniqueHandle directory;
-		if (watcherReady && !pathError)
-			directory = OpenDlcDirectory(dlcFolder);
+		if (!directory && stopEvent && changeEvent && !folder.empty())
+			directory = OpenDlcDirectory(folder);
 
-		if (!directory) {
-			const DWORD error = !watcherReady ? watcherSetupError
-				: pathError ? ERROR_PATH_NOT_FOUND : GetLastError();
-			if (!watcherUnavailableLogged) {
-				LOG_WARNING("(ENUMERATION) DLC watcher unavailable for " << folderName << " (error " << error
-					<< "); using count fallback at " << intervalMs.load() << " ms" << std::endl);
-				watcherUnavailableLogged = true;
-			}
-			if (!fallbackActive) {
-				previousDlcCount = Enumeration::GetCurrentDLCCount();
-				fallbackActive = true;
-			}
-			if (waitForStop(pending.WaitDuration(intervalMs.load())))
-				return;
+		if (directory)
+			ResetEvent(changeEvent.get());
+		OVERLAPPED read{};
+		read.hEvent = changeEvent.get();
+		if (directory && ReadDirectoryChangesW(directory.get(), buffer.data(),
+			static_cast<DWORD>(sizeof(buffer)), TRUE, kDlcChangeFilter, nullptr, &read, nullptr)) {
+			HANDLE waits[] = { stopEvent.get(), changeEvent.get() };
+			DWORD result;
+			do {
+				const auto remaining = lastChange
+					? ceil<milliseconds>(*lastChange + EnumerationWatchPolicy::kSettlePeriod - Clock::now())
+					: milliseconds{ INFINITE };
+				const DWORD timeout = static_cast<DWORD>((std::max)(remaining, milliseconds::zero()).count());
+				result = WaitForMultipleObjects(2, waits, FALSE, timeout);
+				if (result == WAIT_TIMEOUT) {
+					if (automatic.load()) {
+						enumerationRequested.store(true, std::memory_order_release);
+						LOG_INFO("(ENUMERATION) DLC change settled: records=" << records << std::endl);
+					}
+					lastChange.reset();
+					records = 0;
+				}
+			} while (result == WAIT_TIMEOUT);
 
-			pending.SettleIfReady(automatic, enumerationRequested, EnumerationWatchPolicy::Clock::now());
-			recordFallbackChange(previousDlcCount, Enumeration::GetCurrentDLCCount());
-			continue;
+			DWORD bytes = 0;
+			if (result != WAIT_OBJECT_0 + 1) {
+				CancelIoEx(directory.get(), &read);
+				GetOverlappedResult(directory.get(), &read, &bytes, TRUE);
+				if (st.stop_requested())
+					return;
+			}
+			else if (GetOverlappedResult(directory.get(), &read, &bytes, FALSE)) {
+				const auto count = bytes ? CountRelevantChanges(folder, buffer.data(), bytes) : 1;
+				if (count) {
+					records += count;
+					lastChange = Clock::now();
+				}
+				fallbackCount.reset();
+				continue;
+			}
+			else if (GetLastError() == ERROR_NOTIFY_ENUM_DIR) {
+				++records;
+				lastChange = Clock::now();
+			}
+		}
+		else if (directory && GetLastError() == ERROR_NOTIFY_ENUM_DIR) {
+			++records;
+			lastChange = Clock::now();
 		}
 
-		watcherUnavailableLogged = false;
-		LOG_INFO("(ENUMERATION) DLC watcher started: " << folderName << std::endl);
-		if (fallbackActive) {
-			recordFallbackChange(previousDlcCount, Enumeration::GetCurrentDLCCount());
-			fallbackActive = false;
+		directory.reset();
+		if (!fallbackCount) {
+			LOG_WARNING("(ENUMERATION) DLC watcher unavailable; using count fallback" << std::endl);
+			fallbackCount = folder.empty() ? 0 : Enumeration::GetFileCount(folder);
 		}
-
-		const WatchResult result = WatchDlcDirectory(directory.get(), stopEvent.get(), changeEvent.get(),
-			dlcFolder, folderName, st, pending, automatic, enumerationRequested, readFailureLogged);
-		if (result == WatchResult::Stopped)
+		auto delay = milliseconds{ intervalMs.load() };
+		if (lastChange)
+			delay = (std::min)(delay, ceil<milliseconds>(*lastChange + EnumerationWatchPolicy::kSettlePeriod - Clock::now()));
+		if (WaitFor(st, delay))
 			return;
 
-		previousDlcCount = Enumeration::GetCurrentDLCCount();
-		fallbackActive = true;
-		if (waitForStop(std::chrono::duration_cast<std::chrono::milliseconds>(kWatcherRetryDelay)))
-			return;
+		const int before = *fallbackCount;
+		fallbackCount = folder.empty() ? 0 : Enumeration::GetFileCount(folder);
+		const bool settled = lastChange && EnumerationWatchPolicy::IsSettled(*lastChange, Clock::now());
+		if (automatic.load() && (before != *fallbackCount || settled)) {
+			enumerationRequested.store(true, std::memory_order_release);
+			LOG_INFO("(ENUMERATION) DLC count fallback requested: " << before << " -> " << *fallbackCount
+				<< " entries, pending records=" << records << std::endl);
+		}
+		if (settled) {
+			lastChange.reset();
+			records = 0;
+		}
 	}
 }
 

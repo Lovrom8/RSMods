@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "EnumerationDrain.hpp"
+#include "EnumerationMod.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "UltrafastLoadMod.hpp"
 #include "EnumerationFrameBudget.hpp"
@@ -1793,6 +1794,8 @@ namespace {
 			PublishProgressEnd(registered, dlc, newDlc, nothingNew, silentScan);
 		}
 		LogScanDone(total, dlc, newDlc);
+		if (scanCount > 1 && (registered > 0 || extraInstalls > unregisteredInstalls))
+			EnumerationMod::RequestSongListRefresh();
 	}
 
 	void PublishProgressEnd(unsigned int registered, unsigned int dlc, unsigned int newDlc, bool nothingNew, bool silentScan) {

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 
 namespace EnumerationWatchPolicy {
@@ -55,5 +56,9 @@ namespace EnumerationWatchPolicy {
 
 	constexpr bool IsSettled(Clock::time_point lastRelevant, Clock::time_point now) noexcept {
 		return now - lastRelevant >= kSettlePeriod;
+	}
+
+	constexpr bool ShouldRefreshSongList(bool pending, std::uint32_t state) noexcept {
+		return pending && state == 0x12;
 	}
 }
