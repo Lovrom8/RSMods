@@ -22,8 +22,12 @@ public:
 private:
 	bool InstallHooks();
 	void DrawOverlay();
+	void DrawPlayerPanel(std::uint32_t player, const char* windowId, float left, float top,
+		float width, float unit, float visibility, bool multiplayer);
 	void DrawResults(std::uint32_t screenLastSeen);
 
+	std::uint32_t lastMultiplayerTick_ = 0;
+	std::uint32_t resultNotBefore_ = 0;
 	std::unique_ptr<MemUtil::PreparedPatchSet> patches_;
 	bool hooksInstalled_ = false;
 	float visibility_ = 0.0f;

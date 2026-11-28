@@ -3361,6 +3361,30 @@
     "entryTitle": null
   },
   {
+    "key": "CalibrationNoiseFloorOffsetDbP2",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "CalibrationNoiseFloorOffsetDbP2"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Noise Floor Offset (Player 2)",
+    "hint": "Player 2's own noise floor offset in whole decibels, used in multiplayer calibration.",
+    "category": "Mod Settings",
+    "min": -12,
+    "max": 12,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": "CalibrationOverlay",
+    "mod": "CalibrationMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "AltOutputSampleRate",
     "ini": {
       "section": "Toggle Switches",

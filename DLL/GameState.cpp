@@ -180,21 +180,29 @@ std::string GameState::GetCurrentMenu(bool GameNotLoaded) {
 		return "pre_enter_prompt";
 
 
-	// If game hasn't loaded, take the safer, but possibly slower route
-
-	// The chain ends at the string object itself (the pre-main-menu offsets), not at its first pointer: a short name
-	// such as "MainMenu" lives inside the object, and following +0 would read its first letters as an address.
+	// The chain ends at the string object, which may hold a short name inline.
 	const uintptr_t object = MemUtil::FindDMAAddy(Offsets::ptr_currentMenu, Offsets::ptr_preMainMenuOffsets, GameNotLoaded);
 	std::string menuName;
-	if (!ReadMenuName(object, menuName)) {
-		//LOG_ERROR("Invalid Pointer: GetCurrentMenu(" << std::boolalpha << GameNotLoaded << ") @ LVL 3" << std::endl);
+	if (!ReadMenuName(object, menuName))
 		return "where are we actually";
-	}
-
 	if (menuName == "MainMenu")
 		BootComplete = true;
 
 	return menuName;
+}
+
+std::string GameState::ReadCurrentMenu() {
+	// Stop at the string object, which may hold a short name inline.
+	uintptr_t object = Offsets::ptr_currentMenu;
+	for (const auto offset : Offsets::ptr_preMainMenuOffsets) {
+		uintptr_t next = 0;
+		if (!MemUtil::TryRead(object, next) || !next)
+			return "where are we actually";
+		object = next + offset;
+	}
+
+	std::string name;
+	return ReadMenuName(object, name) ? name : "where are we actually";
 }
 
 /// <summary>

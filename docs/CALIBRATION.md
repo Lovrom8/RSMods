@@ -23,6 +23,8 @@ and on Learn & Play (December 2024). On by default (`CalibrationModEnabled`).
 - The saved floor is the measured floor plus its jitter plus your offset. `CalibrationNoiseFloorOffsetDb`
   (-12 to +12 dB, default 0) can also be dragged on the calibration screen: lower it if sustains cut off
   early, raise it if noise gets through.
+- In two-player calibration each player has their own panel and their own offset. Player 2's setting is
+  `CalibrationNoiseFloorOffsetDbP2`.
 
 ## Flow
 

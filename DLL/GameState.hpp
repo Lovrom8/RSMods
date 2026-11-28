@@ -32,6 +32,7 @@ namespace GameState {
 	inline std::string lastSongKey = "";
 
 	std::string GetCurrentMenu(bool GameNotLoaded = false);
+	std::string ReadCurrentMenu();
 	void ToggleCB(bool enabled);
 
 	inline static std::string lastMenu = "";
