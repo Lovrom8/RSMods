@@ -15,6 +15,7 @@
 #include "Mods/ProfileAutoLoadMod.hpp"
 #include "Mods/BootIntro.hpp"
 #include "Mods/NativeBegin.hpp"
+#include "Mods/CalibrationMod.hpp"
 #include "Version.h"
 #include "GitVersion.h"
 
@@ -66,13 +67,28 @@ const bool ensureForcedTopMode = false;
 /// <param name="lParam"> - Data Sent</param>
 /// <returns>Verification that message was sent.</returns>
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
-	if (Menu::menuEnabled && ImGui_ImplWin32_WndProcHandler(hWnd, msg, keyPressed, lParam))
+	const bool menuEnabled = Menu::menuEnabled;
+	const bool calibrationVisible = CalibrationMod::OverlayVisible();
+	if (menuEnabled && ImGui_ImplWin32_WndProcHandler(hWnd, msg, keyPressed, lParam))
 		return true;
 
-	// Releases reach ImGui even with the menu closed, or a button let go after closing stays down and input
-	// capture blocks the game's mouse on reopen. Not presses: ImGui would SetCapture the game's window.
-	if (!Menu::menuEnabled) {
+	if (!menuEnabled) {
+		bool sendToImGui = false;
 		switch (msg) {
+			case WM_MOUSEMOVE:
+			case WM_MOUSEWHEEL:
+			case WM_MOUSEHWHEEL:
+			case WM_MOUSELEAVE:
+			case WM_LBUTTONDOWN:
+			case WM_LBUTTONDBLCLK:
+			case WM_RBUTTONDOWN:
+			case WM_RBUTTONDBLCLK:
+			case WM_MBUTTONDOWN:
+			case WM_MBUTTONDBLCLK:
+			case WM_XBUTTONDOWN:
+			case WM_XBUTTONDBLCLK:
+				sendToImGui = calibrationVisible;
+				break;
 			case WM_LBUTTONUP:
 			case WM_RBUTTONUP:
 			case WM_MBUTTONUP:
@@ -81,9 +97,11 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 			case WM_SYSKEYUP:
 			case WM_SETFOCUS:
 			case WM_KILLFOCUS:
-				ImGui_ImplWin32_WndProcHandler(hWnd, msg, keyPressed, lParam);
+				sendToImGui = true;
 				break;
 		}
+		if (sendToImGui && ImGui_ImplWin32_WndProcHandler(hWnd, msg, keyPressed, lParam))
+			return true;
 	}
 
 	// Typing into a text field or nudging a slider mustn't also fire mod hotkeys. Not io.WantCaptureKeyboard:
@@ -193,7 +211,8 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 	Framework::Draw().RunFrame(pDevice); // Before the ImGui frame, so a mod's HUD layout change lands this frame.
 	Menu::Init(pDevice, (LONG_PTR)WndProc);
 	Menu::RenderImGuiMenu();
-	Framework::Input().SetMouseCaptured(Menu::menuEnabled && ImGui::GetIO().WantCaptureMouse);
+	Framework::Input().SetMouseCaptured((Menu::menuEnabled || CalibrationMod::OverlayVisible())
+		&& ImGui::GetIO().WantCaptureMouse);
 	D3D::LoadTextures(pDevice);
 	D3DHooks::CheckRecreateTextures(pDevice);
 	Framework::Draw().RunPendingReleases();

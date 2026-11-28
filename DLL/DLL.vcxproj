@@ -521,6 +521,8 @@
     <ClInclude Include="Mods\AudioDevices.hpp" />
     <ClInclude Include="Mods\BugPrevention.hpp" />
     <ClInclude Include="Mods\CalibrationMod.hpp" />
+    <ClInclude Include="DottedSlider.hpp" />
+    <ClInclude Include="CalibrationPolicy.hpp" />
     <ClInclude Include="Mods\CollectColors.hpp" />
     <ClInclude Include="Mods\CustomHighwayColorsMod.hpp" />
     <ClInclude Include="Mods\CustomSongTitles.hpp" />

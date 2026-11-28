@@ -30,7 +30,7 @@
       "name": "FixClampedInputGain"
     },
     "type": "Bool",
-    "default": "on",
+    "default": "off",
     "label": "Fix Clamped Input Gain",
     "hint": "Restore the default input gain at startup if calibration stored the maximum.\nKeeps the gain you chose with the in-game input gain override.",
     "category": "Mod Settings",
@@ -3308,6 +3308,54 @@
     "editor": "HighwayColors",
     "editedBy": "Colors",
     "mod": "CustomHighwayColorsMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "CalibrationModEnabled",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "CalibrationModEnabled"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Measured Input Calibration",
+    "hint": "Steers input gain from the live detector level and saves a measured noise floor.",
+    "category": "Mod Settings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "CalibrationMod",
+    "entry": "CalibrationModEnabled",
+    "heading": "Audio",
+    "entryTitle": "Measured Input Calibration"
+  },
+  {
+    "key": "CalibrationNoiseFloorOffsetDb",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "CalibrationNoiseFloorOffsetDb"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Noise Floor Offset",
+    "hint": "Adjusts the measured floor and jitter by whole decibels during calibration.",
+    "category": "Mod Settings",
+    "min": -12,
+    "max": 12,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": "CalibrationOverlay",
+    "mod": "CalibrationMod",
     "entry": null,
     "heading": null,
     "entryTitle": null

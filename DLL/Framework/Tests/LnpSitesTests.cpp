@@ -38,6 +38,14 @@ int main() {
 		kDlcInstalledCheck, kFrameBudgetLoad, kFrameBudgetThirty, kBootLoftLight, kSetViewFrustum, kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
 		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
+		kCalibrationRms, kCalibrationMuteP1, kCalibrationMuteP2,
+		kCalibrationBeginInput,
+		kCalibrationGainRamp, kCalibrationGainPrompt,
+		kCalibrationEnableRamp, kCalibrationEnablePrompt, kCalibrationRampTimer,
+		kCalibrationPromptTimer, kCalibrationIntensity, kCalibrationFloorSample,
+		kCalibrationFloorRTPC, kCalibrationFloorProfile,
+		kCalibrationMultiplayerP1RTPC, kCalibrationMultiplayerP1Profile,
+		kCalibrationMultiplayerP2RTPC, kCalibrationMultiplayerP2Profile,
 	};
 	for (const Span& span : all) {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);

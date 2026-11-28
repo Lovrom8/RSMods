@@ -81,6 +81,28 @@ namespace LnpSites {
 	inline constexpr Span kInvalidInputTreeEmpty = { 0x5701C6, "85 C0 8B C7 78 02 8B C6 5F 5E 5B 8B E5 5D C2 08 00" };
 	inline constexpr Span kCalibrationSampleCount = { 0x1EADF1, "8B 54 24 10 89 93 88 07 00 00 D9 6C 24 0E 85 C9 74 07 8B 01 8B 50 08 FF D2" };
 
+	inline constexpr Span kCalibrationRms = { 0x0DF53D, "D9 05 @E260E0 83 C4 04" };
+	inline constexpr Span kCalibrationMuteP1 = { 0x19327C, "E8 1F 3B F5 FF" };
+	inline constexpr Span kCalibrationMuteP2 = { 0x1939AB, "E8 F0 33 F5 FF" };
+	inline constexpr Span kCalibrationBeginInput = { 0x1EF8F0, "E8 1B 9B FF FF" };
+
+	// Calibration hooks cover both gain paths, their hold timers, the second pass, and floor writers.
+	inline constexpr Span kCalibrationGainRamp = { 0x1EE124, "E8 47 10 00 00" };
+	inline constexpr Span kCalibrationGainPrompt = { 0x1EE2A0, "E8 CB 0E 00 00" };
+	inline constexpr Span kCalibrationEnableRamp = { 0x1EE137, "E8 D4 B2 FF FF" };
+	inline constexpr Span kCalibrationEnablePrompt = { 0x1EE2B3, "E8 58 B1 FF FF" };
+	inline constexpr Span kCalibrationRampTimer = { 0x1EE10F, "E8 CC 10 00 00" };
+	inline constexpr Span kCalibrationPromptTimer = { 0x1EE2D0, "E8 0B 0F 00 00" };
+	inline constexpr Span kCalibrationIntensity = { 0x1F0160, "E8 DB CE FF FF" };
+	inline constexpr Span kCalibrationFloorSample = { 0x1ED79B, "E8 40 CE EF FF" };
+	inline constexpr Span kCalibrationClosingTimer = { 0x1ECD8A, "D9 05 @D99904" };
+	inline constexpr Span kCalibrationFloorRTPC = { 0x1ED7F5, "E8 C6 1D 1E 00" };
+	inline constexpr Span kCalibrationFloorProfile = { 0x1ED825, "E8 46 4D 27 00" };
+	inline constexpr Span kCalibrationMultiplayerP1RTPC = { 0x1932BE, "E8 FD C2 23 00" };
+	inline constexpr Span kCalibrationMultiplayerP1Profile = { 0x1932EF, "E8 7C F2 2C 00" };
+	inline constexpr Span kCalibrationMultiplayerP2RTPC = { 0x1939FE, "E8 BD BB 23 00" };
+	inline constexpr Span kCalibrationMultiplayerP2Profile = { 0x193A79, "E8 F2 EA 2C 00" };
+
 	// Output sample-rate requirement: the global load, the 48000 compare and the branch the hook feeds.
 	inline constexpr Span kSampleRateRequirement = { 0xAC5CB2, "A1 @F52888 48 B8 80 BB 00 00 75 05 B8 C0 5D 00 00 50" };
 

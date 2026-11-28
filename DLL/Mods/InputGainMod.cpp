@@ -16,8 +16,8 @@ namespace {
 		const auto ini = std::filesystem::path(executable).replace_filename(L"RSMods.ini");
 		CSimpleIniA reader;
 		if (reader.LoadFile(ini.c_str()) < 0)
-			return true;
-		return std::string(reader.GetValue(iniSection, iniName, "on")) != "off";
+			return false;
+		return std::string(reader.GetValue(iniSection, iniName, "off")) == "on";
 	}
 
 	// Each 2022 span ends at the call to the mode and instrument key selector.
@@ -34,7 +34,7 @@ namespace {
 
 Framework::SettingDefs InputGainMod::Settings() const {
 	return {
-		Framework::SettingDef::Toggle(iniName, iniName, "Fix Clamped Input Gain", iniSection, iniSection, "on")
+		Framework::SettingDef::Toggle(iniName, iniName, "Fix Clamped Input Gain", iniSection, iniSection, "off")
 			.Hint("Restore the default input gain at startup if calibration stored the maximum.\n"
 				"Keeps the gain you chose with the in-game input gain override.")
 			.Heading(Framework::SettingHeading::Audio),

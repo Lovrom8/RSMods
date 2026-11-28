@@ -78,6 +78,12 @@ for offset in (0x2C, 0x3C):
 # one is reviewed and listed here rather than loosening the test. A key is the pattern's scope plus
 # the window's offset and value, so editing the bytes retires the entry and the window is re-reviewed.
 reviewed = {
+    ("kCalibrationFloorRTPC", 1, 0x001E1DC6): "CALL rel32 to PlaySoundRTPC",
+    ("kCalibrationFloorProfile", 1, 0x00274D46): "CALL rel32 to SetProperty_Float",
+    ("kCalibrationMultiplayerP1RTPC", 1, 0x0023C2FD): "CALL rel32 to PlaySoundRTPC",
+    ("kCalibrationMultiplayerP1Profile", 1, 0x002CF27C): "CALL rel32 to SetProperty_Float",
+    ("kCalibrationMultiplayerP2RTPC", 1, 0x0023BBBD): "CALL rel32 to PlaySoundRTPC",
+    ("kCalibrationMultiplayerP2Profile", 1, 0x002CEAF2): "CALL rel32 to SetProperty_Float",
     ("kUplayDialogIdRead", 0, 0x02C0B98D): "lea edi,[ecx+2C0]: opcode, modrm and the low disp32 bytes",
     ("kUplayTransitionBegin", 10, 0x02C0C181): "add ecx,2C0: opcode, modrm and the low imm32 bytes",
     ("kUplayConnectSkip", 1, 0x00908B01): "mov eax,[ecx] running into the next modrm",
