@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "EnumerationDrain.hpp"
 #include "EnumerationMod.hpp"
+#include "EnumerationWatchPolicy.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "UltrafastLoadMod.hpp"
 #include "EnumerationFrameBudget.hpp"
@@ -57,6 +58,7 @@ namespace {
 	unsigned int maxPerTick = 16;
 	unsigned int maxLoadsPerTick = 32;
 	bool draining = false;
+	bool songListRefreshArmed = false;
 	unsigned int scanCount = 0;
 	unsigned int targetFps = 60;
 	double frameWithoutEnumerationMs = 0.0;
@@ -1795,7 +1797,7 @@ namespace {
 		}
 		LogScanDone(total, dlc, newDlc);
 		if (scanCount > 1 && (registered > 0 || extraInstalls > unregisteredInstalls))
-			EnumerationMod::RequestSongListRefresh();
+			songListRefreshArmed = true;
 	}
 
 	void PublishProgressEnd(unsigned int registered, unsigned int dlc, unsigned int newDlc, bool nothingNew, bool silentScan) {
@@ -2137,6 +2139,15 @@ namespace {
 		DropSignInRequest(service);
 	}
 
+	// Fires the armed song-list refresh from the game thread once no package load is in flight.
+	void FireSongListRefresh(const unsigned char* service) {
+		if (!EnumerationWatchPolicy::ShouldRequestRefresh(songListRefreshArmed, draining, WaitingLoads(), IsLoadSlotBusy(service)))
+			return;
+		songListRefreshArmed = false;
+		LOG_INFO("(ENUMERATION) Song-list refresh requested after package loads finished" << std::endl);
+		EnumerationMod::RequestSongListRefresh();
+	}
+
 	void AfterDrain() {
 		if (requestEarly && !draining && progressCompleted.load(std::memory_order_relaxed))
 			earlyCompleted = true;
@@ -2196,6 +2207,7 @@ namespace {
 		if (!TryDrain(service))
 			DrainFailed();
 		AfterDrain();
+		FireSongListRefresh(service);
 		previousEnumerationMs = MsSince(frameStartTicks);
 	}
 

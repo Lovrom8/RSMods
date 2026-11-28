@@ -25,6 +25,27 @@ namespace {
 	MemUtil::PreparedPatchSet g_songListRefreshPatch;
 	bool g_songListRefreshInstallAttempted = false;
 
+	// Hook-thread state for the bounded re-arm; row offsets are confirmed for the 2022 build only.
+	constexpr uintptr_t kRowsBeginOffset = 0x2C8;
+	constexpr uintptr_t kRowsEndOffset = 0x2CC;
+	constexpr uintptr_t kRefreshFlagOffset = 0x334;
+	unsigned char* g_followList = nullptr;
+	bool g_followActive = false;
+	int g_rowsBefore = -1;
+	int g_rearmsLeft = 0;
+	std::chrono::steady_clock::time_point g_followAt{};
+
+	int ReadRowCount(unsigned char* list) {
+		if (GameVersion::Current() != Framework::GameVersion::Build::September2022)
+			return -1;
+		std::uint32_t begin = 0;
+		std::uint32_t end = 0;
+		const uintptr_t base = reinterpret_cast<uintptr_t>(list);
+		if (!MemUtil::TryRead(base + kRowsBeginOffset, begin) || !MemUtil::TryRead(base + kRowsEndOffset, end))
+			return -1;
+		return EnumerationWatchPolicy::SongListRowCount(begin, end);
+	}
+
 	struct HandleCloser {
 		void operator()(void* rawHandle) const noexcept {
 			if (rawHandle && rawHandle != INVALID_HANDLE_VALUE)
@@ -48,8 +69,45 @@ namespace {
 			const uintptr_t stateAddress = reinterpret_cast<uintptr_t>(list) + 0x10C;
 			if (MemUtil::TryRead(stateAddress, state)
 				&& EnumerationWatchPolicy::ShouldRefreshSongList(true, state)
-				&& g_songListRefreshPending.exchange(false, std::memory_order_acq_rel))
-				list[0x334] = 1;
+				&& g_songListRefreshPending.exchange(false, std::memory_order_acq_rel)) {
+				list[kRefreshFlagOffset] = 1;
+				g_followList = list;
+				g_followActive = true;
+				g_rowsBefore = ReadRowCount(list);
+				g_rearmsLeft = EnumerationWatchPolicy::kSongListRearms;
+				g_followAt = std::chrono::steady_clock::now() + EnumerationWatchPolicy::kSongListRearmDelay;
+			}
+		}
+
+		// Once the game consumed the flag, compare row counts and re-arm a bounded number of times.
+		if (list && g_followActive) {
+			std::uint32_t state = 0;
+			if (list != g_followList)
+				g_followActive = false;
+			else if (list[kRefreshFlagOffset] == 0 && std::chrono::steady_clock::now() >= g_followAt
+				&& MemUtil::TryRead(reinterpret_cast<uintptr_t>(list) + 0x10C, state) && state == 0x12) {
+				const int rowsNow = ReadRowCount(list);
+				switch (EnumerationWatchPolicy::NextRefreshStep(g_rowsBefore, rowsNow, g_rearmsLeft)) {
+				case EnumerationWatchPolicy::RefreshFollowUp::Rearm:
+					--g_rearmsLeft;
+					list[kRefreshFlagOffset] = 1;
+					g_followAt = std::chrono::steady_clock::now() + EnumerationWatchPolicy::kSongListRearmDelay;
+					LOG_INFO("(ENUMERATION) Song-list rows unchanged at " << rowsNow << ", refresh re-armed ("
+						<< g_rearmsLeft << " left)" << std::endl);
+					break;
+				case EnumerationWatchPolicy::RefreshFollowUp::GiveUp:
+					g_followActive = false;
+					LOG_INFO("(ENUMERATION) Song-list rows still " << rowsNow << " after the re-arms" << std::endl);
+					break;
+				case EnumerationWatchPolicy::RefreshFollowUp::Done:
+					g_followActive = false;
+					LOG_INFO("(ENUMERATION) Song-list rows " << g_rowsBefore << " -> " << rowsNow << std::endl);
+					break;
+				default:
+					g_followActive = false;
+					break;
+				}
+			}
 		}
 
 		return g_originalSongListTick(self, edx);

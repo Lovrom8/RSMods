@@ -49,6 +49,26 @@ int main() {
 	Check(!ShouldRefreshSongList(false, 0x12), "idle song list needs a pending refresh");
 	Check(!ShouldRefreshSongList(true, 0x11), "pending refresh waits for the idle state");
 
+	using EnumerationWatchPolicy::NextRefreshStep;
+	using EnumerationWatchPolicy::RefreshFollowUp;
+	using EnumerationWatchPolicy::ShouldRequestRefresh;
+	using EnumerationWatchPolicy::SongListRowCount;
+	Check(SongListRowCount(0x1000, 0x1000 + 3 * 0x220) == 3, "row count from vector bounds");
+	Check(SongListRowCount(0x1000, 0x1000) == 0, "empty vector has no rows");
+	Check(SongListRowCount(0, 0) == -1, "null vector is unknown");
+	Check(SongListRowCount(0x1000, 0x1000 + 0x221) == -1, "partial row is unknown");
+	Check(SongListRowCount(0x2000, 0x1000) == -1, "reversed bounds are unknown");
+	Check(NextRefreshStep(10, 11, 3) == RefreshFollowUp::Done, "changed rows end the follow-up");
+	Check(NextRefreshStep(10, 10, 3) == RefreshFollowUp::Rearm, "flat rows re-arm");
+	Check(NextRefreshStep(10, 10, 0) == RefreshFollowUp::GiveUp, "flat rows stop when re-arms are spent");
+	Check(NextRefreshStep(-1, 10, 3) == RefreshFollowUp::Unknown, "unreadable rows never re-arm");
+	Check(NextRefreshStep(10, -1, 3) == RefreshFollowUp::Unknown, "unreadable rows after never re-arm");
+	Check(ShouldRequestRefresh(true, false, 0, false), "request when armed and idle");
+	Check(!ShouldRequestRefresh(false, false, 0, false), "request needs the arm");
+	Check(!ShouldRequestRefresh(true, true, 0, false), "no request while draining");
+	Check(!ShouldRequestRefresh(true, false, 1, false), "no request with loads waiting");
+	Check(!ShouldRequestRefresh(true, false, 0, true), "no request with a busy load slot");
+
 	if (failures == 0)
 		std::cout << "Enumeration watcher policy checks ALL PASS\n";
 	return failures == 0 ? 0 : 1;

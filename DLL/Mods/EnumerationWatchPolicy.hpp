@@ -61,4 +61,31 @@ namespace EnumerationWatchPolicy {
 	constexpr bool ShouldRefreshSongList(bool pending, std::uint32_t state) noexcept {
 		return pending && state == 0x12;
 	}
+
+	inline constexpr std::uint32_t kSongListRowStride = 0x220;
+	inline constexpr int kSongListRearms = 3;
+	inline constexpr auto kSongListRearmDelay = std::chrono::milliseconds{ 300 };
+
+	// Row count from the list's row vector bounds; -1 when the bounds are not a whole number of rows.
+	constexpr int SongListRowCount(std::uint32_t begin, std::uint32_t end) noexcept {
+		if (!begin || end < begin || (end - begin) % kSongListRowStride != 0)
+			return -1;
+		return static_cast<int>((end - begin) / kSongListRowStride);
+	}
+
+	enum class RefreshFollowUp { Done, Rearm, GiveUp, Unknown };
+
+	// After a consumed refresh: unchanged rows mean the rebuild may have run before the headers merged.
+	constexpr RefreshFollowUp NextRefreshStep(int rowsBefore, int rowsNow, int rearmsLeft) noexcept {
+		if (rowsBefore < 0 || rowsNow < 0)
+			return RefreshFollowUp::Unknown;
+		if (rowsNow != rowsBefore)
+			return RefreshFollowUp::Done;
+		return rearmsLeft > 0 ? RefreshFollowUp::Rearm : RefreshFollowUp::GiveUp;
+	}
+
+	// The drain requests the refresh only once nothing is installing or loading.
+	constexpr bool ShouldRequestRefresh(bool armed, bool draining, unsigned int waitingLoads, bool slotBusy) noexcept {
+		return armed && !draining && waitingLoads == 0 && !slotBusy;
+	}
 }
