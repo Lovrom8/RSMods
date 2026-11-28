@@ -17,6 +17,7 @@
 #include <atomic>
 #include <intrin.h>
 #include <memory>
+#include <set>
 #include <string_view>
 
 namespace {
@@ -471,6 +472,23 @@ namespace {
 	std::vector<std::string> currentSnapshot;
 	bool lastSnapshotComplete = false;
 	unsigned int unchangedSkipped = 0;
+	// Paths that left the dlc folder; one that comes back unregistered is a duplicate of a package
+	// the game still holds, which the open song list may have dropped after a failed manifest load.
+	std::set<std::string, std::less<>> vanishedPaths;
+	unsigned int returnedUnregistered = 0;
+	bool clearFailedKeysArmed = false;
+
+	void NoteInstalledPath(std::string_view line, bool registered) {
+		const auto it = vanishedPaths.find(EnumerationWatchPolicy::SnapshotLinePath(line));
+		if (it == vanishedPaths.end())
+			return;
+		vanishedPaths.erase(it);
+		if (EnumerationWatchPolicy::IsReturnedUnregistered(true, registered)) {
+			++returnedUnregistered;
+			LOG_INFO("(ENUMERATION) Returned package was not registered again (still held): "
+				<< EnumerationWatchPolicy::SnapshotLinePath(line) << std::endl);
+		}
+	}
 
 	std::string SnapshotLine(std::string_view path) {
 		wchar_t wide[MAX_PATH * 2]{};
@@ -1506,8 +1524,10 @@ namespace {
 		const unsigned long long cycles = ThreadCycles() - cyclesStart;
 
 		// Skip unchanged duplicates on rescans; a fresh boot retries them if the original was removed.
-		if (rescanSkip)
+		if (rescanSkip) {
+			NoteInstalledPath(line, lastInstallRegistered);
 			currentSnapshot.push_back(std::move(line));
+		}
 		if (!lastInstallRegistered && countExtra)
 			++unregisteredInstalls;
 
@@ -1603,6 +1623,7 @@ namespace {
 		queueEmptyTicks = 0;
 		waitingAtQueueEmpty = 0;
 		unchangedSkipped = 0;
+		returnedUnregistered = 0;
 		slowPrefetchWindows = 0;
 		warmWaitIndex = ~0u;
 		warmWaitFiles = 0;
@@ -1771,6 +1792,10 @@ namespace {
 		AssetLoadDrain::SetActive(false);
 		if (rescanSkip) {
 			std::sort(currentSnapshot.begin(), currentSnapshot.end());
+			if (lastSnapshotComplete) {
+				for (auto& path : EnumerationWatchPolicy::VanishedPaths(knownEntries, currentSnapshot))
+					vanishedPaths.insert(std::move(path));
+			}
 			knownEntries = std::move(currentSnapshot);
 			currentSnapshot.clear();
 			lastSnapshotComplete = true;
@@ -1798,6 +1823,10 @@ namespace {
 		LogScanDone(total, dlc, newDlc);
 		if (scanCount > 1 && (registered > 0 || extraInstalls > unregisteredInstalls))
 			songListRefreshArmed = true;
+		if (scanCount > 1 && returnedUnregistered > 0) {
+			songListRefreshArmed = true;
+			clearFailedKeysArmed = true;
+		}
 	}
 
 	void PublishProgressEnd(unsigned int registered, unsigned int dlc, unsigned int newDlc, bool nothingNew, bool silentScan) {
@@ -2112,6 +2141,8 @@ namespace {
 
 	// Track stock installs before draining begins; the tick can install before handling a scan request.
 	void RecordStockInstall(const std::string& line) {
+		if (rescanSkip)
+			NoteInstalledPath(line, lastInstallRegistered);
 		if (lastInstallRegistered && rescanSkip)
 			currentSnapshot.push_back(line);
 	}
@@ -2144,8 +2175,11 @@ namespace {
 		if (!EnumerationWatchPolicy::ShouldRequestRefresh(songListRefreshArmed, draining, WaitingLoads(), IsLoadSlotBusy(service)))
 			return;
 		songListRefreshArmed = false;
-		LOG_INFO("(ENUMERATION) Song-list refresh requested after package loads finished" << std::endl);
-		EnumerationMod::RequestSongListRefresh();
+		const bool clearFailed = clearFailedKeysArmed;
+		clearFailedKeysArmed = false;
+		LOG_INFO("(ENUMERATION) Song-list refresh requested after package loads finished"
+			<< (clearFailed ? " (returned package, failed keys cleared)" : "") << std::endl);
+		EnumerationMod::RequestSongListRefresh(clearFailed);
 	}
 
 	void AfterDrain() {

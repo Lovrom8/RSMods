@@ -20,7 +20,8 @@ public:
 	void OnShutdown(Framework::ModContext& c) override;
 
 	Framework::SettingDefs Settings() const override;
-	static void RequestSongListRefresh();
+	// clearFailedKeys also forgets the songs the open list dropped after a failed manifest load.
+	static void RequestSongListRefresh(bool clearFailedKeys = false);
 
 private:
 	void UpdateSettings(const Framework::ModContext& c);

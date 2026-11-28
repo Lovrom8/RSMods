@@ -21,6 +21,7 @@ namespace {
 
 	using SongListTickFn = int(__fastcall*)(void*, void*);
 	std::atomic<bool> g_songListRefreshPending = false;
+	std::atomic<bool> g_clearFailedKeysPending = false;
 	SongListTickFn g_originalSongListTick = nullptr;
 	MemUtil::PreparedPatchSet g_songListRefreshPatch;
 	bool g_songListRefreshInstallAttempted = false;
@@ -29,6 +30,11 @@ namespace {
 	constexpr uintptr_t kRowsBeginOffset = 0x2C8;
 	constexpr uintptr_t kRowsEndOffset = 0x2CC;
 	constexpr uintptr_t kRefreshFlagOffset = 0x334;
+	// Failed-manifest song keys: a vector of 24-byte utf8strings, begin/end at +0x328/+0x32C.
+	constexpr uintptr_t kFailedKeysBeginOffset = 0x328;
+	constexpr uintptr_t kFailedKeysEndOffset = 0x32C;
+	constexpr std::uint32_t kFailedKeyStride = 0x18;
+	constexpr std::uint32_t kFailedKeysSane = 4096;
 	unsigned char* g_followList = nullptr;
 	bool g_followActive = false;
 	int g_rowsBefore = -1;
@@ -44,6 +50,28 @@ namespace {
 		if (!MemUtil::TryRead(base + kRowsBeginOffset, begin) || !MemUtil::TryRead(base + kRowsEndOffset, end))
 			return -1;
 		return EnumerationWatchPolicy::SongListRowCount(begin, end);
+	}
+
+	// Game thread, 2022 only. BuildSongList skips every key in this vector, so emptying it lets a
+	// song the list dropped after a failed manifest load come back. The vector is reset to empty;
+	// the few strings it held are left to the game's allocator (a bounded leak on a rare event).
+	void ClearFailedKeys(unsigned char* list) {
+		if (GameVersion::Current() != Framework::GameVersion::Build::September2022)
+			return;
+		std::uint32_t begin = 0;
+		std::uint32_t end = 0;
+		const uintptr_t base = reinterpret_cast<uintptr_t>(list);
+		if (!MemUtil::TryRead(base + kFailedKeysBeginOffset, begin) || !MemUtil::TryRead(base + kFailedKeysEndOffset, end))
+			return;
+		if (!begin || end < begin || (end - begin) % kFailedKeyStride != 0 || (end - begin) / kFailedKeyStride > kFailedKeysSane) {
+			LOG_WARNING("(ENUMERATION) Failed-key vector looks wrong, left alone" << std::endl);
+			return;
+		}
+		const std::uint32_t count = (end - begin) / kFailedKeyStride;
+		if (count == 0)
+			return;
+		*reinterpret_cast<std::uint32_t*>(base + kFailedKeysEndOffset) = begin;
+		LOG_INFO("(ENUMERATION) Cleared " << count << " failed song key(s) so a returned song is listed again" << std::endl);
 	}
 
 	struct HandleCloser {
@@ -70,6 +98,8 @@ namespace {
 			if (MemUtil::TryRead(stateAddress, state)
 				&& EnumerationWatchPolicy::ShouldRefreshSongList(true, state)
 				&& g_songListRefreshPending.exchange(false, std::memory_order_acq_rel)) {
+				if (g_clearFailedKeysPending.exchange(false, std::memory_order_acq_rel))
+					ClearFailedKeys(list);
 				list[kRefreshFlagOffset] = 1;
 				g_followList = list;
 				g_followActive = true;
@@ -308,7 +338,9 @@ void EnumerationMod::UpdateSettings(const ModContext& c) {
 	intervalMs.store(c.Int(Setting::CheckForNewSongsInterval));
 }
 
-void EnumerationMod::RequestSongListRefresh() {
+void EnumerationMod::RequestSongListRefresh(bool clearFailedKeys) {
+	if (clearFailedKeys)
+		g_clearFailedKeysPending.store(true, std::memory_order_release);
 	g_songListRefreshPending.store(true, std::memory_order_release);
 }
 

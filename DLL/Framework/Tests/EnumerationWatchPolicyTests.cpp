@@ -69,6 +69,22 @@ int main() {
 	Check(!ShouldRequestRefresh(true, false, 1, false), "no request with loads waiting");
 	Check(!ShouldRequestRefresh(true, false, 0, true), "no request with a busy load slot");
 
+	using EnumerationWatchPolicy::IsReturnedUnregistered;
+	using EnumerationWatchPolicy::SnapshotLinePath;
+	using EnumerationWatchPolicy::VanishedPaths;
+	Check(SnapshotLinePath("D:\\dlc\\a.psarc|12|34") == "D:\\dlc\\a.psarc", "snapshot path stops at the first bar");
+	Check(SnapshotLinePath("D:\\dlc\\a.psarc|missing") == "D:\\dlc\\a.psarc", "missing line keeps its path");
+	Check(SnapshotLinePath("bare") == "bare", "line without a bar is all path");
+	const std::vector<std::string> before = { "a.psarc|1|2", "b.psarc|3|4", "c.psarc|5|6" };
+	const std::vector<std::string> after = { "a.psarc|1|9", "c.psarc|5|6" };
+	const auto gone = VanishedPaths(before, after);
+	Check(gone.size() == 1 && gone[0] == "b.psarc", "only the absent path vanished");
+	Check(VanishedPaths(before, before).empty(), "identical snapshots lose nothing");
+	Check(VanishedPaths(before, {}).size() == 3, "an empty snapshot loses every path");
+	Check(IsReturnedUnregistered(true, false), "returned duplicate asks for a refresh");
+	Check(!IsReturnedUnregistered(true, true), "a normal registration needs no extra clear");
+	Check(!IsReturnedUnregistered(false, false), "a never-vanished duplicate is not a return");
+
 	if (failures == 0)
 		std::cout << "Enumeration watcher policy checks ALL PASS\n";
 	return failures == 0 ? 0 : 1;

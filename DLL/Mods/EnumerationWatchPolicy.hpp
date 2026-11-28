@@ -3,7 +3,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <set>
+#include <vector>
 
 namespace EnumerationWatchPolicy {
 	inline constexpr auto kSettlePeriod = std::chrono::seconds{ 2 };
@@ -82,6 +85,32 @@ namespace EnumerationWatchPolicy {
 		if (rowsNow != rowsBefore)
 			return RefreshFollowUp::Done;
 		return rearmsLeft > 0 ? RefreshFollowUp::Rearm : RefreshFollowUp::GiveUp;
+	}
+
+	// Path part of a rescan snapshot line ("path|size|time" or "path|missing").
+	inline std::string_view SnapshotLinePath(std::string_view line) noexcept {
+		return line.substr(0, line.find('|'));
+	}
+
+	// Paths in the previous snapshot that the new one no longer lists.
+	inline std::vector<std::string> VanishedPaths(const std::vector<std::string>& before,
+		const std::vector<std::string>& after) {
+		std::set<std::string, std::less<>> present;
+		for (const auto& line : after)
+			present.emplace(SnapshotLinePath(line));
+		std::vector<std::string> vanished;
+		for (const auto& line : before) {
+			const auto path = SnapshotLinePath(line);
+			if (present.find(path) == present.end())
+				vanished.emplace_back(path);
+		}
+		return vanished;
+	}
+
+	// A file that left and came back is still registered, so the game rejects it as a duplicate
+	// and no registration would ask for a song-list refresh.
+	constexpr bool IsReturnedUnregistered(bool wasVanished, bool registered) noexcept {
+		return wasVanished && !registered;
 	}
 
 	// The drain requests the refresh only once nothing is installing or loading.
