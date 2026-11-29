@@ -35,6 +35,11 @@ namespace {
 	constexpr uintptr_t kFailedKeysEndOffset = 0x32C;
 	constexpr std::uint32_t kFailedKeyStride = 0x18;
 	constexpr std::uint32_t kFailedKeysSane = 4096;
+	// STLport string destructor (thiscall, ECX = string, plain ret); the list's own vector destructor
+	// runs the same body per element.
+	constexpr uintptr_t kSeptember2022StringDestroy = 0x0085C810;
+	constexpr std::array<unsigned char, 8> kStringDestroyPrologue = { 0x8B, 0x41, 0x14, 0x8D, 0x51, 0x10, 0x3B, 0xC2 };
+	using StringDestroyFn = void(__fastcall*)(void*, void*);
 	unsigned char* g_followList = nullptr;
 	bool g_followActive = false;
 	int g_rowsBefore = -1;
@@ -53,8 +58,8 @@ namespace {
 	}
 
 	// Game thread, 2022 only. BuildSongList skips every key in this vector, so emptying it lets a
-	// song the list dropped after a failed manifest load come back. The vector is reset to empty;
-	// the few strings it held are left to the game's allocator (a bounded leak on a rare event).
+	// song the list dropped after a failed manifest load come back. Each string is destroyed with the
+	// game's own destructor, then the vector end is reset to begin.
 	void ClearFailedKeys(unsigned char* list) {
 		if (GameVersion::Current() != Framework::GameVersion::Build::September2022)
 			return;
@@ -70,6 +75,13 @@ namespace {
 		const std::uint32_t count = (end - begin) / kFailedKeyStride;
 		if (count == 0)
 			return;
+		if (!MemUtil::MatchesBytes(kSeptember2022StringDestroy, kStringDestroyPrologue)) {
+			LOG_WARNING("(ENUMERATION) String destructor did not match, failed keys left alone" << std::endl);
+			return;
+		}
+		const auto destroy = reinterpret_cast<StringDestroyFn>(kSeptember2022StringDestroy);
+		for (std::uint32_t element = begin; element < end; element += kFailedKeyStride)
+			destroy(reinterpret_cast<void*>(element), nullptr);
 		*reinterpret_cast<std::uint32_t*>(base + kFailedKeysEndOffset) = begin;
 		LOG_INFO("(ENUMERATION) Cleared " << count << " failed song key(s) so a returned song is listed again" << std::endl);
 	}
