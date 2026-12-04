@@ -107,12 +107,18 @@ namespace {
 			const std::string product = productKnown
 				? std::string(instance->tszProductName, strnlen_s(instance->tszProductName, MAX_PATH)) : "<unknown>";
 			const bool idKnown = instance
-				&& instance->dwSize >= offsetof(DIDEVICEINSTANCEA, guidProduct) + sizeof(GUID);
+				&& instance->dwSize >= offsetof(DIDEVICEINSTANCEA, dwDevType) + sizeof(DWORD)
+				&& (instance->dwDevType & DIDEVTYPE_HID) != 0;
 			const DWORD id = idKnown ? instance->guidProduct.Data1 : 0;
+			std::ostringstream hardwareId;
+			if (idKnown)
+				hardwareId << "VID=" << std::hex << LOWORD(id) << " PID=" << HIWORD(id);
+			else
+				hardwareId << "VID=unknown PID=unknown";
 			std::string path;
 			for (wchar_t c : candidate.path) path.push_back(static_cast<char>(c));
-			LOG_INFO("(DINPUT COMPOSITE) device product=\"" << product << "\" VID=" << std::hex
-				<< LOWORD(id) << " PID=" << HIWORD(id) << " usagePage=" << candidate.usagePage
+			LOG_INFO("(DINPUT COMPOSITE) device product=\"" << product << "\" " << hardwareId.str()
+				<< " usagePage=" << std::hex << candidate.usagePage
 				<< " usage=" << candidate.usage << std::dec << " path=\"" << path
 				<< "\" skipped=" << (skip ? "yes" : "no") << std::endl);
 			if (skip) {
