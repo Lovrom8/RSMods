@@ -52,9 +52,10 @@ int main() {
 	Check("keyboard candidate stays", !ShouldSkip({ gamepad, true, 1, 6 }, siblings, true));
 	Check("mouse candidate stays", !ShouldSkip({ gamepad, true, 1, 2 }, siblings, true));
 	siblings[1].usageKnown = false;
-	Check("failed sibling caps overrides known keyboard", !ShouldSkip(device, siblings, true));
+	Check("unreadable vendor sibling plus readable keyboard skips", ShouldSkip(device, siblings, true));
 	siblings[0].usageKnown = false;
-	Check("failed HID open or preparsed data stays", !ShouldSkip(device, { siblings, 1 }, true));
+	Check("only unreadable siblings stay", !ShouldSkip(device, siblings, true));
+	Check("single unreadable sibling stays", !ShouldSkip(device, { siblings, 1 }, true));
 
 	const auto otherMi = Path(L"01", L"02"), otherPid = Path(L"01", L"01", L"8&180f1c9b&0", L"e3df");
 	const auto otherUnit = Path(L"01", L"01", L"8&abcdef12&0");

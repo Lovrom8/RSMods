@@ -86,7 +86,7 @@ namespace Framework::CompositeGamepad {
 		bool keyboardOrMouse = false;
 		for (const auto& sibling : collections) {
 			if (!Sibling(device.path, sibling.path)) continue;
-			if (!sibling.usageKnown) return false;
+			if (!sibling.usageKnown) continue;
 			keyboardOrMouse = keyboardOrMouse || (sibling.usagePage == 1
 				&& (sibling.usage == 6 || sibling.usage == 2));
 		}

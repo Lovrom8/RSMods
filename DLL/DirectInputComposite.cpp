@@ -73,7 +73,7 @@ namespace {
 			Collection sibling{ { detail->DevicePath, length } };
 			if (!Sibling(device.path, sibling.path)) continue;
 			sibling.usageKnown = ReadUsage(detail->DevicePath, sibling.usagePage, sibling.usage);
-			if (!sibling.usageKnown) return false;
+			if (!sibling.usageKnown) continue;
 			found = ShouldSkip(device, { &sibling, 1 }, true) || found;
 		}
 		const bool closed = SetupDiDestroyDeviceInfoList(devices.value) != FALSE;
