@@ -112,12 +112,12 @@ namespace {
 /// Get Tuning of all 6 strings (even on bass)
 /// </summary>
 /// <param name="verbose"> - Should we show the tuning in the console **DEBUG BUILD ONLY**</param>
-/// <returns>Current Tuning in a Byte[6] array.</returns>
-std::array<byte, 6> SongTuning::GetCurrentTuning(bool verbose) {
+/// <returns>Current Tuning in a Byte[6] array, or nullopt if it couldn't be read. E Standard is all zeros, so zeros can't mean failure.</returns>
+std::optional<std::array<byte, 6>> SongTuning::GetCurrentTuning(bool verbose) {
 	uintptr_t addrTuning = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_tuning, Offsets::ptr_tuningOffsets, true);
 
 	if (!addrTuning) {
-		return {};
+		return std::nullopt;
 	}
 
 	auto tuningData = reinterpret_cast<Tuning*>(addrTuning);
@@ -362,8 +362,9 @@ bool SongTuning::IsExtendedRangeSong() {
 	auto currentTuning = GetCurrentTuning();
 
 	auto tuning = Tuning();
-	if (currentTuning != std::array<byte, 6>{}) {
-		tuning = Tuning(currentTuning[0], currentTuning[1], currentTuning[2], currentTuning[3], currentTuning[4], currentTuning[5]);
+	if (currentTuning) {
+		const auto& strings = *currentTuning;
+		tuning = Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
 	}
 
 	// When a charter makes a bad bass tuning, and leaves the last two strings blank, let's fix that.
@@ -476,10 +477,11 @@ std::array<int, 2> SongTuning::GetHighestLowestString(bool bass) {
 	int lowestTuning = 256;
 	int currentStringTuning = 0;
 
-	auto songTuning = GetCurrentTuning();
-	if (songTuning == std::array<byte, 6>{}) {
+	const auto currentTuning = GetCurrentTuning();
+	if (!currentTuning) {
 		return { 666, 666 };
 	}
+	const auto& songTuning = *currentTuning;
 
 	int numberOfStrings = (bass || (Settings::IsOn(Setting::ExtendedRangeFixBassTuning) && (songTuning[4] == 0 || songTuning[4] == 12) && (songTuning[5] == 0 || songTuning[5] == 12))) ? 4 : 6; // When a charter makes a bad bass tuning, and leaves the last two strings blank, let's fix that.
 

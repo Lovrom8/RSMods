@@ -451,7 +451,7 @@ namespace Midi {
 
 			selectedPedal.autoTuneFunction(highestTuning + tuningOffset, static_cast<float>(TrueTuning_Hertz));
 
-			LOG_INFO("(MIDI) Triggered Mod: Automated Tuning (Song) " << DescribeTuning(SongTuning::GetCurrentTuning(), TrueTuning_Hertz, bass) << std::endl);
+			LOG_INFO("(MIDI) Triggered Mod: Automated Tuning (Song) " << DescribeTuning(SongTuning::GetCurrentTuning().value_or(std::array<byte, 6>{}), TrueTuning_Hertz, bass) << std::endl);
 		}
 	}
 

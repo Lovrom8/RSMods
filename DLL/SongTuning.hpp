@@ -1,11 +1,12 @@
 #pragma once
 
 #include <array>
+#include <optional>
 
 #include "Tuning.h"
 
 namespace SongTuning {
-	std::array<byte, 6> GetCurrentTuning(bool verbose = false);
+	std::optional<std::array<byte, 6>> GetCurrentTuning(bool verbose = false); // nullopt when the read failed. E Standard is all zeros, so zeros are a real tuning.
 	bool IsExtendedRangeSong();
 	std::array<int, 2> GetHighestLowestString(bool bass = false);
 	std::array<int, 2> GetHighestLowestString(Tuning tuningOverride, bool bass = false);
