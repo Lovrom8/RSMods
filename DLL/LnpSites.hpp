@@ -11,6 +11,10 @@ namespace LnpSites {
 		const char* bytes;
 	};
 
+	inline constexpr Span kDirectInputCallbackArgument = {
+		0x80112D, "68 @800E60 8D 96 8C 00 00 00 52 6A 00 50 8B 41 24 FF D0"
+	};
+
 	inline int HexDigit(char c) {
 		if (c >= '0' && c <= '9') return c - '0';
 		if (c >= 'A' && c <= 'F') return c - 'A' + 10;

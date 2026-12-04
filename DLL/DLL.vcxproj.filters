@@ -482,6 +482,7 @@
     <ClCompile Include="SettingEdits.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="DirectInputComposite.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="DirectInputCapture.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1107,6 +1108,8 @@
     <ClInclude Include="Framework\InputCapture.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
+    <ClInclude Include="DirectInputComposite.hpp"><Filter>Source Files</Filter></ClInclude>
+    <ClInclude Include="Framework\CompositeGamepadPolicy.hpp"><Filter>Framework</Filter></ClInclude>
     <ClInclude Include="DirectInputCapture.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>

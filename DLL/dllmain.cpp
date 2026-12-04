@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Proxy.hpp"
 #include "DirectInputCapture.hpp"
+#include "DirectInputComposite.hpp"
 #include "ModManager.hpp"
 #include "SettingsMenu.hpp"
 #include "Framework/Framework.hpp"
@@ -326,6 +327,7 @@ void Initialize() {
 	// that starts once the lock drops. The boot patches below read memory, the cache file and d3d9.dll directly and
 	// write through the engine's protection dispatch; none of it loads a DLL.
 	MemUtil::LogMemoryProtectionPolicy();
+	DirectInputComposite::Install();
 	UplayLoginMod::InstallMetadataGuard();
 	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::SignIn);
 	if (MemUtil::BootPatchMember(Framework::BootPatch::Member::SourceSignIn))

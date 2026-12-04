@@ -31,6 +31,7 @@ int main() {
 	Check(!Expand("", 0, out), "empty span rejected");
 
 	const Span all[] = {
+		kDirectInputCallbackArgument,
 		kUplayDialogCancel, kUplayDialogIdRead, kUplayDialogTickSlot, kUplayDialogTransitionSlot, kUplayDialogCancelSlot,
 		kUplayDialogTick, kUplayTransitionBegin, kUplayListTickSlot, kUplayListTransitionSlot, kUplayListCancelSlot,
 		kUplayListTick, kUplayConnectSkip, kUplayProfileServiceSlot, kUplayProfileServiceGetter, kUplayHideDialog,
@@ -52,6 +53,9 @@ int main() {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);
 		Check(parsed, span.bytes);
 	}
+	Check(Expand(kDirectInputCallbackArgument.bytes, 0x00A30000, out) && out.size() == 20
+		&& out[1] == 0x60 && out[2] == 0x0E && out[3] == 0x23 && out[4] == 0x01,
+		"DirectInput callback operand follows the live LP base");
 
 	// The table's eight pointers are the natives, in order.
 	Check(Expand(kVfsTable.bytes, 0, out) && out.size() == 32, "VFS table size");

@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="SamplingProfiler.cpp" />
+    <ClCompile Include="DirectInputComposite.cpp" />
     <ClCompile Include="Mods\DxvkFrameBudget.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -628,6 +629,8 @@
     <ClInclude Include="Framework\StallMonitor.hpp" />
     <ClInclude Include="Framework\InputCapture.hpp" />
     <ClInclude Include="DirectInputCapture.hpp" />
+    <ClInclude Include="DirectInputComposite.hpp" />
+    <ClInclude Include="Framework\CompositeGamepadPolicy.hpp" />
     <ClInclude Include="Framework\Framework.hpp" />
     <ClInclude Include="Framework\DrawRegistry.hpp" />
     <ClInclude Include="Framework\AudioInput.hpp" />
