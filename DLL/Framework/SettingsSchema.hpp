@@ -86,7 +86,8 @@ namespace Framework {
 		};
 
 		std::optional<VisibleWhen> visibleWhen = std::nullopt;           // Tier 2: { key, equals }
-		std::string editor = {};                                         // Tier 3: custom UserControl name
+		// Tier 3: a GUI editor's name, or "exe:<name>.exe" for a setup program shipped next to RSMods.exe
+		std::string editor = {};
 		std::string editedBy = {};                                       // A bespoke GUI editor owns this value; the generic form skips it
 		std::optional<SettingHeading> heading = std::nullopt;            // Settings-list heading of the entry this setting starts
 		std::string entryTitle = {};                                     // That entry's title, when it isn't this setting's label

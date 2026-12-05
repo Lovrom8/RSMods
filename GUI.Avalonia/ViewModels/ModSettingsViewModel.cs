@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -151,6 +153,10 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
                 case "Twitch":
                     await _navigation.NavigateToAsync(NavigationTarget.Twitch);
                     break;
+
+                case var exe when SetupApp.IsSetupApp(exe):
+                    await StartSetupAppAsync(exe);
+                    break;
             }
         }
         catch (Exception ex)
@@ -158,6 +164,20 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
             // async void: nothing awaits this, so an error opening the page is reported here.
             CrashReporter.Report(ex, fatal: false);
         }
+    }
+
+    // A mod's own setup program, which reads and writes its settings itself.
+    private async Task StartSetupAppAsync(string editor)
+    {
+        string? path = SetupApp.Resolve(editor, AppContext.BaseDirectory);
+        if (path is null || !File.Exists(path))
+        {
+            string name = editor.Substring(SetupApp.EditorPrefix.Length);
+            await _dialogs.ShowErrorAsync($"{name} isn't next to RSMods.exe. Reinstall the mod that came with it.", "Open setup");
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory });
     }
 
     partial void OnFilterChanged(string value) => ApplyFilter();

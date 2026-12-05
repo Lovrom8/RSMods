@@ -20,6 +20,8 @@ Everything in this folder except this file is git-ignored. `DLL/ExternalMods.tar
   against the framework source, so a breaking framework change fails in your build, not at runtime.
 - Prefix setting keys with the mod's name; every mod shares one key space.
 - Extra libraries: `#pragma comment(lib, "...")` in your source.
+- A setup program of your own: ship it next to RSMods.exe and give a setting `.WithEditor("exe:YourSetup.exe")`. The
+  configurator shows a button that starts it; only a plain `.exe` name in that folder is allowed.
 
 ## Building and shipping
 
