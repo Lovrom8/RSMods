@@ -69,7 +69,12 @@ bool GameState::IsInSong() {
 /// </summary>
 /// <returns>Is the user in multiplayer</returns>
 bool GameState::IsMultiplayer() {
-	return *(int*)MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_multiplayer, Offsets::ptr_multiplayerOffsets); // No need to null check because if it's null, then we assume it's singleplayer (which is zero).
+	// The chain is null until the game has set up its session, which counts as single player.
+	const uintptr_t multiplayer = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_multiplayer, Offsets::ptr_multiplayerOffsets);
+	if (!multiplayer)
+		return false;
+
+	return *reinterpret_cast<int*>(multiplayer) != 0;
 }
 
 /// <summary>
