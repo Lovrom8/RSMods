@@ -94,16 +94,98 @@ and linker errors, and the manifest rebuild.
 
 Write code for a human reader who follows it from top to bottom.
 
-- Separate the logical steps inside a function with a blank line, so each step reads as a paragraph.
-- Do not split a function into many one-line helpers. A reader should not have to jump between definitions to follow one idea. Extract a helper when it names a real concept or is used in more than one place.
-- Do not let a function grow to hundreds of lines either. When it does several distinct jobs, split it along those jobs.
-- Match the surrounding code's conventions rather than introducing new ones.
+- Write a function as a few short paragraphs, one per step, with a blank line between them.
+  If you can't say in a few words what a paragraph does, it is doing too much.
+- Don't put several statements on one line, including inside a one-line `if`, loop or function body.
+  A short guard such as `if (!device) return false;` is fine.
+- When a condition combines several checks, name the parts with local `bool`s rather than writing
+  one long `||` chain.
+- Split a function when it does jobs you would name separately, such as finding something, reading
+  it and deciding about it. Each helper should be a step you'd mention when explaining the function
+  out loud.
+- Don't split one idea into a chain of one-line helpers that the reader has to jump between.
+- Match the surrounding code's naming and layout, but not its density. Some older code is written as
+  solid blocks, and new code should not copy that.
 - Keep comments short and about the code: no investigation history, tester names or timings.
 - Put a comment above the code it explains, on its own line, not trailing at the end of one.
 
-`.claude/skills/cpp-code/SKILL.md` is the C++ standard for `DLL/`: the Core Guidelines plus the house rules
-that override them here (naming, function size, and what hook and patch code may not do). Read it before
-non-trivial C++ work. The rules in this file win if the two ever disagree.
+A check that enumerates devices, reads each one and decides about it reads best as those steps,
+each in its own function, rather than as one block with the buffer handling and usage comparison
+inline:
+
+```cpp
+// A real device path is a few hundred bytes; anything far larger is a broken reply.
+constexpr DWORD kMaxInterfaceDetailBytes = 64 * 1024;
+
+std::optional<std::wstring> InterfacePath(HDEVINFO devices, SP_DEVICE_INTERFACE_DATA& entry) {
+	DWORD required = 0;
+	const bool sized = !SetupDiGetDeviceInterfaceDetailW(devices, &entry, nullptr, 0, &required, nullptr)
+		&& GetLastError() == ERROR_INSUFFICIENT_BUFFER;
+	const bool plausible = required >= sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W)
+		&& required <= kMaxInterfaceDetailBytes;
+	if (!sized || !plausible)
+		return std::nullopt;
+
+	const auto buffer = std::make_unique<unsigned char[]>(required);
+	auto* detail = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(buffer.get());
+	detail->cbSize = sizeof(*detail);
+	if (!SetupDiGetDeviceInterfaceDetailW(devices, &entry, detail, required, nullptr, nullptr))
+		return std::nullopt;
+
+	const size_t capacity = (required - offsetof(SP_DEVICE_INTERFACE_DETAIL_DATA_W, DevicePath)) / sizeof(wchar_t);
+	const size_t length = wcsnlen_s(detail->DevicePath, capacity);
+	if (length == capacity)
+		return std::nullopt;
+
+	return std::wstring(detail->DevicePath, length);
+}
+
+std::vector<std::wstring> PresentHidPaths() {
+	GUID hidClass{};
+	HidD_GetHidGuid(&hidClass);
+	DeviceInfoSet devices;
+	devices.value = SetupDiGetClassDevsW(&hidClass, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+	if (devices.value == INVALID_HANDLE_VALUE)
+		return {};
+
+	std::vector<std::wstring> paths;
+	SP_DEVICE_INTERFACE_DATA entry{};
+	entry.cbSize = sizeof(entry);
+	for (DWORD index = 0; SetupDiEnumDeviceInterfaces(devices.value, nullptr, &hidClass, index, &entry); ++index) {
+		if (auto path = InterfacePath(devices.value, entry))
+			paths.push_back(std::move(*path));
+	}
+
+	return paths;
+}
+
+bool IsKeyboardOrMouse(const Collection& device) {
+	return device.usageKnown && device.usagePage == 1 && (device.usage == 6 || device.usage == 2);
+}
+
+bool HasKeyboardOrMouseSibling(const Collection& device) {
+	for (const auto& path : PresentHidPaths()) {
+		if (!Sibling(device.path, path))
+			continue;
+
+		Collection sibling{ path };
+		sibling.usageKnown = ReadUsage(path.c_str(), sibling.usagePage, sibling.usage);
+		if (IsKeyboardOrMouse(sibling))
+			return true;
+	}
+
+	return false;
+}
+```
+
+Each function is one step: `InterfacePath` handles the SetupAPI buffer dance for one entry,
+`PresentHidPaths` lists the devices, and `HasKeyboardOrMouseSibling` is the decision, readable
+without opening the others.
+
+`.claude/skills/cpp-code/SKILL.md` holds the C++ house rules for `DLL/`: naming, exceptions, ownership,
+per-frame code, hand-written asm and comments. Read it before non-trivial C++ work. Its
+`references/core-guidelines.md` summarises the general C++ Core Guidelines for looking up a specific
+rule. The rules in this file win if they ever disagree.
 
 ## Commits
 
