@@ -409,9 +409,8 @@ static std::string PathNextToExecutable(const std::string& fileName) {
 }
 
 void SetupLogging() {
-	// Opt-in: only log to file if RSMods_debug.txt already exists (same as before).
+	// Start a fresh RSMods_debug.txt for every boot.
 	const std::string debugLogPath = PathNextToExecutable("RSMods_debug.txt");
-	const bool debugLogPresent = std::ifstream(debugLogPath).good();
 
 	// Debug only. kernel32 and the static CRT, both initialized before DllMain; nothing waits on the console host.
 	if (debug) {
@@ -424,9 +423,7 @@ void SetupLogging() {
 		freopen_s(&streamConsole, "CONOUT$", "w", stdout);
 	}
 
-	if (debugLogPresent) {
-		Logger::GetInstance().InitFile(debugLogPath);
-	}
+	Logger::GetInstance().InitFile(debugLogPath);
 }
 
 static bool IsRunningUnderGame() {
