@@ -26,7 +26,9 @@ namespace Framework {
 		int order = 0;
 		Availability availability = Availability::Active;
 		MenuDrawFn drawFn;
-		bool standaloneWindow = false; // true = drawFn manages its own window; false = rendered as collapsible header in RS Mods window
+		// true = its own window, which Menu.cpp opens as ImGui::Begin(title) around drawFn; false = a collapsing
+		// header in the RS Mods window. Either way drawFn draws contents only.
+		bool standaloneWindow = false;
 		bool playerFacing = false;     // Standalone windows only: shown in release builds too; everything else is a debug tool
 		bool overlay = false;          // Drawn every frame whether the menu is open or not; see RegisterOverlay
 	};
