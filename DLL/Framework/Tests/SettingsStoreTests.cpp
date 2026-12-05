@@ -148,6 +148,20 @@ int main() {
 	Check("Key: unknown is 0", VirtualKeyFromName("VK_NOPE") == 0);
 	Check("Key: empty is 0", VirtualKeyFromName("") == 0);
 
+	using Framework::NameFromVirtualKey;
+	Check("Key name: letter", NameFromVirtualKey(0x41) == "A");
+	Check("Key name: VK name", NameFromVirtualKey(0x2D) == "VK_INSERT");
+	Check("Key name: unknown is empty", NameFromVirtualKey(0x07).empty());
+	Check("Key name: several names give the first", NameFromVirtualKey(0x15) == "VK_HANGUEL");
+
+	bool namesReadBack = true;
+	for (unsigned int code = 0; code < 0x100; ++code) {
+		const auto name = NameFromVirtualKey(code);
+		if (!name.empty() && VirtualKeyFromName(name) != code)
+			namesReadBack = false;
+	}
+	Check("Key name: every name reads back as its code", namesReadBack);
+
 	// Migration reads every declared setting type without changing the INI.
 	{
 		std::vector<SettingDef> migrating = {

@@ -188,4 +188,13 @@ namespace Framework {
 		auto it = keyNames.find(name);
 		return it != keyNames.end() ? it->second : 0u;
 	}
+
+	std::string_view NameFromVirtualKey(unsigned int virtualKey) {
+		for (const auto& [name, code] : keyNames) {
+			if (code == virtualKey)
+				return name;
+		}
+
+		return {};
+	}
 }
