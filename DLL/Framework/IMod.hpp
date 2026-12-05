@@ -39,6 +39,8 @@ namespace Framework {
 		virtual int Priority() const { return 0; }
 
 		virtual void OnInitialize(ModContext&)      {} // Host services are ready; bind commands (ctx.Commands()) and do one-time setup here.
+		// On MainThread when the game window closes. The close waits up to 10 s for every mod's OnShutdown to return,
+		// so finish files here; past that the game exits anyway.
 		virtual void OnShutdown(ModContext&)        {}
 
 		virtual void OnSettingsChanged(ModContext&) {} // Applied AND delivered on MainThread.

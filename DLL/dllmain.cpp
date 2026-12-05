@@ -38,6 +38,29 @@ bool wwiseLogging = false;
 #define _RSMODS_VERSION "RSMODS Version: " RSMODS_BUILD_VERSION_STRING ". DEBUG: " << std::boolalpha << debug << ". Wwise Logs: " << std::boolalpha << wwiseLogging << "."
 #endif
 
+// Mods get this long to finish OnShutdown, e.g. a recorder finalising its file, before the game's close goes on.
+constexpr DWORD kModShutdownWaitMs = 10000;
+
+// Set while MainThread runs its loop, so a close outside it isn't held for nothing.
+static std::atomic_bool g_modsRunning = false;
+
+// Signalled once Registry().Shutdown() has returned.
+static HANDLE ModsShutDownEvent() {
+	static const HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+	return event;
+}
+
+// The game exits soon after its window closes, which ends MainThread wherever it is. Holding the close until the
+// mods have shut down lets each one finish OnShutdown; a hung mod holds it for at most the limit.
+static void WaitForModShutdown() {
+	const HANDLE done = ModsShutDownEvent();
+	if (!g_modsRunning || !done)
+		return;
+
+	if (WaitForSingleObject(done, kModShutdownWaitMs) == WAIT_TIMEOUT)
+		LOG_WARNING("[Framework] Mods were still shutting down after " << kModShutdownWaitMs / 1000 << " s; the game closes anyway" << std::endl);
+}
+
 /// <summary>
 /// Send Midi Data Async. Only used by the MIDI debug menu's send buttons, so opening the port stays off the render thread.
 /// </summary>
@@ -153,6 +176,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 		case WM_CLOSE:
 			GameState::GameClosing = true;
 			Framework::Inbox().Wake();
+			WaitForModShutdown();
 			break;
 		case WM_COPYDATA:
 			Keybindings::UpdateSettingsOnGUIChange(lParam);
@@ -263,6 +287,7 @@ unsigned WINAPI MainThread() {
 	SettingsMenu::Register();
 
 	auto nextModTick = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+	g_modsRunning = true;
 	while (!GameState::GameClosing) {
 		Framework::Inbox().WaitUntil(nextModTick);
 		if (GameState::GameClosing) break;
@@ -297,6 +322,8 @@ unsigned WINAPI MainThread() {
 
 	CrowdControl::StopServer();
 	Framework::Registry().Shutdown();
+	if (const HANDLE done = ModsShutDownEvent())
+		SetEvent(done);
 
 	return 0;
 }

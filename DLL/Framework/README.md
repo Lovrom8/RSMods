@@ -33,6 +33,8 @@ instead of `ModManager` doing it, and adding a mod is adding one `.cpp` rather t
   `DispatchInitialize()`, then each loop `DispatchCommands` on every wake and `Registry().Tick(phase)`
   on the maintenance tick, and `Registry().Shutdown()` after the loop. `InstantiatePending` comes first
   because `InitializeMods` loads settings from the schemas it registers.
+- `WndProc` `WM_CLOSE` - sets `GameClosing`, wakes `MainThread` and waits up to 10 s for `Registry().Shutdown()`
+  to return before the game's own close runs, so every mod's `OnShutdown` finishes before the process exits.
 - `WndProc` `WM_COPYDATA` - `Keybindings::UpdateSettingsOnGUIChange` posts the settings mutation
   as a closure onto the `MainThreadInbox` instead of applying it on the message thread.
 - `WndProc` key messages - snapshot modifiers/repeat state and post a `KeyEvent` to the same
