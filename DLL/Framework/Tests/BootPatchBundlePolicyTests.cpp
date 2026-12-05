@@ -1,4 +1,5 @@
 #include "../BootPatchBundlePolicy.hpp"
+#include "../../Mods/NativeBegin.hpp"
 
 #include <cassert>
 #include <string_view>
@@ -9,6 +10,9 @@ using Framework::BootPatch::DisabledFeatures;
 using Framework::BootPatch::Member;
 
 int main() {
+	assert(NativeBegin::TitleOwnsProfileCompletion(false));
+	assert(!NativeBegin::TitleOwnsProfileCompletion(true));
+
 	assert(BundleFor(Member::SourceSignIn) == Bundle::SignIn);
 	assert(BundleFor(Member::ProfileCompletion) == Bundle::SignIn);
 	assert(BundleFor(Member::ProfileAutoLoad) == Bundle::ProfileAutoLoad);

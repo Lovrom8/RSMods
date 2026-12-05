@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "NativeBegin.hpp"
 #include "BootIntro.hpp"
+#include "../GameState.hpp"
 
 namespace {
 	// Title Tick is slot +0x18. State 0x11 is loaded but hidden, 0x12 input-ready after the transition.
@@ -87,6 +88,33 @@ namespace {
 	uintptr_t defaultInputMode = 0;
 	uintptr_t profileContinuation = 0;
 	bool inputModeOnStack = false;
+
+	uintptr_t pickerCompletionCall = 0;
+	uintptr_t pickerCompletionReturn = 0;
+	uintptr_t pickerCompletionTail = 0;
+
+	bool SkipPickerCompletion() {
+		return NativeBegin::TitleOwnsProfileCompletion(GameState::BootComplete.load());
+	}
+
+	// The title owns boot completion; the picker receives the same profile-loaded message.
+	__declspec(naked) void PickerCompletionThunk() {
+		__asm {
+			pushfd
+			pushad
+			call SkipPickerCompletion
+			test al, al
+			jz nativeCompletion
+			popad
+			popfd
+			jmp dword ptr [pickerCompletionTail]
+		nativeCompletion:
+			popad
+			popfd
+			push dword ptr [pickerCompletionReturn]
+			jmp dword ptr [pickerCompletionCall]
+		}
+	}
 
 	unsigned char PrimaryInputMode() {
 		unsigned char mode = 4;
@@ -258,6 +286,30 @@ void NativeBegin::InstallProfileCompletion() {
 		LOG_WARNING("(PROFILE) Completion unchanged: autosave sites did not match" << std::endl);
 		return;
 	}
+	constexpr unsigned char pickerBytes2022[] = { 0x33, 0xFF, 0xE8, 0x77, 0x9D, 0x1D, 0x00 };
+	constexpr unsigned char pickerBytesLnp[] = { 0x33, 0xFF, 0xE8, 0x57, 0x90, 0x1D, 0x00 };
+	constexpr unsigned char pickerTailBytes[] = { 0x8B, 0x4D, 0x10, 0x85, 0xC9, 0x74, 0x07 };
+	const auto pickerCompletion = GameVersion::CheckedSite("PROFILE",
+		{ "profile picker completion", 0x0068A0E2, 0x0028AE72 },
+		GameVersion::IsLearnAndPlay() ? pickerBytesLnp : pickerBytes2022, nullptr, sizeof(pickerBytes2022));
+	pickerCompletionTail = GameVersion::CheckedSite("PROFILE",
+		{ "profile picker completion tail", 0x0068A1C2, 0x0028AF52 },
+		pickerTailBytes, nullptr, sizeof(pickerTailBytes));
+	if (!pickerCompletion || !pickerCompletionTail) {
+		MemUtil::FailBootPatchBundle();
+		return;
+	}
+
+	// The hooked relative call is replayed from the thunk.
+	int callOffset = 0;
+	if (!MemUtil::TryRead(pickerCompletion + 3, callOffset)) {
+		MemUtil::FailBootPatchBundle();
+		return;
+	}
+	pickerCompletionReturn = pickerCompletion + sizeof(pickerBytes2022);
+	pickerCompletionCall = pickerCompletionReturn + callOffset;
+	MemUtil::PlaceHook(reinterpret_cast<void*>(pickerCompletion + 2),
+		reinterpret_cast<void*>(&PickerCompletionThunk), sizeof(pickerBytes2022) - 2);
 	MemUtil::PlaceHook(reinterpret_cast<void*>(signInFlowCompleteCall),
 		reinterpret_cast<void*>(&CompleteProfileSignIn), sizeof(completeBytes));
 	MemUtil::PlaceHook(reinterpret_cast<void*>(armWarning),
