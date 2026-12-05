@@ -11,6 +11,8 @@
     <!-- stdafx.h is force-included and found through the DLL folder, so a file at any depth shares the
          precompiled header and includes framework headers project-rooted ("Framework/Framework.hpp"). -->
     <ClCompile Include="ExternalMods\*\**\*.cpp" Exclude="$(ExternalModsExclude)">
+      <!-- Objects keep the repo's folders, so a file named like a DLL source (GameVersion.cpp) has its own object. -->
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
       <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <ForcedIncludeFiles>stdafx.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
       <PrecompiledHeader>Use</PrecompiledHeader>
