@@ -337,7 +337,13 @@ Tuning SongTuning::GetTuningAtTuner(bool logFailures) {
 }
 
 /// <returns>Should we Display The Extended Range Colors?</returns>
-bool SongTuning::IsExtendedRangeSong() {
+bool SongTuning::IsExtendedRangeSong(bool* resolved) {
+	if (resolved) *resolved = false;
+	if (!Settings::IsOn(Setting::ExtendedRangeEnabled)) {
+		if (resolved) *resolved = true;
+		return false;
+	}
+
 	uintptr_t addrTimerEnabled = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_timer, Offsets::ptr_timerBaseOffsets);
 
 	// The chain is unreadable outside a song and briefly during a transition, so report each outage
@@ -351,9 +357,6 @@ bool SongTuning::IsExtendedRangeSong() {
 		return false;
 	}
 	reportedPointer = false;
-
-	if (!Settings::IsOn(Setting::ExtendedRangeEnabled))
-		return false;
 
 	auto highestLowest = GetHighestLowestString();
 	int lowestTuning = highestLowest[1];
@@ -386,8 +389,14 @@ bool SongTuning::IsExtendedRangeSong() {
 	}
 	reportedTuning = false;
 
+	// The reference must be readable before the bass fix can be decided.
+	bool referenceResolved = false;
+	const int reference = GetTrueTuning(&referenceResolved);
+	if (!referenceResolved) return false;
+	if (resolved) *resolved = true;
+
 	// Bass below C standard fix (A220 range)
-	if (GetTrueTuning() <= 260)
+	if (reference <= 260)
 		lowestTuning -= 12;
 
 	// Does the user's settings allow us to toggle on drop tunings (ER on B, trigger on C# Drop B)
@@ -407,7 +416,13 @@ bool SongTuning::IsExtendedRangeSong() {
 }
 
 /// <returns>Should we Display The Extended Range Colors In The Tuner?</returns>
-bool SongTuning::IsExtendedRangeTuner() {
+bool SongTuning::IsExtendedRangeTuner(bool* resolved) {
+	if (resolved) *resolved = false;
+	if (!Settings::IsOn(Setting::ExtendedRangeEnabled)) {
+		if (resolved) *resolved = true;
+		return false;
+	}
+
 	uintptr_t addrTuningText = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_tuningText, Offsets::ptr_tuningTextOffsets);
 
 	// Either null or is not in a pre-song tuner, which is the normal case everywhere else, so report
@@ -421,10 +436,6 @@ bool SongTuning::IsExtendedRangeTuner() {
 		return false;
 	}
 	reportedPointer = false;
-
-	// Verify the user actually wants Extended Range enabled.
-	if (!Settings::IsOn(Setting::ExtendedRangeEnabled))
-		return false;
 
 	// Let the reason print only alongside the first report, so a closed tuner doesn't log a pair every retry.
 	static bool reportedTuning = false;
@@ -440,10 +451,15 @@ bool SongTuning::IsExtendedRangeTuner() {
 	}
 	reportedTuning = false;
 
+	bool referenceResolved = false;
+	const int reference = GetTrueTuning(&referenceResolved);
+	if (!referenceResolved) return false;
+	if (resolved) *resolved = true;
+
 	int lowestTuning = tunerSongTuning.lowE;
 
 	// Bass below C standard fix (A220 range)
-	if (GetTrueTuning() <= 260)
+	if (reference <= 260)
 		lowestTuning -= 12;
 
 	bool inDrop = IsSongInDrop(tunerSongTuning);
@@ -610,14 +626,25 @@ bool SongTuning::IsSongInStandard(Tuning tuning) {
 
 /// <returns>True Tuning. ex: A440, A432</returns>
 int SongTuning::GetTrueTuning() {
+	bool resolved = false;
+	const int trueTuning = GetTrueTuning(&resolved);
+	// Callers have always taken 440 as the could-not-read answer.
+	return resolved ? trueTuning : 440;
+}
+
+int SongTuning::GetTrueTuning(bool* resolved) {
+	if (resolved) *resolved = false;
 	float reference = 0;
-	if (GameVersion::IsLearnAndPlay() && ReadLpPitchReference(reference))
+	if (GameVersion::IsLearnAndPlay() && ReadLpPitchReference(reference)) {
+		if (resolved) *resolved = true;
 		return static_cast<int>(floor(reference));
+	}
 	uintptr_t trueTunePointer = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_trueTuning, Offsets::ptr_trueTuningOffsets);
 
 	if (!trueTunePointer) {
 		return 440;
 	}
+	if (resolved) *resolved = true;
 
 	float rawTuningValue = *(float*)trueTunePointer;
 	auto trueTuning = static_cast<int>(floor(rawTuningValue));

@@ -48,6 +48,7 @@ namespace ERMode {
 	inline bool UseEROrColorsInThisSong = false; // If true, ER Mode will toggle on (includes custom colors).
 	inline bool UseERExclusivelyInThisSong = false; // If true, ER Mode will toggle on.
 	inline bool AttemptedERInThisSong = false; // If true, then we are safe to look for the ER variable.
+	inline std::atomic<bool> UseCustomColorsInLesson = false; // Lesson screens use the custom note colours.
 
 	inline int currentOffsetIdx = 0;
 	inline int currColor = 0;

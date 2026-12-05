@@ -2,6 +2,7 @@
 #include "ExtendedRangeMod.hpp"
 #include "Midi.hpp"
 #include "ExtendedRangeMode.hpp"
+#include "../ExtendedRangePolicy.hpp"
 #include "../D3D/D3D.hpp"
 #include "../D3D/D3DHelper.hpp"
 #include "../D3D/D3DHooks.hpp"
@@ -144,8 +145,10 @@ void ExtendedRangeMod::OnInitialize(ModContext& c) {
 
 	// Priority 20: Extended Range / Custom Colors note head, stems, and tail coloring.
 	c.Draw().Register("ExtendedRangeNotes", 20, DrawPath::Both, [](DrawContext& ctx) -> DrawResult {
-		if (!ctx.inSong) return { DrawOutcome::Pass };
-		if (!ERMode::AttemptedERInThisSong || !ERMode::UseEROrColorsInThisSong) return { DrawOutcome::Pass };
+		// Lesson screens draw the same note geometry outside a song.
+		const bool lesson = ERMode::UseCustomColorsInLesson.load(std::memory_order_relaxed);
+		if (!lesson && !ctx.inSong) return { DrawOutcome::Pass };
+		if (!lesson && (!ERMode::AttemptedERInThisSong || !ERMode::UseEROrColorsInThisSong)) return { DrawOutcome::Pass };
 
 		LPDIRECT3DTEXTURE9 tex = NoteTextureForDraw();
 		if (!tex) return { DrawOutcome::Pass };
@@ -209,6 +212,7 @@ void ExtendedRangeMod::OnDisabled(ModContext& c) {
 
 void ExtendedRangeMod::OnShutdown(ModContext& c) {
 	s_active = false;
+	ERMode::UseCustomColorsInLesson.store(false, std::memory_order_relaxed);
 	s_noteTexture.store(NoteTexture::None, std::memory_order_relaxed);
 	c.Draw().RequestTextureRelease(); // The game still renders while it closes; free them on its thread.
 	ERMode::StopRainbowThread();
@@ -235,6 +239,8 @@ void ExtendedRangeMod::OnSongEnter(ModContext& c) {
 	ERMode::AttemptedERInTuner = false;
 	ERMode::UseERInTuner = false;
 	tunerSettleUntil.reset();
+	failedSongReads = 0;
+	failedTunerReads = 0;
 
 	if (ERMode::AttemptedERInThisSong) {
 		UpdateNoteTexture(c);
@@ -255,14 +261,26 @@ void ExtendedRangeMod::OnSongTick(ModContext& c) {
 
 		if (Clock::now() < *songSettleUntil) return; // Still settling - leave the strings alone.
 
+		bool resolved = false;
+		const bool useER = SongTuning::IsExtendedRangeSong(&resolved);
+		const auto outcome = ExtendedRangePolicy::DecideDetection(resolved, resolved ? 0 : ++failedSongReads);
+		if (outcome == ExtendedRangePolicy::DetectionOutcome::Retry) {
+			songSettleUntil = Clock::now() + DetectionRetryTime;
+			return;
+		}
 		songSettleUntil.reset();
+		if (!resolved)
+			LOG_INFO("(ER) Song tuning unreadable after " << failedSongReads << " reads; Extended Range off for this song" << std::endl);
+		failedSongReads = 0;
 
-		ERMode::UseERExclusivelyInThisSong = SongTuning::IsExtendedRangeSong();
+		ERMode::UseERExclusivelyInThisSong = useER;
 		ERMode::UseEROrColorsInThisSong =
 			(c.IsOn(Setting::ExtendedRangeEnabled) && ERMode::UseERExclusivelyInThisSong) ||
 			c.ColorMode() == StringColorMode::Custom ||
 			(c.IsOn(Setting::SeparateNoteColors) && c.NoteColorMode() != NoteColorMode::Default);
 		ERMode::AttemptedERInThisSong = true;
+		if (resolved)
+			LOG_INFO("(ER) Song detection resolved: extendedRange=" << useER << std::endl);
 	}
 
 	GameState::ToggleCB(ERMode::UseERExclusivelyInThisSong);
@@ -271,21 +289,44 @@ void ExtendedRangeMod::OnSongTick(ModContext& c) {
 }
 
 void ExtendedRangeMod::OnMenuTick(ModContext& c) {
+	// Lessons use the menu lifecycle, but draw the same note geometry as songs.
+	const bool lessonColors = GameState::Menus::IsInLessonModes()
+		&& (c.ColorMode() == StringColorMode::Custom
+			|| (c.IsOn(Setting::SeparateNoteColors) && c.NoteColorMode() != NoteColorMode::Default));
+	if (ERMode::UseCustomColorsInLesson.exchange(lessonColors, std::memory_order_relaxed) != lessonColors) {
+		LOG_INFO("(ER) Lesson custom note colours=" << lessonColors << std::endl);
+		UpdateNoteTexture(c);
+	}
+
 	if (GameState::Menus::IsInPreSongTuner()) {
 		if (!ERMode::AttemptedERInTuner) {
 			if (!tunerSettleUntil) tunerSettleUntil = SettleDeadline(c);
 
 			if (Clock::now() < *tunerSettleUntil) return; // Still settling - leave the strings alone.
 
+			bool resolved = false;
+			const bool useER = SongTuning::IsExtendedRangeTuner(&resolved);
+			const auto outcome = ExtendedRangePolicy::DecideDetection(resolved, resolved ? 0 : ++failedTunerReads);
+			if (outcome == ExtendedRangePolicy::DetectionOutcome::Retry) {
+				tunerSettleUntil = Clock::now() + DetectionRetryTime;
+				return;
+			}
 			tunerSettleUntil.reset();
+			if (!resolved)
+				LOG_INFO("(ER) Tuner unreadable after " << failedTunerReads << " reads; Extended Range off for this tuner" << std::endl);
+			failedTunerReads = 0;
+
+			ERMode::UseERInTuner = useER;
 			ERMode::AttemptedERInTuner = true;
-			ERMode::UseERInTuner = SongTuning::IsExtendedRangeTuner();
+			if (resolved)
+				LOG_INFO("(ER) Tuner detection resolved: extendedRange=" << useER << std::endl);
 		}
 	}
 	else {
 		ERMode::AttemptedERInTuner = false;
 		ERMode::UseERInTuner = false;
 		tunerSettleUntil.reset();
+		failedTunerReads = 0;
 	}
 
 	ApplyColors();
@@ -318,7 +359,8 @@ void ExtendedRangeMod::OnSettingsChanged(ModContext& c) {
 }
 
 void ExtendedRangeMod::UpdateNoteTexture(const ModContext& c) {
-	if (!GameState::IsInSong() || !ERMode::AttemptedERInThisSong || !ERMode::UseEROrColorsInThisSong) {
+	const bool lesson = ERMode::UseCustomColorsInLesson.load(std::memory_order_relaxed);
+	if (!lesson && (!GameState::IsInSong() || !ERMode::AttemptedERInThisSong || !ERMode::UseEROrColorsInThisSong)) {
 		s_noteTexture.store(NoteTexture::None, std::memory_order_relaxed);
 		return;
 	}
@@ -353,6 +395,17 @@ LPDIRECT3DTEXTURE9 ExtendedRangeMod::NoteTextureForDraw() noexcept {
 // DoRainbow() launches the rainbow animation on its own thread (it must not block MainThread, which
 // also drains keybind commands, otherwise the effect could never be toggled back off).
 void ExtendedRangeMod::ApplyColors() {
+	// The string table is selected before it is written, including on screens with no note draws.
+	const bool ownsScheme = Settings::IsOn(Setting::ExtendedRangeEnabled)
+		|| Settings::GetStringColorMode() != StringColorMode::Default
+		|| Settings::IsOn(Setting::SeparateNoteColors);
+	const auto choice = ExtendedRangePolicy::ChooseScheme(ownsScheme,
+		ERMode::AttemptedERInThisSong, ERMode::UseERExclusivelyInThisSong,
+		ERMode::AttemptedERInTuner, ERMode::UseERInTuner,
+		ERMode::UseCustomColorsInLesson.load(std::memory_order_relaxed));
+	if (choice != ExtendedRangePolicy::SchemeChoice::Untouched)
+		GameState::ToggleCB(choice == ExtendedRangePolicy::SchemeChoice::Extended);
+
 	if (ERMode::IsRainbowEnabled() || ERMode::IsRainbowNotesEnabled())
 		ERMode::DoRainbow();
 	else

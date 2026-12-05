@@ -51,9 +51,16 @@ private:
 	// until then so nothing is recoloured off half-settled tuning (which is what the Sleep bought).
 	static constexpr std::chrono::milliseconds TuningSettleTime{ 1500 };
 
+	// Wait between reads of a tuning that could not be read yet. The number of reads is bounded by
+	// ExtendedRangePolicy::kMaxFailedReads.
+	static constexpr std::chrono::milliseconds DetectionRetryTime{ 1000 };
+
 	// Set while a detection is pending; cleared once it runs or the phase it belongs to ends.
 	std::optional<Clock::time_point> songSettleUntil;
 	std::optional<Clock::time_point> tunerSettleUntil;
+	// Unreadable tuning reads since the song or tuner began; see ExtendedRangePolicy::DecideDetection.
+	unsigned failedSongReads = 0;
+	unsigned failedTunerReads = 0;
 
 	std::vector<float> textureInputs; // The settings the last regen request was for (MainThread).
 
