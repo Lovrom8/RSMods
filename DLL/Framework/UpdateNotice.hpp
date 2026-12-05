@@ -150,10 +150,12 @@ namespace Framework::UpdateNotice {
 
 	// What the last successful check left in the cache. The tags are kept, never a finished message:
 	// they are compared with the versions installed at that moment, so a player who has since updated
-	// is not told about an update they already have.
+	// is not told about an update they already have. modsRepo is where modsTag came from, so a player
+	// who switches between an official and a custom build is not shown the other build's release.
 	struct CheckRecord {
 		uint64_t checkedAt = 0;
 		uint32_t jitter = 0;
+		std::string modsRepo;
 		std::string modsTag;
 		std::string asioTag;
 	};
@@ -164,19 +166,23 @@ namespace Framework::UpdateNotice {
 		std::vector<unsigned char> out;
 		CacheFile::Put64(out, record.checkedAt);
 		CacheFile::Put32(out, record.jitter);
+		CacheFile::PutBytes(out, record.modsRepo.data(), record.modsRepo.size());
 		CacheFile::PutBytes(out, record.modsTag.data(), record.modsTag.size());
 		CacheFile::PutBytes(out, record.asioTag.data(), record.asioTag.size());
 		return out;
 	}
 
-	// Gives nothing for a short, oversized or trailing-garbage payload.
+	// Gives nothing for a short, oversized or trailing-garbage payload, which includes a record written
+	// before modsRepo was stored.
 	inline std::optional<CheckRecord> DecodeRecord(const std::vector<unsigned char>& bytes) {
 		CacheFile::Reader in{ bytes.data(), bytes.size() };
 		CheckRecord record;
-		if (!in.Get64(record.checkedAt) || !in.Get32(record.jitter) ||
-			!in.GetBytes(record.modsTag, kMaxTagBytes) || !in.GetBytes(record.asioTag, kMaxTagBytes) ||
-			in.Left() != 0 || record.jitter >= kMaxJitterSeconds)
+		const bool read = in.Get64(record.checkedAt) && in.Get32(record.jitter)
+			&& in.GetBytes(record.modsRepo, kMaxTagBytes) && in.GetBytes(record.modsTag, kMaxTagBytes)
+			&& in.GetBytes(record.asioTag, kMaxTagBytes);
+		if (!read || in.Left() != 0 || record.jitter >= kMaxJitterSeconds)
 			return std::nullopt;
+
 		return record;
 	}
 
@@ -193,11 +199,12 @@ namespace Framework::UpdateNotice {
 	}
 
 	// Candidates for the tags against the installed versions. An absent version or an empty tag gives none.
-	inline std::vector<Candidate> FindUpdates(const std::optional<Version>& localMods, std::string_view modsTag,
-		const std::optional<Version>& localAsio, std::string_view asioTag) {
+	// modsName is what the player knows this build as: "RSMods", or a custom build's release repo.
+	inline std::vector<Candidate> FindUpdates(std::string_view modsName, const std::optional<Version>& localMods,
+		std::string_view modsTag, const std::optional<Version>& localAsio, std::string_view asioTag) {
 		std::vector<Candidate> updates;
 		if (localMods && !modsTag.empty()) {
-			if (auto update = CheckTag("RSMods", *localMods, modsTag))
+			if (auto update = CheckTag(std::string(modsName), *localMods, modsTag))
 				updates.push_back(std::move(*update));
 		}
 		if (localAsio && !asioTag.empty()) {

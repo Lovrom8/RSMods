@@ -34,4 +34,24 @@ The build names your mod folders in the DLL's version info ("SpecialBuild"). The
 asks before replacing a custom build; if the player agrees, it renames your manifest to `mods.manifest.json.bak`.
 `-DumpManifest` without `-ManifestPath` and `-VerifyManifest` refuse to run while this folder has mods in it.
 
+## Update notices
+
+A custom build never tells players about RSMods releases, because installing one would replace the build and drop
+your mods. To have the in-game notice and the configurator check your own releases instead, add
+`RSModsRelease.props` at the top of your mod's folder:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <RSModsReleaseRepo>owner/RepoName</RSModsReleaseRepo>
+    <RSModsReleaseVersion>0.3.0</RSModsReleaseVersion>
+  </PropertyGroup>
+</Project>
+```
+
+The repo's latest GitHub release is compared with `RSModsReleaseVersion`, so raise that with every release and
+put the same version in the release tag (`v0.3.0`). The notice names the repo ("RepoName"). The build writes both
+values into the DLL's version info ("PrivateBuild"), where the configurator reads them. Only one mod in a build may
+declare a release repo, and the build fails on a malformed repo or version.
+
 Background: `Framework/docs/plugin-distribution.md`.

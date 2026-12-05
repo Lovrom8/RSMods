@@ -35,4 +35,14 @@ public class ReleaseVersioningTests
         Assert.True(ReleaseVersioning.TryExtractVersion("RSModsInstaller-v1.2.8.4", out Version current));
         Assert.True(newer > current);
     }
+
+    [Theory]
+    [InlineData("0.3.0", "0.3", false)]
+    [InlineData("0.3", "0.3.0", false)]
+    [InlineData("0.3.1", "0.3", true)]
+    [InlineData("1.2.8.4", "1.2.8.5", false)]
+    public void IsNewer_TreatsMissingComponentsAsZero(string release, string installed, bool expected)
+    {
+        Assert.Equal(expected, ReleaseVersioning.IsNewer(Version.Parse(release), Version.Parse(installed)));
+    }
 }

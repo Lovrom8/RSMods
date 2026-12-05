@@ -96,6 +96,9 @@
                         <Button HorizontalAlignment="Left" Command="{Binding LoadLatestReleaseCommand}" Content="Retry" />
                     </StackPanel>
 
+                    <!-- A custom build with no release page of its own -->
+                    <TextBlock Grid.Row="2" Opacity="0.8" TextWrapping="Wrap" IsVisible="{Binding HasNoReleaseSource}" Text="{Binding NoReleaseSource}" />
+
                     <!-- Release notes -->
                     <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" RowSpacing="8" IsVisible="{Binding HasRelease}">
                         <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding ReleaseTitle}" />

@@ -3,6 +3,10 @@
      (see Framework\docs\plugin-distribution.md). The wildcard lives in this imported file because Visual
      Studio rewrites wildcards in the project it edits, and it doesn't edit imports. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- A custom build may name the GitHub repo it is released from (see ExternalMods\README.md), so its update
+       notices point at its own releases. -->
+  <Import Project="ExternalMods\*\RSModsRelease.props" />
+
   <PropertyGroup>
     <!-- A repo's tests have their own main(), so they never go into the DLL. -->
     <ExternalModsExclude>ExternalMods\*\**\Tests\**;ExternalMods\*\**\tests\**</ExternalModsExclude>
@@ -22,7 +26,8 @@
   </ItemGroup>
 
   <!-- Names the external mods in the DLL's version info (Version.rc, "SpecialBuild"), so the installer can tell a
-       custom build from an official one before replacing it. -->
+       custom build from an official one before replacing it, and the declared release repo ("PrivateBuild"), so the
+       configurator checks that repo for updates. -->
   <Target Name="GenerateExternalModsHeader" BeforeTargets="ClCompile;ResourceCompile">
     <ItemGroup>
       <_ExternalModFile Include="@(ClCompile)" Condition="$([System.String]::Copy('%(ClCompile.FullPath)').StartsWith('$(MSBuildThisFileDirectory)ExternalMods\'))">
@@ -32,9 +37,34 @@
     </ItemGroup>
     <PropertyGroup>
       <_ExternalModNames>@(_ExternalModName->Distinct(), ', ')</_ExternalModNames>
-      <_ExternalModsHeader Condition="'$(_ExternalModNames)' != ''">#define RSMODS_EXTERNAL_MODS &quot;$(_ExternalModNames)&quot;</_ExternalModsHeader>
-      <_ExternalModsHeader Condition="'$(_ExternalModNames)' == ''">// No external mods in this build.</_ExternalModsHeader>
     </PropertyGroup>
-    <WriteLinesToFile File="$(IntDir)ExternalModsVersion.h" Lines="$(_ExternalModsHeader)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_ExternalModsHeader Include="#define RSMODS_EXTERNAL_MODS &quot;$(_ExternalModNames)&quot;" Condition="'$(_ExternalModNames)' != ''" />
+      <_ExternalModsHeader Include="// No external mods in this build." Condition="'$(_ExternalModNames)' == ''" />
+    </ItemGroup>
+
+    <!-- The values go into a header and the version info, so they are checked before they get there. -->
+    <ItemGroup>
+      <_ReleaseDeclaration Include="$(MSBuildThisFileDirectory)ExternalMods\*\RSModsRelease.props" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_ReleaseDeclared>false</_ReleaseDeclared>
+      <_ReleaseDeclared Condition="'@(_ReleaseDeclaration)' != ''">true</_ReleaseDeclared>
+      <_ReleaseRepoValid>$([System.Text.RegularExpressions.Regex]::IsMatch('$(RSModsReleaseRepo)', '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'))</_ReleaseRepoValid>
+      <_ReleaseVersionValid>$([System.Text.RegularExpressions.Regex]::IsMatch('$(RSModsReleaseVersion)', '^[0-9]{1,9}(\.[0-9]{1,9}){1,3}$'))</_ReleaseVersionValid>
+    </PropertyGroup>
+    <Error Condition="@(_ReleaseDeclaration->Count()) &gt; 1" Text="More than one external mod declares a release repo (@(_ReleaseDeclaration, ', ')). A build has one release source; keep one RSModsRelease.props." />
+    <Error Condition="$(_ReleaseDeclared) And '$(_ReleaseRepoValid)' != 'True'" Text="RSModsRelease.props: RSModsReleaseRepo must be a GitHub repo as owner/name, not '$(RSModsReleaseRepo)'." />
+    <Error Condition="$(_ReleaseDeclared) And '$(_ReleaseVersionValid)' != 'True'" Text="RSModsRelease.props: RSModsReleaseVersion must be 2 to 4 dotted numbers, as in 0.3.0, not '$(RSModsReleaseVersion)'." />
+    <PropertyGroup Condition="$(_ReleaseDeclared)">
+      <_ReleaseName>$(RSModsReleaseRepo.Substring($([MSBuild]::Add($(RSModsReleaseRepo.IndexOf('/')), 1))))</_ReleaseName>
+    </PropertyGroup>
+    <ItemGroup Condition="$(_ReleaseDeclared)">
+      <_ExternalModsHeader Include="#define RSMODS_RELEASE_REPO &quot;$(RSModsReleaseRepo)&quot;" />
+      <_ExternalModsHeader Include="#define RSMODS_RELEASE_NAME &quot;$(_ReleaseName)&quot;" />
+      <_ExternalModsHeader Include="#define RSMODS_RELEASE_VERSION &quot;$(RSModsReleaseVersion)&quot;" />
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(IntDir)ExternalModsVersion.h" Lines="@(_ExternalModsHeader)" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 </Project>

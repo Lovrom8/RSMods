@@ -33,10 +33,11 @@ internal sealed partial class StatusViewModel : ObservableObject
 
         Version? running = Assembly.GetExecutingAssembly().GetName().Version;
         CurrentVersion = running is null ? null : running.ToString();
-
-        // Fetch once at launch; failures degrade to a quiet retry link rather than blocking the page.
-        _ = LoadLatestReleaseAsync();
     }
+
+    // The installed DLL decides which releases to check, so the fetch waits for the folder startup resolves.
+    // Fetched once; failures degrade to a quiet retry link rather than blocking the page.
+    partial void OnRocksmithFolderChanged(string? value) => _ = LoadLatestReleaseAsync();
 
     [ObservableProperty]
     private string _statusMessage = "Resolving your Rocksmith 2014 install…";
@@ -98,11 +99,11 @@ internal sealed partial class StatusViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsUpToDate))]
     private bool _updateAvailable;
 
-    /// <summary>The running build's version, e.g. "1.2.8.4".</summary>
+    /// <summary>The installed build's version, e.g. "1.2.8.4", or a custom build's own release version.</summary>
     [ObservableProperty]
     private string? _currentVersion;
 
-    /// <summary>True once the release is known and it is not newer than the running build.</summary>
+    /// <summary>True once the release is known and it is not newer than the installed build.</summary>
     public bool IsUpToDate => HasRelease && !UpdateAvailable;
 
     [ObservableProperty]
@@ -110,6 +111,13 @@ internal sealed partial class StatusViewModel : ObservableObject
     private string? _releaseError;
 
     public bool HasReleaseError => !string.IsNullOrEmpty(ReleaseError);
+
+    /// <summary>Set instead of a release when the installed custom build names no releases to check.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoReleaseSource))]
+    private string? _noReleaseSource;
+
+    public bool HasNoReleaseSource => !string.IsNullOrEmpty(NoReleaseSource);
 
     [ObservableProperty]
     private string? _releaseTitle;
@@ -194,11 +202,23 @@ internal sealed partial class StatusViewModel : ObservableObject
         if (IsLoadingRelease)
             return;
 
+        // A custom build is updated from its own releases, or from none: an official release would drop its mods.
+        Version running = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
+        ReleaseSource? source = InstalledBuild.Releases(RocksmithFolder, running);
+        if (source is null)
+        {
+            HasRelease = false;
+            NoReleaseSource = "This is a custom RSMods build that names no release page, so RSMods can't check it for updates. Get updates from whoever made the build.";
+            return;
+        }
+
+        CurrentVersion = source.Version.ToString();
+
         IsLoadingRelease = true;
         ReleaseError = null;
         try
         {
-            ReleaseInfo release = await _releases.GetLatestReleaseAsync();
+            ReleaseInfo release = await _releases.GetLatestReleaseAsync(source.Repo);
 
             ReleaseTitle = release.Title;
             ReleaseVersion = release.TagName;
@@ -207,13 +227,11 @@ internal sealed partial class StatusViewModel : ObservableObject
             ReleaseUrl = release.HtmlUrl;
             HasRelease = true;
 
-            // The badge shows only when the published release is strictly newer than this build; if the
+            // The badge shows only when the published release is strictly newer than the installed build; if the
             // tag has no parseable version we stay quiet rather than nagging.
-            Version? running = Assembly.GetExecutingAssembly().GetName().Version;
             UpdateAvailable =
-                running is not null
-                && ReleaseVersioning.TryExtractVersion(release.TagName, out Version latest)
-                && latest > running;
+                ReleaseVersioning.TryExtractVersion(release.TagName, out Version latest)
+                && ReleaseVersioning.IsNewer(latest, source.Version);
         }
         catch (Exception)
         {

@@ -4,6 +4,7 @@
 #include <winhttp.h>
 
 #include "../Version.h"
+#include "ExternalModsVersion.h"
 #include "../Framework/UpdateNotice.hpp"
 #include "CacheStore.hpp"
 #include "EnumerationDrain.hpp"
@@ -20,7 +21,27 @@ namespace Notice = Framework::UpdateNotice;
 namespace {
 	constexpr char kEnabled[] = "UpdateNoticeEnabled";
 
-	constexpr wchar_t kRsModsPath[] = L"/repos/Lovrom8/RSMods/releases/latest";
+	// Where this build's own releases are published, the name the player knows them by, and the version
+	// they are compared with.
+	struct ReleaseSource {
+		const char* repo;
+		const wchar_t* path;
+		const char* name;
+		const char* version;
+	};
+
+	// A custom build that names no release repo of its own (DLL/ExternalMods/README.md) checks none:
+	// an official release would replace it and drop its mods.
+#if defined(RSMODS_RELEASE_REPO)
+	constexpr std::optional<ReleaseSource> kOwnRelease = ReleaseSource{ RSMODS_RELEASE_REPO,
+		L"/repos/" RSMODS_RELEASE_REPO L"/releases/latest", RSMODS_RELEASE_NAME, RSMODS_RELEASE_VERSION };
+#elif defined(RSMODS_EXTERNAL_MODS)
+	constexpr std::optional<ReleaseSource> kOwnRelease = std::nullopt;
+#else
+	constexpr std::optional<ReleaseSource> kOwnRelease = ReleaseSource{ "Lovrom8/RSMods",
+		L"/repos/Lovrom8/RSMods/releases/latest", "RSMods", RSMODS_VERSION_STRING };
+#endif
+
 	constexpr wchar_t kRsAsioPath[] = L"/repos/mdias/rs_asio/releases/latest";
 
 	// RS_ASIO is loaded through avrt.dll about 7 s after launch; leave margin before asking it.
@@ -58,6 +79,15 @@ namespace {
 		return std::chrono::milliseconds((end.QuadPart - start.QuadPart) / 10000);
 	}
 
+	// Null when this build checks no releases of its own.
+	std::optional<Notice::Version> LocalModsVersion() {
+		return kOwnRelease ? Notice::ParseVersion(kOwnRelease->version) : std::nullopt;
+	}
+
+	std::string OwnReleaseRepo() {
+		return kOwnRelease ? kOwnRelease->repo : "";
+	}
+
 	// Null when RS_ASIO is absent or predates the export.
 	std::optional<Notice::Version> LocalRsAsioVersion() {
 		const HMODULE module = GetModuleHandleA("RS_ASIO.dll");
@@ -81,7 +111,13 @@ namespace {
 		std::vector<unsigned char> bytes;
 		if (!RSModsCache::Shared().Take(Framework::CacheFile::kUpdateCheck, bytes))
 			return std::nullopt;
-		return Notice::DecodeRecord(bytes);
+
+		// A check of another build's releases says nothing about this one's.
+		auto record = Notice::DecodeRecord(bytes);
+		if (record && record->modsRepo != OwnReleaseRepo())
+			return std::nullopt;
+
+		return record;
 	}
 
 	// Per install and kept in the record, so one install keeps its slot from month to month.
@@ -194,11 +230,11 @@ void UpdateNoticeMod::Worker() {
 	try {
 		// Fail-silent: the fetch returns nothing on any network, HTTP or parse problem.
 		const auto stored = LoadRecord();
-		const auto localMods = Notice::ParseVersion(RSMODS_VERSION_STRING);
+		const auto localMods = LocalModsVersion();
 
 		std::optional<std::string> modsTag;
 		if (localMods)
-			modsTag = FetchLatestTag(kRsModsPath);
+			modsTag = FetchLatestTag(kOwnRelease->path);
 
 		const auto age = ProcessAge();
 		if (age < kRsAsioReadyAfter && !WaitFor(kRsAsioReadyAfter - age))
@@ -211,17 +247,20 @@ void UpdateNoticeMod::Worker() {
 		// A failed fetch keeps what was stored for that component.
 		Notice::CheckRecord record;
 		record.jitter = stored ? stored->jitter : NewJitter();
+		record.modsRepo = OwnReleaseRepo();
 		record.modsTag = modsTag ? *modsTag : (stored ? stored->modsTag : std::string());
 		record.asioTag = asioTag ? *asioTag : (stored ? stored->asioTag : std::string());
 
-		// Only a fetched RSMods tag counts as a check; otherwise the next launch tries again.
-		if (modsTag) {
+		// Only a fetched tag for this build counts as a check, so the next launch tries again. A build that
+		// checks no releases of its own has nothing to wait for.
+		const bool modsUnreachable = localMods && !modsTag;
+		if (!modsUnreachable) {
 			record.checkedAt = NowSeconds();
 			DWORD error = 0;
 			if (!RSModsCache::Shared().Save(Framework::CacheFile::kUpdateCheck, Notice::EncodeRecord(record), error))
 				LOG_INFO("(UPDATE NOTICE) could not store the check, error " << error << std::endl);
 		}
-		LOG_INFO("(UPDATE NOTICE) checked GitHub" << (modsTag ? "" : ", RSMods release not reachable") << std::endl);
+		LOG_INFO("(UPDATE NOTICE) checked GitHub" << (modsUnreachable ? ", this build's release not reachable" : "") << std::endl);
 		Publish(record.modsTag, record.asioTag);
 	}
 	catch (const std::exception& e) {
@@ -233,8 +272,8 @@ void UpdateNoticeMod::Worker() {
 }
 
 void UpdateNoticeMod::Publish(const std::string& rsModsTag, const std::string& rsAsioTag) {
-	const auto updates = Notice::FindUpdates(Notice::ParseVersion(RSMODS_VERSION_STRING), rsModsTag,
-		LocalRsAsioVersion(), rsAsioTag);
+	const char* modsName = kOwnRelease ? kOwnRelease->name : "";
+	const auto updates = Notice::FindUpdates(modsName, LocalModsVersion(), rsModsTag, LocalRsAsioVersion(), rsAsioTag);
 	const std::string text = Notice::BuildBody(updates);
 	LOG_INFO("(UPDATE NOTICE) " << updates.size() << " update(s) found" << std::endl);
 	if (text.empty())

@@ -75,12 +75,19 @@ int main() {
 	CheckRecord record;
 	record.checkedAt = 1700000000;
 	record.jitter = 3 * 24 * 60 * 60;
+	record.modsRepo = "Lovrom8/RSMods";
 	record.modsTag = "RSModsInstaller-v1.2.9.0_OnCommit";
 	record.asioTag = "";
 	const auto encoded = EncodeRecord(record);
 	const auto decoded = DecodeRecord(encoded);
 	Check(decoded && decoded->checkedAt == record.checkedAt && decoded->jitter == record.jitter &&
-		decoded->modsTag == record.modsTag && decoded->asioTag.empty(), "record round trip");
+		decoded->modsRepo == record.modsRepo && decoded->modsTag == record.modsTag && decoded->asioTag.empty(),
+		"record round trip");
+	CheckRecord withoutRepo = record;
+	withoutRepo.modsRepo.clear();
+	auto older = EncodeRecord(withoutRepo);
+	older.erase(older.begin() + 12, older.begin() + 16);
+	Check(!DecodeRecord(older), "record from before the repo was stored rejected");
 	auto truncated = encoded;
 	truncated.pop_back();
 	Check(!DecodeRecord(truncated), "truncated record rejected");
@@ -105,10 +112,12 @@ int main() {
 
 	const std::optional<Version> localMods = Version{ 1, 2, 8, 4 };
 	const std::optional<Version> localAsio = Version{ 0, 7, 5, 0 };
-	Check(FindUpdates(localMods, "RSModsInstaller-v1.2.9.0_OnCommit", localAsio, "v0.7.5").size() == 1, "stored tags: one update");
-	Check(FindUpdates(localMods, "RSModsInstaller-v1.2.9.0_OnCommit", localAsio, "v0.7.6").size() == 2, "stored tags: two updates");
-	Check(FindUpdates(Version{ 1, 2, 9, 0 }, "RSModsInstaller-v1.2.9.0_OnCommit", localAsio, "").empty(), "installed since: no claim");
-	Check(FindUpdates(localMods, "", std::nullopt, "v0.7.6").empty(), "empty tag and absent RS_ASIO give none");
+	Check(FindUpdates("RSMods", localMods, "RSModsInstaller-v1.2.9.0_OnCommit", localAsio, "v0.7.5").size() == 1, "stored tags: one update");
+	Check(FindUpdates("RSMods", localMods, "RSModsInstaller-v1.2.9.0_OnCommit", localAsio, "v0.7.6").size() == 2, "stored tags: two updates");
+	Check(FindUpdates("RSMods", Version{ 1, 2, 9, 0 }, "RSModsInstaller-v1.2.9.0_OnCommit", localAsio, "").empty(), "installed since: no claim");
+	Check(FindUpdates("RSMods", localMods, "", std::nullopt, "v0.7.6").empty(), "empty tag and absent RS_ASIO give none");
+	const auto custom = FindUpdates("RocksmithAudioBridge", Version{ 0, 3, 0, 0 }, "v0.4.0", std::nullopt, "");
+	Check(custom.size() == 1 && custom[0].name == "RocksmithAudioBridge", "custom build: named by its repo");
 
 	if (failures == 0)
 		std::cout << "Update notice checks ALL PASS\n";

@@ -22,6 +22,13 @@ namespace RSMods.Core.Update
             Match match = VersionPattern.Match(text);
             return match.Success && Version.TryParse(match.Value, out version);
         }
+
+        /// <summary>True when the release is strictly newer. Missing components count as 0, so 0.3 and 0.3.0 are equal.</summary>
+        public static bool IsNewer(Version release, Version installed) =>
+            Padded(release) > Padded(installed);
+
+        private static Version Padded(Version version) =>
+            new(version.Major, version.Minor, Math.Max(version.Build, 0), Math.Max(version.Revision, 0));
     }
 
     /// <summary>The latest published release as shown on the Home tab.</summary>
@@ -39,24 +46,24 @@ namespace RSMods.Core.Update
 
     public interface IGitHubReleaseService
     {
-        Task<ReleaseInfo> GetLatestReleaseAsync(CancellationToken cancellationToken = default);
+        /// <param name="repo">The GitHub repo as owner/name.</param>
+        Task<ReleaseInfo> GetLatestReleaseAsync(string repo, CancellationToken cancellationToken = default);
     }
 
-    /// <summary>Reads the newest RSMods release from the public GitHub API. No auth: subject to GitHub's
-    /// unauthenticated rate limit, which is ample for a once-per-launch check.</summary>
+    /// <summary>Reads a repo's newest release from the public GitHub API: RSMods', or a custom build's own. No auth:
+    /// subject to GitHub's unauthenticated rate limit, which is ample for a once-per-launch check.</summary>
     public sealed class GitHubReleaseService : IGitHubReleaseService
     {
-        // "latest" excludes drafts and pre-releases, matching what users actually download.
-        private const string LatestReleaseEndpoint = "https://api.github.com/repos/Lovrom8/RSMods/releases/latest";
-
         private readonly HttpClient _httpClient;
 
         public GitHubReleaseService(HttpClient httpClient) =>
             _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
 
-        public async Task<ReleaseInfo> GetLatestReleaseAsync(CancellationToken cancellationToken = default)
+        public async Task<ReleaseInfo> GetLatestReleaseAsync(string repo, CancellationToken cancellationToken = default)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseEndpoint);
+            // "latest" excludes drafts and pre-releases, matching what users actually download.
+            string endpoint = $"https://api.github.com/repos/{repo}/releases/latest";
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             // GitHub rejects requests without a User-Agent; the Accept header pins the v3 JSON schema.
             request.Headers.UserAgent.ParseAdd("RSMods-Configurator");
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
