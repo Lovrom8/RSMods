@@ -13,11 +13,13 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- stdafx.h is force-included and found through the DLL folder, so a file at any depth shares the
-         precompiled header and includes framework headers project-rooted ("Framework/Framework.hpp"). -->
+         precompiled header and includes framework headers project-rooted ("Framework/Framework.hpp"). The mod's
+         own repo folder comes after the DLL folder, so it includes its headers repo-rooted ("Audio/AsioTap.hpp")
+         and none of them can stand in for a DLL header of the same name. -->
     <ClCompile Include="ExternalMods\*\**\*.cpp" Exclude="$(ExternalModsExclude)">
       <!-- Objects keep the repo's folders, so a file named like a DLL source (GameVersion.cpp) has its own object. -->
       <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
-      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);$(MSBuildThisFileDirectory)$([System.Text.RegularExpressions.Regex]::Match('%(RelativeDir)', '^ExternalMods[\\/][^\\/]+[\\/]').Value);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <ForcedIncludeFiles>stdafx.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>

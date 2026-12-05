@@ -14,6 +14,8 @@ Everything in this folder except this file is git-ignored. `DLL/ExternalMods.tar
 
 - Don't include `stdafx.h`: it's force-included. Include framework and game headers from the `DLL` folder,
   e.g. `#include "Framework/Framework.hpp"`, `#include "MemUtil.hpp"`.
+- Include your own headers from your repo's folder, e.g. `#include "Audio/AsioTap.hpp"`. The DLL folder is
+  searched first, so a header named like one of the DLL's (`MemUtil.hpp`) needs its folder in the path.
 - The mod is an ordinary `IMod` with a `ModRegistrar` (`Framework/README.md`, "Adding a mod"). It compiles
   against the framework source, so a breaking framework change fails in your build, not at runtime.
 - Prefix setting keys with the mod's name; every mod shares one key space.
