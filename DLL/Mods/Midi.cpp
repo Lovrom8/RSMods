@@ -32,20 +32,6 @@ namespace Midi {
 	unsigned int NumberOfInPorts;
 
 	/// <summary>
-	/// Startup MIDI processing
-	/// </summary>
-	void InitMidi() {
-		try {
-			// Try to init a Midi in device.
-			RtMidiIn midiin;
-			LOG_INFO("Starting MIDI" << std::endl);
-		}
-		catch (RtMidiError& error) {
-			LOG_ERROR("(MIDI) " << error.getMessage() << std::endl);
-		}
-	}
-
-	/// <summary>
 	/// Get all MIDI devices connected.
 	/// </summary>
 	void GetMidiDeviceNames() {
@@ -313,7 +299,6 @@ namespace Midi {
 	/// <param name="alternativeChannel"> - Channel to use over the default. Mainly used for software pedals.</param>
 	/// <returns>Message was sent or not.</returns>
 	bool SendProgramChange(char programChange, char alternativeChannel) {
-		auto midiout = std::make_unique<RtMidiOut>();
 		std::vector<unsigned char> message;
 
 		char channel = alternativeChannel == kUnusedMidiSelector ? selectedPedal.PC_Channel : alternativeChannel; // If we want to bypass the PC channel (mainly for software pedals) then alternative channel won't be default.
@@ -323,6 +308,8 @@ namespace Midi {
 			LOG_ERROR("(MIDI) SendPC: DUMMY PEDAL" << std::endl);
 			return false;
 		}
+
+		auto midiout = std::make_unique<RtMidiOut>();
 
 		// Check available ports.
 		NumberOfOutPorts = midiOutGetNumDevs();

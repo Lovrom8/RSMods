@@ -1,7 +1,6 @@
 #include "stdafx.h"
 #include <array>
 #include "ModManager.hpp"
-#include "Mods/Midi.hpp"
 
 namespace Setting = Settings::Setting;
 
@@ -191,7 +190,6 @@ namespace ModManager {
 		UpdateSettings();
 		ERMode::Initialize();
 		GUI();
-		Midi::InitMidi();
 		SongTuning::InstallTunerHook();
 		Enumeration::HookEnumerationService();
 

@@ -10,7 +10,6 @@
 namespace Midi {
 	constexpr char kUnusedMidiSelector = static_cast<char>(-1);
 
-	void InitMidi();
 	void AutomateTuning(); // Call once the song's tuning has settled; MidiMod waits for that.
 	bool BeginTuningInTuner(); // False when there's nothing to wait for: already attempted, or the pedal can't drop tune.
 	bool TryTuningInTuner(bool lastTry); // False while the tuner has no tuning yet and lastTry is false; MidiMod retries.
