@@ -124,6 +124,11 @@ int main() {
 
 		const HudBand tl = Framework::AnchorBand(HudAnchor::TopLeft, full);
 		Check("TopLeft matches legacy band", tl.left == legacy(w / 96.0f) && tl.top == legacy(h / 54.0f));
+
+		const HudBand br = Framework::AnchorBand(HudAnchor::BottomRight, full);
+		Check("BottomRight mirrors TopRight from the bottom edge", br.left == tr.left && br.right == tr.right
+			&& br.upward && br.bottom == legacy(h - h / 54.0f) && br.align == HudAlign::Right);
+		Check("top anchors stack downward", !tr.upward && !tl.upward);
 	}
 
 	// A confined area shifts every band by its left edge and scales by its width.

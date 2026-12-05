@@ -14,6 +14,8 @@ namespace Framework {
 		TopTuning,
 		HighwayLeft,
 		MenuBanner,
+		// Stacks upward from the bottom edge.
+		BottomRight,
 	};
 
 	// Copyable snapshot published from the MainThread; the render thread reads copies only,
@@ -42,12 +44,15 @@ namespace Framework {
 		float height = 0.0f;
 	};
 
-	// Where an anchor's stack starts: text is aligned between left and right, first line at top.
+	// Where an anchor's stack starts: text is aligned between left and right. The first line's top is at top, or,
+	// for an upward stack, its bottom is at bottom and later lines go above it.
 	struct HudBand {
 		float left = 0.0f;
 		float right = 0.0f;
 		float top = 0.0f;
 		HudAlign align = HudAlign::Left;
+		bool upward = false;
+		float bottom = 0.0f;
 	};
 
 	// Pure layout math, shared by the overlay and the tests.

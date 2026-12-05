@@ -24,10 +24,11 @@ code off the render thread entirely, publishing is a **push snapshot**, not a pu
   `HudElement::owner` is an opaque key that is **never dereferenced** on the render thread — so there is
   no lifetime coupling to the mod object.
 
-Anchors (`TopLeft`, `TopCenter`, `TopRight`, `TopTuning`, `HighwayLeft`, `MenuBanner`) resolve to a
+Anchors (`TopLeft`, `TopCenter`, `TopRight`, `TopTuning`, `HighwayLeft`, `MenuBanner`, `BottomRight`) resolve to a
 stack position from the live display size on the render side, so mods stay out of pixel math and text
 lands in the same spot at every resolution. The insets match the old hand-written overlays (TopLeft =
-volume popup + mixer, TopRight = song timer, TopCenter = RR speed, and so on). Multiple elements at one anchor stack in `order` — see *Stacked
+volume popup + mixer, TopRight = song timer, TopCenter = RR speed, and so on). `BottomRight` mirrors
+TopRight's inset from the bottom edge and stacks upward, so its lowest `order` sits at the bottom. Multiple elements at one anchor stack in `order` — see *Stacked
 anchors* below.
 
 ## Lifecycle

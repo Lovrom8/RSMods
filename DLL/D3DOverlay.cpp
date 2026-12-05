@@ -89,7 +89,7 @@ void GameOverlay::DrawImGuiHud() {
 	for (const PreparedLine& line : g_prepared) {
 		if (!haveAnchor || line.anchor != anchor) {
 			band = Framework::AnchorBand(line.anchor, area);
-			cursorY = band.top;
+			cursorY = band.upward ? band.bottom : band.top;
 			anchor = line.anchor;
 			haveAnchor = true;
 		}
@@ -117,7 +117,13 @@ void GameOverlay::DrawImGuiHud() {
 			step = (std::max)(defaultStep, extent.y + 2.0f * gap);
 		}
 
+		// An upward stack takes each line's slot above the previous one.
+		if (band.upward)
+			cursorY -= step;
+
 		dl->AddText(font, sizePx, ImVec2(x, cursorY), line.color, line.text.c_str());
-		cursorY += step;
+
+		if (!band.upward)
+			cursorY += step;
 	}
 }
