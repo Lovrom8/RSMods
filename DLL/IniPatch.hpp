@@ -108,4 +108,34 @@ namespace IniPatch {
 		out += "[" + std::string(section) + "]" + std::string(newline) + entry;
 		return out;
 	}
+
+	// Drops every active line of the key, with its line break, from every copy of the section. Commented-out
+	// copies stay, like the GUI's own removal; a missing key or section leaves the text as it was.
+	inline std::string RemoveValue(std::string_view text, std::string_view section, std::string_view key) {
+		using namespace Detail;
+
+		std::string out;
+		out.reserve(text.size());
+
+		bool inSection = false;
+		for (size_t pos = 0; pos < text.size(); ) {
+			size_t lineEnd = text.find('\n', pos);
+			if (lineEnd == std::string_view::npos) lineEnd = text.size();
+			const size_t next = lineEnd < text.size() ? lineEnd + 1 : lineEnd;
+			const size_t contentEnd = lineEnd > pos && text[lineEnd - 1] == '\r' ? lineEnd - 1 : lineEnd;
+			const std::string_view line = text.substr(pos, contentEnd - pos);
+			const std::string_view whole = text.substr(pos, next - pos);
+			pos = next;
+
+			const auto name = SectionName(Trim(line));
+			if (name)
+				inSection = EqualsNoCase(*name, section);
+
+			const bool isKey = inSection && !name && ValueStart(line, key);
+			if (!isKey)
+				out += whole;
+		}
+
+		return out;
+	}
 }

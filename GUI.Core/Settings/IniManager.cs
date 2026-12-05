@@ -522,17 +522,37 @@ namespace RSMods
         {
             lock (_gate)
             {
-                if (_data.TryGetValue(section, out var sec) && sec.Remove(key))
-                {
-                    foreach (var block in _blocks)
-                    {
-                        if (string.Equals(block.Name, section, StringComparison.OrdinalIgnoreCase))
-                            block.Lines.RemoveAll(l => !l.Commented && string.Equals(l.Key, key, StringComparison.OrdinalIgnoreCase));
-                    }
+                if (RemoveLines(section, key))
                     MarkChanged();
-                }
-                _shownDefaults.Remove(ShownDefaultId(section, key));
             }
+        }
+
+        /// <summary>
+        /// Deletes a key the game already dropped (a setting cleared in its in-game settings window): the next
+        /// <see cref="Save"/> writes it, but it doesn't count as a change the game has to reload.
+        /// </summary>
+        public void RemoveKeyFromGame(string section, string key)
+        {
+            lock (_gate)
+            {
+                if (RemoveLines(section, key))
+                    MarkFileOutOfDate();
+            }
+        }
+
+        // Under _gate. True when the key had active lines.
+        private bool RemoveLines(string section, string key)
+        {
+            _shownDefaults.Remove(ShownDefaultId(section, key));
+            if (!_data.TryGetValue(section, out var sec) || !sec.Remove(key))
+                return false;
+
+            foreach (var block in _blocks)
+            {
+                if (string.Equals(block.Name, section, StringComparison.OrdinalIgnoreCase))
+                    block.Lines.RemoveAll(l => !l.Commented && string.Equals(l.Key, key, StringComparison.OrdinalIgnoreCase));
+            }
+            return true;
         }
 
         /// <summary>

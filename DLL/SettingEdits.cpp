@@ -55,6 +55,15 @@ namespace SettingEdits {
 			return isInt ? std::to_string(Settings::GetModSetting(key)) : Settings::ReturnSettingValue(key);
 		}
 
+		// What the game reads once the key's line is gone: the same default SettingsStore::Load falls back to.
+		std::string DeclaredDefault(const std::string& key, bool isInt) {
+			const Framework::SettingDef* decl = Framework::SettingsSchema().Find(key);
+			if (!decl)
+				return {};
+
+			return isInt ? std::to_string(decl->GetIntDefault()) : decl->def;
+		}
+
 		std::string FullIniPath() {
 			char buffer[MAX_PATH];
 			const DWORD length = GetFullPathNameA(kIniFile, MAX_PATH, buffer, nullptr);
@@ -72,15 +81,16 @@ namespace SettingEdits {
 			return found;
 		}
 
-		// The reverse of the GUI's WM_COPYDATA messages: "set\n<ini path>\n<key>\n<section>\n<name>\n<value>",
-		// answered 1 once the value is in the GUI's settings (it saves on its own thread). The path lets a GUI set up
-		// for another game folder decline. No marked window means no GUI.
+		// The reverse of the GUI's WM_COPYDATA messages: "set\n<ini path>\n<key>\n<section>\n<name>\n<value>", or
+		// "remove\n<ini path>\n<key>\n<section>\n<name>", answered 1 once the GUI's settings have it (it saves on its
+		// own thread). The path lets a GUI set up for another game folder decline. No marked window means no GUI.
 		bool SendToGui(const Edit& edit, const std::string& iniPath) {
 			const HWND gui = FindGuiWindow();
 			if (!gui)
 				return false;
 
-			const std::string message = "set\n" + iniPath + "\n" + edit.key + "\n" + edit.section + "\n" + edit.name + "\n" + edit.value;
+			const std::string target = iniPath + "\n" + edit.key + "\n" + edit.section + "\n" + edit.name;
+			const std::string message = edit.remove ? "remove\n" + target : "set\n" + target + "\n" + edit.value;
 			COPYDATASTRUCT data{ kSettingEditData, static_cast<DWORD>(message.size() + 1), const_cast<char*>(message.c_str()) };
 			DWORD_PTR result = 0;
 			return SendMessageTimeoutA(gui, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data),
@@ -122,8 +132,12 @@ namespace SettingEdits {
 		// Written whole and swapped in, so the game's own rereads never see a half-written file.
 		void PatchIniFile(const std::vector<Edit>& edits) {
 			std::string text = ReadIniFile();
-			for (const auto& edit : edits)
-				text = IniPatch::SetValue(text, edit.section, edit.name, edit.value);
+			for (const auto& edit : edits) {
+				if (edit.remove)
+					text = IniPatch::RemoveValue(text, edit.section, edit.name);
+				else
+					text = IniPatch::SetValue(text, edit.section, edit.name, edit.value);
+			}
 
 			WriteTemporaryFile(text);
 
@@ -180,6 +194,9 @@ namespace SettingEdits {
 	}
 
 	void Apply(Edit edit) {
+		if (edit.remove)
+			edit.value = DeclaredDefault(edit.key, edit.isInt);
+
 		Framework::Registry().EnqueueSettingsUpdate([key = edit.key, value = edit.value, isInt = edit.isInt] {
 			SetInMemory(key, value, isInt);
 		});

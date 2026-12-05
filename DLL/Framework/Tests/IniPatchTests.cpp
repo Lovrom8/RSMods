@@ -72,6 +72,23 @@ int main() {
 		SetValue("[A]\nK=old\n", "A", "K", ""),
 		"[A]\nK=\n");
 
+	using IniPatch::RemoveValue;
+	Check("removes the key's line, other lines untouched",
+		RemoveValue("[S]\nA=1\nK=2\nB=3\n[T]\nK=4\n", "S", "K"),
+		"[S]\nA=1\nB=3\n[T]\nK=4\n");
+
+	Check("removes every active copy in every copy of the section, keeps CRLF and comments",
+		RemoveValue("[s]\r\n;K=old\r\nk = 1\r\n[S]\r\nK=2\r\n", "S", "K"),
+		"[s]\r\n;K=old\r\n[S]\r\n");
+
+	Check("removes a last line without a line break",
+		RemoveValue("[S]\nA=1\nK=2", "S", "K"),
+		"[S]\nA=1\n");
+
+	Check("missing key or section leaves the text alone",
+		RemoveValue("[S]\nA=1\n", "T", "A"),
+		"[S]\nA=1\n");
+
 	std::cout << "IniPatch tests complete with " << g_failures << " failures.\n";
 	return g_failures == 0 ? 0 : 1;
 }

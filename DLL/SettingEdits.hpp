@@ -16,15 +16,18 @@ namespace SettingEdits {
 		std::string key;      // In-code key, which the GUI's fields are keyed by too
 		std::string section;  // Bare INI section name
 		std::string name;     // INI key
-		std::string value;    // As the INI stores it
+		std::string value;    // As the INI stores it; ignored when removing
 		std::string label;    // For the status line
 		bool isInt = false;   // Int settings live in customSettings, the rest in modSettings
+		// Deletes the INI line instead, so the setting goes back to its declared default (empty if undeclared).
+		// While the GUI owns the file it writes that default back, as it does for every setting.
+		bool remove = false;
 	};
 
 	// Any thread; returns at once.
 	void Apply(Edit edit);
 
-	// The edit's value while it's pending, for the menu to show instead of what the game had a moment ago.
+	// The edit's value while it's pending (a removal's is the default), for the menu to show instead of what the game had a moment ago.
 	std::optional<std::string> PendingValue(const std::string& key);
 
 	// MainThread, straight after RSMods.ini is reread.
