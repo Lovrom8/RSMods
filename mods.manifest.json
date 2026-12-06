@@ -693,6 +693,161 @@
     "entryTitle": "Display Current Accuracy"
   },
   {
+    "key": "FpsCounterEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FpsCounterEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Show FPS Counter",
+    "hint": "Shows frame rate and selected readouts in the chosen screen corner.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "FpsCounterMod",
+    "entry": "FpsCounterEnabled",
+    "heading": "On-Screen Info",
+    "entryTitle": "Show FPS Counter"
+  },
+  {
+    "key": "FpsCounterFrameTime",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FpsCounterFrameTime"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "FPS Counter: frame time (ms)",
+    "hint": "Adds average frame time in milliseconds.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "FpsCounterEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "FpsCounterMod",
+    "entry": "FpsCounterEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "FpsCounterLongestFrame",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FpsCounterLongestFrame"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "FPS Counter: longest frame (ms)",
+    "hint": "Adds the longest frame of the last second in milliseconds.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "FpsCounterEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "FpsCounterMod",
+    "entry": "FpsCounterEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "FpsCounterBootTime",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FpsCounterBootTime"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Show Boot Time (s)",
+    "hint": "Shows seconds from launch until the main menu. Works with or without the FPS counter.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "FpsCounterMod",
+    "entry": "FpsCounterBootTime",
+    "heading": "On-Screen Info",
+    "entryTitle": "Show Boot Time (s)"
+  },
+  {
+    "key": "FpsCounterUptime",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FpsCounterUptime"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Show Time Since Launch (s)",
+    "hint": "Shows live seconds since the game process started. Works with or without the FPS counter.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "FpsCounterMod",
+    "entry": "FpsCounterUptime",
+    "heading": "On-Screen Info",
+    "entryTitle": "Show Time Since Launch (s)"
+  },
+  {
+    "key": "FpsCounterCorner",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FpsCounterCorner"
+    },
+    "type": "Enum",
+    "default": "top left",
+    "label": "FPS Counter: corner",
+    "hint": "Screen corner for the FPS counter and time readouts.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [
+      "top left",
+      "top right",
+      "bottom left",
+      "bottom right"
+    ],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "FpsCounterMod",
+    "entry": "FpsCounterCorner",
+    "heading": "On-Screen Info",
+    "entryTitle": "FPS Counter: corner"
+  },
+  {
     "key": "ShowSongTimerEnabled",
     "ini": {
       "section": "Toggle Switches",

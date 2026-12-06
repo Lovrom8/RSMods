@@ -330,6 +330,9 @@
     <ClCompile Include="Mods\ShowSongTimerMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\FpsCounterMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\SongAccuracyMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -600,6 +603,8 @@
     <ClInclude Include="Mods\ScreenShotScoresMod.hpp" />
     <ClInclude Include="Mods\ShowCurrentNoteMod.hpp" />
     <ClInclude Include="Mods\ShowSongTimerMod.hpp" />
+    <ClInclude Include="Mods\FpsCounterMod.hpp" />
+    <ClInclude Include="Mods\FpsCounterReadout.hpp" />
     <ClInclude Include="Mods\SongAccuracyMod.hpp" />
     <ClInclude Include="Mods\SongPreviewsMod.hpp" />
     <ClInclude Include="Mods\TrueTuning.hpp" />
