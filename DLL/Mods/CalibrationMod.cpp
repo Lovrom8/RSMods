@@ -470,7 +470,7 @@ namespace {
 		floor.write = (floor.write + 1) % floor.samples.size();
 		floor.count = (std::min)(floor.count + 1, floor.samples.size());
 		const auto measurement = CalibrationPolicy::MeasureFloor(floor.samples, floor.count);
-		floor.base = measurement.baseDb;
+		floor.base = measurement.medianDb;
 		floor.jitter = measurement.jitterDb;
 		floor.ready = true;
 		StoreFloat(g_floorBits, floor.base);

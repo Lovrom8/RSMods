@@ -524,6 +524,9 @@
     <ClInclude Include="Mods\CalibrationMod.hpp" />
     <ClInclude Include="DottedSlider.hpp" />
     <ClInclude Include="CalibrationPolicy.hpp" />
+    <ClInclude Include="InputTrimPolicy.hpp" />
+    <ClInclude Include="NoiseGatePolicy.hpp" />
+    <ClInclude Include="InstrumentPolicy.hpp" />
     <ClInclude Include="Mods\CollectColors.hpp" />
     <ClInclude Include="Mods\CustomHighwayColorsMod.hpp" />
     <ClInclude Include="Mods\CustomSongTitles.hpp" />

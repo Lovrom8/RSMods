@@ -715,6 +715,9 @@
     </ClInclude>
     <ClInclude Include="DottedSlider.hpp" />
     <ClInclude Include="CalibrationPolicy.hpp" />
+    <ClInclude Include="InputTrimPolicy.hpp" />
+    <ClInclude Include="NoiseGatePolicy.hpp" />
+    <ClInclude Include="InstrumentPolicy.hpp" />
     <ClInclude Include="Mods\CollectColors.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
