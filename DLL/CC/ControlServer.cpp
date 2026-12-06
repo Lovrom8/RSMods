@@ -13,6 +13,7 @@
 #include "CCEffect.hpp"
 #include "CCEffectList.hpp"
 #include "CCEnums.hpp"
+#include "ControlServerStartupPolicy.hpp"
 
 #include "../D3D/D3DHooks.hpp"
 #include "../SitePatchGroup.hpp"
@@ -32,7 +33,10 @@ namespace CrowdControl {
 		std::jthread connectionThread;
 		std::jthread effectThread;
 		std::jthread objectUpdateThread;
-		// StartServer installs this once from MainThread; the effect threads never touch the group.
+		std::atomic<bool> connectedServicesRequested{};
+		std::atomic<bool> connectedServicesPending{};
+		std::atomic<bool> serverStopping{};
+		// Patch ownership stays on MainThread while the effect threads run.
 		SitePatch::PatchedSiteGroup scrollSpeedPatch("CROWD CONTROL");
 
 		SiteDescriptor<3> ScrollSpeedSite(const char* name, std::uintptr_t address) {
@@ -211,7 +215,10 @@ namespace CrowdControl {
 			return;
 		}
 
-		LOG_INFO("Connected to crowd control" << std::endl);
+		const bool servicesAlreadyRequested = connectedServicesRequested.exchange(true, std::memory_order_acq_rel);
+		const auto action = StartupPolicy::OnConnectionResult(true, servicesAlreadyRequested);
+		if (action == StartupPolicy::Action::StartConnectedServices)
+			connectedServicesPending.store(true, std::memory_order_release);
 
 		//Do client loop
 		ClientLoop(stop, socket);
@@ -304,6 +311,24 @@ namespace CrowdControl {
 		}
 	}
 
+	void StartConnectedServicesIfReady() {
+		const bool startRequested = connectedServicesPending.exchange(false, std::memory_order_acq_rel);
+		const bool stopping = serverStopping.load(std::memory_order_acquire);
+		if (!startRequested || stopping)
+			return;
+
+		effectThread = std::jthread(EffectRunThread);
+		objectUpdateThread = std::jthread(ObjectUtilUpdateThread);
+
+		const auto lessThan = ScrollSpeedSite("scroll-speed less-than",
+			Offsets::patch_scrollSpeedLTTarget.GetValue());
+		const auto greaterThan = ScrollSpeedSite("scroll-speed greater-than",
+			Offsets::patch_scrollSpeedGTTarget.GetValue());
+		scrollSpeedPatch.Install("Scroll-speed patches", SitePatch::ReadSite, lessThan, greaterThan);
+
+		LOG_INFO("(CROWD CONTROL) Client connected; effects started" << std::endl);
+	}
+
 	/// <summary>
 	/// Drops the current connection, if any, and connects again. Called from the game's window thread when the client
 	/// asks, so it only flags the connection thread instead of restarting it.
@@ -324,27 +349,38 @@ namespace CrowdControl {
 	void StartServer() {
 		if (connectionThread.joinable()) return;
 
-		connectionThread = std::jthread(CrowdControlThread);
-		effectThread = std::jthread(EffectRunThread);
-		objectUpdateThread = std::jthread(ObjectUtilUpdateThread);
-
-		const auto lessThan = ScrollSpeedSite("scroll-speed less-than", Offsets::patch_scrollSpeedLTTarget.GetValue());
-		const auto greaterThan = ScrollSpeedSite("scroll-speed greater-than", Offsets::patch_scrollSpeedGTTarget.GetValue());
-		scrollSpeedPatch.Install("Scroll-speed patches", SitePatch::ReadSite, lessThan, greaterThan);
+		serverStopping.store(false, std::memory_order_release);
+		connectedServicesRequested.store(false, std::memory_order_release);
+		connectedServicesPending.store(false, std::memory_order_release);
+		if (StartupPolicy::OnServerStart() == StartupPolicy::Action::StartConnection) {
+			connectionThread = std::jthread(CrowdControlThread);
+		}
 	}
 
 	void StopServer() {
-		connectionThread.request_stop();
-		effectThread.request_stop();
-		objectUpdateThread.request_stop();
+		serverStopping.store(true, std::memory_order_release);
+		connectedServicesPending.store(false, std::memory_order_release);
+		if (connectionThread.joinable())
+			connectionThread.request_stop();
+		if (effectThread.joinable())
+			effectThread.request_stop();
+		if (objectUpdateThread.joinable())
+			objectUpdateThread.request_stop();
 
 		// request_stop() cannot interrupt a blocking recv(), so close the socket as well.
 		CloseActiveSocket();
 		wake.notify_all();
 
-		if (connectionThread.joinable()) connectionThread.join();
-		if (effectThread.joinable()) effectThread.join();
-		if (objectUpdateThread.joinable()) objectUpdateThread.join();
+		if (connectionThread.joinable())
+			connectionThread.join();
+		if (effectThread.joinable())
+			effectThread.join();
+		if (objectUpdateThread.joinable())
+			objectUpdateThread.join();
+
+		if (scrollSpeedPatch.NeedsLifetime()) {
+			scrollSpeedPatch.Restore("Scroll-speed patches restored");
+		}
 	}
 
 	namespace Structs {

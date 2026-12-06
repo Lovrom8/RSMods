@@ -228,6 +228,7 @@ namespace ModManager {
 	/// </summary>
 	void HandlePostGameLoadedMods()
 	{
+		CrowdControl::StartConnectedServicesIfReady();
 		GameState::currentMenu = GameState::GetCurrentMenu(); // This loads without checking if memory is safe... This can cause crashes if used when GameLoaded is false.
 		GameState::LessonMode = GameState::Menus::IsInLessonModes();
 

@@ -458,6 +458,7 @@
     <ClInclude Include="CC\CCEffectList.hpp" />
     <ClInclude Include="CC\CCEnums.hpp" />
     <ClInclude Include="CC\CCStructs.hpp" />
+    <ClInclude Include="CC\ControlServerStartupPolicy.hpp" />
     <ClInclude Include="CC\Effects\BigNoteheadEffect.hpp" />
     <ClInclude Include="CC\CCEffect.hpp" />
     <ClInclude Include="CC\ControlServer.hpp" />
