@@ -2,6 +2,7 @@
 #include "CalibrationMod.hpp"
 
 #include "../CalibrationPolicy.hpp"
+#include "../LnpSites.hpp"
 #include "../DottedSlider.hpp"
 #include "../Framework/InstructionPatch.hpp"
 #include "../LnpSites.hpp"
@@ -171,6 +172,141 @@ namespace {
 		std::atomic<std::uint32_t> notQuiet{};
 	};
 	std::array<PlayerOverlay, 2> g_overlay{};
+	// The x87 comparison reads this four-byte float directly for the process lifetime.
+	alignas(4) std::atomic<float> g_sustainHoldPosition{ 35.0f };
+	static_assert(sizeof(g_sustainHoldPosition) == sizeof(float));
+	static_assert(std::atomic<float>::is_always_lock_free);
+	using SustainHoldBytes = std::array<unsigned char, 6>;
+
+	struct SustainHoldSite {
+		const char* name;
+		std::uintptr_t address;
+		SustainHoldBytes expected{};
+		SustainHoldBytes replacement{};
+	};
+
+	constexpr SustainHoldBytes kSustainHoldExpected{ 0xDC, 0x1D, 0xA0, 0x43, 0x22, 0x01 };
+	// These 2022 sites clear the tracked note when the detector is quiet.
+	constexpr std::array<SustainHoldSite, 2> kSustainHoldSites{{
+		{ "Method2", 0x004E0EDF, kSustainHoldExpected, {} },
+		{ "RunCalc", 0x004DE420, kSustainHoldExpected, {} },
+	}};
+	std::unique_ptr<MemUtil::PreparedPatchSet> g_sustainHoldPatches;
+
+	std::string FormatSustainHoldBytes(const SustainHoldBytes& bytes) {
+		std::ostringstream text;
+		text << std::uppercase << std::hex << std::setfill('0');
+		for (std::size_t i = 0; i < bytes.size(); ++i) {
+			if (i)
+				text << ' ';
+			text << std::setw(2) << static_cast<unsigned int>(bytes[i]);
+		}
+		return text.str();
+	}
+
+	void LogSustainHoldSite(const SustainHoldSite& site, bool applied, const char* reason,
+		bool foundReadable, const SustainHoldBytes& found) {
+		std::ostringstream text;
+		text << "(SUSTAIN HOLD) " << site.name << " 0x" << std::uppercase << std::hex
+			<< site.address << std::dec << (applied ? " applied" : " refused") << " found="
+			<< (foundReadable ? FormatSustainHoldBytes(found) : "unavailable");
+		if (applied)
+			text << " replacement=" << FormatSustainHoldBytes(site.replacement);
+		else
+			text << " expected=" << FormatSustainHoldBytes(site.expected);
+		if (reason && reason[0])
+			text << " reason=" << reason;
+		if (applied)
+			LOG_INFO(text.str() << std::endl);
+		else
+			LOG_WARNING(text.str() << std::endl);
+	}
+
+	void LogSustainHoldRefusal(const std::array<SustainHoldSite, 2>& sites, const char* reason) {
+		for (const SustainHoldSite& site : sites) {
+			SustainHoldBytes found{};
+			const bool readable = MemUtil::TryRead(site.address, found);
+			LogSustainHoldSite(site, false, reason, readable, found);
+		}
+	}
+
+	void InstallSustainHoldComparison() {
+		auto sites = kSustainHoldSites;
+		const auto build = GameVersion::Current();
+		if (build != Framework::GameVersion::Build::September2022
+			&& build != Framework::GameVersion::Build::LearnAndPlayDec2024) {
+			const char* buildName = Framework::GameVersion::BuildName(build);
+			for (const SustainHoldSite& site : sites)
+				LogSustainHoldSite(site, false, buildName, false, {});
+			return;
+		}
+
+		if (build == Framework::GameVersion::Build::LearnAndPlayDec2024) {
+			const auto base = static_cast<std::uint32_t>(Offsets::baseHandle);
+			const std::array spans{ LnpSites::kSustainHoldMethod2, LnpSites::kSustainHoldRunCalc };
+			std::vector<unsigned char> expected;
+			for (std::size_t i = 0; i < sites.size(); ++i) {
+				if (!LnpSites::Expand(spans[i].bytes, base, expected)
+					|| expected.size() != sites[i].expected.size())
+					return;
+				sites[i].address = Offsets::baseHandle + spans[i].rva;
+				std::copy(expected.begin(), expected.end(), sites[i].expected.begin());
+			}
+			if (!LnpSites::Expand(LnpSites::kSustainHold50.bytes, base, expected)
+				|| !MemUtil::MatchesBytes(Offsets::baseHandle + LnpSites::kSustainHold50.rva, expected)) {
+				LogSustainHoldRefusal(sites, "constant mismatch");
+				return;
+			}
+		}
+
+		const auto replacement = CalibrationPolicy::SustainComparison(
+			static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&g_sustainHoldPosition)));
+		for (auto& site : sites)
+			site.replacement = replacement;
+
+		std::array<SustainHoldBytes, kSustainHoldSites.size()> found{};
+		std::array<bool, kSustainHoldSites.size()> readable{};
+		bool sitesMatch = true;
+		for (std::size_t i = 0; i < kSustainHoldSites.size(); ++i) {
+			readable[i] = MemUtil::TryRead(sites[i].address, found[i]);
+			sitesMatch = sitesMatch && readable[i] && found[i] == sites[i].expected;
+		}
+
+		if (!sitesMatch) {
+			for (std::size_t i = 0; i < kSustainHoldSites.size(); ++i)
+				LogSustainHoldSite(sites[i], false, "preflight mismatch", readable[i], found[i]);
+			return;
+		}
+
+		std::array<MemUtil::PreparedPatchRequest, kSustainHoldSites.size()> requests{};
+		for (std::size_t i = 0; i < kSustainHoldSites.size(); ++i) {
+			auto& request = requests[i];
+			request.address = reinterpret_cast<LPVOID>(sites[i].address);
+			request.kind = MemUtil::PreparedPatchKind::Bytes;
+			request.expectedBytes = sites[i].expected;
+			request.replacementBytes = sites[i].replacement;
+			request.length = kSustainHoldExpected.size();
+		}
+
+		auto patches = std::make_unique<MemUtil::PreparedPatchSet>();
+		if (!patches->Prepare(requests)) {
+			LogSustainHoldRefusal(sites, "prepare failed");
+			return;
+		}
+
+		const MemUtil::PatchResult result = patches->Commit();
+		if (result != MemUtil::PatchResult::Installed) {
+			LogSustainHoldRefusal(sites, "commit failed");
+			if (result == MemUtil::PatchResult::RollbackIncomplete)
+				g_sustainHoldPatches = std::move(patches);
+			return;
+		}
+
+		g_sustainHoldPatches = std::move(patches);
+		for (std::size_t i = 0; i < kSustainHoldSites.size(); ++i)
+			LogSustainHoldSite(sites[i], true, nullptr, true, found[i]);
+	}
+
 	std::uintptr_t g_rmsContinue = 0x004DE8B6;
 	std::uintptr_t g_rmsClamp = 0x01224848;
 	std::uintptr_t g_detectorGlobal = 0x0135F57C;
@@ -1161,6 +1297,10 @@ namespace {
 			|| status == LevelStatus::TurnUp || status == LevelStatus::TurnDown
 			|| status == LevelStatus::Clipping;
 	}
+}
+
+void CalibrationMod::InstallSustainHold() {
+	InstallSustainHoldComparison();
 }
 
 SettingDefs CalibrationMod::Settings() const {

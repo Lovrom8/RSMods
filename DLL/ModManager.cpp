@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <array>
 #include "ModManager.hpp"
+#include "Mods/CalibrationMod.hpp"
 
 namespace Setting = Settings::Setting;
 
@@ -185,6 +186,7 @@ namespace ModManager {
 		BugPrevention::FixModifyingFunctions();
 		ApplyAlwaysOnBugPrevention();
 		QualityOfLife::LowerNoteDetectionFloor(); // Before note detection starts
+		CalibrationMod::InstallSustainHold();
 		QualityOfLife::RetryFastLoadUponSoftLock(); // Before the first menu loads
 		Settings::Initialize();
 		UpdateSettings();

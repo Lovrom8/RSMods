@@ -85,10 +85,32 @@ namespace LnpSites {
 	inline constexpr Span kInvalidInputTreeEmpty = { 0x5701C6, "85 C0 8B C7 78 02 8B C6 5F 5E 5B 8B E5 5D C2 08 00" };
 	inline constexpr Span kCalibrationSampleCount = { 0x1EADF1, "8B 54 24 10 89 93 88 07 00 00 D9 6C 24 0E 85 C9 74 07 8B 01 8B 50 08 FF D2" };
 
+	inline constexpr Span kSustainHoldMethod2 = { 0x0E1B6F, "DC 1D @E25C38" };
+	inline constexpr Span kSustainHoldRunCalc = { 0x0DF0B0, "DC 1D @E25C38" };
+	inline constexpr Span kSustainHold50 = { 0xE25C38, "00 00 00 00 00 00 49 40" };
+
+	// Noise gate: the profile float reader (cdecl player, key, float* -> AL), the guitar class
+	// resolver (player in ECX), the RTPC writer (string in EAX, float on the stack), and the
+	// detector chain root +0x10/+0x14 -> +0x4 DSP whose +0xCE8 float is the live level.
+	inline constexpr Span kGateProfileFloatReader = { 0x462020, "55 8B EC 83 EC 08 A1 @F614CC 53 56 57 50 8B" };
+	inline constexpr Span kGateGuitarClass = { 0x195620, "55 8B EC 83 E4 F8 83 EC 1C A1 @E5C240 33 C4" };
+	inline constexpr Span kGateRtpcWriter = { 0x3CF5C0, "55 8B EC 51 57 8B F8 A1 @F58654 85 C0 0F 84" };
+	inline constexpr Span kGateDetectorChain = { 0x0EA5B2, "A1 @F6057C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @F6057C 8B 41 14 85 C0 74 D8 8B 40 04" };
+	inline constexpr Span kGateDetectorLevel = { 0x0E9AC9, "D8 99 E8 0C 00 00" };
+
 	inline constexpr Span kCalibrationRms = { 0x0DF53D, "D9 05 @E260E0 83 C4 04" };
 	inline constexpr Span kCalibrationMuteP1 = { 0x19327C, "E8 1F 3B F5 FF" };
 	inline constexpr Span kCalibrationMuteP2 = { 0x1939AB, "E8 F0 33 F5 FF" };
 	inline constexpr Span kCalibrationBeginInput = { 0x1EF8F0, "E8 1B 9B FF FF" };
+	inline constexpr Span kCaptureInputList = { 0x843850, "33 C0 8D 8A 14 02 00 00 57 8D A4 24 00 00 00 00 80 79 FC 00 74 07 8B 39 39 77 0C 74 10 40 81 C1 14 02 00 00 83 F8 0A 7C E7 33 C0 5F C3 69 C0 14 02 00 00 8D 44 10 04 5F C3" };
+	inline constexpr Span kCaptureInputActive = { 0x843983, "8B 88 10 02 00 00 85 C9 74 18 80 79 13 00 74 12 8B 01 D9 45 0C 8B 50 08 51 D9 1C 24 FF D2" };
+	inline constexpr Span kCaptureInputName = { 0x845370, "8D 81 64 40 00 00 C3" };
+	inline constexpr Span kCaptureGainWriter = { 0x8453A0, "55 8B EC 56 8B F1 8B 8E 48 40 00 00 B8 F0 D8 FF FF 85 C9 74 0F 6A 01 8D 45 08 50 51 E8 1F D0 22 00 83 C4 0C" };
+	inline constexpr Span kCaptureEndpointVolume = { 0xA723EA, "83 B8 FC 01 00 00 00 74 40 83 7D 10 00 8B 80 FC 01 00 00 8B 55 0C 8B 08 75 12 52 50 8B 41 24 FF D0 85 C0 74 20 B8 FE D8 FF FF 5D C3 D9 02 6A 00 51 D9 1C 24 50 8B 41 1C FF D0" };
+	inline constexpr Span kCaptureModeRead = { 0x1E9410, "55 8B EC 8B 8C 91 0C 03 00 00" };
+	inline constexpr Span kCaptureModeTable = { 0x1E9427, "39 0C B5 @F587B0" };
+	inline constexpr Span kCaptureRegistry = { 0xEB40E, "8B 42 34 B9 @F8C2D8 FF D0" };
+	inline constexpr Span kCaptureVtable = { 0x844D3C, "C7 06 @E22FC0" };
 
 	// Calibration hooks cover both gain paths, their hold timers, the second pass, and floor writers.
 	inline constexpr Span kCalibrationGainRamp = { 0x1EE124, "E8 47 10 00 00" };

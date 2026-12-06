@@ -10,6 +10,7 @@ class CalibrationMod : public Framework::IMod {
 public:
 	MOD_ID(CalibrationMod)
 
+	static void InstallSustainHold();
 	Framework::SettingDefs Settings() const override;
 	bool IsEnabled(const Framework::ModContext& c) const override;
 	void OnInitialize(Framework::ModContext& c) override;

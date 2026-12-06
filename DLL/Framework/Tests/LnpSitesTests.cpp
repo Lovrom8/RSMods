@@ -40,8 +40,12 @@ int main() {
 		kSongListTickSlot, kSongListTick, kSongListRefreshFlagRead,
 		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
+		kSustainHoldMethod2, kSustainHoldRunCalc, kSustainHold50,
+		kGateProfileFloatReader, kGateGuitarClass, kGateRtpcWriter, kGateDetectorChain, kGateDetectorLevel,
 		kCalibrationRms, kCalibrationMuteP1, kCalibrationMuteP2,
 		kCalibrationBeginInput,
+		kCaptureInputList, kCaptureInputActive, kCaptureInputName, kCaptureGainWriter,
+		kCaptureEndpointVolume, kCaptureModeRead, kCaptureModeTable, kCaptureRegistry, kCaptureVtable,
 		kCalibrationGainRamp, kCalibrationGainPrompt,
 		kCalibrationEnableRamp, kCalibrationEnablePrompt, kCalibrationRampTimer,
 		kCalibrationPromptTimer, kCalibrationIntensity, kCalibrationFloorSample,
@@ -56,6 +60,34 @@ int main() {
 	Check(Expand(kDirectInputCallbackArgument.bytes, 0x00A30000, out) && out.size() == 20
 		&& out[1] == 0x60 && out[2] == 0x0E && out[3] == 0x23 && out[4] == 0x01,
 		"DirectInput callback operand follows the live LP base");
+
+	for (const uint32_t base : { 0x001D0000u, 0x00710000u }) {
+		Check(Expand(kCaptureModeTable.bytes, base, out) && out == std::vector<unsigned char>{
+			0x39, 0x0C, 0xB5, static_cast<unsigned char>((base + 0xF587B0u) & 0xff),
+			static_cast<unsigned char>(((base + 0xF587B0u) >> 8) & 0xff),
+			static_cast<unsigned char>(((base + 0xF587B0u) >> 16) & 0xff),
+			static_cast<unsigned char>(((base + 0xF587B0u) >> 24) & 0xff) }, "capture table relocates");
+		Check(Expand(kCaptureRegistry.bytes, base, out) && out.size() == 10
+			&& out[4] == static_cast<unsigned char>(base + 0xF8C2D8u)
+			&& out[5] == static_cast<unsigned char>((base + 0xF8C2D8u) >> 8)
+			&& out[6] == static_cast<unsigned char>((base + 0xF8C2D8u) >> 16)
+			&& out[7] == static_cast<unsigned char>((base + 0xF8C2D8u) >> 24), "registry relocates");
+		Check(Expand(kGateRtpcWriter.bytes, base, out) && out.size() == 16
+			&& out[8] == static_cast<unsigned char>(base + 0xF58654u)
+			&& out[11] == static_cast<unsigned char>((base + 0xF58654u) >> 24), "gate RTPC writer relocates");
+		Check(Expand(kGateDetectorChain.bytes, base, out) && out.size() == 31
+			&& out[1] == static_cast<unsigned char>(base + 0xF6057Cu)
+			&& out[17] == static_cast<unsigned char>(base + 0xF6057Cu), "gate detector chain relocates both roots");
+		Check(Expand(kCaptureVtable.bytes, base, out) && out.size() == 6
+			&& out[2] == static_cast<unsigned char>(base + 0xE22FC0u)
+			&& out[3] == static_cast<unsigned char>((base + 0xE22FC0u) >> 8)
+			&& out[4] == static_cast<unsigned char>((base + 0xE22FC0u) >> 16)
+			&& out[5] == static_cast<unsigned char>((base + 0xE22FC0u) >> 24), "vtable relocates");
+		Check(Expand(kSustainHoldMethod2.bytes, base, out) && out.size() == 6
+			&& out[0] == 0xDC && out[1] == 0x1D, "sustain sites compare a double before patching");
+		const auto expected = out;
+		Check(Expand(kSustainHoldRunCalc.bytes, base, out) && out == expected, "both sustain sites use the same constant");
+	}
 
 	// The table's eight pointers are the natives, in order.
 	Check(Expand(kVfsTable.bytes, 0, out) && out.size() == 32, "VFS table size");
