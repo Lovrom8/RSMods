@@ -1,35 +1,48 @@
 # Measured input calibration
 
-Replaces the game's guesswork in the calibration screen with measurements, on the September 2022 build
-and on Learn & Play (December 2024). On by default (`CalibrationModEnabled`).
+Measured calibration supports September 2022 and Learn & Play (December 2024).
+Enable `CalibrationModEnabled` to use it. It is off by default.
 
 ## Input level
 
-- Calibration starts from your stored gain, or from the game's default 17% when none is stored or the
-  stored value sits at a limit.
-- A pass is accepted once the level has stayed inside -25 to -20 dBFS for 1.5 seconds. Short dips only
-  slow it down; clipping starts it over.
-- With RS_ASIO the gain stays at 100% and your interface knob sets the level; the panel tells you to turn
-  it up or down.
-- A stored gain of 100% is left alone at startup unless `FixClampedInputGain` is turned on.
+- The game steers gain only for a known WASAPI input. ASIO and unknown inputs use
+  manual gain. Set the level on your interface when the panel asks.
+- Automatic gain starts from the stored gain, or 17% if no usable gain is stored.
+- A pass needs 1.5 seconds inside the -26 to -17 dBFS detector window. Every input
+  uses a 50 ms detector peak hold. Short dips drain progress slowly; clips pause it.
+- Clips come from raw capture sample peaks before trim. The warning stays visible
+  for two seconds. A clipped pass stores no trim.
+- A clean pass can store a fixed trim from -12 to +6 dB. Makeup gain is limited by
+  the loudest raw sample. Trim applies once per fresh Player 1 capture packet.
 
 ## Noise floor
 
-- Measured while you mute the strings, from quiet input only. A reading above -88 dBFS is not a noise
-  floor (a string still sounding, or an interface too noisy to play cleanly): the panel says NOT QUIET
-  and the measurement starts over.
-- The mute step waits until it has 1.5 seconds of quiet after a 1 second settle, and gives up after
-  8 seconds. If it never gets quiet, nothing is saved and your previous floor is kept.
-- The saved floor is the measured floor plus its jitter plus your offset. `CalibrationNoiseFloorOffsetDb`
-  (-12 to +12 dB, default 0) can also be dragged on the calibration screen: lower it if sustains cut off
-  early, raise it if noise gets through.
-- In two-player calibration each player has their own panel and their own offset. Player 2's setting is
-  `CalibrationNoiseFloorOffsetDbP2`.
+- Each mute step waits for the level to stop falling for 250 ms, or for a one-second
+  settle, then measures a full three-second window with at least 16 readings.
+- Input above -60 dBFS restarts the window. After eight seconds the step may finish;
+  if no valid window exists, the previous saved floor is kept.
+- Steady noise uses `max(P95, P99) + 1 dB`. Jitter above 3 dB uses
+  `min(P99, P95 + 2 dB)`. The selected offset is then applied.
+- Player 2 has a separate panel and `CalibrationNoiseFloorOffsetDbP2` offset.
 
-## Flow
+## Instruments and gate
 
-- The game's second "mute the strings" step is skipped, because the floor is already measured.
-- The screen closes one second after the last pass instead of two.
-- A results panel shows the saved input, gain and noise floor for 10 seconds.
+The Path/Input panel stores calibrations by instrument and pickup position.
+Changing between 3-way and 5-way switches preserves every calibration. A piezo has
+one fixed position and its own saved key.
 
-Every patch checks the game code it changes first; if anything differs, calibration is left stock.
+The gate closes at the noise-derived threshold. GUARD raises its opening threshold;
+SENS can raise it further relative to the accepted level. DECAY holds it open after
+the level falls. These controls remain owned by `CalibrationModEnabled`.
+
+Learn & Play supports the measured flow, capture tap, gate and sustain hold.
+Its instrument panel keeps the source's read-only instrument controls.
+
+## Results
+
+The screen closes one second after completion. The results popup shows the saved
+floor, accepted level, trim, range and headroom for ten seconds. Turn off
+`CalibrationShowResults` to hide it.
+
+Every patch checks its expected game bytes. A mismatch leaves the affected feature
+unavailable. Unknown executables receive no patches.

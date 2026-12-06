@@ -3,6 +3,7 @@
 #include "ProfileAutoLoadMod.hpp"
 
 #include "../CalibrationPolicy.hpp"
+#include "../CalibrationSettings.hpp"
 #include "../NoiseGatePolicy.hpp"
 #include "../DottedSlider.hpp"
 #include "../Framework/InstructionPatch.hpp"
@@ -35,7 +36,6 @@ using Framework::SettingDef;
 using Framework::SettingDefs;
 
 namespace {
-	constexpr char kResultsPopup[] = "CalibrationShowResults";
 	constexpr char kEnabled[] = "CalibrationModEnabled";
 	constexpr char kOffset[] = "CalibrationNoiseFloorOffsetDb";
 	constexpr char kOffsetP2[] = "CalibrationNoiseFloorOffsetDbP2";
@@ -51,7 +51,6 @@ namespace {
 	std::uintptr_t kGetNormalizedMicGain = 0x00866E10;
 	std::uintptr_t kPlaySoundRTPC = 0x007CEA30;
 	std::uintptr_t kRampTimerReturn = 0x005ED654;
-	std::uintptr_t kPromptTimerReturn = 0x005ED815;
 	std::uintptr_t kRampGainReturn = 0x005ED669;
 	constexpr std::size_t kFloorSampleCapacity = 2048;
 	constexpr std::uint32_t kPlayerCount = 2;
@@ -134,8 +133,6 @@ namespace {
 	std::atomic<std::uint32_t> g_resultTick{};
 	// Set once per run when the second pass completes; a cancelled run never sets it.
 	std::atomic<std::uint32_t> g_runCompleted{};
-	// The last mute reading was above the floor ceiling.
-	std::atomic<std::uint32_t> g_muteNotQuiet{};
 	// Neutral grey of the game's own calibration panels.
 	constexpr int kPlateRed = 98;
 	constexpr int kPlateGreen = 101;
@@ -166,7 +163,6 @@ namespace {
 	std::uintptr_t g_captureRegistry{};
 	std::uintptr_t g_captureVtable{};
 	std::uintptr_t g_captureModeTable{};
-	bool g_rsAsioModuleLoaded = false;
 	bool g_rsAsioIniLoaded = false;
 	bool g_rsAsioEnabled = false;
 	std::array<bool, 3> g_asioInputEnabled{};
@@ -211,9 +207,6 @@ namespace {
 	std::atomic<std::uint32_t> g_overlayPlayer{};
 	std::atomic<std::uint32_t> g_levelBits{ std::bit_cast<std::uint32_t>(-96.0f) };
 	std::atomic<std::uint32_t> g_gainBits{ std::bit_cast<std::uint32_t>(CalibrationPolicy::kMinimumGain) };
-	std::atomic<std::uint32_t> g_progressBits{};
-	std::atomic<std::uint32_t> g_peakBits{ std::bit_cast<std::uint32_t>(-96.0f) };
-	std::atomic<std::uint32_t> g_peakReady{};
 	std::array<PlayerState, kPlayerCount> g_players{};
 	std::uint32_t g_lastGainTick = 0;
 	struct RmsSample {
@@ -276,7 +269,6 @@ namespace {
 		int margin = 0;
 		char title[56]{};
 		char mode[80]{};
-		char notQuietTitle[48]{};
 		char gain[24]{};
 		char level[24]{};
 		char target[24]{};
@@ -284,9 +276,6 @@ namespace {
 		char median[24]{};
 		char jitter[24]{};
 		char snr[48]{};
-		char offset[16]{};
-		char floorLabel[24]{};
-		char floorValue[24]{};
 	};
 	std::array<PanelReadout, 2> g_readouts{};
 
@@ -452,9 +441,6 @@ namespace {
 	void ApplyFloorToGame();
 	bool ReadCurrentProfileFloat(const char* key, float* value, std::uint32_t player = 0) noexcept;
 	int __cdecl CallGuitarClass(std::uintptr_t function, std::uint32_t player);
-	// The profile's floor from before this run, shown until the new one is saved.
-	std::atomic<std::uint32_t> g_previousFloorBits{};
-	std::atomic<std::uint32_t> g_previousFloorKnown{};
 
 	// The tap copies the pre-clamp RMS and replays the complete stolen instructions.
 	__declspec(naked) void ObserveUnclampedRms() {
@@ -738,9 +724,6 @@ namespace {
 			status = LevelStatus::Clipping;
 		StoreFloat(g_levelBits, levelDb);
 		StoreFloat(g_gainBits, gain);
-		StoreFloat(g_progressBits, progress);
-		StoreFloat(g_peakBits, peakDb);
-		g_peakReady.store(peakReady ? 1u : 0u, std::memory_order_relaxed);
 		g_overlayPlayer.store(player, std::memory_order_relaxed);
 		const std::uint32_t manual = IsManualGain() ? 1u : 0u;
 		const std::uint32_t floorReady = player < kPlayerCount && g_floors[player].ready ? 1u : 0u;
@@ -926,24 +909,10 @@ namespace {
 		}
 	}
 
-	void CapturePreviousFloor() noexcept {
-		g_previousFloorKnown.store(0, std::memory_order_relaxed);
-		if (!g_readProfileFloat)
-			return;
-		const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), 0);
-		float floor = 0.0f;
-		if ((guitarClass == 1 || guitarClass == 2)
-			&& ReadCurrentProfileFloat(guitarClass == 2 ? "NoiseFloorBass" : "NoiseFloor", &floor)) {
-			StoreFloat(g_previousFloorBits, floor);
-			g_previousFloorKnown.store(1, std::memory_order_release);
-		}
-	}
-
 	void BeginFirstPass(std::uint32_t player, std::uint32_t now) noexcept {
 		if (CurrentStage() != OverlayStage::InputGain || now - g_lastGainTick > 1000) {
 			ResetFloorSamples();
 			if (player == 0) {
-				CapturePreviousFloor();
 				auto stage = g_instrumentCalibrationStage.load(std::memory_order_acquire);
 				if (stage == InstrumentCalibrationStage::Idle
 					&& g_selectedInstrumentAvailable.load(std::memory_order_acquire))
@@ -972,8 +941,6 @@ namespace {
 			state.meterPeakKept = false;
 			g_clipTick[player] = 0;
 			state.firstPassProgress = CalibrationPolicy::ResetHold();
-			StoreFloat(g_peakBits, state.firstPassProgress.detectorPeakDb);
-			g_peakReady.store(0, std::memory_order_release);
 			g_state.store(static_cast<std::uint32_t>(OverlayStage::InputGain)
 				| (static_cast<std::uint32_t>(LevelStatus::SignalNeeded) << 8),
 				std::memory_order_release);
@@ -1034,7 +1001,6 @@ namespace {
 		const auto now = GetTickCount();
 		floor.lastTick = now;
 		const float levelDb = 20.0f * std::log10(rms);
-		g_muteNotQuiet.store(levelDb > CalibrationPolicy::kMuteCeilingDb ? 1u : 0u, std::memory_order_relaxed);
 		g_overlay[player].notQuiet.store(levelDb > CalibrationPolicy::kMuteCeilingDb ? 1u : 0u,
 			std::memory_order_relaxed);
 		if (floor.window.ready)
@@ -1744,7 +1710,6 @@ namespace {
 			state.validationHolding = false;
 			state.validationMinimum = 0.0f;
 			state.validationMaximum = 0.0f;
-			g_peakReady.store(0, std::memory_order_release);
 			g_overlay[player].peakReady.store(0, std::memory_order_release);
 			if (CalibrationPolicy::IsMutePass(validationFlag != 0, secondPassFlag != 0)) {
 				const auto now = GetTickCount();
@@ -2399,7 +2364,7 @@ void CalibrationMod::InstallSustainHold() {
 SettingDefs CalibrationMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, kEnabled, "Measured Input Calibration", kSettingsSection,
-			"Mod Settings", "on")
+			"Mod Settings", "off")
 			.Hint("Steers input gain from the live detector level and saves a measured noise floor.")
 			.Heading(Framework::SettingHeading::Audio),
 		SettingDef::Numeric(kOffset, "Noise Floor Offset")
@@ -2418,10 +2383,7 @@ SettingDefs CalibrationMod::Settings() const {
 			.Hint("Player 2's own noise floor offset in whole decibels, used in multiplayer calibration.")
 			.EditedBy("CalibrationOverlay")
 			.Heading(Framework::SettingHeading::Audio),
-		SettingDef::Toggle(kResultsPopup, kResultsPopup, "Show Calibration Results",
-			kSettingsSection, "Mod Settings", "on")
-			.Hint("Shows the results summary after calibration.")
-			.ListedUnder(kEnabled),
+		CalibrationSettings::ResultsPopup(),
 	};
 }
 
@@ -2448,7 +2410,7 @@ void CalibrationMod::CopyInterfaceLine(char* destination, std::size_t capacity) 
 }
 
 void CalibrationMod::OnInitialize(ModContext& c) {
-	g_showResults.store(c.IsOn(kResultsPopup), std::memory_order_release);
+	g_showResults.store(c.IsOn(CalibrationSettings::kResultsPopup), std::memory_order_release);
 	LoadRsAsioInputConfig();
 	const int margins[2] = { CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
 		CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)) };
@@ -2593,7 +2555,7 @@ void CalibrationMod::OnSongExit(ModContext& c) {
 }
 
 void CalibrationMod::OnSettingsChanged(ModContext& c) {
-	g_showResults.store(c.IsOn(kResultsPopup), std::memory_order_release);
+	g_showResults.store(c.IsOn(CalibrationSettings::kResultsPopup), std::memory_order_release);
 	const int incoming[] = { CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
 		CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)) };
 	for (std::uint32_t player = 0; player < kPlayerCount; ++player)
@@ -2708,7 +2670,6 @@ bool CalibrationMod::InstallHooks() {
 	kGetNormalizedMicGain = resolve("kGetNormalizedMicGain", 0x00866E10, 0x466D30);
 	kPlaySoundRTPC = resolve("kPlaySoundRTPC", 0x007CEA30, 0x3CF5C0);
 	kRampTimerReturn = resolve("kRampTimerReturn", 0x005ED654, 0x1EE114);
-	kPromptTimerReturn = resolve("kPromptTimerReturn", 0x005ED815, 0x1EE2D5);
 	kRampGainReturn = resolve("kRampGainReturn", 0x005ED669, 0x1EE129);
 	g_rmsContinue = resolve("g_rmsContinue", 0x004DE8B6, 0xDF546);
 	g_rmsClamp = resolve("g_rmsClamp", 0x01224848, 0xE260E0);
@@ -3184,8 +3145,6 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	const bool asioInput = captureMode == CaptureMode::Asio;
 	const bool notQuiet = stage == OverlayStage::MuteStrings
 		&& slot.notQuiet.load(std::memory_order_relaxed);
-	const bool floorSaved = floorReady && stage == OverlayStage::Complete;
-	const bool previousFloorKnown = player == 0 && g_previousFloorKnown.load(std::memory_order_acquire) != 0;
 	const bool instrumentRun = player == 0 && InstrumentPolicy::UsesInstrumentOffset(
 		g_instrumentCalibrationStage.load(std::memory_order_acquire));
 	const int margin = instrumentRun ? FloorOffset(0) : g_requestedOffsetDb[player & 1u].load(std::memory_order_acquire);
@@ -3203,7 +3162,6 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	const std::uint32_t readoutKey = static_cast<std::uint32_t>(stage)
 		| (static_cast<std::uint32_t>(status) << 8) | (active ? 1u << 16 : 0u)
 		| (floorReady ? 1u << 17 : 0u) | (peakReady ? 1u << 18 : 0u) | (notQuiet ? 1u << 19 : 0u)
-		| (floorSaved ? 1u << 20 : 0u) | (previousFloorKnown ? 1u << 21 : 0u)
 		| (asioInput ? 1u << 22 : 0u) | (multiplayer ? 1u << 23 : 0u) | (jitterReady ? 1u << 24 : 0u)
 		| (showTitleWarning ? 1u << 25 : 0u);
 	const bool refresh = !readout.valid || readout.key != readoutKey || readout.margin != margin
@@ -3255,8 +3213,6 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 		else
 			std::snprintf(readout.title, sizeof(readout.title), "%s", stateTitle);
 		std::snprintf(readout.mode, sizeof(readout.mode), "%s MODE%s", inputMode, asioInput ? " | set the level on your interface" : "");
-		std::snprintf(readout.notQuietTitle, sizeof(readout.notQuietTitle), "NOT QUIET: ABOVE %.0f dBFS",
-			CalibrationPolicy::kMuteCeilingDb);
 		if (active)
 			std::snprintf(readout.gain, sizeof(readout.gain), "GAIN %d%%",
 				static_cast<int>(safeGain * 100.0f + 0.5f));
@@ -3295,22 +3251,7 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 			CalibrationPolicy::FormatRangeHeadroom(text, sizeof(text), range, headroom);
 			std::snprintf(readout.snr, sizeof(readout.snr), "%s", text);
 		}
-		std::snprintf(readout.offset, sizeof(readout.offset), "%+d dB", margin);
-		if (floorSaved) {
-			std::snprintf(readout.floorLabel, sizeof(readout.floorLabel), "SAVED FLOOR");
-			std::snprintf(readout.floorValue, sizeof(readout.floorValue), "%.1f dBFS",
-				CalibrationPolicy::FloorFromReadings(floorDb, LoadFloat(slot.floorJitterBits),
-					LoadFloat(slot.floorP99Bits), margin));
-		}
-		else if (previousFloorKnown) {
-			std::snprintf(readout.floorLabel, sizeof(readout.floorLabel), "PREVIOUS FLOOR");
-			std::snprintf(readout.floorValue, sizeof(readout.floorValue), "%.1f dBFS",
-				LoadFloat(g_previousFloorBits));
-		}
-		else {
-			std::snprintf(readout.floorLabel, sizeof(readout.floorLabel), "(-12 to +12)");
-			readout.floorValue[0] = '\0';
-		}
+
 	}
 	shadowedText(ImVec2(contentLeft, contentTop), titleColor, readout.title, 0.72f);
 	shadowedText(ImVec2(contentLeft + (asioInput ? 150.0f * unit : dataWidth * 0.62f), contentTop), white, readout.mode, 0.65f);

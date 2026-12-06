@@ -3319,7 +3319,7 @@
       "name": "CalibrationModEnabled"
     },
     "type": "Bool",
-    "default": "on",
+    "default": "off",
     "label": "Measured Input Calibration",
     "hint": "Steers input gain from the live detector level and saves a measured noise floor.",
     "category": "Mod Settings",

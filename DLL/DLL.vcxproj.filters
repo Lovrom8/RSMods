@@ -715,6 +715,7 @@
     </ClInclude>
     <ClInclude Include="DottedSlider.hpp" />
     <ClInclude Include="CalibrationPolicy.hpp" />
+    <ClInclude Include="CalibrationSettings.hpp" />
     <ClInclude Include="InputTrimPolicy.hpp" />
     <ClInclude Include="NoiseGatePolicy.hpp" />
     <ClInclude Include="InstrumentPolicy.hpp" />

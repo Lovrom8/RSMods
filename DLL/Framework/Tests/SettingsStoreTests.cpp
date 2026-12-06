@@ -1,6 +1,7 @@
 #include "../SettingsStore.hpp"
 #include "../KeyNames.hpp"
 #include "../ModContext.hpp"
+#include "../../CalibrationSettings.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -61,14 +62,17 @@ int main() {
 		SettingDef{ .key = "WhenKey", .ini = { "Mod Settings", "WhenKey" }, .type = SettingType::Enum, .def = "song" },
 		SettingDef{ .key = "BindKey", .ini = { "Keybinds", "BindKey" }, .type = SettingType::Enum, .def = "VK_F9" },
 		SettingDef{ .key = Settings::Setting::CustomStringColors, .ini = { "Mod Settings", "CustomStringColors" }, .type = SettingType::Int, .def = "0" },
+		CalibrationSettings::ResultsPopup(),
 	};
 	Check("Schema registers", Framework::SettingsSchema().Register(Owner(1), decls));
 
 	auto& store = SettingValues();
+	Framework::ModContext ctx;
 
 	// 1. Defaults: what the mods see with no INI at all
 	store.LoadDefaults(undeclared);
 	Check("Default: declared toggle", store.IsOn("ToggleKey"));
+	Check("Default: calibration results popup is shown", ctx.IsOn(CalibrationSettings::kResultsPopup));
 	Check("Default: undeclared toggle", store.IsOff("HostFix"));
 	Check("Default: int", store.Int("SpeedKey") == 7);
 	Check("Default: enum", store.WhenOf("WhenKey") == When::Song);
@@ -84,6 +88,14 @@ int main() {
 	Check("Load: undeclared setting", store.IsOn("HostFix"));
 	Check("Load: int", store.Int("SpeedKey") == 120);
 	Check("Load: missing key keeps its default", store.WhenOf("WhenKey") == When::Song);
+	Check("Load: missing calibration results key keeps popup shown",
+		ctx.IsOn(CalibrationSettings::kResultsPopup));
+	FakeIni popupOff = ini;
+	popupOff.entries["Mod Settings|CalibrationShowResults"] = "off";
+	store.Load(popupOff, undeclared);
+	Check("Load: calibration results popup can be hidden",
+		!ctx.IsOn(CalibrationSettings::kResultsPopup));
+	store.Load(ini, undeclared);
 
 	// 3. Load replaces everything: a value set at run time doesn't survive it
 	store.SetValue("RuntimeOnly", "on");
@@ -131,7 +143,6 @@ int main() {
 	Check("ColorMode: out of range stays out of range", static_cast<int>(store.ColorMode()) == 9);
 
 	// 9. What mods read goes through the same store
-	Framework::ModContext ctx;
 	store.SetValue("CtxToggle", "on");
 	store.SetInt("CtxInt", 3);
 	store.SetValue("CtxWhen", "tuner");
