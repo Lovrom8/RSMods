@@ -228,7 +228,7 @@ namespace {
 		float p99Db = 0.0f;
 		std::uint32_t muteSet = 0;
 		std::uint32_t windowMuteSet = 0;
-		bool ready = false;
+		std::atomic<bool> ready{};
 	};
 	std::array<FloorState, 2> g_floors{};
 	// What the overlay shows for each player; the hooks publish one slot per player.
@@ -727,7 +727,8 @@ namespace {
 		StoreFloat(g_gainBits, gain);
 		g_overlayPlayer.store(player, std::memory_order_relaxed);
 		const std::uint32_t manual = IsManualGain() ? 1u : 0u;
-		const std::uint32_t floorReady = player < kPlayerCount && g_floors[player].ready ? 1u : 0u;
+		const std::uint32_t floorReady = player < kPlayerCount
+			&& g_floors[player].ready.load(std::memory_order_acquire) ? 1u : 0u;
 		g_state.store(static_cast<std::uint32_t>(stage)
 			| (static_cast<std::uint32_t>(status) << 8) | (manual << 16) | (floorReady << 17),
 			std::memory_order_release);
@@ -890,21 +891,31 @@ namespace {
 			reinterpret_cast<void*>(component), upper, progress);
 	}
 
-	void ResetFloorSamples() noexcept {
-		g_runCompleted.store(0, std::memory_order_relaxed);
+	void ClearFloorResults() noexcept {
 		for (std::uint32_t player = 0; player < kPlayerCount; ++player) {
-			auto& floor = g_floors[player];
-			floor.window = {};
-			floor.ready = false;
-			floor.muteSet = 0;
-			floor.windowMuteSet = 0;
-			g_muteSteps[player] = {};
+			g_floors[player].ready.store(false, std::memory_order_release);
 		}
+
 		for (auto& slot : g_overlay) {
 			slot.floorReady.store(0, std::memory_order_relaxed);
 			StoreFloat(slot.floorBits, -96.0f);
 			StoreFloat(slot.floorJitterBits, 0.0f);
 			StoreFloat(slot.floorP99Bits, 0.0f);
+		}
+	}
+
+	void ResetFloorSamples() noexcept {
+		g_runCompleted.store(0, std::memory_order_relaxed);
+		for (std::uint32_t player = 0; player < kPlayerCount; ++player) {
+			auto& floor = g_floors[player];
+			floor.window = {};
+			floor.muteSet = 0;
+			floor.windowMuteSet = 0;
+			g_muteSteps[player] = {};
+		}
+
+		ClearFloorResults();
+		for (auto& slot : g_overlay) {
 			StoreFloat(slot.jitterBits, 0.0f);
 			slot.notQuiet.store(0, std::memory_order_relaxed);
 		}
@@ -968,7 +979,7 @@ namespace {
 		floor.windowMuteSet = muteSet;
 		floor.generation = g_rmsSamples[player].generation.load(std::memory_order_acquire);
 		if (muteSet == 3) {
-			floor.ready = false;
+			floor.ready.store(false, std::memory_order_release);
 			floor.muteSet = 0;
 			auto& slot = g_overlay[player];
 			slot.floorReady.store(0, std::memory_order_release);
@@ -1029,12 +1040,12 @@ namespace {
 		const float candidateFloor = CalibrationPolicy::FloorFromReadings(
 			measurement.medianDb, measurement.jitterDb, measurement.p99Db, offset);
 		const float selectedFloor = SavedFloorDb(floor, offset);
-		if (!floor.ready || candidateFloor > selectedFloor) {
+		if (!floor.ready.load(std::memory_order_acquire) || candidateFloor > selectedFloor) {
 			floor.medianDb = measurement.medianDb;
 			floor.jitter = measurement.jitterDb;
 			floor.p99Db = measurement.p99Db;
 			floor.muteSet = floor.windowMuteSet;
-			floor.ready = true;
+			floor.ready.store(true, std::memory_order_release);
 			auto& slot = g_overlay[player];
 			StoreFloat(slot.floorBits, floor.medianDb);
 			StoreFloat(slot.floorJitterBits, floor.jitter);
@@ -1125,7 +1136,7 @@ namespace {
 		const float upperBound = static_cast<float>(upper);
 		if (CalibrationPolicy::IsMutePass(validationFlag != 0, secondPassFlag != 0)) {
 			const auto& floor = g_floors[player];
-			if (!floor.ready || GetTickCount() - floor.lastTick >= 500)
+			if (!floor.ready.load(std::memory_order_acquire) || GetTickCount() - floor.lastTick >= 500)
 				return value;
 
 			return CalibrationPolicy::ClampMeterLineToBand(value, lowerBound, upperBound);
@@ -1934,7 +1945,7 @@ namespace {
 		if (multiplayer)
 			SampleMultiplayerFloor(player);
 		const auto& floor = g_floors[player];
-		if (!value || !floor.ready)
+		if (!value || !floor.ready.load(std::memory_order_acquire))
 			return 0;
 		*value = SavedFloorDb(floor, FloorOffset(player & 1u));
 		return 1;
@@ -1982,13 +1993,14 @@ namespace {
 		const auto& state = g_players[player];
 		CalibrationPolicy::FloorRule floorRule = CalibrationPolicy::FloorRule::Steady;
 		const float floorWithMargin = SavedFloorDb(floor, offset, &floorRule);
-		const bool snrReady = floor.ready && state.loudLevelReady;
+		const bool floorReady = floor.ready.load(std::memory_order_acquire);
+		const bool snrReady = floorReady && state.loudLevelReady;
 		const float snr = state.loudLevelDb - floor.medianDb;
 		const float rangeDb = snrReady ? NoiseGatePolicy::RangeDb(state.loudLevelDb, floorWithMargin) : std::numeric_limits<float>::quiet_NaN();
 		const float headroomDb = CalibrationPolicy::HeadroomDb(state.loudPeak);
 		if (player == 0 && g_runCompleted.load(std::memory_order_acquire)
 			&& floor.muteSet != 3) {
-			if (floor.ready) {
+			if (floorReady) {
 				StoreFloat(g_resultMedianBits, floor.medianDb);
 				StoreFloat(g_resultP95Bits, floor.medianDb + floor.jitter);
 				StoreFloat(g_resultJitterBits, floor.jitter);
@@ -2014,7 +2026,7 @@ namespace {
 			StoreFloat(g_resultHeadroomBits, headroomDb);
 		}
 
-		if (player == 0 && floor.ready && floor.muteSet != 3
+		if (player == 0 && floorReady && floor.muteSet != 3
 			&& g_runCompleted.load(std::memory_order_acquire)) {
 			auto stage = InstrumentCalibrationStage::Measuring;
 			if (g_instrumentCalibrationStage.compare_exchange_strong(stage, InstrumentCalibrationStage::Publishing,
@@ -2035,7 +2047,7 @@ namespace {
 
 		char rangeText[64]{};
 		CalibrationPolicy::FormatRangeHeadroom(rangeText, sizeof(rangeText), rangeDb, headroomDb);
-		if (floor.ready) {
+		if (floorReady) {
 			LOG_INFO("(CALIBRATION) P" << player + 1 << " noise median=" << std::fixed
 				<< std::setprecision(1) << floor.medianDb << " dBFS p95=" << floor.medianDb + floor.jitter
 				<< " dBFS jitter=" << floor.jitter << " dB p99=" << floor.p99Db << " dBFS floor saved=" << floorWithMargin
@@ -2061,7 +2073,7 @@ namespace {
 		const auto& floor = g_floors[player];
 		const int offset = FloorOffset(player);
 		const float floorWithMargin = SavedFloorDb(floor, offset);
-		if (floor.ready)
+		if (floor.ready.load(std::memory_order_acquire))
 			reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat)(player, key, floorWithMargin);
 		RecordFloorSave(player, floor, offset);
 	}
@@ -2166,7 +2178,7 @@ namespace {
 
 	void ApplyFloorToGame() {
 		const auto& floor = g_floors[0];
-		if (!floor.ready)
+		if (!floor.ready.load(std::memory_order_acquire))
 			return;
 		const float floorWithMargin = SavedFloorDb(floor, FloorOffset(0));
 
@@ -2530,6 +2542,7 @@ void CalibrationMod::OnDisabled(ModContext& c) {
 	g_gateInSong.store(false, std::memory_order_release);
 	c.Draw().RequestTextureRelease();
 	g_enabled.store(0, std::memory_order_release);
+	ClearFloorResults();
 	g_inputTrimBypass.store(true, std::memory_order_release);
 	CancelInstrumentCalibration();
 }
