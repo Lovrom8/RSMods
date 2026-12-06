@@ -235,34 +235,10 @@ int main() {
 	}
 
 	using CalibrationStage = InstrumentPolicy::CalibrationStage;
-	unsigned idleTicks = 0;
-	bool startedEarly = false;
-	for (unsigned tick = 0; tick < 59; ++tick)
-		startedEarly = InstrumentPolicy::ReadyForCalibration(true, CalibrationStage::Armed, true, 0x12, false, idleTicks) || startedEarly;
-	Check(!startedEarly && idleTicks == 59, "armed launcher waits for sixty idle ticks");
-	Check(InstrumentPolicy::ReadyForCalibration(true, CalibrationStage::Armed, true, 0x12, false, idleTicks),
-		"armed idle main menu starts calibration");
-	Check(!InstrumentPolicy::ReadyForCalibration(true, CalibrationStage::Idle, true, 0x12, false, idleTicks)
-		&& idleTicks == 0, "boot without a chip click never launches");
-	idleTicks = 59;
-	Check(!InstrumentPolicy::ReadyForCalibration(true, CalibrationStage::Armed, true, 0x12, true, idleTicks)
-		&& idleTicks == 0, "existing game dialog blocks and resets the wait");
-	idleTicks = 59;
-	Check(!InstrumentPolicy::ReadyForCalibration(true, CalibrationStage::Armed, true, 0x11, false, idleTicks)
-		&& idleTicks == 0, "busy main menu blocks and resets the wait");
-	idleTicks = 59;
-	Check(!InstrumentPolicy::ReadyForCalibration(true, CalibrationStage::Armed, false, 0x12, false, idleTicks)
-		&& idleTicks == 0, "unreadable menu blocks and resets the wait");
-	idleTicks = 59;
-	Check(!InstrumentPolicy::ReadyForCalibration(false, CalibrationStage::Armed, true, 0x12, false, idleTicks)
-		&& idleTicks == 0, "disabled calibration never launches");
-	Check(!InstrumentPolicy::ReadyForCalibration(true, CalibrationStage::Launching, true, 0x12, false, idleTicks),
-		"consumed click cannot launch again");
 	Check(!InstrumentPolicy::UsesInstrumentOffset(CalibrationStage::Idle)
-		&& !InstrumentPolicy::UsesInstrumentOffset(CalibrationStage::Armed)
 		&& InstrumentPolicy::UsesInstrumentOffset(CalibrationStage::Measuring)
 		&& InstrumentPolicy::UsesInstrumentOffset(CalibrationStage::Captured),
-		"instrument offset affects only the clicked run and its final saves");
+		"instrument offset affects only a measured run and its final saves");
 	auto results = InstrumentPolicy::DefaultFile();
 	InstrumentPolicy::AddInstrument(results);
 	results.selected = 0;

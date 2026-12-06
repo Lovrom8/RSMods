@@ -571,6 +571,15 @@ namespace {
 		return id;
 	}
 
+	bool CurrentTrimApplied() noexcept {
+		const auto request = g_trimApply.load(std::memory_order_acquire);
+		const auto id = static_cast<std::uint32_t>(request >> 32);
+		return id && static_cast<std::uint32_t>(request) != InputTrimPolicy::kNoTrim
+			&& !g_inputTrimBypass.load(std::memory_order_acquire)
+			&& g_inputTrimAcknowledged.load(std::memory_order_acquire) == id
+			&& g_trimApply.load(std::memory_order_acquire) == request;
+	}
+
 	InputTrimPolicy::Status ResultTrimStatus() noexcept {
 		const auto id = static_cast<std::uint32_t>(g_resultTrimTicket.load(std::memory_order_acquire));
 		const auto request = g_trimApply.load(std::memory_order_acquire);
@@ -710,8 +719,7 @@ namespace {
 
 	void CancelInstrumentCalibration() noexcept {
 		auto stage = g_instrumentCalibrationStage.load(std::memory_order_acquire);
-		while (stage == InstrumentCalibrationStage::Armed || stage == InstrumentCalibrationStage::Launching
-			|| stage == InstrumentCalibrationStage::Measuring) {
+		while (stage == InstrumentCalibrationStage::Measuring) {
 			if (g_instrumentCalibrationStage.compare_exchange_weak(stage, InstrumentCalibrationStage::Idle,
 				std::memory_order_acq_rel))
 				return;
@@ -937,9 +945,8 @@ namespace {
 			if (player == 0) {
 				CapturePreviousFloor();
 				auto stage = g_instrumentCalibrationStage.load(std::memory_order_acquire);
-				if (stage == InstrumentCalibrationStage::Launching
-					|| (stage == InstrumentCalibrationStage::Idle
-						&& g_selectedInstrumentAvailable.load(std::memory_order_acquire)))
+				if (stage == InstrumentCalibrationStage::Idle
+					&& g_selectedInstrumentAvailable.load(std::memory_order_acquire))
 					g_instrumentCalibrationStage.compare_exchange_strong(stage, InstrumentCalibrationStage::Measuring,
 						std::memory_order_acq_rel);
 			}
@@ -2469,6 +2476,7 @@ void CalibrationMod::OnInitialize(ModContext& c) {
 	}
 	SetInterfaceLine(std::string(CaptureModeName(CaptureMode::Unknown)) + " (device name unavailable)");
 	c.Menu().RegisterOverlay("calibration-meter", 15, [this] { DrawOverlay(); });
+	c.Menu().RegisterOverlay("instrument-panel", 16, [this] { DrawInstrumentPanel(); });
 }
 
 void CalibrationMod::OnEnabled(ModContext&) {
@@ -3473,6 +3481,440 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 
 static Framework::ModRegistrar<CalibrationMod> _calibrationReg;
 
+bool CalibrationMod::InstrumentPanelVisible() noexcept {
+	const auto tick = g_instrumentPanelTick.load(std::memory_order_acquire);
+	return tick && GetTickCount() - tick < 600 && HooksEnabled();
+}
+
+bool CalibrationMod::InstrumentPanelWantsInput() noexcept {
+	if (!InstrumentPanelVisible())
+		return false;
+	if (g_instrumentFieldActive.load(std::memory_order_acquire))
+		return true;
+
+	POINT mouse{};
+	RECT client{};
+	const auto window = D3DHooks::hThisWnd;
+	if (!window || !GetCursorPos(&mouse) || !ScreenToClient(window, &mouse) || !GetClientRect(window, &client))
+		return false;
+	const float width = static_cast<float>(client.right);
+	const float height = static_cast<float>(client.bottom);
+	const float unit = (std::min)(width / 1366.0f, height / 768.0f);
+	const float left = (width - 1366.0f * unit) * 0.5f + 896.0f * unit;
+	const float top = (height - 768.0f * unit) * 0.5f + 262.0f * unit;
+	const float panelHeight = GameVersion::Current() == Framework::GameVersion::Build::LearnAndPlayDec2024
+		? kLearnAndPlayInstrumentPanelHeight : kInstrumentPanelHeight;
+	return mouse.x >= left && mouse.x < left + 414.0f * unit
+		&& mouse.y >= top && mouse.y < top + panelHeight * unit;
+}
+
+namespace {
+	// Formats a number only when it changes, so unchanged values are not formatted every frame.
+	struct CachedNumberText {
+		bool valid = false;
+		int value = 0;
+		char text[24]{};
+
+		const char* Get(int number, const char* format) {
+			if (!valid || number != value) {
+				std::snprintf(text, sizeof(text), format, number);
+				value = number;
+				valid = true;
+			}
+			return text;
+		}
+	};
+
+	struct InstrumentPanelDrawing {
+		ImVec2 origin;
+		float unit;
+		ImDrawList* draw = ImGui::GetWindowDrawList();
+		ImFont* font = ImGui::GetFont();
+		static constexpr ImU32 white = IM_COL32(255, 255, 255, 255);
+		static constexpr ImU32 grey = IM_COL32(255, 255, 255, 255);
+		static constexpr ImU32 dim = IM_COL32(255, 255, 255, 255);
+		static constexpr ImU32 cyan = IM_COL32(60, 190, 230, 255);
+		static constexpr ImU32 green = IM_COL32(110, 200, 110, 255);
+		static constexpr ImU32 amber = IM_COL32(235, 170, 60, 255);
+		static constexpr ImU32 disabledInk = IM_COL32(110, 114, 116, 255);
+
+		ImVec2 point(float x, float y) const {
+			return ImVec2(origin.x + x * unit, origin.y + y * unit);
+		}
+
+		float width(const char* value, float size) const {
+			return font->CalcTextSizeA(size, FLT_MAX, 0, value).x;
+		}
+
+		void text(float x, float y, float size, ImU32 color, const char* value) const {
+			draw->AddText(font, size * unit, point(x, y), color, value);
+		}
+
+		bool hit(const char* id, float x, float y, float w, float h) const {
+			ImGui::SetCursorScreenPos(point(x, y));
+			return ImGui::InvisibleButton(id, ImVec2(w * unit, h * unit));
+		}
+
+		void line(float y) const {
+			draw->AddLine(point(10, y), point(404, y), IM_COL32(130, 133, 133, 255), unit);
+		}
+
+		void SectionHeader(float y, const char* label) const {
+			line(y);
+			text(12, y + 2, 17, white, label);
+		}
+
+		int Selector(const char* id, float left, float right, float y, const char* label, const char* value,
+			float labelSize = 18.0f, bool enabled = true) const {
+			const ImU32 labelInk = enabled ? grey : disabledInk;
+			const ImU32 valueInk = enabled ? white : disabledInk;
+			const ImU32 arrowInk = enabled ? cyan : disabledInk;
+			ImGui::PushID(id);
+			text(left, y + 2, labelSize, labelInk, label);
+			const float valueX = right - 16 - width(value, 18);
+			text(valueX, y, 18, valueInk, value);
+			text(valueX - 16, y, 18, arrowInk, "<");
+			ImGui::BeginDisabled(!enabled);
+			int direction = hit("##Previous", valueX - 22, y - 2, 20, 22) ? -1 : 0;
+			text(right - 10, y, 18, arrowInk, ">");
+			if (hit("##Next", right - 14, y - 2, 20, 22))
+				direction = 1;
+			ImGui::EndDisabled();
+			ImGui::PopID();
+			return direction;
+		}
+
+		bool GateSlider(const char* id, int* value, int minimum, int maximum, const char* label,
+			const char* valueText, float y, const char* tooltip, bool compact) const {
+			text(12, y, 18, white, label);
+			text(402 - width(valueText, 18 * unit) / unit, y, 18, white, valueText);
+			ImGui::SetCursorScreenPos(point(12, y + (compact ? 18.0f : 19.0f)));
+			const bool changed = DottedSlider::Draw(id, value, minimum, maximum, "",
+				DottedSlider::Style{ unit, 1.0f, !compact, compact ? 12.0f : 22.0f }, 390 * unit);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", tooltip);
+			return changed;
+		}
+
+		bool Settings(InstrumentPolicy::Instrument& instrument, bool lpGateOnly) const {
+			bool changed = false;
+			ImGui::BeginDisabled(lpGateOnly);
+			const int typeDelta = Selector("type", 12, 200, 91, "TYPE",
+				instrument.type == InstrumentPolicy::InstrumentType::Bass ? "Bass" : "Guitar");
+			if (typeDelta) {
+				instrument.type = instrument.type == InstrumentPolicy::InstrumentType::Bass
+					? InstrumentPolicy::InstrumentType::Guitar : InstrumentPolicy::InstrumentType::Bass;
+				instrument.strings = InstrumentPolicy::ClampStrings(instrument.type, instrument.strings);
+			}
+			changed = changed || typeDelta != 0;
+
+			static CachedNumberText stringsText;
+			const int stringsDelta = Selector("strings", 218, 402, 91, "STRINGS", stringsText.Get(instrument.strings, "%d"));
+			instrument.strings = InstrumentPolicy::ClampStrings(instrument.type, instrument.strings + stringsDelta);
+			changed = changed || stringsDelta != 0;
+
+			// A piezo has one fixed position, so its switch row is drawn disabled.
+			const bool piezo = instrument.piezo;
+			const int switchDelta = Selector("switch", 12, 200, 115, "SWITCH",
+				instrument.pickupSwitch == InstrumentPolicy::SwitchType::ThreeWay ? "3-way" : "5-way", 18.0f, !piezo);
+			if (switchDelta)
+				InstrumentPolicy::SetSwitch(instrument, instrument.pickupSwitch == InstrumentPolicy::SwitchType::ThreeWay
+					? InstrumentPolicy::SwitchType::FiveWay : InstrumentPolicy::SwitchType::ThreeWay);
+			changed = changed || switchDelta != 0;
+
+			const int pickupsDelta = Selector("pickups", 218, 402, 115, "PICKUPS",
+				InstrumentPolicy::PickupName(instrument));
+			if (pickupsDelta)
+				InstrumentPolicy::CyclePickup(instrument, pickupsDelta);
+			changed = changed || pickupsDelta != 0;
+			ImGui::EndDisabled();
+			return changed;
+		}
+
+		bool NoiseGateSettings(InstrumentPolicy::Instrument& instrument, bool lpGateOnly) const {
+			bool changed = false;
+			const bool compact = !lpGateOnly;
+			const float headerLineY = lpGateOnly ? 254.0f : 223.0f;
+			const float firstRowY = lpGateOnly ? 277.0f : 239.0f;
+			const float rowSpacing = lpGateOnly ? 36.0f : 28.0f;
+			SectionHeader(headerLineY, "NOISE GATE (all tones)");
+			if (ImGui::IsMouseHoveringRect(point(12, headerLineY), point(240, headerLineY + 15)))
+				ImGui::SetTooltip("Fine-tunes the gate your calibration measured, for every tone on this guitar");
+
+			static CachedNumberText offsetText;
+			int offset = lpGateOnly ? g_requestedOffsetDb[0].load(std::memory_order_acquire) : instrument.gateOffsetDb;
+			const bool offsetChanged = GateSlider("##GateThreshold", &offset,
+				InstrumentPolicy::kMinimumGateOffsetDb, InstrumentPolicy::kMaximumGateOffsetDb,
+				"THRESHOLD", offsetText.Get(offset, "%+d dB"), firstRowY,
+				lpGateOnly ? "Used on the next calibration"
+					: "0 = calibrated. Higher cuts more noise, lower lets quieter notes ring.", compact);
+			if (lpGateOnly) {
+				if (offsetChanged)
+					g_requestedOffsetDb[0].store(CalibrationPolicy::ClampFloorOffset(offset), std::memory_order_release);
+			}
+			else {
+				instrument.gateOffsetDb = InstrumentPolicy::ClampGateOffset(offset);
+			}
+			changed = changed || offsetChanged;
+
+			static CachedNumberText hysteresisText;
+			int hysteresis = instrument.hysteresisDb;
+			const bool hysteresisChanged = GateSlider("##GateGuard", &hysteresis, 0, 12, "GUARD",
+				hysteresis ? hysteresisText.Get(hysteresis, "%d dB") : "Off",
+				firstRowY + rowSpacing, "Makes opening harder so the gate does not flutter at the edge", compact);
+			instrument.hysteresisDb = (std::clamp)(hysteresis, 0, 12);
+			changed = changed || hysteresisChanged;
+
+			static CachedNumberText holdText;
+			instrument.holdMs = (std::clamp)(instrument.holdMs, 0, 1000);
+			int holdPosition = instrument.holdMs / 20;
+			const bool holdChanged = GateSlider("##GateDecay", &holdPosition, 0, 50, "DECAY",
+				instrument.holdMs ? holdText.Get(instrument.holdMs, "%d ms") : "Off",
+				firstRowY + rowSpacing * 2,
+				"How long the gate stays open after you stop playing\nDECAY is inactive when GUARD and SENS are off", compact);
+			if (holdChanged)
+				instrument.holdMs = holdPosition * 20;
+			changed = changed || holdChanged;
+
+			static CachedNumberText gapText;
+			const int originalGapPosition = instrument.gapDb == 0 ? 0
+				: 1 + (instrument.gapDb - static_cast<int>(NoiseGatePolicy::kMinimumGapDb)) / 5;
+			int gapPosition = originalGapPosition;
+			const bool gapChanged = GateSlider("##GateSens", &gapPosition, 0, 9, "SENS",
+				instrument.gapDb ? gapText.Get(instrument.gapDb, "%d dB") : "Off",
+				firstRowY + rowSpacing * 3, "How soft a note can be and still open the gate after silence", compact);
+			if (gapChanged) {
+				const int direction = gapPosition > originalGapPosition ? 1 : -1;
+				for (int position = originalGapPosition; position != gapPosition; position += direction)
+					instrument.gapDb = static_cast<int>(NoiseGatePolicy::StepGap(
+						static_cast<unsigned>(instrument.gapDb), direction));
+			}
+			changed = changed || gapChanged;
+
+			const float defaultsHeight = compact ? 14.0f : 22.0f;
+			draw->AddRectFilled(point(337, headerLineY - 2), point(402, headerLineY - 2 + defaultsHeight),
+				IM_COL32(165, 168, 168, 245), 4 * unit);
+			text(337 + (65 - width("Defaults", 12)) * 0.5f, headerLineY + (compact ? 0.0f : 3.0f), 12,
+				IM_COL32(25, 27, 27, 255), "Defaults");
+			if (hit("##GateDefaults", 337, headerLineY - 2, 65, defaultsHeight)) {
+				if (lpGateOnly)
+					g_requestedOffsetDb[0].store(CalibrationPolicy::kDefaultFloorOffsetDb, std::memory_order_release);
+				InstrumentPolicy::ResetGate(instrument);
+				changed = true;
+			}
+
+			return changed;
+		}
+
+		std::size_t SwitchPosition(const InstrumentPolicy::Instrument& instrument, std::size_t instrumentPosition_, bool& selected) const {
+			SectionHeader(136, "SWITCH POSITION");
+			const float readoutY = 138.0f;
+			const float sliderY = 157.0f;
+			const bool piezo = instrument.piezo;
+			instrumentPosition_ = InstrumentPolicy::ActivePosition(instrument, instrumentPosition_);
+			const auto count = InstrumentPolicy::PositionCount(instrument.pickupSwitch);
+			static InstrumentPolicy::SwitchType stateSwitch{};
+			static std::size_t statePosition = static_cast<std::size_t>(-1);
+			static char state[48]{};
+			static float stateWidth = 0.0f;
+			if (statePosition != instrumentPosition_ || stateSwitch != instrument.pickupSwitch) {
+				const auto positionName = InstrumentPolicy::PositionName(instrument.pickupSwitch, instrumentPosition_);
+				std::snprintf(state, sizeof(state), "%.*s, manual", static_cast<int>(positionName.size()), positionName.data());
+				stateWidth = width(state, 13);
+				stateSwitch = instrument.pickupSwitch;
+				statePosition = instrumentPosition_;
+			}
+			text(402 - stateWidth, readoutY, 13, piezo ? disabledInk : white, state);
+			int position = static_cast<int>(instrumentPosition_);
+			ImGui::SetCursorScreenPos(point(14, sliderY));
+
+			// The piezo slider shows its fixed position faded and ignores clicks.
+			ImGui::BeginDisabled(piezo);
+			selected = DottedSlider::Draw("##SwitchPosition", &position, 0,
+				static_cast<int>(count - 1), "", DottedSlider::Style{ unit, piezo ? 0.35f : 1.0f }, 386 * unit) || selected;
+			ImGui::EndDisabled();
+			instrumentPosition_ = static_cast<std::size_t>(position);
+			return instrumentPosition_;
+		}
+
+		float Result(const InstrumentPolicy::Instrument& instrument, std::size_t instrumentPosition_, bool current,
+			bool& mismatch, float y) const {
+			const auto profileTick = g_currentInstrumentTick.load(std::memory_order_acquire);
+			const auto profileKnown = profileTick && GetTickCount() - profileTick < 1000
+				? g_currentInstrumentKnown.load(std::memory_order_relaxed) : 0u;
+			const auto pending = InstrumentPolicy::DecideApply(instrument.positions[instrumentPosition_],
+				instrument.gateOffsetDb, (profileKnown & 1u) != 0, LoadFloat(g_currentInstrumentFloorBits),
+				(profileKnown & 2u) != 0, LoadFloat(g_currentInstrumentGainBits));
+			mismatch = (profileKnown & 8u) && pending.available && (pending.writeFloor || pending.writeGain);
+			const auto& result = instrument.positions[instrumentPosition_];
+			const auto tick = g_currentInstrumentTick.load(std::memory_order_acquire);
+			const auto known = current && tick && GetTickCount() - tick < 1000
+				? g_currentInstrumentKnown.load(std::memory_order_relaxed) : 0u;
+
+			// The readout is formatted only when one of its inputs changes.
+			struct Key {
+				bool calibrated, hasSnr, mismatch, hasTrim, trimApplied;
+				float trimDb;
+				float levelDb, snrDb, noiseMedianDb, jitterDb, noiseP99Db;
+				std::int64_t timestamp;
+				int gateOffsetDb, hysteresisDb;
+				std::uint32_t known, floorBits, gainBits, levelBits;
+				float unit;
+				bool operator==(const Key&) const = default;
+			};
+			struct Text {
+				char level[64], gainLabel[16], gain[64], gate[64], extra[24], summary[256], floorLine[128], chip[64], trim[80];
+				float chipWidth;
+			};
+			static Key cachedKey{};
+			static Text cached{};
+			static bool cachedValid = false;
+			const Key key{ result.calibrated, result.hasSnr, mismatch, result.hasTrim,
+				CurrentTrimApplied(), result.trimDb, result.levelDb, result.snrDb,
+				result.noiseMedianDb, result.jitterDb, std::isfinite(result.noiseP99Db) ? result.noiseP99Db : 0.0f, result.timestamp, instrument.gateOffsetDb, instrument.hysteresisDb, known,
+				std::bit_cast<std::uint32_t>(LoadFloat(g_currentInstrumentFloorBits)),
+				std::bit_cast<std::uint32_t>(LoadFloat(g_currentInstrumentGainBits)),
+				std::bit_cast<std::uint32_t>(LoadFloat(g_currentInstrumentLevelBits)), unit };
+			if (!cachedValid || !(key == cachedKey)) {
+				cachedKey = key;
+				cachedValid = true;
+				std::snprintf(cached.trim, sizeof(cached.trim), "Trim %.1f dB%s", result.trimDb,
+					key.trimApplied ? "" : " (not applied)");
+				if (result.calibrated)
+					std::snprintf(cached.level, sizeof(cached.level), "%.1f dBFS", result.levelDb);
+				else if (known & 4u)
+					std::snprintf(cached.level, sizeof(cached.level), "%.1f dBFS (live)", LoadFloat(g_currentInstrumentLevelBits));
+				else
+					std::snprintf(cached.level, sizeof(cached.level), "-- dBFS");
+				if (result.calibrated && result.hasSnr) std::snprintf(cached.gain, sizeof(cached.gain), "%.1f dB",
+					NoiseGatePolicy::RangeDb(result.levelDb, InstrumentPolicy::PositionFloor(result, instrument.gateOffsetDb)));
+				else if (!result.calibrated && (known & 2u))
+					std::snprintf(cached.gain, sizeof(cached.gain), "%.1f dB (profile)", LoadFloat(g_currentInstrumentGainBits));
+				else
+					std::snprintf(cached.gain, sizeof(cached.gain), "-- dB");
+				std::snprintf(cached.gainLabel, sizeof(cached.gainLabel), "%s",
+					!result.calibrated && (known & 2u) ? "Gain" : "Range");
+				if (result.calibrated) std::snprintf(cached.gate, sizeof(cached.gate), "%.1f dBFS",
+					InstrumentPolicy::PositionFloor(result, instrument.gateOffsetDb));
+				else if (known & 1u)
+					std::snprintf(cached.gate, sizeof(cached.gate), "%.1f dBFS (profile)", LoadFloat(g_currentInstrumentFloorBits));
+				else
+					std::snprintf(cached.gate, sizeof(cached.gate), "-- dBFS");
+				std::snprintf(cached.extra, sizeof(cached.extra), "[%+d]", instrument.gateOffsetDb);
+				const bool showOffset = result.calibrated || !(known & 1u);
+				std::snprintf(cached.summary, sizeof(cached.summary), "Level %s | %s %s",
+					cached.level, cached.gainLabel, cached.gain);
+				std::snprintf(cached.floorLine, sizeof(cached.floorLine), "Noise floor %s%s%s", cached.gate,
+					showOffset ? " | " : "", showOffset ? cached.extra : "");
+				std::snprintf(cached.chip, sizeof(cached.chip), "NOT CALIBRATED");
+				if (result.calibrated) {
+					const __time64_t timestamp = result.timestamp;
+					tm local{};
+					if (_localtime64_s(&local, &timestamp) == 0)
+						std::strftime(cached.chip, sizeof(cached.chip), "CALIBRATED %Y-%m-%d %H:%M", &local);
+					else
+						std::snprintf(cached.chip, sizeof(cached.chip), "CALIBRATED");
+				}
+				cached.chipWidth = width(cached.chip, 10) + 16;
+			}
+			const bool showTrim = result.calibrated && result.hasTrim;
+			constexpr float readoutSize = 17.0f;
+			text(18, y - 6.0f, readoutSize, white, cached.summary);
+			if (showTrim)
+				text(18 + width(cached.summary, readoutSize) + 8, y - 4.0f, 10, dim, cached.trim);
+			text(18, y + 11.0f, readoutSize, white, cached.floorLine);
+			const float chipX = 402 - cached.chipWidth;
+			draw->AddRectFilled(point(chipX, y), point(402, y + 18), result.calibrated && !mismatch ? green : amber, 4 * unit);
+			text(chipX + 8, y + 3, 10, IM_COL32(20, 20, 20, 255), cached.chip);
+			const float hintWidth = width("click to apply", 10);
+			const float hintX = chipX - hintWidth - 8;
+			const float readoutWidth = (std::max)(width(cached.summary, readoutSize),
+				width(cached.floorLine, readoutSize));
+			if (hintX >= 26 + readoutWidth)
+				text(hintX, y + 4, 10, dim, "click to apply");
+			return cached.chipWidth;
+		}
+	};
+}
+
+bool CalibrationMod::DrawInstrumentSelector(float unit, bool& selected) {
+	const auto& io = ImGui::GetIO();
+	const InstrumentPanelDrawing panel{ ImGui::GetWindowPos(), unit };
+	bool changed = false;
+	panel.text(12, 40, 18, InstrumentPanelDrawing::cyan, "<");
+	if (panel.hit("##PreviousInstrument", 6, 35, 24, 28)) {
+		selected = true;
+		changed = CommitInstrumentRename() || changed;
+		InstrumentPolicy::SelectPrevious(instruments_);
+		instrumentPosition_ = 4;
+		changed = true;
+	}
+	panel.text(310, 40, 18, InstrumentPanelDrawing::cyan, ">");
+	if (panel.hit("##NextInstrument", 304, 35, 28, 28)) {
+		selected = true;
+		changed = CommitInstrumentRename() || changed;
+		InstrumentPolicy::SelectNext(instruments_);
+		instrumentPosition_ = 4;
+		changed = true;
+	}
+	const bool deleteClicked = panel.hit("##DeleteInstrument", 342, 35, 40, 28);
+	const bool deleteHovered = ImGui::IsItemHovered();
+	panel.draw->AddRectFilled(panel.point(351, 38), panel.point(373, 60),
+		deleteHovered ? IM_COL32(215, 218, 218, 255) : IM_COL32(193, 196, 196, 255), 3 * unit);
+	panel.draw->AddLine(panel.point(358, 45), panel.point(366, 53), IM_COL32(32, 35, 36, 255), 1.5f * unit);
+	panel.draw->AddLine(panel.point(366, 45), panel.point(358, 53), IM_COL32(32, 35, 36, 255), 1.5f * unit);
+	if (deleteClicked) {
+		selected = true;
+		changed = CommitInstrumentRename() || changed;
+		changed = InstrumentPolicy::DeleteSelected(instruments_) || changed;
+		instrumentPosition_ = 4;
+	}
+	if (deleteHovered)
+		ImGui::SetTooltip("Delete this instrument");
+	if (instruments_.instruments.empty()) {
+		return changed;
+	}
+	auto& instrument = instruments_.instruments[instruments_.selected];
+	if (instrumentRenaming_) {
+		ImGui::SetCursorScreenPos(panel.point(32, 36));
+		ImGui::SetNextItemWidth(268 * unit);
+		ImGui::SetWindowFontScale(0.9f * unit / io.FontGlobalScale);
+		if (instrumentRenameFocus_) {
+			ImGui::SetKeyboardFocusHere();
+			instrumentRenameFocus_ = false;
+		}
+		const bool enterPressed = ImGui::InputText("##InstrumentName", instrumentName_.data(), instrumentName_.size(),
+			ImGuiInputTextFlags_EnterReturnsTrue);
+		const bool clickedAway = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsItemHovered();
+		if (enterPressed || clickedAway)
+			changed = CommitInstrumentRename() || changed;
+		ImGui::SetWindowFontScale(unit / io.FontGlobalScale);
+	}
+	else {
+		panel.draw->PushClipRect(panel.point(32, 35), panel.point(300, 64), true);
+		panel.text(32, 40, 18, InstrumentPanelDrawing::white, instrument.name.c_str());
+		panel.text(32.5f, 40, 18, InstrumentPanelDrawing::white, instrument.name.c_str());
+		panel.draw->PopClipRect();
+		if (panel.hit("##RenameInstrument", 30, 35, 270, 28)) {
+			instrumentName_.fill(0);
+			std::copy(instrument.name.begin(), instrument.name.end(), instrumentName_.begin());
+			instrumentRenaming_ = true;
+			instrumentRenameFocus_ = true;
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Click to rename");
+	}
+	return changed;
+}
+
+bool CalibrationMod::CommitInstrumentRename() {
+	if (!instrumentRenaming_)
+		return false;
+	instrumentRenaming_ = false;
+	instrumentRenameFocus_ = false;
+	return InstrumentPolicy::RenameSelected(instruments_, instrumentName_.data());
+}
+
 void CalibrationMod::PublishGateParameters() {
 	std::uint32_t packed = NoiseGatePolicy::kDefaultHysteresisDb | (NoiseGatePolicy::kDefaultHoldMs << 16);
 	float sustainPosition = 35.0f;
@@ -3516,6 +3958,182 @@ void CalibrationMod::QueueInstrumentApply() {
 	g_instrumentApply.store(packed, std::memory_order_release);
 }
 
+void CalibrationMod::DrawInstrumentPanel() {
+	const std::string& menu = CachedCurrentMenu();
+	UpdateInstrumentCalibration(menu);
+	if (!HooksEnabled() || menu != "MissionMenu") {
+		g_instrumentFieldActive.store(false, std::memory_order_release);
+		if (CommitInstrumentRename())
+			MarkInstrumentsDirty();
+		FlushInstruments(true);
+		g_instrumentPanelTick.store(0, std::memory_order_release);
+		return;
+	}
+	const auto& io = ImGui::GetIO();
+	if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f || io.FontGlobalScale <= 0.0f)
+		return;
+	FlushInstruments(false);
+	const bool entering = !InstrumentPanelVisible();
+	g_instrumentPanelTick.store(GetTickCount(), std::memory_order_release);
+	if (entering)
+		LOG_INFO("(INSTRUMENT) Path/Input marker=MissionMenu" << std::endl);
+	const bool readOnly = GameVersion::Current() != Framework::GameVersion::Build::September2022;
+	const bool lpGateOnly = GameVersion::Current() == Framework::GameVersion::Build::LearnAndPlayDec2024;
+
+	const float unit = (std::min)(io.DisplaySize.x / 1366.0f, io.DisplaySize.y / 768.0f);
+	const ImVec2 origin((io.DisplaySize.x - 1366.0f * unit) * 0.5f + 896.0f * unit,
+		(io.DisplaySize.y - 768.0f * unit) * 0.5f + 262.0f * unit);
+	ImGui::SetNextWindowPos(origin);
+	const float panelHeight = lpGateOnly ? kLearnAndPlayInstrumentPanelHeight : kInstrumentPanelHeight;
+	ImGui::SetNextWindowSize(ImVec2(414.0f * unit, (instruments_.instruments.empty() ? 112.0f : panelHeight) * unit));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f * unit);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f * unit);
+	ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(98.0f / 255, 101.0f / 255, 101.0f / 255, 215.0f / 255));
+	ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(60.0f / 255, 190.0f / 255, 230.0f / 255, 1));
+	constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+		| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse;
+	ImGui::Begin("##InstrumentPanel", nullptr, flags);
+	ImGui::SetWindowFontScale(unit / io.FontGlobalScale);
+	const InstrumentPanelDrawing panel{ origin, unit };
+
+	panel.draw->AddRectFilled(panel.point(0, 0), panel.point(414, 30), IM_COL32(60, 63, 64, 235));
+	panel.text(12, 5, 18, InstrumentPanelDrawing::white, "INSTRUMENT");
+	panel.text(150, 7, 16, InstrumentPanelDrawing::grey, "P1");
+	// The signed-in name changes rarely; copy it a few times a second and never wait for the lock.
+	static std::string profileName;
+	static std::uint32_t profileNameTick = 0;
+	if (!profileNameTick || GetTickCount() - profileNameTick >= 250) {
+		std::unique_lock lock(g_instrumentProfileNameMutex, std::try_to_lock);
+		if (lock.owns_lock()) {
+			profileName = g_instrumentProfileName;
+			profileNameTick = GetTickCount();
+		}
+	}
+	panel.draw->PushClipRect(panel.point(174, 3), panel.point(290, 28), true);
+	panel.text(174, 8, 14, InstrumentPanelDrawing::grey, profileName.c_str());
+	panel.draw->PopClipRect();
+	if (!profileName.empty()) {
+		panel.hit("##SignedInProfile", 150, 3, 140, 25);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", profileName.c_str());
+	}
+	panel.text(298, 8, 14, InstrumentPanelDrawing::cyan, "+ Add instrument");
+	bool changed = false;
+	bool selected = false;
+	ImGui::BeginDisabled((readOnly && !(lpGateOnly && instruments_.instruments.empty()))
+		|| !instrumentFileWritable_ || instrumentCalibrationPending_);
+	if (panel.hit("##AddInstrument", 294, 3, 116, 25)) {
+		changed = CommitInstrumentRename();
+		changed = InstrumentPolicy::AddInstrument(instruments_) || changed;
+		instrumentPosition_ = 4;
+	}
+	ImGui::EndDisabled();
+	ImGui::BeginDisabled(readOnly || !instrumentFileWritable_ || instrumentCalibrationPending_);
+	if (instruments_.instruments.empty()) {
+		g_selectedInstrumentAvailable.store(false, std::memory_order_release);
+		panel.text(12, 46, 15, InstrumentPanelDrawing::grey, "Add an instrument to get started.");
+		panel.text(12, 78, 12, InstrumentPanelDrawing::dim, instrumentFileStatus_.c_str());
+		ImGui::EndDisabled();
+		if (changed)
+			MarkInstrumentsDirty();
+		ImGui::End();
+		ImGui::PopStyleColor(2);
+		ImGui::PopStyleVar(3);
+		return;
+	}
+
+	changed = DrawInstrumentSelector(unit, selected) || changed;
+	if (instruments_.instruments.empty()) {
+		g_selectedInstrumentAvailable.store(false, std::memory_order_release);
+		ImGui::EndDisabled();
+		if (changed)
+			MarkInstrumentsDirty();
+		ImGui::End();
+		ImGui::PopStyleColor(2);
+		ImGui::PopStyleVar(3);
+		return;
+	}
+	auto& instrument = instruments_.instruments[instruments_.selected];
+	instrumentPosition_ = InstrumentPolicy::ActivePosition(instrument, instrumentPosition_);
+	std::array<char, kInterfaceLineCapacity> interfaceLine{};
+	CopyInterfaceLine(interfaceLine.data(), interfaceLine.size());
+	panel.draw->PushClipRect(panel.point(32, 64), panel.point(402, 83), true);
+	panel.text(32, 65, 15, InstrumentPanelDrawing::white, interfaceLine.data());
+	panel.draw->PopClipRect();
+	const auto currentTick = g_currentInstrumentTick.load(std::memory_order_acquire);
+	if (!instrumentDefaultInitialized_ && instruments_.selected == 0 && currentTick
+		&& GetTickCount() - currentTick < 1000
+		&& (g_currentInstrumentKnown.load(std::memory_order_relaxed) & 8u)) {
+		instrumentDefaultInitialized_ = true;
+		const bool untouched = instrument.name == "Instrument 1"
+			&& std::none_of(instrument.positions.begin(), instrument.positions.end(),
+				[](const auto& position) { return position.calibrated; });
+		if (untouched) {
+			instrument.type = g_currentInstrumentBass.load(std::memory_order_relaxed)
+				? InstrumentPolicy::InstrumentType::Bass : InstrumentPolicy::InstrumentType::Guitar;
+			instrument.strings = instrument.type == InstrumentPolicy::InstrumentType::Bass ? 4 : 6;
+			instrument.gateOffsetDb = FloorOffset(0);
+			changed = true;
+		}
+	}
+	ImGui::EndDisabled();
+	ImGui::BeginDisabled((readOnly && !lpGateOnly) || !instrumentFileWritable_ || instrumentCalibrationPending_);
+	changed = panel.Settings(instrument, lpGateOnly) || changed;
+	ImGui::EndDisabled();
+	ImGui::BeginDisabled(readOnly || !instrumentFileWritable_ || instrumentCalibrationPending_);
+	if (lpGateOnly) {
+		panel.text(14, 200, 13, InstrumentPanelDrawing::grey, "Calibrate to apply the threshold.");
+		panel.text(14, 218, 13, InstrumentPanelDrawing::grey, "GUARD and DECAY apply in songs.");
+		panel.text(14, 236, 13, InstrumentPanelDrawing::dim, "Recalibrate after enabling or changing input or profile.");
+	}
+	else {
+		instrumentPosition_ = panel.SwitchPosition(instrument, instrumentPosition_, selected);
+		bool mismatch = false;
+		constexpr float chipY = 184.0f;
+		const float chipWidth = panel.Result(instrument, instrumentPosition_, instruments_.selected == 0, mismatch, chipY);
+		const float chipX = 402.0f - chipWidth;
+		ImGui::EndDisabled();
+		ImGui::BeginDisabled(readOnly || !instrumentFileWritable_);
+		if (panel.hit("##Recalibrate", chipX, chipY, chipWidth, 18))
+			selected = true;
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("%s%s", mismatch ? "Game calibration differs from this position. Click to apply saved values.\n" : "",
+				"Apply saved calibration. Use the game's tuner and ENTER to recalibrate this position.");
+	}
+	ImGui::EndDisabled();
+	ImGui::BeginDisabled((readOnly && !lpGateOnly) || !instrumentFileWritable_ || instrumentCalibrationPending_);
+	changed = panel.NoiseGateSettings(instrument, lpGateOnly) || changed;
+	ImGui::EndDisabled();
+	PublishGateParameters();
+	if (selected && !readOnly)
+		QueueInstrumentApply();
+	if (g_instrumentCalibrationStage.load(std::memory_order_acquire) == InstrumentCalibrationStage::Idle) {
+		g_instrumentCalibrationOffset.store(instrument.gateOffsetDb, std::memory_order_relaxed);
+		g_selectedInstrumentAvailable.store(!readOnly && instrumentFileWritable_, std::memory_order_release);
+	}
+	if (changed) {
+		MarkInstrumentsDirty();
+		if (!instrumentCalibrationPending_)
+			instrumentCalibrationStatus_.clear();
+	}
+	const bool compact = !lpGateOnly;
+	const float footerLineY = compact ? 350.0f : 460.0f;
+	panel.line(footerLineY);
+	panel.text(12, footerLineY + (compact ? 2.0f : 8.0f), 12, InstrumentPanelDrawing::grey, instrumentRenaming_ ? "Typing a name   Enter or click away saves"
+		: !instrumentFileStatus_.empty() ? instrumentFileStatus_.c_str()
+		: instrumentCalibrationStatus_.empty() ? "Mouse only   Click sliders to change" : instrumentCalibrationStatus_.c_str());
+	if (!instrumentFileStatus_.empty()) {
+		panel.hit("##FileStatus", 10, footerLineY + (compact ? 2.0f : 4.0f), 394, compact ? 14.0f : 22.0f);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", instrumentFileStatus_.c_str());
+	}
+	g_instrumentFieldActive.store(ImGui::IsAnyItemActive(), std::memory_order_release);
+	ImGui::End();
+	ImGui::PopStyleColor(2);
+	ImGui::PopStyleVar(3);
+}
+
 void CalibrationMod::UpdateInstrumentCalibration(const std::string& menu) {
 	using Stage = InstrumentPolicy::CalibrationStage;
 	auto stage = g_instrumentCalibrationStage.load(std::memory_order_acquire);
@@ -3526,33 +4144,15 @@ void CalibrationMod::UpdateInstrumentCalibration(const std::string& menu) {
 		}
 		return;
 	}
-	if (!instrumentCalibrationPending_ && stage != Stage::Armed && stage != Stage::Launching) {
+	if (!instrumentCalibrationPending_) {
 		instrumentCalibrationIndex_ = instruments_.selected;
 		instrumentCalibrationPosition_ = instrumentPosition_;
-		instrumentCalibrationLaunchTick_ = GetTickCount();
 		instrumentCalibrationPending_ = true;
 	}
 	if (!instrumentCalibrationPending_ || stage == Stage::Publishing)
 		return;
 
-	const auto now = GetTickCount();
 	const bool calibrationMenu = Contains(menu, GameState::calibrationMenus) || menu == "FECalibrationMeter";
-	if (stage == Stage::Armed) {
-		if (now - instrumentCalibrationArmedTick_ > 60000 || calibrationMenu) {
-			if (g_instrumentCalibrationStage.compare_exchange_strong(stage, Stage::Idle,
-				std::memory_order_acq_rel)) {
-				instrumentCalibrationPending_ = false;
-				instrumentCalibrationStatus_ = "Calibration request expired; previous result kept";
-			}
-		}
-		return;
-	}
-	if (!instrumentCalibrationLaunchTick_) {
-		instrumentCalibrationLaunchTick_ = now;
-		instrumentCalibrationStatus_ = "Calibration in progress";
-		LOG_INFO("(INSTRUMENT) calibration launched instrument=" << instrumentCalibrationIndex_
-			<< " position=" << instrumentCalibrationPosition_ << std::endl);
-	}
 	if (stage == Stage::Ready) {
 		auto result = g_instrumentCalibrationResult;
 		result.timestamp = static_cast<std::int64_t>(std::time(nullptr));
@@ -3577,8 +4177,7 @@ void CalibrationMod::UpdateInstrumentCalibration(const std::string& menu) {
 		return;
 	}
 	const bool leftCalibration = !menu.empty() && !calibrationMenu && !HasRecentCalibrationPublication();
-	const bool launchFailed = stage == Stage::Launching && now - instrumentCalibrationLaunchTick_ > 10000;
-	if ((stage == Stage::Measuring || stage == Stage::Captured) ? leftCalibration : launchFailed) {
+	if ((stage == Stage::Measuring || stage == Stage::Captured) && leftCalibration) {
 		const bool captured = stage == Stage::Captured;
 		if (g_instrumentCalibrationStage.compare_exchange_strong(stage, Stage::Idle,
 			std::memory_order_acq_rel)) {

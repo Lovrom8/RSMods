@@ -92,13 +92,23 @@ const bool ensureForcedTopMode = false;
 /// <returns>Verification that message was sent.</returns>
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 	const bool menuEnabled = Menu::menuEnabled;
-	const bool calibrationVisible = CalibrationMod::OverlayVisible();
+	const bool instrumentInput = Menu::ImGuiInit && CalibrationMod::InstrumentPanelWantsInput();
+	if (instrumentInput)
+		Framework::Input().SetMouseCaptured(true);
+	const bool wantTextInput = Menu::ImGuiInit && ImGui::GetIO().WantTextInput;
+	const bool calibrationVisible = CalibrationMod::OverlayVisible()
+		|| CalibrationMod::InstrumentPanelVisible();
 	if (menuEnabled && ImGui_ImplWin32_WndProcHandler(hWnd, msg, keyPressed, lParam))
 		return true;
 
 	if (!menuEnabled) {
 		bool sendToImGui = false;
 		switch (msg) {
+			case WM_CHAR:
+			case WM_KEYDOWN:
+			case WM_SYSKEYDOWN:
+				sendToImGui = wantTextInput;
+				break;
 			case WM_MOUSEMOVE:
 			case WM_MOUSEWHEEL:
 			case WM_MOUSEHWHEEL:
@@ -128,9 +138,13 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 			return true;
 	}
 
+	if (instrumentInput && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST)
+		return true;
+
 	// Typing into a text field or nudging a slider mustn't also fire mod hotkeys. Not io.WantCaptureKeyboard:
 	// with keyboard nav on it's true whenever the menu has focus, which would eat the key that closes it.
-	if (Menu::menuEnabled && Menu::ImGuiInit && ImGui::IsAnyItemActive()) {
+	if (Menu::ImGuiInit && ((Menu::menuEnabled && ImGui::IsAnyItemActive())
+		|| wantTextInput)) {
 		switch (msg) {
 			case WM_KEYDOWN:
 			case WM_KEYUP:
@@ -236,8 +250,9 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 	Framework::Draw().RunFrame(pDevice); // Before the ImGui frame, so a mod's HUD layout change lands this frame.
 	Menu::Init(pDevice, (LONG_PTR)WndProc);
 	Menu::RenderImGuiMenu();
-	Framework::Input().SetMouseCaptured((Menu::menuEnabled || CalibrationMod::OverlayVisible())
-		&& ImGui::GetIO().WantCaptureMouse);
+	Framework::Input().SetMouseCaptured(((Menu::menuEnabled || CalibrationMod::OverlayVisible() || CalibrationMod::InstrumentPanelVisible())
+		&& ImGui::GetIO().WantCaptureMouse) || CalibrationMod::InstrumentPanelWantsInput());
+	Framework::Input().SetKeyboardCaptured(CalibrationMod::InstrumentPanelVisible() && ImGui::GetIO().WantTextInput);
 	D3D::LoadTextures(pDevice);
 	D3DHooks::CheckRecreateTextures(pDevice);
 	Framework::Draw().RunPendingReleases();

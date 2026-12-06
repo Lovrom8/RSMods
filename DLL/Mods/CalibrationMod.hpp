@@ -46,8 +46,6 @@ private:
 	void UpdateInstrumentCalibration(const std::string& menu);
 	std::size_t instrumentCalibrationIndex_ = 0;
 	std::size_t instrumentCalibrationPosition_ = 0;
-	std::uint32_t instrumentCalibrationArmedTick_ = 0;
-	std::uint32_t instrumentCalibrationLaunchTick_ = 0;
 	bool instrumentCalibrationPending_ = false;
 	std::string instrumentCalibrationStatus_;
 	std::uint32_t resultInstrumentTick_ = 0;

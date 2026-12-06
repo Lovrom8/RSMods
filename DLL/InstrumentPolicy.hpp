@@ -95,21 +95,11 @@ namespace InstrumentPolicy {
 		std::size_t selected = 0;
 	};
 
-	enum class CalibrationStage : std::uint32_t { Idle, Armed, Launching, Measuring, Publishing, Ready, Captured };
+	enum class CalibrationStage : std::uint32_t { Idle, Measuring, Publishing, Ready, Captured };
 
 	inline bool UsesInstrumentOffset(CalibrationStage stage) noexcept {
-		return stage != CalibrationStage::Idle && stage != CalibrationStage::Armed;
+		return stage != CalibrationStage::Idle;
 	}
-
-	inline bool ReadyForCalibration(bool enabled, CalibrationStage stage, bool readable,
-		std::uint32_t menuState, bool hasDialog, unsigned& idleTicks) noexcept {
-		if (!enabled || stage != CalibrationStage::Armed || !readable || menuState != 0x12 || hasDialog) {
-			idleTicks = 0;
-			return false;
-		}
-		return ++idleTicks >= 60;
-	}
-
 
 	inline int ClampGateOffset(int offsetDb) noexcept {
 		return (std::clamp)(offsetDb, kMinimumGateOffsetDb, kMaximumGateOffsetDb);
