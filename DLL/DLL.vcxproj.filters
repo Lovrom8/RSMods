@@ -1189,6 +1189,9 @@
     <ClInclude Include="IniPatch.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="SongKeyPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="GameFolderPath.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
