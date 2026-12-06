@@ -198,6 +198,23 @@
 
                             <Border Classes="divider" />
 
+                            <StackPanel Spacing="8" DataContext="{Binding VSync}">
+                                <Grid Classes="field" ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="VSync" />
+                                        <TextBlock Classes="hint" TextWrapping="Wrap"
+                                                   Text="Matches the frame rate to your display. Turning it off can raise the frame rate and may cause tearing. It changes the game's cache.psarc: turning it off restores the original file, and verifying game files in Steam restores it too. Close Rocksmith first." />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" AutomationProperties.Name="VSync"
+                                                  IsEnabled="{Binding CanToggle}" IsChecked="{Binding IsOn}" />
+                                </Grid>
+                                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
+                                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Message}" />
+                                <Button HorizontalAlignment="Left" Content="Check again" Command="{Binding RefreshCommand}" />
+                            </StackPanel>
+
+                            <Border Classes="divider" />
+
                             <WrapPanel Classes="effects" Orientation="Horizontal">
                                 <CheckBox AutomationProperties.Name="Enable post effects" IsChecked="{Binding EnablePostEffects}">
                                     <StackPanel Spacing="1">

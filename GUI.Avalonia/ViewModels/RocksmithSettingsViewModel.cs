@@ -65,9 +65,14 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
-    public RocksmithSettingsViewModel(RocksmithSettingsService service, SettingsWarningPresenter warnings, AutoSaveService autoSave)
+    /// <summary>The VSync switch, which edits the game's cache.psarc rather than Rocksmith.ini.</summary>
+    public VSyncCacheViewModel VSync { get; }
+
+    public RocksmithSettingsViewModel(RocksmithSettingsService service, SettingsWarningPresenter warnings, AutoSaveService autoSave,
+        VSyncCacheViewModel vsync)
     {
         this.service = service;
+        VSync = vsync;
         _warnings = warnings;
         _saver = autoSave.Create(SaveAsync, ex => StatusMessage = $"Couldn't save: {ex.Message}");
     }
@@ -78,6 +83,9 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     /// </summary>
     public async Task InitializeAsync()
     {
+        // The game may have been closed or the cache changed since the page was last shown.
+        await VSync.RefreshAsync();
+
         if (_initialized)
             return;
         _initialized = true;

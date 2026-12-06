@@ -44,6 +44,7 @@ public sealed class App : Application
             services.AddSingleton<SoundPackService>();
             services.AddSingleton<SongCatalogService>();
             services.AddSingleton<CachePsarcService>();
+            services.AddSingleton<FrameRateCacheService>();
             services.AddSingleton<TuningService>();
             services.AddSingleton<ProfileToneService>();
             services.AddSingleton<IDriveInfoProvider, WmiDriveInfoProvider>();
@@ -85,6 +86,7 @@ public sealed class App : Application
             services.AddSingleton<LibraryPageViewModel>();
             services.AddSingleton<HotkeysPageViewModel>();
             services.AddTransient<ColorsViewModel>();
+            services.AddTransient<VSyncCacheViewModel>();
             services.AddTransient<RocksmithSettingsViewModel>();
             services.AddTransient<AsioSettingsViewModel>();
             services.AddTransient<ThemesViewModel>();
