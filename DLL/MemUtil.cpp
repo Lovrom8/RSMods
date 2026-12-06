@@ -444,11 +444,61 @@ namespace MemUtil {
 					ret 18h
 			}
 		}
+
+		// Wine / Proton: the game replaces the first 5 bytes ("mov eax, <SSN>") of Wine's 32-bit
+		// ntdll!NtProtectVirtualMemory stub with a JMP to its own handler, which refuses our requests.
+		// The rest of Wine's stub ("mov edx, <dispatcher>; call edx; ret 14h") is left intact, so we load
+		// the syscall number ourselves and continue at stub + 5. The Windows direct-syscall path above
+		// can't be used on Wine (no 0x7FFE0300 / WOW64 gate there).
+		static uintptr_t wineProtectStubTail = 0;
+
+		static __declspec(naked) NTSTATUS NTAPI WineSyscall_NtProtectVirtualMemory(HANDLE, PVOID*, PSIZE_T, ULONG, PULONG)
+		{
+			__asm {
+				mov eax, ssnProtect
+				jmp dword ptr[wineProtectStubTail]
+			}
+		}
+
+		/// <summary>
+		/// Find Wine's NtProtectVirtualMemory stub tail and the syscall number to use with it.
+		/// </summary>
+		/// <returns>False if the stub doesn't look like Wine's i386 layout (then we fall back to VirtualProtect).</returns>
+		static bool InitWineProtectStub() {
+			HMODULE hNtdll = GetModuleHandleA("ntdll.dll");
+			if (!hNtdll) return false;
+
+			BYTE* pFunc = (BYTE*)GetProcAddress(hNtdll, "NtProtectVirtualMemory");
+			if (!pFunc) return false;
+
+			// Wine i386 syscall stub: B8 <ssn> | BA <dispatcher> | FF D2 | C2 14 00
+			if (pFunc[5] != 0xBA || pFunc[10] != 0xFF || pFunc[11] != 0xD2) return false;
+
+			// Reads the SSN from the stub, or from ntdll on disk if the game already hooked it. 0 = not found.
+			uint32_t ssn = GetSyscallNumber("NtProtectVirtualMemory", 0);
+			if (ssn == 0) return false;
+
+			ssnProtect = ssn;
+			wineProtectStubTail = (uintptr_t)(pFunc + 5);
+			return true;
+		}
 	}
 
 	NTSTATUS HookedVirtualProtect(LPVOID address, SIZE_T len, ULONG newProtection, ULONG& oldProtection)
 	{
 		if (IsRunningOnWine()) {
+			static const bool wineStubReady = Detail::InitWineProtectStub();
+
+			if (wineStubReady) {
+				PVOID baseAddress = address;
+				SIZE_T regionSize = len;
+				ULONG oldProt = 0;
+				NTSTATUS status = Detail::WineSyscall_NtProtectVirtualMemory(GetCurrentProcess(), &baseAddress, &regionSize, newProtection, &oldProt);
+				if (NT_SUCCESS(status))
+					oldProtection = oldProt;
+				return status;
+			}
+
 			DWORD oldProt = 0;
 			if (VirtualProtect(address, len, newProtection, &oldProt)) {
 				oldProtection = oldProt;
