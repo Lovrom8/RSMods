@@ -89,6 +89,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Resources\vsync-off.msdelta" LogicalName="RSMods.Core.Resources.VSyncOff.delta" />
     <!-- The stock voice-line pack restored by Soundpacks.Reset(). Core owns the packaged defaults. -->
     <EmbeddedResource Include="Resources\original.rs_soundpack" />
     <EmbeddedResource Include="Resources\init.bnk" />

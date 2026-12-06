@@ -26,6 +26,9 @@ namespace RSMods.SetAndForget
     {
         private const string AggregateGraphEntry = "sltsv1_aggregategraph.nt";
 
+        /// <summary>Serializes every writer of cache.psarc, including <see cref="FrameRateCacheService"/>.</summary>
+        internal static object MutationLock { get; } = new();
+
         private readonly ICacheArchive _archive;
         private readonly StaticPsarcService _static;
 
@@ -53,6 +56,12 @@ namespace RSMods.SetAndForget
         /// </para>
         /// </summary>
         public void Modify(Action<CacheModification> mutate)
+        {
+            lock (MutationLock)
+                ModifyCore(mutate);
+        }
+
+        private void ModifyCore(Action<CacheModification> mutate)
         {
             ArgumentNullException.ThrowIfNull(mutate);
 
@@ -117,6 +126,12 @@ namespace RSMods.SetAndForget
         /// no backup was available.
         /// </summary>
         public bool RestoreDefaults()
+        {
+            lock (MutationLock)
+                return RestoreDefaultsCore();
+        }
+
+        private bool RestoreDefaultsCore()
         {
             bool restoredStatic = _static.RestoreDefaults();
             if (!File.Exists(Constants.CacheBackupPath))
