@@ -149,7 +149,9 @@ This tiering is the same boundary as `plugin-distribution.md`: third-party / out
 1–2 (pure manifest, no C# needed), while tier-3 editors stay in-tree (an out-of-tree binary plugin can't
 ship a C# editor anyway). The one exception is `editor: "exe:<name>.exe"`: the button starts the mod's own setup
 program, which a custom build ships next to RSMods.exe. Only a plain `.exe` file name in that folder is started,
-with no arguments, because the manifest can come from a custom build.
+with no arguments, because the manifest can come from a custom build. The mod's pane then shows that button in place
+of its settings list. The configurator saves before starting the program, covers its window while the program runs,
+and rereads RSMods.ini when it exits.
 
 A tier-3 entry renders as a `CustomEditorFieldViewModel`: a button that raises `EditorRequested` and holds
 no value. The bespoke editor it opens reads and saves its own settings, and a value it owns is marked

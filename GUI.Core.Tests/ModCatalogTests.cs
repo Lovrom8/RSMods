@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using RSMods.Core.Settings;
 using Xunit;
@@ -119,5 +120,40 @@ public sealed class ModCatalogTests
         Assert.True(leadUp.IsEnabled);
         Assert.True(looping.HasEnableHint);
         Assert.Empty(looping.EnableHint);
+    }
+
+    [Fact]
+    public void ASetupProgramReplacesTheSettingsList()
+    {
+        SettingDescriptor[] settings =
+        [
+            Setting("BridgeEnabled", SettingType.Bool, "BridgeEnabled"),
+            Setting("BridgeGain", SettingType.Int, "BridgeEnabled", visibleWhen: new SettingVisibilityCondition("BridgeEnabled", "1")),
+            Setting("BridgeSetup", SettingType.String, "BridgeEnabled", editor: "exe:BridgeSetup.exe"),
+            Setting("LoopEnabled", SettingType.Bool, "LoopEnabled"),
+            Setting("LoopColors", SettingType.String, "LoopEnabled", editor: "HighwayColors"),
+        ];
+        var coordinator = new SettingsCoordinator(new FixedManifest(settings));
+
+        ModEntryViewModel bridge = coordinator.Mods.Single(m => m.Key == "BridgeEnabled");
+        Assert.Equal("BridgeSetup", bridge.SetupProgram?.Key);
+        Assert.False(bridge.HasEnableHint);
+
+        ModEntryViewModel loop = coordinator.Mods.Single(m => m.Key == "LoopEnabled");
+        Assert.False(loop.HasSetupProgram);
+    }
+
+    private static SettingDescriptor Setting(string key, SettingType type, string entry,
+        SettingVisibilityCondition? visibleWhen = null, string? editor = null) =>
+        new(key, new IniLocation("Mod Settings", key), type, "0", key, null, "Other",
+            null, null, null, null, null, visibleWhen, editor, Entry: entry);
+
+    private sealed class FixedManifest(IReadOnlyList<SettingDescriptor> settings) : IManifestService
+    {
+        public IReadOnlyList<SettingDescriptor> AllSettings => settings;
+
+        public SettingDescriptor? Find(string key) => settings.FirstOrDefault(s => s.Key == key);
+
+        public IEnumerable<IGrouping<string, SettingDescriptor>> GetCategories() => settings.GroupBy(s => s.Category);
     }
 }

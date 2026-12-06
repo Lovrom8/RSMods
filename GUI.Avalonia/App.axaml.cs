@@ -38,6 +38,7 @@ public sealed class App : Application
             services.AddSingleton<SettingsService>();
             services.AddSingleton<GameSettingsReceiver>();
             services.AddSingleton<AutoSaveService>();
+            services.AddSingleton<SetupAppRunner>();
             services.AddSingleton<RocksmithSettingsService>();
             services.AddSingleton<AsioSettingsService>();
             services.AddSingleton<SoundPackService>();

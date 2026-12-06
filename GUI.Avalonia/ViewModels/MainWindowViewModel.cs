@@ -60,6 +60,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         : !_profilesBackedUp ? "Your profiles couldn't be backed up, so editing them stays locked. Turn Backup Profile off and on again to retry."
         : null;
 
+    /// <summary>A mod's setup program; the window is covered while it's open.</summary>
+    public SetupAppRunner SetupApp { get; }
+
     private bool CanShowProfiles => SectionsEnabled && ProfilesLockedReason is null;
 
     public MainWindowViewModel(
@@ -78,7 +81,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         TwitchViewModel twitch,
         NavigationService navigation,
         IDialogService dialogs,
-        AutoSaveService autoSave)
+        AutoSaveService autoSave,
+        SetupAppRunner setupApp)
     {
         _startup = startup;
         _warnings = warnings;
@@ -96,6 +100,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _navigation = navigation;
         _dialogs = dialogs;
         _autoSave = autoSave;
+        SetupApp = setupApp;
         _currentPage = status;
 
         _navigation.RegisterHandler(HandleNavigationAsync);

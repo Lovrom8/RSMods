@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -38,6 +37,7 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
     private readonly SettingsService _settingsService;
     private readonly IDialogService _dialogs;
     private readonly INavigationService _navigation;
+    private readonly SetupAppRunner _setupApp;
     private readonly DebouncedSaver _saver;
     private bool _loading;
     private bool _saving;
@@ -101,12 +101,14 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
         SettingsService settings,
         IDialogService dialogs,
         INavigationService navigation,
-        AutoSaveService autoSave)
+        AutoSaveService autoSave,
+        SetupAppRunner setupApp)
     {
         Coordinator = coordinator;
         _settingsService = settings;
         _dialogs = dialogs;
         _navigation = navigation;
+        _setupApp = setupApp;
         _saver = autoSave.Create(SaveAsync, ex => StatusMessage = $"Couldn't save: {ex.Message}");
 
         WireCustomEditors();
@@ -155,7 +157,7 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
                     break;
 
                 case var exe when SetupApp.IsSetupApp(exe):
-                    await StartSetupAppAsync(exe);
+                    await RunSetupAppAsync(exe);
                     break;
             }
         }
@@ -166,18 +168,20 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
         }
     }
 
-    // A mod's own setup program, which reads and writes its settings itself.
-    private async Task StartSetupAppAsync(string editor)
+    // A mod's own setup program, which reads and writes its settings itself; what it saved shows here once it exits.
+    private async Task RunSetupAppAsync(string editor)
     {
         string? path = SetupApp.Resolve(editor, AppContext.BaseDirectory);
         if (path is null || !File.Exists(path))
         {
-            string name = editor.Substring(SetupApp.EditorPrefix.Length);
-            await _dialogs.ShowErrorAsync($"{name} isn't next to RSMods.exe. Reinstall the mod that came with it.", "Open setup");
+            string fileName = editor.Substring(SetupApp.EditorPrefix.Length);
+            await _dialogs.ShowErrorAsync($"{fileName} isn't next to RSMods.exe. Reinstall the mod that came with it.", "Open setup");
             return;
         }
 
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory });
+        string name = SelectedMod?.Entry.SetupProgram?.Label ?? Path.GetFileNameWithoutExtension(path);
+        if (await _setupApp.RunAsync(path, name))
+            Load();
     }
 
     partial void OnFilterChanged(string value) => ApplyFilter();

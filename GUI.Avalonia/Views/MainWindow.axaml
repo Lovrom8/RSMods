@@ -61,7 +61,7 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="228,*">
+        <Grid Grid.Row="1" ColumnDefinitions="228,*" IsEnabled="{Binding !SetupApp.IsRunning}">
             <Border Background="{DynamicResource ShellNavBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="14,16" Spacing="4">
@@ -103,5 +103,15 @@
                 <ContentControl Content="{Binding CurrentPage}" />
             </Border>
         </Grid>
+
+        <!-- A mod's setup program writes RSMods.ini while it's open, so nothing here may change settings until it exits. -->
+        <Border Grid.RowSpan="2" Background="#99000000" IsVisible="{Binding SetupApp.IsRunning}">
+            <Border Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="28,24">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding SetupApp.RunningName, StringFormat='{}{0} is open'}" />
+                    <TextBlock TextWrapping="Wrap" Text="RSMods loads the settings it saves when you close it." />
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </Window>

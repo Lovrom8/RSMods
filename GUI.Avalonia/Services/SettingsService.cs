@@ -20,4 +20,11 @@ internal sealed class SettingsService
         if (RsModsSettings.Save())
             WinMsgUtil.SendMsgToRS("update all");
     });
+
+    /// <summary>Rereads RSMods.ini after another program wrote it, and has the game reread it too.</summary>
+    public Task ReloadAsync() => Task.Run(() =>
+    {
+        RsModsSettings.Ini?.Load();
+        WinMsgUtil.SendMsgToRS("update all");
+    });
 }

@@ -21,7 +21,9 @@ Everything in this folder except this file is git-ignored. `DLL/ExternalMods.tar
 - Prefix setting keys with the mod's name; every mod shares one key space.
 - Extra libraries: `#pragma comment(lib, "...")` in your source.
 - A setup program of your own: ship it next to RSMods.exe and give a setting `.WithEditor("exe:YourSetup.exe")`. The
-  configurator shows a button that starts it; only a plain `.exe` name in that folder is allowed.
+  mod's pane shows a button that starts it in place of the settings list; only a plain `.exe` name in that folder is
+  allowed. Keep declaring the settings so the manifest holds their defaults. The configurator saves before it starts the
+  program, stays locked while it runs and rereads RSMods.ini when it exits, so write only your own keys.
 
 ## Building and shipping
 

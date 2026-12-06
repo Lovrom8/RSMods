@@ -14,7 +14,7 @@ namespace RSMods.Services;
 /// sends the game, so the GUI stays the only writer of RSMods.ini while it runs. The game finds this window by the
 /// <see cref="WindowMarker"/> property; with no marked window it writes the file itself (DLL SettingEdits).
 /// </summary>
-internal sealed class GameSettingsReceiver(SettingsCoordinator coordinator)
+internal sealed class GameSettingsReceiver(SettingsCoordinator coordinator, SetupAppRunner setupApp)
 {
     private const string WindowMarker = "RSModsGUI"; // Must match kGuiWindowMarker in DLL/SettingEdits.cpp
     private const uint WM_COPYDATA = 0x004A;
@@ -55,6 +55,11 @@ internal sealed class GameSettingsReceiver(SettingsCoordinator coordinator)
             return IntPtr.Zero;
 
         handled = true;
+
+        // A mod's setup program is writing the file; the game patches its one line, which is reread when the program exits.
+        if (setupApp.IsRunning)
+            return IntPtr.Zero;
+
         string message = data.AsAnsiString.TrimEnd('\0');
         if (GameSettingEdit.Parse(message) is not { } edit || RsModsSettings.Ini is not { } ini || !edit.ApplyTo(ini, coordinator))
             return IntPtr.Zero;

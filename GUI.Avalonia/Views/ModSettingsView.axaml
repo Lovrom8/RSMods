@@ -123,8 +123,21 @@
                                 IsChecked="{Binding SelectedMod.Entry.Toggle.Value, FallbackValue=False}" />
                         </Grid>
 
+                        <!-- A mod with its own setup program shows its button in place of the settings. -->
+                        <StackPanel Spacing="8" IsVisible="{Binding SelectedMod.Entry.HasSetupProgram, FallbackValue=False}">
+                            <Button
+                                Classes="accent"
+                                HorizontalAlignment="Left"
+                                Content="{Binding SelectedMod.Entry.SetupProgram.ButtonText, FallbackValue=''}"
+                                Command="{Binding SelectedMod.Entry.SetupProgram.OpenEditorCommand, FallbackValue={x:Null}}" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap" Text="This mod has its own setup program. RSMods loads the settings it saves when you close it." />
+                        </StackPanel>
+
                         <!-- Settings -->
-                        <ItemsControl Classes="fields" ItemsSource="{Binding SelectedMod.Entry.Fields, FallbackValue={x:Null}}">
+                        <ItemsControl
+                            Classes="fields"
+                            IsVisible="{Binding !SelectedMod.Entry.HasSetupProgram, FallbackValue=True}"
+                            ItemsSource="{Binding SelectedMod.Entry.Fields, FallbackValue={x:Null}}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Spacing="14" />

@@ -23,6 +23,7 @@ public sealed partial class ModEntryViewModel : ObservableObject
         Toggle = root as BoolSettingFieldViewModel;
         Fields = fields;
         Keybinds = keybinds;
+        SetupProgram = fields.OfType<CustomEditorFieldViewModel>().FirstOrDefault(f => SetupApp.IsSetupApp(f.EditorType));
 
         if (Toggle is not null)
         {
@@ -66,9 +67,16 @@ public sealed partial class ModEntryViewModel : ObservableObject
     /// Some settings grey out while the mod is off, so the pane has a line saying why. The line keeps its place
     /// when the mod is on (see <see cref="EnableHint"/>), so flipping the switch doesn't move the settings.
     /// </summary>
-    public bool HasEnableHint => Toggle is not null && Fields.Any(f => f.Descriptor.VisibleWhen is not null);
+    public bool HasEnableHint => Toggle is not null && !HasSetupProgram && Fields.Any(f => f.Descriptor.VisibleWhen is not null);
 
     public string EnableHint => HasEnableHint && !IsOn ? "Turn this mod on to change its greyed-out settings." : string.Empty;
+
+    /// <summary>
+    /// The mod's own setup program (an <c>exe:</c> editor). The pane shows its button in place of <see cref="Fields"/>,
+    /// which stay declared so the manifest still holds their defaults. Null when the configurator lists the settings.
+    /// </summary>
+    public CustomEditorFieldViewModel? SetupProgram { get; }
+    public bool HasSetupProgram => SetupProgram is not null;
 
     public IReadOnlyList<SettingDescriptor> Keybinds { get; }
     public bool HasKeybinds => Keybinds.Count > 0;
