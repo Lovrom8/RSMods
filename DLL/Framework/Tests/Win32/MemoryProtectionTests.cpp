@@ -57,7 +57,7 @@ namespace {
 		*release = "test";
 	}
 	struct TestIni {
-		void LoadFile(const char*) {}
+		void LoadFile(const wchar_t*) {}
 		const char* GetValue(const char*, const char* key, const char* fallback) {
 			(void)fallback;
 			return strcmp(key, "HostOverride") == 0 ? g_override : g_savedHost;

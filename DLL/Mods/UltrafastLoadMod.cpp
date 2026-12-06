@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "UltrafastLoadMod.hpp"
+#include "../GameFolderPath.hpp"
 
 using Framework::SettingDefs;
 using Framework::SettingDef;
@@ -38,7 +39,7 @@ bool UltrafastLoad::SettingOn() {
 	}
 	static const bool enabled = [] {
 		CSimpleIniA reader;
-		if (reader.LoadFile("RSMods.ini") < 0)
+		if (reader.LoadFile(RSModsIniPath().c_str()) < 0)
 			return true;
 		return std::string(reader.GetValue(iniSection, iniName, "on")) != "off";
 	}();

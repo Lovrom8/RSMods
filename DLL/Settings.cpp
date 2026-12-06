@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Settings.hpp"
+#include "GameFolderPath.hpp"
 #include "Framework/KeyNames.hpp"
 #include "SettingEdits.hpp"
 
@@ -57,7 +58,7 @@ void Settings::Initialize()
 std::vector<std::string> Settings::GetCustomSongTitles() {
 	std::vector<std::string> retList(20);
 	CSimpleIniA reader;
-	if (reader.LoadFile("RSMods.ini") < 0)
+	if (reader.LoadFile(RSModsIniPath().c_str()) < 0)
 		return retList;
 
 	for (int i = 0; i < 20; i++) {
@@ -73,7 +74,7 @@ std::vector<std::string> Settings::GetCustomSongTitles() {
 /// </summary>
 void Settings::ReadModSettings() {
 	CSimpleIniA reader;
-	if (reader.LoadFile("RSMods.ini") < 0) {
+	if (reader.LoadFile(RSModsIniPath().c_str()) < 0) {
 		LOG_ERROR("Error reading saved settings" << std::endl);
 		return;
 	}
@@ -86,7 +87,7 @@ void Settings::ReadModSettings() {
 /// </summary>
 void Settings::ReadStringColors() {
 	CSimpleIniA reader;
-	if (reader.LoadFile("RSMods.ini") < 0)
+	if (reader.LoadFile(RSModsIniPath().c_str()) < 0)
 		return;
 
 	std::unique_lock lock(g_settingsMutex);
@@ -135,7 +136,7 @@ void Settings::ReadStringColors() {
 /// </summary>
 void Settings::ReadNotewayColors() {
 	CSimpleIniA reader;
-	if (reader.LoadFile("RSMods.ini") < 0) {
+	if (reader.LoadFile(RSModsIniPath().c_str()) < 0) {
 		LOG_ERROR("Error reading saved settings" << std::endl);
 		return;
 	}

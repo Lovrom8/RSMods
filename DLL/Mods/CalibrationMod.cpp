@@ -6,6 +6,7 @@
 #include "../CalibrationSettings.hpp"
 #include "../NoiseGatePolicy.hpp"
 #include "../DottedSlider.hpp"
+#include "../GameFolderPath.hpp"
 #include "../Framework/InstructionPatch.hpp"
 #include "../InputTrimPolicy.hpp"
 #include "../LnpSites.hpp"
@@ -1356,13 +1357,8 @@ namespace {
 		for (auto& driver : g_asioInputDriverNames)
 			driver.clear();
 
-		wchar_t executable[MAX_PATH]{};
-		const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
-		if (!length || length >= MAX_PATH)
-			return;
-		const auto path = std::filesystem::path(executable).parent_path() / L"RS_ASIO.ini";
 		CSimpleIniA ini;
-		if (ini.LoadFile(path.string().c_str()) < 0)
+		if (ini.LoadFile(PathNextToGame(L"RS_ASIO.ini").c_str()) < 0)
 			return;
 
 		g_rsAsioIniLoaded = true;
@@ -4132,14 +4128,7 @@ void CalibrationMod::UpdateInstrumentCalibration(const std::string& menu) {
 }
 
 void CalibrationMod::LoadInstruments() {
-	wchar_t executable[MAX_PATH]{};
-	const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
-	if (!length || length >= MAX_PATH) {
-		instrumentFileWritable_ = false;
-		instrumentFileStatus_ = "Cannot locate instrument file";
-		return;
-	}
-	instrumentFile_ = std::filesystem::path(executable).parent_path() / L"RSMods.instruments.ini";
+	instrumentFile_ = PathNextToGame(L"RSMods.instruments.ini");
 	const DWORD attributes = GetFileAttributesW(instrumentFile_.c_str());
 	if (attributes == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND)
 		return;

@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "../Framework/InstructionPatch.hpp"
 #include "../InputGainPolicy.hpp"
+#include "../GameFolderPath.hpp"
 #include "InputGainMod.hpp"
 
 namespace {
@@ -8,14 +9,8 @@ namespace {
 	constexpr char iniName[] = "FixClampedInputGain";
 
 	bool SettingOn() {
-		wchar_t executable[MAX_PATH * 2]{};
-		const DWORD length = GetModuleFileNameW(nullptr, executable, static_cast<DWORD>(std::size(executable)));
-		if (!length || length >= std::size(executable))
-			return false;
-
-		const auto ini = std::filesystem::path(executable).replace_filename(L"RSMods.ini");
 		CSimpleIniA reader;
-		if (reader.LoadFile(ini.c_str()) < 0)
+		if (reader.LoadFile(RSModsIniPath().c_str()) < 0)
 			return false;
 		return std::string(reader.GetValue(iniSection, iniName, "off")) == "on";
 	}

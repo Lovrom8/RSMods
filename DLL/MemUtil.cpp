@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "MemUtil.hpp"
+#include "GameFolderPath.hpp"
 #include "SettingEdits.hpp"
 #include "Framework/ThreadExecutionPolicy.hpp"
 #include "Framework/TrampolinePolicy.hpp"
@@ -590,7 +591,7 @@ namespace {
 		HostPolicy() {
 			// Memory patches start before the main settings load.
 			CSimpleIniA reader;
-			reader.LoadFile("RSMods.ini");
+			reader.LoadFile(RSModsIniPath().c_str());
 			overrideValue = reader.GetValue("Platform", "HostOverride", "auto");
 			if (overrideValue != "windows" && overrideValue != "wine") overrideValue = "auto";
 			savedHost = reader.GetValue("Platform", "DetectedHost", "");

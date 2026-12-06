@@ -2,6 +2,7 @@
 #include "SettingEdits.hpp"
 #include "IniPatch.hpp"
 #include "Settings.hpp"
+#include "GameFolderPath.hpp"
 #include "Framework/Framework.hpp"
 
 #include <condition_variable>
@@ -14,8 +15,6 @@ namespace SettingEdits {
 	namespace {
 		using Clock = std::chrono::steady_clock;
 
-		constexpr char kIniFile[] = "RSMods.ini";
-		constexpr char kTemporaryFile[] = "RSMods.ini.game.tmp"; // Not the GUI's ".tmp"
 		constexpr char kGuiWindowMarker[] = "RSModsGUI";         // Window property the GUI sets on its main window
 		constexpr ULONG_PTR kSettingEditData = 1;                // COPYDATASTRUCT.dwData, as for the GUI's own messages
 		constexpr UINT kGuiWaitMs = 2000;
@@ -64,10 +63,18 @@ namespace SettingEdits {
 			return isInt ? std::to_string(decl->GetIntDefault()) : decl->def;
 		}
 
+		// Not the GUI's ".tmp"
+		std::filesystem::path TemporaryPath() {
+			return std::filesystem::path(RSModsIniPath()) += L".game.tmp";
+		}
+
+		// The GUI compares this with its own game folder, in the ANSI code page as before.
 		std::string FullIniPath() {
-			char buffer[MAX_PATH];
-			const DWORD length = GetFullPathNameA(kIniFile, MAX_PATH, buffer, nullptr);
-			return length > 0 && length < MAX_PATH ? std::string(buffer, length) : std::string(kIniFile);
+			const std::wstring& wide = RSModsIniPath().native();
+			const int length = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+			std::string path(static_cast<size_t>((std::max)(length, 0)), '\0');
+			WideCharToMultiByte(CP_ACP, 0, wide.c_str(), static_cast<int>(wide.size()), path.data(), length, nullptr, nullptr);
+			return path;
 		}
 
 		HWND FindGuiWindow() {
@@ -97,11 +104,11 @@ namespace SettingEdits {
 				SMTO_BLOCK | SMTO_ABORTIFHUNG, kGuiWaitMs, &result) && result == 1;
 		}
 
-		std::string ReadIniFile() {
-			std::ifstream in(kIniFile, std::ios::binary);
+		std::string ReadIniFileOnce() {
+			std::ifstream in(RSModsIniPath(), std::ios::binary);
 			if (!in) {
 				// Missing is fine, it gets created. Unreadable must not turn into a file holding only these edits.
-				if (GetFileAttributesA(kIniFile) != INVALID_FILE_ATTRIBUTES)
+				if (GetFileAttributesW(RSModsIniPath().c_str()) != INVALID_FILE_ATTRIBUTES)
 					throw std::runtime_error("couldn't read RSMods.ini");
 				return {};
 			}
@@ -112,9 +119,21 @@ namespace SettingEdits {
 			return text;
 		}
 
+		// Another writer (the GUI, or the user's editor) can leave the file missing or empty for a moment while it
+		// saves. Patching that moment would leave a file holding only these edits, so only a file that stays empty
+		// counts as empty.
+		std::string ReadIniFile() {
+			std::string text = ReadIniFileOnce();
+			for (int attempt = 0; text.empty() && attempt < 20; ++attempt) {
+				Sleep(50);
+				text = ReadIniFileOnce();
+			}
+			return text;
+		}
+
 		// Flushed to disk before the swap, so a power cut leaves the old file or the new one, never an empty one.
 		void WriteTemporaryFile(const std::string& text) {
-			HANDLE file = CreateFileA(kTemporaryFile, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+			HANDLE file = CreateFileW(TemporaryPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 			if (file == INVALID_HANDLE_VALUE)
 				throw std::runtime_error("couldn't write next to RSMods.ini (error " + std::to_string(GetLastError()) + ")");
 
@@ -124,7 +143,7 @@ namespace SettingEdits {
 			const DWORD error = ok ? ERROR_SUCCESS : GetLastError();
 			CloseHandle(file);
 			if (!ok) {
-				DeleteFileA(kTemporaryFile);
+				DeleteFileW(TemporaryPath().c_str());
 				throw std::runtime_error("couldn't write next to RSMods.ini (error " + std::to_string(error) + ")");
 			}
 		}
@@ -142,12 +161,12 @@ namespace SettingEdits {
 			WriteTemporaryFile(text);
 
 			for (int attempt = 1; ; ++attempt) {
-				if (MoveFileExA(kTemporaryFile, kIniFile, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+				if (MoveFileExW(TemporaryPath().c_str(), RSModsIniPath().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
 					return;
 
 				const DWORD error = GetLastError();
 				if (attempt == 5) {
-					DeleteFileA(kTemporaryFile);
+					DeleteFileW(TemporaryPath().c_str());
 					throw std::runtime_error("couldn't replace RSMods.ini (error " + std::to_string(error) + ")");
 				}
 				Sleep(50); // The game's own reads open the file without allowing a replace, but only briefly
