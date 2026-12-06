@@ -45,10 +45,7 @@ namespace {
 
 	template <typename T>
 	bool Read(uintptr_t address, T& value) {
-		if (!address || MemUtil::IsBadReadPtr(reinterpret_cast<void*>(address)))
-			return false;
-		value = *reinterpret_cast<const T*>(address);
-		return true;
+		return address && MemUtil::TryRead(address, value);
 	}
 
 	bool ReadName(uintptr_t entry, std::string& name) {
@@ -296,3 +293,30 @@ void ProfileAutoLoadMod::OnFrame() {
 }
 
 static Framework::ModRegistrar<ProfileAutoLoadMod> _profileAutoLoadReg;
+
+std::string ProfileAutoLoadMod::SignedInProfileName(unsigned int player) {
+	if (!GameVersion::IsSeptember2022() || player >= 2)
+		return {};
+
+	uintptr_t connect = 0, vtable = 0, service = 0, manager = 0, begin = 0, end = 0;
+	if (!Read(Offsets::startupConnectSingleton.GetValue(), connect)
+		|| !Read(connect, vtable) || vtable != Offsets::startupConnectVtable.GetValue()
+		|| !Read(connect + 0xC, service) || !service
+		|| !Read(service + off_profileManager, manager) || !manager
+		|| !Read(manager, begin) || !Read(manager + 4, end) || !begin
+		|| end < begin || (end - begin) % profileEntrySize != 0
+		|| (end - begin) / profileEntrySize > maxProfiles)
+		return {};
+
+	// GetLocalProfileInUse compares the player against entry +0x30.
+	for (uintptr_t entry = begin; entry < end; entry += profileEntrySize) {
+		unsigned int inUse = 0;
+		if (!Read(entry + 0x30, inUse))
+			return {};
+		if (inUse == player) {
+			std::string name;
+			return ReadName(entry, name) ? name : std::string{};
+		}
+	}
+	return {};
+}

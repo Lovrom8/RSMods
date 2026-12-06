@@ -1,10 +1,12 @@
 #include "../stdafx.h"
 #include "CalibrationMod.hpp"
+#include "ProfileAutoLoadMod.hpp"
 
 #include "../CalibrationPolicy.hpp"
-#include "../LnpSites.hpp"
+#include "../NoiseGatePolicy.hpp"
 #include "../DottedSlider.hpp"
 #include "../Framework/InstructionPatch.hpp"
+#include "../InputTrimPolicy.hpp"
 #include "../LnpSites.hpp"
 #include "../SettingEdits.hpp"
 #include "../VersioningStruct.h"
@@ -15,19 +17,25 @@
 #include <bit>
 #include <cstdint>
 #include <cstdio>
+#include <cfloat>
+#include <ctime>
 #include <cwchar>
 #include <cmath>
 #include <iomanip>
 #include <intrin.h>
 #include <memory>
+#include <mutex>
 #include <sstream>
+#include <string_view>
 #include <endpointvolume.h>
+#include <mmreg.h>
 
 using Framework::ModContext;
 using Framework::SettingDef;
 using Framework::SettingDefs;
 
 namespace {
+	constexpr char kResultsPopup[] = "CalibrationShowResults";
 	constexpr char kEnabled[] = "CalibrationModEnabled";
 	constexpr char kOffset[] = "CalibrationNoiseFloorOffsetDb";
 	constexpr char kOffsetP2[] = "CalibrationNoiseFloorOffsetDbP2";
@@ -45,10 +53,12 @@ namespace {
 	std::uintptr_t kRampTimerReturn = 0x005ED654;
 	std::uintptr_t kPromptTimerReturn = 0x005ED815;
 	std::uintptr_t kRampGainReturn = 0x005ED669;
-	constexpr std::size_t kFloorSampleCapacity = 512;
+	constexpr std::size_t kFloorSampleCapacity = 2048;
 	constexpr std::uint32_t kPlayerCount = 2;
 	constexpr std::uint32_t kProgressStride = 0x18;
 	constexpr std::uint32_t kGainStride = 4;
+	constexpr float kInstrumentPanelHeight = 366.0f;
+	constexpr float kLearnAndPlayInstrumentPanelHeight = 492.0f;
 
 	enum class OverlayStage : std::uint32_t {
 		Inactive,
@@ -57,7 +67,7 @@ namespace {
 		Validation,
 		Complete,
 	};
-	enum class CaptureMode : std::uint32_t { Unknown, Wasapi, Asio };
+	using CaptureMode = CalibrationPolicy::CaptureMode;
 
 	using LevelStatus = CalibrationPolicy::LevelStatus;
 
@@ -75,6 +85,18 @@ namespace {
 		CalibrationPolicy::HoldProgress validationProgress{};
 		float validationMinimum = 0.0f;
 		float validationMaximum = 0.0f;
+		float loudLevelDb = -96.0f;
+		bool loudLevelReady = false;
+		bool trimReady = false;
+		float trimDb = 0.0f;
+		// The loudest raw sample and any clip while the player is asked to play.
+		float loudPeak = 0.0f;
+		std::uint32_t loudClipBase = 0;
+		bool loudClipBaseKnown = false;
+		bool clippedWhileLoud = false;
+		// The game's meter peak before the latched clip, kept in place while the clip is latched.
+		float cleanMeterPeakDb = std::numeric_limits<float>::quiet_NaN();
+		bool meterPeakKept = false;
 	};
 
 	struct PlayerReading {
@@ -94,11 +116,11 @@ namespace {
 
 	static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 	static_assert(std::atomic<int>::is_always_lock_free);
+	static_assert(std::atomic<bool>::is_always_lock_free);
+	static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 
 	std::atomic<std::uint32_t> g_enabled{ 0 };
 	std::atomic<std::uint32_t> g_manualGain{ 1 };
-	std::atomic<std::uint32_t> g_advertisedGainBits{ std::bit_cast<std::uint32_t>(1.0f) };
-	std::atomic<std::uint32_t> g_advertisedGainKnown{};
 	// Each player has their own noise floor offset.
 	std::atomic<int> g_offsetDb[2]{ { CalibrationPolicy::kDefaultFloorOffsetDb },
 		{ CalibrationPolicy::kDefaultFloorOffsetDb } };
@@ -120,17 +142,75 @@ namespace {
 	constexpr int kPlateBlue = 101;
 	constexpr int kPlateAlpha = 199;
 	std::atomic<std::uint32_t> g_resultGainBits{};
-	std::atomic<std::uint32_t> g_resultBaseBits{};
+	std::atomic<std::uint32_t> g_resultTrimBits{};
+	std::atomic<bool> g_resultTrimReady{};
+	std::atomic<bool> g_resultClipped{};
+	std::atomic<std::uint32_t> g_resultCaptureMode{};
+	std::atomic<bool> g_resultManualGain{};
+	std::atomic<std::uint64_t> g_trimApply{};
+	std::atomic<std::uint64_t> g_selectedTrim{};
+	std::atomic<std::uint32_t> g_inputTrimSequence{};
+	std::atomic<std::uint64_t> g_inputTrimActive{};
+	std::atomic<std::uint32_t> g_inputTrimAcknowledged{};
+	std::atomic<std::uint64_t> g_resultTrimTicket{};
+	std::atomic<bool> g_inputTrimIdExhausted{};
+	std::atomic<bool> g_inputTrimBypass{ true };
+	std::atomic<bool> g_inputTrimWaitingForCalibration{};
+	std::uintptr_t g_inputTrimContinue{};
+	std::uintptr_t g_inputTrimModeTable{};
+	std::uintptr_t g_inputTrimDetectorCallback{};
+	std::unique_ptr<MemUtil::PreparedPatchSet> g_inputTrimPatches;
+	std::atomic<bool> g_inputTrimInstalled{};
+	std::atomic<int> g_selectedInputId{ -1 };
+	std::atomic<bool> g_captureReaderAvailable{};
+	std::uintptr_t g_captureRegistry{};
+	std::uintptr_t g_captureVtable{};
+	std::uintptr_t g_captureModeTable{};
+	bool g_rsAsioModuleLoaded = false;
+	bool g_rsAsioIniLoaded = false;
+	bool g_rsAsioEnabled = false;
+	std::array<bool, 3> g_asioInputEnabled{};
+	std::array<bool, 3> g_softwareEndpointVolumeEnabled{};
+	std::array<std::string, 3> g_asioInputDriverNames{};
+	std::atomic<std::uint32_t> g_resultLevelBits{};
+	std::atomic<std::uint32_t> g_resultMedianBits{};
+	std::atomic<std::uint32_t> g_resultP95Bits{};
 	std::atomic<std::uint32_t> g_resultJitterBits{};
 	std::atomic<std::uint32_t> g_resultFloorBits{};
+	std::atomic<std::uint32_t> g_resultSnrBits{};
+	// The selected instrument's gate hysteresis (low half) and hold (high half).
+	std::atomic<std::uint32_t> g_gateParameters{ NoiseGatePolicy::kDefaultHysteresisDb | (NoiseGatePolicy::kDefaultHoldMs << 16) };
+	std::atomic<std::uint32_t> g_resultRangeBits{ std::bit_cast<std::uint32_t>(std::numeric_limits<float>::quiet_NaN()) };
+	std::atomic<std::uint32_t> g_resultHeadroomBits{ std::bit_cast<std::uint32_t>(std::numeric_limits<float>::quiet_NaN()) };
 	std::atomic<int> g_resultOffset{};
 	std::atomic<std::uint32_t> g_resultFloorSaved{};
+	std::atomic<std::uint32_t> g_resultSnrReady{};
+	std::atomic<std::uint32_t> g_resultMuteSet{};
+	std::atomic<std::uint32_t> g_resultFloorRule{};
+	std::atomic<bool> g_showResults{ true };
+	std::atomic<std::uint32_t> g_instrumentPanelTick{};
+	std::atomic<bool> g_instrumentFieldActive{};
+	std::atomic<std::uint32_t> g_currentInstrumentTick{};
+	std::atomic<std::uint32_t> g_currentInstrumentFloorBits{};
+	std::atomic<std::uint32_t> g_currentInstrumentGainBits{};
+	std::atomic<std::uint32_t> g_currentInstrumentLevelBits{};
+	std::atomic<std::uint32_t> g_currentInstrumentKnown{};
+	std::atomic<bool> g_currentInstrumentBass{};
+	std::mutex g_instrumentProfileNameMutex;
+	std::string g_instrumentProfileName;
+	std::uintptr_t g_readProfileFloat = 0;
+	std::atomic<std::uint64_t> g_instrumentApply{};
+	static_assert(decltype(g_instrumentApply)::is_always_lock_free);
+	std::atomic<bool> g_selectedInstrumentAvailable{};
+	using InstrumentCalibrationStage = InstrumentPolicy::CalibrationStage;
+	std::atomic<InstrumentCalibrationStage> g_instrumentCalibrationStage{ InstrumentCalibrationStage::Idle };
+	static_assert(decltype(g_instrumentCalibrationStage)::is_always_lock_free);
+	std::atomic<int> g_instrumentCalibrationOffset{};
+	// The game thread publishes once; the render thread reads only in Ready.
+	InstrumentPolicy::PositionResult g_instrumentCalibrationResult{};
 	std::atomic<std::uint32_t> g_overlayPlayer{};
-	std::atomic<std::uint32_t> g_floorReady{};
 	std::atomic<std::uint32_t> g_levelBits{ std::bit_cast<std::uint32_t>(-96.0f) };
 	std::atomic<std::uint32_t> g_gainBits{ std::bit_cast<std::uint32_t>(CalibrationPolicy::kMinimumGain) };
-	std::atomic<std::uint32_t> g_floorBits{ std::bit_cast<std::uint32_t>(-96.0f) };
-	std::atomic<std::uint32_t> g_jitterBits{};
 	std::atomic<std::uint32_t> g_progressBits{};
 	std::atomic<std::uint32_t> g_peakBits{ std::bit_cast<std::uint32_t>(-96.0f) };
 	std::atomic<std::uint32_t> g_peakReady{};
@@ -146,13 +226,14 @@ namespace {
 	std::array<RmsSample, 2> g_rmsSamples{};
 	struct FloorState {
 		std::array<float, kFloorSampleCapacity> samples{};
-		std::size_t count = 0;
-		std::size_t write = 0;
+		CalibrationPolicy::MuteWindow window{};
 		std::uint32_t generation = 0;
 		std::uint32_t lastTick = 0;
-		std::uint32_t startTick = 0;
-		float base = 0.0f;
+		float medianDb = 0.0f;
 		float jitter = 0.0f;
+		float p99Db = 0.0f;
+		std::uint32_t muteSet = 0;
+		std::uint32_t windowMuteSet = 0;
 		bool ready = false;
 	};
 	std::array<FloorState, 2> g_floors{};
@@ -168,10 +249,58 @@ namespace {
 		std::atomic<std::uint32_t> peakReady{};
 		std::atomic<std::uint32_t> floorBits{ std::bit_cast<std::uint32_t>(-96.0f) };
 		std::atomic<std::uint32_t> floorJitterBits{};
+		std::atomic<std::uint32_t> floorP99Bits{};
 		std::atomic<std::uint32_t> floorReady{};
 		std::atomic<std::uint32_t> notQuiet{};
+		// The held raw sample peak, linear; 0 while unknown.
+		std::atomic<std::uint32_t> truePeakBits{};
+		std::atomic<std::uint32_t> clippedWhileLoud{};
+		// The loudest raw sample of the loud steps so far, linear; 0 while unknown.
+		std::atomic<std::uint32_t> loudPeakBits{};
+		std::atomic<std::uint32_t> acceptedLevelBits{ std::bit_cast<std::uint32_t>(std::numeric_limits<float>::quiet_NaN()) };
 	};
 	std::array<PlayerOverlay, 2> g_overlay{};
+
+	// Panel text is rebuilt only when the step changes or about four times a second, and every
+	// label draws at a fixed position, so values never push the layout around. Render thread only.
+	constexpr std::uint32_t kReadoutIntervalMilliseconds = 250;
+	struct PanelReadout {
+		bool valid = false;
+		CalibrationPolicy::Notice titleWarning{};
+		LevelStatus titleStatus = LevelStatus::SignalNeeded;
+		CalibrationPolicy::Notice aboveTarget{};
+		CalibrationPolicy::Notice notQuiet{};
+		CalibrationPolicy::Notice noisyInput{};
+		std::uint32_t key = 0;
+		std::uint32_t tick = 0;
+		int margin = 0;
+		char title[56]{};
+		char mode[80]{};
+		char notQuietTitle[48]{};
+		char gain[24]{};
+		char level[24]{};
+		char target[24]{};
+		char held[24]{};
+		char median[24]{};
+		char jitter[24]{};
+		char snr[48]{};
+		char offset[16]{};
+		char floorLabel[24]{};
+		char floorValue[24]{};
+	};
+	std::array<PanelReadout, 2> g_readouts{};
+
+	// The calm meter: an integrated level plus a held signal peak and a quiet-only noise peak.
+	// Advanced once per drawn frame, so the cost is a few floats and one small sort at 10 Hz.
+	struct MeterView {
+		bool valid = false;
+		OverlayStage stage = OverlayStage::Inactive;
+		std::uint32_t tick = 0;
+		float integratedDb = NAN;
+		CalibrationPolicy::SignalPeak signal{};
+		CalibrationPolicy::NoisePeak noise{};
+	};
+	std::array<MeterView, 2> g_meterViews{};
 	// The x87 comparison reads this four-byte float directly for the process lifetime.
 	alignas(4) std::atomic<float> g_sustainHoldPosition{ 35.0f };
 	static_assert(sizeof(g_sustainHoldPosition) == sizeof(float));
@@ -315,11 +444,17 @@ namespace {
 	struct MuteStepState {
 		std::uint32_t startTick = 0;
 		std::uint32_t lastTick = 0;
+		std::uint32_t muteSet = 0;
+		bool active = false;
 	};
 	std::array<MuteStepState, 2> g_muteSteps{};
-	std::atomic<std::uint32_t> g_floorJitterBits{};
 	std::atomic<std::uint32_t> g_floorApplyPending{};
 	void ApplyFloorToGame();
+	bool ReadCurrentProfileFloat(const char* key, float* value, std::uint32_t player = 0) noexcept;
+	int __cdecl CallGuitarClass(std::uintptr_t function, std::uint32_t player);
+	// The profile's floor from before this run, shown until the new one is saved.
+	std::atomic<std::uint32_t> g_previousFloorBits{};
+	std::atomic<std::uint32_t> g_previousFloorKnown{};
 
 	// The tap copies the pre-clamp RMS and replays the complete stolen instructions.
 	__declspec(naked) void ObserveUnclampedRms() {
@@ -399,35 +534,232 @@ namespace {
 	}
 
 	bool HooksEnabled() noexcept {
-		return g_enabled.load(std::memory_order_relaxed) != 0;
+		return g_enabled.load(std::memory_order_acquire) != 0;
+	}
+
+	struct InputTrimBuffer {
+		float* samples;
+		std::uint32_t channelMask;
+		std::uint32_t state;
+		std::uint16_t maxFrames;
+		std::uint16_t validFrames;
+	};
+	struct InputTrimStream {
+		std::uint32_t vtable;
+		std::uintptr_t callback;
+		std::uint32_t unknown;
+		std::uint32_t id;
+		std::uint8_t reserved[8];
+		WAVEFORMATEXTENSIBLE format;
+	};
+	static_assert(offsetof(InputTrimBuffer, maxFrames) == 0x0C);
+	static_assert(offsetof(InputTrimBuffer, validFrames) == 0x0E);
+	static_assert(offsetof(InputTrimStream, format) == 0x18);
+	static_assert(offsetof(InputTrimStream, id) == 0x0C);
+
+	std::uint32_t NextInputTrimId() noexcept {
+		const auto id = InputTrimPolicy::ReserveId(g_inputTrimSequence);
+		if (!id)
+			g_inputTrimIdExhausted.store(true, std::memory_order_release);
+		return id;
+	}
+
+	std::uint32_t PublishInputTrim(std::uint64_t selected) noexcept {
+		const auto id = NextInputTrimId();
+		const auto bits = selected ? static_cast<std::uint32_t>(selected) : InputTrimPolicy::kNoTrim;
+		InputTrimPolicy::Publish(g_trimApply, id, bits);
+		return id;
+	}
+
+	InputTrimPolicy::Status ResultTrimStatus() noexcept {
+		const auto id = static_cast<std::uint32_t>(g_resultTrimTicket.load(std::memory_order_acquire));
+		const auto request = g_trimApply.load(std::memory_order_acquire);
+		return InputTrimPolicy::ResultStatus(id, request,
+			g_resultTrimBits.load(std::memory_order_relaxed),
+			g_inputTrimAcknowledged.load(std::memory_order_acquire),
+			g_inputTrimInstalled.load(std::memory_order_acquire) && HooksEnabled()
+				&& !g_inputTrimIdExhausted.load(std::memory_order_acquire));
+	}
+
+	const char* ResultTrimStatusName() noexcept {
+		switch (ResultTrimStatus()) {
+		case InputTrimPolicy::Status::Applied: return "applied";
+		case InputTrimPolicy::Status::Pending: return "pending";
+		case InputTrimPolicy::Status::Superseded: return "superseded";
+		default: return "unavailable";
+		}
+	}
+
+	// Capture thread: no allocation, logging, locks or waits.
+	void ApplyInputTrim(InputTrimBuffer* buffer, std::uint32_t copiedBytes) noexcept {
+		if (g_inputTrimBypass.load(std::memory_order_acquire)
+			|| g_inputTrimIdExhausted.load(std::memory_order_acquire))
+			return;
+		const auto request = g_trimApply.load(std::memory_order_acquire);
+		const auto active = g_inputTrimActive.load(std::memory_order_acquire);
+		const auto id = static_cast<std::uint32_t>(request >> 32);
+		if (!id || static_cast<std::uint32_t>(active >> 32) != id
+			|| static_cast<std::uint32_t>(request) == InputTrimPolicy::kNoTrim)
+			return;
+		const float gain = std::bit_cast<float>(static_cast<std::uint32_t>(active));
+		if (g_trimApply.load(std::memory_order_acquire) == request
+			&& InputTrimPolicy::ApplyFresh(buffer->samples, buffer->maxFrames,
+				buffer->validFrames, copiedBytes, gain)
+			&& g_trimApply.load(std::memory_order_acquire) == request)
+			InputTrimPolicy::Acknowledge(g_inputTrimAcknowledged, id);
+	}
+
+	struct CaptureTapPlayer {
+		// Capture thread only: the packet the tap last processed.
+		InputTrimPolicy::PacketSignature last{};
+		InputTrimPolicy::PeakWindow peak{};
+		std::atomic<std::uint32_t> clips{};
+	};
+	std::array<CaptureTapPlayer, 2> g_captureTaps{};
+	// Game thread: when each player's input last clipped.
+	std::array<std::uint32_t, 2> g_clipTick{};
+	constexpr std::uint32_t kClipLatchMilliseconds = 2000;
+
+	bool ClipLatched(std::uint32_t player) noexcept {
+		return player < g_clipTick.size() && g_clipTick[player]
+			&& GetTickCount() - g_clipTick[player] < kClipLatchMilliseconds;
+	}
+
+	// Runs after the game has copied the capture data and released its input lock, just before the
+	// detector callback. A packet the game hands over again unchanged is left alone.
+	void __cdecl CaptureTap(InputTrimStream* stream, InputTrimBuffer* buffer,
+		std::uint32_t copiedBytes) noexcept {
+		if (!HooksEnabled())
+			return;
+		__try {
+			if (!stream || !buffer || stream->callback != g_inputTrimDetectorCallback || stream->id >= 10)
+				return;
+			const auto* modes = reinterpret_cast<const std::uint32_t*>(g_inputTrimModeTable);
+			const int player = InputTrimPolicy::PlayerOf(modes, stream->id);
+			if (player < 0 || !InputTrimPolicy::IsMonoFloat(stream->format))
+				return;
+			const auto frames = InputTrimPolicy::CapturedFrames(buffer->maxFrames,
+				buffer->validFrames, copiedBytes);
+			if (!buffer->samples || !frames)
+				return;
+			auto& tap = g_captureTaps[static_cast<std::size_t>(player)];
+			if (InputTrimPolicy::IsReissued(tap.last, buffer->samples, frames))
+				return;
+			// Clips are judged on the raw samples, before any trim.
+			const float peak = InputTrimPolicy::PacketPeak(buffer->samples, frames);
+			InputTrimPolicy::RecordPeak(tap.peak, peak, GetTickCount());
+			if (peak >= InputTrimPolicy::kClipLevel)
+				tap.clips.fetch_add(1, std::memory_order_release);
+			if (player == 0)
+				ApplyInputTrim(buffer, copiedBytes);
+			tap.last = InputTrimPolicy::Sign(buffer->samples, frames);
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return;
+		}
+	}
+
+	// Replaces MOV EAX,[ESI+4]; TEST EAX,EAX (the detector callback check). ESI is the input, EBX
+	// its buffer, EDI the bytes copied. The floating-point state is preserved across the tap.
+	__declspec(naked) void CaptureTapThunk() {
+		__asm {
+			pushad
+			mov ebx, esp
+			sub esp, 528
+			and esp, 0FFFFFFF0h
+			fxsave [esp]
+			push dword ptr [ebx]
+			push dword ptr [ebx + 16]
+			push dword ptr [ebx + 4]
+			call CaptureTap
+			add esp, 12
+			fxrstor [esp]
+			mov esp, ebx
+			popad
+			mov eax, dword ptr [esi + 4]
+			test eax, eax
+			jmp dword ptr [g_inputTrimContinue]
+		}
+	}
+
+	// Both overlays run every frame; the menu name is read at most ten times a second.
+	// Render thread only.
+	const std::string& CachedCurrentMenu() {
+		static std::string menu;
+		static std::uint32_t tick = 0;
+		const std::uint32_t now = GetTickCount();
+		if (!tick || now - tick >= 100) {
+			menu = GameState::ReadCurrentMenu();
+			tick = now;
+		}
+		return menu;
+	}
+
+	int FloorOffset(std::uint32_t player) noexcept {
+		if (player == 0 && InstrumentPolicy::UsesInstrumentOffset(
+			g_instrumentCalibrationStage.load(std::memory_order_acquire)))
+			return g_instrumentCalibrationOffset.load(std::memory_order_relaxed);
+		return g_offsetDb[player].load(std::memory_order_relaxed);
+	}
+
+	float SavedFloorDb(const FloorState& floor, int offsetDb,
+		CalibrationPolicy::FloorRule* rule = nullptr) noexcept {
+		return CalibrationPolicy::FloorFromReadings(floor.medianDb, floor.jitter, floor.p99Db,
+			offsetDb, rule);
+	}
+
+	void CancelInstrumentCalibration() noexcept {
+		auto stage = g_instrumentCalibrationStage.load(std::memory_order_acquire);
+		while (stage == InstrumentCalibrationStage::Armed || stage == InstrumentCalibrationStage::Launching
+			|| stage == InstrumentCalibrationStage::Measuring) {
+			if (g_instrumentCalibrationStage.compare_exchange_weak(stage, InstrumentCalibrationStage::Idle,
+				std::memory_order_acq_rel))
+				return;
+		}
 	}
 
 	bool IsManualGain() noexcept {
 		return g_manualGain.load(std::memory_order_relaxed) != 0;
 	}
 
-	bool IsManualAsio() noexcept {
-		return IsManualGain()
-			&& g_captureMode.load(std::memory_order_relaxed) == static_cast<std::uint32_t>(CaptureMode::Asio);
-	}
-
 	void Publish(OverlayStage stage, LevelStatus status, std::uint32_t player,
 		float levelDb, float gain, float jitterDb, float progress,
 		float peakDb = -96.0f, bool peakReady = false) noexcept {
+		// A clip keeps the warning up for two seconds, whatever the held level shows.
+		if (ClipLatched(player))
+			status = LevelStatus::Clipping;
 		StoreFloat(g_levelBits, levelDb);
 		StoreFloat(g_gainBits, gain);
-		StoreFloat(g_jitterBits, jitterDb);
 		StoreFloat(g_progressBits, progress);
 		StoreFloat(g_peakBits, peakDb);
 		g_peakReady.store(peakReady ? 1u : 0u, std::memory_order_relaxed);
 		g_overlayPlayer.store(player, std::memory_order_relaxed);
 		const std::uint32_t manual = IsManualGain() ? 1u : 0u;
-		const std::uint32_t floorReady = g_floorReady.load(std::memory_order_relaxed) ? 1u : 0u;
+		const std::uint32_t floorReady = player < kPlayerCount && g_floors[player].ready ? 1u : 0u;
 		g_state.store(static_cast<std::uint32_t>(stage)
 			| (static_cast<std::uint32_t>(status) << 8) | (manual << 16) | (floorReady << 17),
 			std::memory_order_release);
 		if (player < kPlayerCount) {
+			const auto now = GetTickCount();
+			const float truePeak = g_inputTrimInstalled.load(std::memory_order_acquire)
+				? InputTrimPolicy::HeldPeak(g_captureTaps[player].peak, now) : 0.0f;
+			auto& state = g_players[player];
+			if (stage == OverlayStage::InputGain || stage == OverlayStage::Validation) {
+				state.loudPeak = (std::max)(state.loudPeak, truePeak);
+				const auto clips = g_captureTaps[player].clips.load(std::memory_order_acquire);
+				if (!state.loudClipBaseKnown) {
+					state.loudClipBase = clips;
+					state.loudClipBaseKnown = true;
+				}
+				if (clips != state.loudClipBase || status == LevelStatus::Clipping)
+					state.clippedWhileLoud = true;
+			}
 			auto& slot = g_overlay[player];
+			StoreFloat(slot.truePeakBits, truePeak);
+			slot.clippedWhileLoud.store(state.clippedWhileLoud ? 1u : 0u, std::memory_order_relaxed);
+			StoreFloat(slot.loudPeakBits, state.loudPeak);
+			StoreFloat(slot.acceptedLevelBits, state.loudLevelReady
+				? state.loudLevelDb : std::numeric_limits<float>::quiet_NaN());
 			StoreFloat(slot.levelBits, levelDb);
 			StoreFloat(slot.gainBits, gain);
 			StoreFloat(slot.jitterBits, jitterDb);
@@ -473,8 +805,13 @@ namespace {
 			return false;
 
 		reading.levelDb = std::clamp(reading.levelDb, -96.0f, 0.0f);
-		reading.clipCount = g_rmsSamples[player].clipping.load(std::memory_order_acquire);
+		// The capture tap sees every raw sample before trim; the detector buffer is the fallback.
+		reading.clipCount = g_inputTrimInstalled.load(std::memory_order_acquire)
+			? g_captureTaps[player].clips.load(std::memory_order_acquire)
+			: g_rmsSamples[player].clipping.load(std::memory_order_acquire);
 		reading.clipping = reading.clipCount != g_players[player].lastClipCount;
+		if (reading.clipping)
+			g_clipTick[player] = GetTickCount();
 		return true;
 	}
 
@@ -504,6 +841,48 @@ namespace {
 		}
 	}
 
+	bool StoreMeterFloat(std::uintptr_t address, float value) noexcept {
+		__try {
+			*reinterpret_cast<float*>(address) = value;
+			return true;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return false;
+		}
+	}
+
+	// A clip must not raise the meter peak enough to prevent fresh validation samples.
+	void KeepMeterPeakThroughClip(std::uintptr_t meter, std::uint32_t player, PlayerState& state) noexcept {
+		const bool clipLatched = ClipLatched(player);
+		const auto meterPeakAddress = meter + 0x3B4 + static_cast<std::uintptr_t>(player) * 4;
+		float meterPeakDb = 0.0f;
+		if (!MemUtil::TryRead(meterPeakAddress, meterPeakDb) || !std::isfinite(meterPeakDb))
+			return;
+		const float keptPeakDb = CalibrationPolicy::MeterPeakAfterClip(meterPeakDb,
+			state.cleanMeterPeakDb, clipLatched);
+		if (keptPeakDb != meterPeakDb && StoreMeterFloat(meterPeakAddress, keptPeakDb)) {
+			if (!state.meterPeakKept)
+				LOG_INFO("(CALIBRATION) P" << (player + 1) << " clip raised the meter peak to "
+					<< meterPeakDb << " dB; kept at " << keptPeakDb << " dB" << std::endl);
+			state.meterPeakKept = true;
+		}
+		else if (!clipLatched) {
+			state.cleanMeterPeakDb = meterPeakDb;
+			state.meterPeakKept = false;
+		}
+	}
+
+	// Start validation from an idle peak so the first pass cannot block fresh samples.
+	void ResetMeterPeak(std::uintptr_t meter, std::uint32_t player) noexcept {
+		const auto meterPeakAddress = meter + 0x3B4 + static_cast<std::uintptr_t>(player) * 4;
+		float meterPeakDb = 0.0f;
+		if (!MemUtil::TryRead(meterPeakAddress, meterPeakDb))
+			return;
+		if (StoreMeterFloat(meterPeakAddress, CalibrationPolicy::kMeterPeakIdleDb))
+			LOG_INFO("(CALIBRATION) P" << (player + 1) << " play-normally step reset the meter peak from "
+				<< meterPeakDb << " dB to " << CalibrationPolicy::kMeterPeakIdleDb << " dB" << std::endl);
+	}
+
 	void SyncTargetBar(std::uintptr_t meter, std::uint32_t player, float progress) noexcept {
 		if (!g_targetBarSyncAvailable || !meter || player >= kPlayerCount)
 			return;
@@ -521,27 +900,49 @@ namespace {
 
 	void ResetFloorSamples() noexcept {
 		g_runCompleted.store(0, std::memory_order_relaxed);
-		g_floorReady.store(0, std::memory_order_relaxed);
-		StoreFloat(g_floorBits, -96.0f);
-		StoreFloat(g_jitterBits, 0.0f);
-		StoreFloat(g_floorJitterBits, 0.0f);
-		for (auto& floor : g_floors) {
-			floor.count = 0;
-			floor.write = 0;
+		for (std::uint32_t player = 0; player < kPlayerCount; ++player) {
+			auto& floor = g_floors[player];
+			floor.window = {};
 			floor.ready = false;
+			floor.muteSet = 0;
+			floor.windowMuteSet = 0;
+			g_muteSteps[player] = {};
 		}
 		for (auto& slot : g_overlay) {
 			slot.floorReady.store(0, std::memory_order_relaxed);
 			StoreFloat(slot.floorBits, -96.0f);
 			StoreFloat(slot.floorJitterBits, 0.0f);
+			StoreFloat(slot.floorP99Bits, 0.0f);
 			StoreFloat(slot.jitterBits, 0.0f);
 			slot.notQuiet.store(0, std::memory_order_relaxed);
+		}
+	}
+
+	void CapturePreviousFloor() noexcept {
+		g_previousFloorKnown.store(0, std::memory_order_relaxed);
+		if (!g_readProfileFloat)
+			return;
+		const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), 0);
+		float floor = 0.0f;
+		if ((guitarClass == 1 || guitarClass == 2)
+			&& ReadCurrentProfileFloat(guitarClass == 2 ? "NoiseFloorBass" : "NoiseFloor", &floor)) {
+			StoreFloat(g_previousFloorBits, floor);
+			g_previousFloorKnown.store(1, std::memory_order_release);
 		}
 	}
 
 	void BeginFirstPass(std::uint32_t player, std::uint32_t now) noexcept {
 		if (CurrentStage() != OverlayStage::InputGain || now - g_lastGainTick > 1000) {
 			ResetFloorSamples();
+			if (player == 0) {
+				CapturePreviousFloor();
+				auto stage = g_instrumentCalibrationStage.load(std::memory_order_acquire);
+				if (stage == InstrumentCalibrationStage::Launching
+					|| (stage == InstrumentCalibrationStage::Idle
+						&& g_selectedInstrumentAvailable.load(std::memory_order_acquire)))
+					g_instrumentCalibrationStage.compare_exchange_strong(stage, InstrumentCalibrationStage::Measuring,
+						std::memory_order_acq_rel);
+			}
 			PlayerState& state = g_players[player];
 			state.hasRingIndex = false;
 			state.freshForGain = false;
@@ -553,6 +954,16 @@ namespace {
 			state.validationActive = false;
 			state.validationMinimum = 0.0f;
 			state.validationMaximum = 0.0f;
+			state.loudLevelDb = -96.0f;
+			state.loudLevelReady = false;
+			state.trimReady = false;
+			state.trimDb = 0.0f;
+			state.loudPeak = 0.0f;
+			state.loudClipBaseKnown = false;
+			state.clippedWhileLoud = false;
+			state.cleanMeterPeakDb = std::numeric_limits<float>::quiet_NaN();
+			state.meterPeakKept = false;
+			g_clipTick[player] = 0;
 			state.firstPassProgress = CalibrationPolicy::ResetHold();
 			StoreFloat(g_peakBits, state.firstPassProgress.detectorPeakDb);
 			g_peakReady.store(0, std::memory_order_release);
@@ -569,6 +980,38 @@ namespace {
 		g_lastGainTick = now;
 	}
 
+	void BeginMuteStep(std::uint32_t player, std::uint32_t muteSet,
+		std::uint32_t now) noexcept {
+		auto& step = g_muteSteps[player];
+		step.startTick = now;
+		step.lastTick = now;
+		step.muteSet = muteSet;
+		step.active = true;
+
+		auto& floor = g_floors[player];
+		floor.window = {};
+		floor.windowMuteSet = muteSet;
+		floor.generation = g_rmsSamples[player].generation.load(std::memory_order_acquire);
+		if (muteSet == 3) {
+			floor.ready = false;
+			floor.muteSet = 0;
+			auto& slot = g_overlay[player];
+			slot.floorReady.store(0, std::memory_order_release);
+			StoreFloat(slot.floorBits, -96.0f);
+			StoreFloat(slot.floorJitterBits, 0.0f);
+		}
+		g_overlay[player].notQuiet.store(0, std::memory_order_relaxed);
+	}
+
+	void EnsureMuteStep(std::uint32_t player, std::uint32_t muteSet,
+		std::uint32_t now) noexcept {
+		auto& step = g_muteSteps[player];
+		if (!step.active || step.muteSet != muteSet)
+			BeginMuteStep(player, muteSet, now);
+		else
+			step.lastTick = now;
+	}
+
 	void __fastcall SamplePlayerFloor(std::uint32_t player) noexcept {
 		if (!HooksEnabled() || player >= kPlayerCount)
 			return;
@@ -582,57 +1025,73 @@ namespace {
 		if (!std::isfinite(rms) || rms <= 0.0f)
 			return;
 		const auto now = GetTickCount();
-		if (now - floor.lastTick > 1000) {
-			floor.count = 0;
-			floor.write = 0;
-			floor.startTick = now;
-		}
 		floor.lastTick = now;
 		const float levelDb = 20.0f * std::log10(rms);
-		// A sounding string restarts the window, so the floor is measured only once the strings are quiet.
 		g_muteNotQuiet.store(levelDb > CalibrationPolicy::kMuteCeilingDb ? 1u : 0u, std::memory_order_relaxed);
 		g_overlay[player].notQuiet.store(levelDb > CalibrationPolicy::kMuteCeilingDb ? 1u : 0u,
 			std::memory_order_relaxed);
-		if (levelDb > CalibrationPolicy::kMuteCeilingDb) {
-			floor.count = 0;
-			floor.write = 0;
-			floor.startTick = now;
+		if (floor.window.ready)
+			return;
+		if (floor.window.sampleCount >= floor.samples.size()) {
+			CalibrationPolicy::RestartMuteWindow(floor.window, levelDb, now);
+			floor.windowMuteSet = g_muteSteps[player].muteSet;
 			return;
 		}
-		// Strings still ring as the mute step begins; those readings would inflate the jitter term.
-		if (now - floor.startTick < CalibrationPolicy::kMuteSettleMilliseconds)
+
+		const std::size_t previousCount = floor.window.sampleCount;
+		const auto result = CalibrationPolicy::AdvanceMuteWindow(floor.window, levelDb, now);
+		if (floor.window.sampleCount > previousCount)
+			floor.samples[previousCount] = levelDb;
+		if (result == CalibrationPolicy::MuteSampleResult::Restarted) {
+			floor.windowMuteSet = g_muteSteps[player].muteSet;
 			return;
-		floor.samples[floor.write] = levelDb;
-		floor.write = (floor.write + 1) % floor.samples.size();
-		floor.count = (std::min)(floor.count + 1, floor.samples.size());
-		const auto measurement = CalibrationPolicy::MeasureFloor(floor.samples, floor.count);
-		floor.base = measurement.medianDb;
-		floor.jitter = measurement.jitterDb;
-		floor.ready = true;
-		StoreFloat(g_floorBits, floor.base);
-		StoreFloat(g_floorJitterBits, floor.jitter);
-		g_floorReady.store(1, std::memory_order_release);
-		auto& slot = g_overlay[player];
-		StoreFloat(slot.floorBits, floor.base);
-		StoreFloat(slot.floorJitterBits, floor.jitter);
-		slot.floorReady.store(1, std::memory_order_release);
+		}
+		if (result != CalibrationPolicy::MuteSampleResult::Ready)
+			return;
+
+		const auto measurement = CalibrationPolicy::MeasureFloor(floor.samples,
+			floor.window.sampleCount);
+		const int offset = FloorOffset(player);
+		const float candidateFloor = CalibrationPolicy::FloorFromReadings(
+			measurement.medianDb, measurement.jitterDb, measurement.p99Db, offset);
+		const float selectedFloor = SavedFloorDb(floor, offset);
+		if (!floor.ready || candidateFloor > selectedFloor) {
+			floor.medianDb = measurement.medianDb;
+			floor.jitter = measurement.jitterDb;
+			floor.p99Db = measurement.p99Db;
+			floor.muteSet = floor.windowMuteSet;
+			floor.ready = true;
+			auto& slot = g_overlay[player];
+			StoreFloat(slot.floorBits, floor.medianDb);
+			StoreFloat(slot.floorJitterBits, floor.jitter);
+			StoreFloat(slot.floorP99Bits, floor.p99Db);
+			slot.floorReady.store(1, std::memory_order_release);
+		}
 	}
 
-	// The mute step may end once the floor has its quiet window; ticks while the step runs.
-	bool MuteStepMayFinish(std::uint32_t player) noexcept {
+	// Bar fill for the mute step, 100 once it may end; ticks while the step runs.
+	float MuteStepPercent(std::uint32_t player) noexcept {
 		if (player >= kPlayerCount)
-			return true;
+			return 100.0f;
 		const auto now = GetTickCount();
 		auto& step = g_muteSteps[player];
-		if (now - step.lastTick > 500)
-			step.startTick = now;
 		step.lastTick = now;
-		const auto& floor = g_floors[player];
-		const unsigned quiet = floor.ready && now - floor.lastTick < 500 ? floor.lastTick - floor.startTick : 0;
-		return CalibrationPolicy::MuteStepMayFinish(quiet, now - step.startTick);
+		const auto& window = g_floors[player].window;
+		const unsigned windowMilliseconds = window.collecting
+			? now - window.collectionStartTick : 0;
+		return CalibrationPolicy::MuteStepPercent(window.collecting, window.ready,
+			windowMilliseconds, now - step.startTick);
 	}
 
-	void SampleMultiplayerFloor(std::uint32_t player) noexcept {
+	void __fastcall SampleMultiplayerFloor(std::uint32_t player) noexcept {
+		if (player >= kPlayerCount)
+			return;
+		const auto now = GetTickCount();
+		const auto& step = g_muteSteps[player];
+		if (step.active && step.muteSet == 3 && now - step.lastTick > 500)
+			BeginMuteStep(player, 3, now);
+		else
+			EnsureMuteStep(player, 3, now);
 		SamplePlayerFloor(player);
 	}
 
@@ -641,7 +1100,7 @@ namespace {
 			pushfd
 			pushad
 			xor ecx, ecx
-			call SamplePlayerFloor
+			call SampleMultiplayerFloor
 			popad
 			popfd
 			jmp dword ptr [g_areStringsMuted]
@@ -653,7 +1112,7 @@ namespace {
 			pushfd
 			pushad
 			mov ecx, 1
-			call SamplePlayerFloor
+			call SampleMultiplayerFloor
 			popad
 			popfd
 			jmp dword ptr [g_areStringsMuted]
@@ -670,6 +1129,67 @@ namespace {
 
 	bool HasFreshSignal(const PlayerState& state, const PlayerReading& reading) noexcept {
 		return state.hasRingIndex && reading.ringIndex != state.lastRingIndex && reading.levelDb > -96.0f;
+	}
+
+	// The graph needle consumes the update argument; +0x38C remains the hold fill.
+	float MapIntensityMeterLine(std::uint32_t player, std::uintptr_t meter, float value) noexcept {
+		if (player >= kPlayerCount || !meter)
+			return value;
+
+		unsigned char validationFlag = 0;
+		unsigned char secondPassFlag = 0;
+		const auto progressBase = meter + static_cast<std::uintptr_t>(player) * kProgressStride;
+		std::uint32_t lower = 0;
+		std::uint32_t upper = 0;
+		if (!MemUtil::TryRead(meter + 0x320 + player, validationFlag)
+			|| !MemUtil::TryRead(meter + 0x31E + player, secondPassFlag)
+			|| !MemUtil::TryRead(progressBase + 0x37C, lower)
+			|| !MemUtil::TryRead(progressBase + 0x380, upper))
+			return value;
+
+		const float lowerBound = static_cast<float>(lower);
+		const float upperBound = static_cast<float>(upper);
+		if (CalibrationPolicy::IsMutePass(validationFlag != 0, secondPassFlag != 0)) {
+			const auto& floor = g_floors[player];
+			if (!floor.ready || GetTickCount() - floor.lastTick >= 500)
+				return value;
+
+			return CalibrationPolicy::ClampMeterLineToBand(value, lowerBound, upperBound);
+		}
+
+		const PlayerState& state = g_players[player];
+		PlayerReading reading{};
+		if (!ReadPlayer(meter, player, reading))
+			return value;
+
+		const bool clipping = reading.clipping;
+		float levelDb = reading.levelDb;
+		if (validationFlag && secondPassFlag) {
+			const bool fresh = HasFreshSignal(state, reading);
+			const bool useDetectorPeak = CalibrationPolicy::HoldsDetectorPeak(
+				static_cast<CaptureMode>(g_captureMode.load(std::memory_order_acquire)));
+			const auto hold = CalibrationPolicy::AdvanceHold(state.validationProgress,
+				reading.levelDb, ReadFrameDelta(), fresh, clipping, useDetectorPeak);
+			if (!hold.counting)
+				return value;
+
+			if (useDetectorPeak && hold.detectorPeakReady)
+				levelDb = hold.detectorPeakDb;
+		}
+		else if (!validationFlag && !secondPassFlag) {
+			const auto& hold = state.firstPassProgress;
+			if (!hold.counting || clipping)
+				return value;
+
+			if (!hold.detectorPeakReady)
+				return value;
+			levelDb = hold.detectorPeakDb;
+		}
+		else {
+			return value;
+		}
+
+		return CalibrationPolicy::MapLineLevelToBand(value, levelDb, lowerBound, upperBound);
 	}
 
 	using AddToGain = float(__fastcall*)(std::uint32_t, std::uintptr_t, float);
@@ -693,13 +1213,336 @@ namespace {
 		}
 	}
 
+	std::uintptr_t g_handleMissionDialog = 0x00668360;
+	void __fastcall PrepareMissionCalibration(std::uintptr_t menu) noexcept;
+
+	__declspec(naked) void MissionCalibrationCall() {
+		__asm {
+			pushfd
+			pushad
+			mov ecx, esi
+			call PrepareMissionCalibration
+			popad
+			popfd
+			jmp dword ptr [g_handleMissionDialog]
+		}
+	}
+
+	// Learn & Play's profile reader is plain cdecl: (player, key, float*) -> AL.
+	std::uintptr_t g_lpReadProfileFloat = 0;
+
+	bool ReadGateFloor(const char* key, float* value, std::uint32_t player) noexcept {
+		if (!g_lpReadProfileFloat)
+			return ReadCurrentProfileFloat(key, value, player);
+		bool found = false;
+		__try {
+			found = reinterpret_cast<bool(__cdecl*)(std::uint32_t, const char*, float*)>(
+				g_lpReadProfileFloat)(player, key, value);
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return false;
+		}
+		return found && std::isfinite(*value);
+	}
+
+	// 2022 takes the player on the stack, Learn & Play in ECX; both leave the stack to the caller.
+	__declspec(naked) int __cdecl CallGuitarClass(std::uintptr_t /*function*/, std::uint32_t /*player*/) {
+		__asm {
+			mov ecx, [esp + 8]
+			push ecx
+			call dword ptr [esp + 8]
+			add esp, 4
+			ret
+		}
+	}
+
+	bool ReadCurrentProfileFloat(const char* key, float* value, std::uint32_t player) noexcept {
+		bool found = false;
+		__try {
+			__asm {
+				mov eax, player
+				push value
+				push key
+				call dword ptr [g_readProfileFloat]
+				add esp, 8
+				mov found, al
+			}
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return false;
+		}
+		return found && std::isfinite(*value);
+	}
+
+	void SampleCurrentInstrument() noexcept {
+		const auto now = GetTickCount();
+		if (!HooksEnabled() || !g_readProfileFloat
+			|| now - g_currentInstrumentTick.load(std::memory_order_relaxed) < 250)
+			return;
+
+		auto name = ProfileAutoLoadMod::SignedInProfileName(0);
+		{
+			std::unique_lock lock(g_instrumentProfileNameMutex, std::try_to_lock);
+			if (lock.owns_lock())
+				g_instrumentProfileName = std::move(name);
+		}
+
+		const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), 0);
+		const bool resolved = guitarClass == 1 || guitarClass == 2;
+		const bool bass = guitarClass == 2;
+		float floor = 0.0f;
+		const bool floorKnown = resolved && ReadCurrentProfileFloat(bass ? "NoiseFloorBass" : "NoiseFloor", &floor);
+		float gain = 0.0f;
+		const bool gainKnown = resolved && ReadCurrentProfileFloat(
+			bass ? "InputVolumeCalibrationBass" : "InputVolumeCalibration", &gain);
+		std::uintptr_t detector = 0, dsp = 0;
+		float level = 0.0f;
+		const bool levelKnown = ReadPlayerDsp(0, detector, dsp)
+			&& MemUtil::TryRead(dsp + 0xCE8, level) && std::isfinite(level);
+		StoreFloat(g_currentInstrumentFloorBits, floor);
+		StoreFloat(g_currentInstrumentGainBits, gain);
+		StoreFloat(g_currentInstrumentLevelBits, levelKnown ? level + CalibrationPolicy::kDetectorToInputRmsDb : 0.0f);
+		g_currentInstrumentBass.store(bass, std::memory_order_relaxed);
+		g_currentInstrumentKnown.store((floorKnown ? 1u : 0u)
+			| (gainKnown ? 2u : 0u) | (levelKnown ? 4u : 0u)
+			| (resolved ? 8u : 0u), std::memory_order_relaxed);
+		g_currentInstrumentTick.store(now, std::memory_order_release);
+	}
+
+	struct CaptureEndpoint {
+		char name[128]{};
+		IAudioEndpointVolume* volume = nullptr;
+		int id = -1;
+	};
+
+	// This follows the game's GetInputByInputID -> SetGain -> endpoint-volume path.
+	bool ReadCaptureEndpoint(CaptureEndpoint& capture) noexcept {
+		if (!g_captureReaderAvailable.load(std::memory_order_acquire))
+			return false;
+		const int selected = g_selectedInputId.load(std::memory_order_acquire);
+		if (selected < 0)
+			return false;
+		__try {
+			std::uintptr_t found = 0;
+			for (unsigned i = 0; i < 10; ++i) {
+				const auto entry = g_captureRegistry + i * 0x214u;
+				if (!*reinterpret_cast<const unsigned char*>(entry + 0x210))
+					continue;
+				const auto input = *reinterpret_cast<const std::uintptr_t*>(entry + 0x214);
+				if (!input || *reinterpret_cast<const std::uintptr_t*>(input) != g_captureVtable
+					|| !*reinterpret_cast<const unsigned char*>(input + 0x13))
+					continue;
+				const int id = *reinterpret_cast<const int*>(input + 0xC);
+				if (id != selected)
+					continue;
+				if (found)
+					return false;
+				found = input;
+				capture.id = id;
+			}
+			if (!found)
+				return false;
+			bool terminated = false;
+			for (unsigned i = 0; i < sizeof(capture.name); ++i) {
+				capture.name[i] = *reinterpret_cast<const char*>(found + 0x4064 + i);
+				if (!capture.name[i]) {
+					terminated = true;
+					break;
+				}
+			}
+			if (!terminated || !capture.name[0])
+				return false;
+			const auto stream = *reinterpret_cast<const std::uintptr_t*>(found + 0x4048);
+			if (!stream)
+				return false;
+			capture.volume = *reinterpret_cast<IAudioEndpointVolume* const*>(stream + 0x1FC);
+			if (capture.volume)
+				capture.volume->AddRef();
+			return true;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			capture.volume = nullptr;
+			return false;
+		}
+	}
+
+	int AsioInputIndex(const char* name) noexcept {
+		for (int i = 0; i < 3; ++i) {
+			const char* names[] = { "{ASIO IN 0}", "{ASIO IN 1}", "{ASIO IN 2}" };
+			if (std::strcmp(name, names[i]) == 0)
+				return i;
+		}
+		return -1;
+	}
+
+	void LoadRsAsioInputConfig() {
+		g_rsAsioIniLoaded = false;
+		g_rsAsioEnabled = false;
+		g_asioInputEnabled.fill(false);
+		g_softwareEndpointVolumeEnabled.fill(false);
+		for (auto& driver : g_asioInputDriverNames)
+			driver.clear();
+
+		wchar_t executable[MAX_PATH]{};
+		const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+		if (!length || length >= MAX_PATH)
+			return;
+		const auto path = std::filesystem::path(executable).parent_path() / L"RS_ASIO.ini";
+		CSimpleIniA ini;
+		if (ini.LoadFile(path.string().c_str()) < 0)
+			return;
+
+		g_rsAsioIniLoaded = true;
+		g_rsAsioEnabled = ini.GetBoolValue("Config", "EnableAsio", false);
+		constexpr const char* sections[] = { "Asio.Input.0", "Asio.Input.1", "Asio.Input.Mic" };
+		for (std::size_t i = 0; i < g_asioInputEnabled.size(); ++i) {
+			const char* driver = ini.GetValue(sections[i], "Driver", "");
+			g_asioInputEnabled[i] = driver[0] != '\0';
+			if (!g_asioInputEnabled[i])
+				continue;
+
+			const char* displayDriver = driver;
+			if (std::strcmp(driver, "RS-ASIO Bridge") == 0) {
+				const char* bridgeDriver = ini.GetValue("Asio.Bridge", "Driver", "");
+				if (bridgeDriver[0])
+					displayDriver = bridgeDriver;
+			}
+			g_asioInputDriverNames[i] = displayDriver;
+			g_softwareEndpointVolumeEnabled[i] = ini.GetBoolValue(
+				sections[i], "EnableSoftwareEndpointVolumeControl", true);
+		}
+	}
+
+	bool RsAsioSoftwareEndpointVolumeEnabled(int inputIndex, bool moduleLoaded) noexcept {
+		if (inputIndex < 0 || inputIndex >= static_cast<int>(g_asioInputEnabled.size()))
+			return false;
+
+		const auto index = static_cast<std::size_t>(inputIndex);
+		return moduleLoaded && g_rsAsioIniLoaded && g_rsAsioEnabled
+			&& g_asioInputEnabled[index] && g_softwareEndpointVolumeEnabled[index];
+	}
+
+	bool CaptureVolumeAvailable(const CaptureEndpoint& capture) noexcept {
+		if (!capture.volume)
+			return false;
+
+		float scalar = 0.0f;
+		return SUCCEEDED(capture.volume->GetMasterVolumeLevelScalar(&scalar))
+			&& std::isfinite(scalar) && scalar >= 0.0f && scalar <= 1.0f;
+	}
+
+	std::string BoundedLogText(const char* value) {
+		std::string text;
+		if (!value)
+			return text;
+
+		for (std::size_t i = 0; i < 64 && value[i]; ++i) {
+			const auto character = static_cast<unsigned char>(value[i]);
+			text.push_back(character >= 0x20 && character <= 0x7E
+				? static_cast<char>(character) : '?');
+		}
+		return text;
+	}
+
+	void ApplyPendingTrim() noexcept {
+		const auto request = g_trimApply.load(std::memory_order_acquire);
+		const auto id = static_cast<std::uint32_t>(request >> 32);
+		static std::uint32_t preparedId = 0;
+		if (!id || id == preparedId)
+			return;
+		const auto bits = static_cast<std::uint32_t>(request);
+		if (bits == InputTrimPolicy::kNoTrim) {
+			g_inputTrimActive.store((static_cast<std::uint64_t>(id) << 32)
+				| std::bit_cast<std::uint32_t>(1.0f), std::memory_order_release);
+			preparedId = id;
+			return;
+		}
+		const float trim = std::bit_cast<float>(bits);
+		if (!std::isfinite(trim)) {
+			preparedId = id;
+			return;
+		}
+		const float gain = CalibrationPolicy::TrimGain(trim);
+		if (g_trimApply.load(std::memory_order_acquire) != request)
+			return;
+		g_inputTrimActive.store((static_cast<std::uint64_t>(id) << 32)
+			| std::bit_cast<std::uint32_t>(gain), std::memory_order_release);
+		preparedId = id;
+		LOG_INFO("(INSTRUMENT) relative input trim=" << trim << " dB queued; endpoint volume unchanged" << std::endl);
+	}
+
+	void ApplySelectedInstrument() noexcept {
+		if (!HooksEnabled() || !g_readProfileFloat)
+			return;
+		const auto packed = g_instrumentApply.exchange(0, std::memory_order_acq_rel);
+		if (!packed)
+			return;
+		const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), 0);
+		if (guitarClass != 1 && guitarClass != 2)
+			return;
+
+		const char* floorKey = InstrumentPolicy::FloorKey(guitarClass == 2);
+		const char* gainKey = InstrumentPolicy::GainKey(guitarClass == 2);
+		const float floor = std::bit_cast<float>(static_cast<std::uint32_t>(packed));
+		const float gain = std::bit_cast<float>(static_cast<std::uint32_t>(packed >> 32));
+		float currentFloor = 0.0f, currentGain = 0.0f;
+		const bool floorKnown = ReadCurrentProfileFloat(floorKey, &currentFloor);
+		const bool gainKnown = ReadCurrentProfileFloat(gainKey, &currentGain);
+		const bool writeFloor = InstrumentPolicy::DiffersOrUnknown(floorKnown, currentFloor, floor,
+			InstrumentPolicy::kFloorTolerance);
+		const bool writeGain = InstrumentPolicy::DiffersOrUnknown(gainKnown, currentGain, gain,
+			InstrumentPolicy::kGainTolerance);
+		if (!writeFloor && !writeGain)
+			return;
+
+		const auto setProperty = reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat);
+		if (writeGain)
+			setProperty(0, gainKey, gain);
+		if (writeFloor)
+			setProperty(0, floorKey, floor);
+		using UpdateInputRtpcs = void(__cdecl*)(std::uint32_t, float, float);
+		reinterpret_cast<UpdateInputRtpcs>(0x00589B60)(0, gain, floor);
+		g_currentInstrumentTick.store(0, std::memory_order_relaxed);
+		SampleCurrentInstrument();
+		LOG_INFO("(INSTRUMENT) applied " << floorKey << '=' << floor << (writeFloor ? " written" : " kept")
+			<< ' ' << gainKey << '=' << gain << (writeGain ? " written" : " kept") << std::endl);
+	}
+
+	void __fastcall PrepareMissionCalibration([[maybe_unused]] std::uintptr_t menu) noexcept {
+		SampleCurrentInstrument();
+		ApplySelectedInstrument();
+
+	}
 
 	void __fastcall BeginInputCall(std::uintptr_t meter, std::uint32_t player, float gain) noexcept {
 		if (HooksEnabled() && player < kPlayerCount) {
+			if (player == 0) {
+				g_inputTrimBypass.store(true, std::memory_order_release);
+				g_inputTrimWaitingForCalibration.store(true, std::memory_order_release);
+				const auto selected = g_selectedTrim.load(std::memory_order_acquire);
+				PublishInputTrim(selected);
+				g_selectedInputId.store(-1, std::memory_order_release);
+				g_captureMode.store(static_cast<std::uint32_t>(CaptureMode::Unknown), std::memory_order_release);
+			}
+			if (player == 0 && g_captureReaderAvailable.load(std::memory_order_acquire)) {
+				std::uint32_t mode = 5;
+				if (MemUtil::TryRead(meter + 0x30C, mode) && mode != 5) {
+					std::array<std::uint32_t, 10> modes{};
+					bool read = true;
+					for (std::size_t id = 0; id < modes.size(); ++id) {
+						if (!MemUtil::TryRead(g_captureModeTable + id * 4, modes[id])) {
+							read = false;
+							break;
+						}
+					}
+					if (read)
+						g_selectedInputId.store(CalibrationPolicy::SelectedInputId(mode, modes),
+							std::memory_order_release);
+				}
+			}
 			if (IsManualGain()) {
 				// ASIO input treats 1.0 as unity by design; use it when the endpoint gave no reading.
-				gain = g_advertisedGainKnown.load(std::memory_order_acquire)
-					? LoadFloat(g_advertisedGainBits) : 1.0f;
+				gain = 1.0f;
 			}
 			else {
 				// Start from the stored calibration, or the game's boot default, instead of the stock 0.4;
@@ -740,9 +1583,7 @@ namespace {
 		const bool ramp = returnAddress == kRampGainReturn;
 		const bool fresh = ramp
 			? state.freshForGain : HasFreshSignal(state, reading);
-		const bool clipping = reading.clipping || reading.levelDb >= 0.0f;
-		if (clipping)
-			state.firstPassProgress = CalibrationPolicy::ResetHold();
+		const bool clipping = reading.clipping;
 		const bool manual = IsManualGain();
 		const float step = ramp && state.rampStepApplied ? 0.0f
 			: CalibrationPolicy::GainStep(reading.gain, reading.levelDb, ReadFrameDelta(), fresh, manual);
@@ -751,7 +1592,8 @@ namespace {
 		const float result = CallAddToGain(player, meter, step);
 		state.applyGain = !manual && result != reading.gain;
 
-		const bool useDetectorPeak = IsManualAsio();
+		const bool useDetectorPeak = CalibrationPolicy::HoldsDetectorPeak(
+			static_cast<CaptureMode>(g_captureMode.load(std::memory_order_acquire)));
 		const float statusLevel = useDetectorPeak && state.firstPassProgress.detectorPeakReady
 			? (std::max)(reading.levelDb, state.firstPassProgress.detectorPeakDb) : reading.levelDb;
 		const bool statusFresh = fresh || (useDetectorPeak && state.firstPassProgress.detectorPeakReady);
@@ -807,23 +1649,14 @@ namespace {
 			return;
 		}
 
+		KeepMeterPeakThroughClip(meter, player, state);
 		const bool fresh = ObserveFreshSignal(state, reading) != 0;
 		const bool manual = IsManualGain();
 		const float delta = ReadFrameDelta();
-		if (ramp) {
+		if (ramp)
 			state.rampStepApplied = true;
-			if (fresh && !manual) {
-				const float step = CalibrationPolicy::GainStep(reading.gain, reading.levelDb,
-					delta, fresh, false);
-				if (step != 0.0f) {
-					const float updatedGain = CallAddToGain(player, meter, step);
-					if (updatedGain != reading.gain)
-						CallEnableInput(meter, player, updatedGain);
-					reading.gain = updatedGain;
-				}
-			}
-		}
-		else if (!state.gainCallAttempted && fresh && !manual) {
+		const bool steerGain = ramp || !state.gainCallAttempted;
+		if (steerGain && fresh && !manual) {
 			const float step = CalibrationPolicy::GainStep(reading.gain, reading.levelDb,
 				delta, fresh, false);
 			if (step != 0.0f) {
@@ -836,11 +1669,16 @@ namespace {
 		state.gainCallAttempted = false;
 		state.applyGain = false;
 
-		const bool clipping = reading.clipping || reading.levelDb >= 0.0f;
-		const bool useDetectorPeak = IsManualAsio();
+		const bool clipping = reading.clipping;
+		const bool useDetectorPeak = CalibrationPolicy::HoldsDetectorPeak(
+			static_cast<CaptureMode>(g_captureMode.load(std::memory_order_acquire)));
 		const auto hold = CalibrationPolicy::AdvanceHold(state.firstPassProgress,
 			reading.levelDb, delta, fresh, clipping, useDetectorPeak);
 		state.firstPassProgress = hold;
+		if (hold.accepted && !state.trimReady) {
+			state.trimDb = CalibrationPolicy::FixedTrimDb(useDetectorPeak ? hold.detectorPeakDb : reading.levelDb);
+			state.trimReady = true;
+		}
 		state.lastClipCount = reading.clipCount;
 		StoreProgress(meter, player, hold.elapsedSeconds, hold.percent);
 
@@ -902,24 +1740,53 @@ namespace {
 			g_peakReady.store(0, std::memory_order_release);
 			g_overlay[player].peakReady.store(0, std::memory_order_release);
 			if (CalibrationPolicy::IsMutePass(validationFlag != 0, secondPassFlag != 0)) {
+				const auto now = GetTickCount();
+				EnsureMuteStep(player, 1, now);
 				SamplePlayerFloor(player);
-				// Step 2 (mute): hold the game's progress until the floor has its quiet window,
-				// then end the step at once.
-				StoreProgress(meter, player, 0.0f, MuteStepMayFinish(player) ? 100.0f : 0.0f);
+				auto& step = g_muteSteps[player];
+				const auto& window = g_floors[player].window;
+				const bool mayFinish = CalibrationPolicy::MuteStepMayFinish(
+					window.ready, now - step.startTick);
+				const float mutePercent = MuteStepPercent(player);
+				StoreProgress(meter, player, mayFinish ? CalibrationPolicy::kHoldSeconds : 0.0f,
+					mutePercent);
+				SyncTargetBar(meter, player, mutePercent);
 				const float rms = LoadFloat(g_rmsSamples[player].bits);
 				if (std::isfinite(rms) && rms > 0.0f)
 					Publish(OverlayStage::MuteStrings, LevelStatus::Adjusting, player,
 						20.0f * std::log10(rms), LoadFloat(g_overlay[player].gainBits),
-						LoadFloat(g_overlay[player].floorJitterBits), 0.0f);
+						LoadFloat(g_overlay[player].floorJitterBits), mutePercent);
 			}
-			// Step 4 is the game's second mute, where it writes the floor; ours was measured in step 2
-			// and replaces that write, so the step ends at once instead of asking the player again.
-			unsigned char completed = 1;
-			if (!validationFlag && secondPassFlag && MemUtil::TryRead(meter + 0x31C + player, completed)
-				&& !completed)
-				StoreProgress(meter, player, 0.0f, 100.0f);
+			else if (!validationFlag && secondPassFlag) {
+				unsigned char completed = 1;
+				if (MemUtil::TryRead(meter + 0x31C + player, completed) && !completed) {
+					const auto now = GetTickCount();
+					EnsureMuteStep(player, 2, now);
+					SamplePlayerFloor(player);
+					auto& step = g_muteSteps[player];
+					const auto& window = g_floors[player].window;
+					const bool mayFinish = CalibrationPolicy::MuteStepMayFinish(
+						window.ready, now - step.startTick);
+					const float mutePercent = MuteStepPercent(player);
+					StoreProgress(meter, player, mayFinish ? CalibrationPolicy::kHoldSeconds : 0.0f,
+						mutePercent);
+					SyncTargetBar(meter, player, mutePercent);
+					const float rms = LoadFloat(g_rmsSamples[player].bits);
+					if (std::isfinite(rms) && rms > 0.0f)
+						Publish(OverlayStage::MuteStrings, LevelStatus::Adjusting, player,
+							20.0f * std::log10(rms), LoadFloat(g_overlay[player].gainBits),
+							LoadFloat(g_overlay[player].floorJitterBits), mutePercent);
+				}
+				else {
+					g_muteSteps[player].active = false;
+				}
+			}
+			else {
+				g_muteSteps[player].active = false;
+			}
 			return;
 		}
+		g_muteSteps[player].active = false;
 
 		if (!state.validationActive) {
 			state.validationProgress = CalibrationPolicy::ResetHold();
@@ -927,6 +1794,9 @@ namespace {
 			state.validationMinimum = 0.0f;
 			state.validationMaximum = 0.0f;
 			state.validationActive = true;
+			state.cleanMeterPeakDb = std::numeric_limits<float>::quiet_NaN();
+			state.meterPeakKept = false;
+			ResetMeterPeak(meter, player);
 		}
 
 		PlayerReading reading{};
@@ -942,9 +1812,12 @@ namespace {
 			return;
 		}
 
+		KeepMeterPeakThroughClip(meter, player, state);
+
 		const bool fresh = ObserveFreshSignal(state, reading) != 0;
-		const bool clipping = (reading.clipping || reading.levelDb >= 0.0f);
-		const bool useDetectorPeak = IsManualAsio();
+		const bool clipping = reading.clipping;
+		const bool useDetectorPeak = CalibrationPolicy::HoldsDetectorPeak(
+			static_cast<CaptureMode>(g_captureMode.load(std::memory_order_acquire)));
 		const auto hold = CalibrationPolicy::AdvanceHold(state.validationProgress,
 			reading.levelDb, ReadFrameDelta(), fresh, clipping, useDetectorPeak);
 		state.validationProgress = hold;
@@ -974,20 +1847,34 @@ namespace {
 
 		const float jitter = state.validationHolding
 			? state.validationMaximum - state.validationMinimum : 0.0f;
-		StoreFloat(g_jitterBits, jitter);
 		const LevelStatus status = CalibrationPolicy::ClassifyLevel(statusLevel,
 			reading.gain, IsManualGain(), statusFresh, clipping);
-		// The game writes the floor as its screen closes; what it will write is known now, so the
-		// results show as soon as the panel fades.
+		if (hold.accepted && !state.loudLevelReady) {
+			state.loudLevelDb = CalibrationPolicy::AcceptedLevel(reading.levelDb, hold,
+				useDetectorPeak) + CalibrationPolicy::kDetectorToInputRmsDb;
+			state.loudLevelReady = true;
+		}
 		if (hold.accepted && !g_runCompleted.exchange(1, std::memory_order_acq_rel)) {
-			const auto& floor = g_floors[player];
-			const int offset = g_offsetDb[player & 1u].load(std::memory_order_relaxed);
+			if (g_inputTrimInstalled.load(std::memory_order_acquire))
+				state.loudPeak = (std::max)(state.loudPeak,
+					InputTrimPolicy::HeldPeak(g_captureTaps[player].peak, GetTickCount()));
+			if (clipping)
+				state.clippedWhileLoud = true;
+			state.trimReady = state.trimReady && CalibrationPolicy::CleanPassTrim(state.trimDb,
+				state.loudPeak, state.clippedWhileLoud, state.trimDb);
+			g_resultClipped.store(state.clippedWhileLoud, std::memory_order_relaxed);
+			LOG_INFO("(CALIBRATION) P" << (player + 1) << " pass accepted trim="
+				<< (state.trimReady ? state.trimDb : 0.0f) << " dB "
+				<< (state.clippedWhileLoud ? "not stored: input clipped" : state.trimReady ? "stored" : "unavailable")
+				<< " loudPeak=" << (state.loudPeak > 0.0f ? 20.0f * std::log10(state.loudPeak) : -96.0f)
+				<< " dBFS" << std::endl);
+			InputTrimPolicy::BeginResult(g_resultTrimTicket, NextInputTrimId());
 			StoreFloat(g_resultGainBits, reading.gain);
-			StoreFloat(g_resultBaseBits, floor.base);
-			StoreFloat(g_resultJitterBits, floor.jitter);
-			StoreFloat(g_resultFloorBits, CalibrationPolicy::FloorWithOffset(floor.base, offset, floor.jitter));
-			g_resultOffset.store(offset, std::memory_order_relaxed);
-			g_resultFloorSaved.store(floor.ready ? 1u : 0u, std::memory_order_relaxed);
+			StoreFloat(g_resultTrimBits, state.trimDb);
+			g_resultTrimReady.store(state.trimReady, std::memory_order_relaxed);
+			g_resultCaptureMode.store(g_captureMode.load(std::memory_order_acquire), std::memory_order_relaxed);
+			g_resultManualGain.store(IsManualGain(), std::memory_order_relaxed);
+			StoreFloat(g_resultLevelBits, state.loudLevelDb);
 			g_resultTick.store(GetTickCount(), std::memory_order_release);
 		}
 		Publish(hold.accepted ? OverlayStage::Complete : OverlayStage::Validation,
@@ -1002,6 +1889,12 @@ namespace {
 			call CalibrationHooksEnabled
 			test eax, eax
 			jz original
+			push dword ptr [esp + 28h]
+			push dword ptr [esp + 4]
+			push dword ptr [esp + 24h]
+			call MapIntensityMeterLine
+			add esp, 0Ch
+			fstp dword ptr [esp + 28h]
 			push dword ptr [esp + 28h]
 			mov eax, dword ptr [esp + 20h]
 			mov edi, dword ptr [esp + 4]
@@ -1075,8 +1968,7 @@ namespace {
 		const auto& floor = g_floors[player];
 		if (!value || !floor.ready)
 			return 0;
-		*value = CalibrationPolicy::FloorWithOffset(floor.base,
-			g_offsetDb[player & 1u].load(std::memory_order_relaxed), floor.jitter);
+		*value = SavedFloorDb(floor, FloorOffset(player & 1u));
 		return 1;
 	}
 
@@ -1107,6 +1999,89 @@ namespace {
 		}
 	}
 
+	const char* MuteSetName(std::uint32_t muteSet) noexcept {
+		switch (muteSet) {
+		case 1: return "first";
+		case 2: return "second";
+		case 3: return "multiplayer mute";
+		default: return "none";
+		}
+	}
+
+	void RecordFloorSave(std::uint32_t player, const FloorState& floor, int offset) noexcept {
+		const auto resultGeneration = static_cast<std::uint32_t>(
+			g_resultTrimTicket.load(std::memory_order_acquire) >> 32);
+		const auto& state = g_players[player];
+		CalibrationPolicy::FloorRule floorRule = CalibrationPolicy::FloorRule::Steady;
+		const float floorWithMargin = SavedFloorDb(floor, offset, &floorRule);
+		const bool snrReady = floor.ready && state.loudLevelReady;
+		const float snr = state.loudLevelDb - floor.medianDb;
+		const float rangeDb = snrReady ? NoiseGatePolicy::RangeDb(state.loudLevelDb, floorWithMargin) : std::numeric_limits<float>::quiet_NaN();
+		const float headroomDb = CalibrationPolicy::HeadroomDb(state.loudPeak);
+		if (player == 0 && g_runCompleted.load(std::memory_order_acquire)
+			&& floor.muteSet != 3) {
+			if (floor.ready) {
+				StoreFloat(g_resultMedianBits, floor.medianDb);
+				StoreFloat(g_resultP95Bits, floor.medianDb + floor.jitter);
+				StoreFloat(g_resultJitterBits, floor.jitter);
+				StoreFloat(g_resultFloorBits, floorWithMargin);
+				g_resultMuteSet.store(floor.muteSet, std::memory_order_relaxed);
+				g_resultFloorRule.store(static_cast<std::uint32_t>(floorRule), std::memory_order_relaxed);
+				g_resultFloorSaved.store(1, std::memory_order_relaxed);
+				if (state.trimReady) {
+					const auto id = PublishInputTrim((1ull << 32)
+						| std::bit_cast<std::uint32_t>(state.trimDb));
+					InputTrimPolicy::BindResult(g_resultTrimTicket, resultGeneration, id);
+				}
+			}
+			else {
+				g_resultFloorSaved.store(0, std::memory_order_relaxed);
+				g_resultMuteSet.store(0, std::memory_order_relaxed);
+			}
+			g_resultOffset.store(offset, std::memory_order_relaxed);
+			g_resultSnrReady.store(snrReady ? 1u : 0u, std::memory_order_relaxed);
+			if (snrReady)
+				StoreFloat(g_resultSnrBits, snr);
+			StoreFloat(g_resultRangeBits, rangeDb);
+			StoreFloat(g_resultHeadroomBits, headroomDb);
+		}
+
+		if (player == 0 && floor.ready && floor.muteSet != 3
+			&& g_runCompleted.load(std::memory_order_acquire)) {
+			auto stage = InstrumentCalibrationStage::Measuring;
+			if (g_instrumentCalibrationStage.compare_exchange_strong(stage, InstrumentCalibrationStage::Publishing,
+				std::memory_order_acq_rel)) {
+				g_instrumentCalibrationResult = { true, snrReady, floor.medianDb, floor.medianDb + floor.jitter,
+					floor.jitter, floorWithMargin, state.loudLevelDb, snrReady ? snr : 0.0f, 0 };
+				float gain = 0.0f;
+				const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), 0);
+				g_instrumentCalibrationResult.hasGain = g_readProfileFloat && (guitarClass == 1 || guitarClass == 2)
+					&& ReadCurrentProfileFloat(InstrumentPolicy::GainKey(guitarClass == 2), &gain);
+				g_instrumentCalibrationResult.inputGain = gain;
+				g_instrumentCalibrationResult.hasTrim = state.trimReady;
+				g_instrumentCalibrationResult.trimDb = state.trimDb;
+				g_instrumentCalibrationResult.noiseP99Db = floor.p99Db;
+				g_instrumentCalibrationStage.store(InstrumentCalibrationStage::Ready, std::memory_order_release);
+			}
+		}
+
+		char rangeText[64]{};
+		CalibrationPolicy::FormatRangeHeadroom(rangeText, sizeof(rangeText), rangeDb, headroomDb);
+		if (floor.ready) {
+			LOG_INFO("(CALIBRATION) P" << player + 1 << " noise median=" << std::fixed
+				<< std::setprecision(1) << floor.medianDb << " dBFS p95=" << floor.medianDb + floor.jitter
+				<< " dBFS jitter=" << floor.jitter << " dB p99=" << floor.p99Db << " dBFS floor saved=" << floorWithMargin
+				<< " dBFS rule=" << CalibrationPolicy::FloorRuleName(floorRule)
+				<< " " << rangeText
+				<< " mute set=" << MuteSetName(floor.muteSet) << std::endl);
+		}
+		else {
+			LOG_INFO("(CALIBRATION) P" << player + 1
+				<< " noise median=unavailable p95=unavailable jitter=unavailable"
+				<< " floor saved=previous value kept " << rangeText << " mute set=none" << std::endl);
+		}
+	}
+
 	void __cdecl FloorProfileCall(std::uint32_t player, const char* key, float value) noexcept {
 		if (!HooksEnabled()) {
 			reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat)(player, key, value);
@@ -1116,11 +2091,11 @@ namespace {
 		if (player >= kPlayerCount)
 			return;
 		const auto& floor = g_floors[player];
-		const int offset = g_offsetDb[player].load(std::memory_order_relaxed);
-		const float floorWithMargin = CalibrationPolicy::FloorWithOffset(floor.base, offset, floor.jitter);
+		const int offset = FloorOffset(player);
+		const float floorWithMargin = SavedFloorDb(floor, offset);
 		if (floor.ready)
 			reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat)(player, key, floorWithMargin);
-
+		RecordFloorSave(player, floor, offset);
 	}
 
 	void __declspec(naked) __stdcall CallGamePlaySoundRTPC(void*, float) {
@@ -1134,74 +2109,104 @@ namespace {
 		}
 	}
 
-	void ApplyFloorToGame() {
-		const auto& floor = g_floors[0];
-		if (!floor.ready)
-			return;
-		const float floorWithMargin = CalibrationPolicy::FloorWithOffset(floor.base,
-			g_offsetDb[0].load(std::memory_order_acquire), floor.jitter);
+	struct GatePlayer {
+		NoiseGatePolicy::State state{};
+		float savedFloor = 0.0f;
+		// The floor value the game's gate holds now; the saved floor until RSMods writes one.
+		float written = 0.0f;
+		bool ready = false;
+	};
+	// Owned by EndScene, including the deferred disable/shutdown callback.
+	std::array<GatePlayer, kPlayerCount> g_gates{};
+	std::atomic<bool> g_gateInSong{};
+	// The open gap in the low half and the selected position's accepted level (float bits) in the
+	// high half; a zero high half means no stored level, so the session's last calibration is used.
+	std::atomic<std::uint64_t> g_gateSignal{ NoiseGatePolicy::kDefaultGapDb };
+	std::atomic<bool> g_gateAvailable{};
 
+	void WriteGateFloor(std::uint32_t player, float floor) {
 		GameStringStorage name{};
 		const char text[] = "P1_NoiseFloor";
 		std::copy(std::begin(text), std::end(text), name.bytes.begin());
+		name.bytes[1] = player == 0 ? '1' : '2';
 		*reinterpret_cast<std::uintptr_t*>(name.bytes.data() + 0x10) =
 			reinterpret_cast<std::uintptr_t>(name.bytes.data()) + sizeof(text) - 1;
 		*reinterpret_cast<std::uintptr_t*>(name.bytes.data() + 0x14) =
 			reinterpret_cast<std::uintptr_t>(name.bytes.data()) + 0x10;
-		CallGamePlaySoundRTPC(name.bytes.data(), floorWithMargin);
+		CallGamePlaySoundRTPC(name.bytes.data(), floor);
+	}
+
+	void RestoreGates() {
+		for (std::uint32_t player = 0; player < kPlayerCount; ++player) {
+			auto& gate = g_gates[player];
+			if (gate.ready && gate.written != gate.savedFloor)
+				WriteGateFloor(player, gate.savedFloor);
+			gate = {};
+		}
+	}
+
+	void TickGates() {
+		if (!g_gateAvailable.load(std::memory_order_acquire))
+			return;
+		if (!HooksEnabled() || !g_gateInSong.load(std::memory_order_acquire)) {
+			RestoreGates();
+			return;
+		}
+
+		const auto now = GetTickCount();
+		const auto packed = g_gateParameters.load(std::memory_order_acquire);
+		const auto signal = g_gateSignal.load(std::memory_order_acquire);
+		float accepted = std::bit_cast<float>(static_cast<std::uint32_t>(signal >> 32));
+		if (!(signal >> 32))
+			accepted = g_resultTick.load(std::memory_order_acquire)
+				? LoadFloat(g_resultLevelBits) : std::numeric_limits<float>::quiet_NaN();
+		const NoiseGatePolicy::Parameters parameters{ packed & 0xFFFFu, packed >> 16,
+			static_cast<std::uint32_t>(signal), accepted };
+		for (std::uint32_t player = 0; player < kPlayerCount; ++player) {
+			auto& gate = g_gates[player];
+			std::uintptr_t detector = 0, dsp = 0;
+			float level = 0.0f;
+			if (!ReadPlayerDsp(player, detector, dsp)
+				|| !MemUtil::TryRead(dsp + 0xCE8, level) || !std::isfinite(level)) {
+				if (gate.ready && gate.written != gate.savedFloor)
+					WriteGateFloor(player, gate.savedFloor);
+				gate = {};
+				continue;
+			}
+			if (!gate.ready) {
+				const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), player);
+				if ((guitarClass != 1 && guitarClass != 2)
+					|| !ReadGateFloor(InstrumentPolicy::FloorKey(guitarClass == 2), &gate.savedFloor, player))
+					continue;
+				gate.ready = true;
+				gate.written = gate.savedFloor;
+
+			}
+
+			const float inputDb = level + CalibrationPolicy::kDetectorToInputRmsDb;
+			NoiseGatePolicy::Update(gate.state, inputDb, gate.savedFloor, parameters, now);
+			// Writes happen only when the wanted value moves: on open, on close, and once when a high
+			// open threshold first applies.
+			const float newFloor = NoiseGatePolicy::LiveFloor(gate.state, gate.savedFloor, parameters);
+			if (newFloor != gate.written) {
+				WriteGateFloor(player, newFloor);
+				gate.written = newFloor;
+			}
+
+		}
+	}
+
+	void ApplyFloorToGame() {
+		const auto& floor = g_floors[0];
+		if (!floor.ready)
+			return;
+		const float floorWithMargin = SavedFloorDb(floor, FloorOffset(0));
+
+		WriteGateFloor(0, floorWithMargin);
 
 		auto setProperty = reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat);
 		setProperty(0, "NoiseFloor", floorWithMargin);
 		setProperty(0, "NoiseFloorBass", floorWithMargin);
-	}
-
-	bool DetectRsAsioCaptureEndpoint(bool& isRsAsio) noexcept {
-		isRsAsio = false;
-		// RS_ASIO redirects only the game's own CoCreateInstance calls, so the system enumerator below
-		// would report the Windows devices. Its input is ASIO, held at unity.
-		if (GetModuleHandleW(L"RS_ASIO.dll")) {
-			isRsAsio = true;
-			return true;
-		}
-
-		const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-		const bool uninitialize = initialized == S_OK || initialized == S_FALSE;
-		if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
-			return false;
-
-		IMMDeviceEnumerator* enumerator = nullptr;
-		IMMDevice* device = nullptr;
-		LPWSTR id = nullptr;
-		bool known = false;
-		if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER,
-			__uuidof(IMMDeviceEnumerator), reinterpret_cast<void**>(&enumerator)))
-			&& enumerator
-			&& SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &device))
-			&& device && SUCCEEDED(device->GetId(&id)) && id) {
-			isRsAsio = std::wcsncmp(id, L"{ASIO IN ", 9) == 0;
-			IAudioEndpointVolume* volume = nullptr;
-			if (SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER,
-				nullptr, reinterpret_cast<void**>(&volume))) && volume) {
-				float gain = 0.0f;
-				if (SUCCEEDED(volume->GetMasterVolumeLevelScalar(&gain))
-					&& std::isfinite(gain) && gain >= 0.0f && gain <= 1.0f) {
-					StoreFloat(g_advertisedGainBits, gain);
-					g_advertisedGainKnown.store(1, std::memory_order_release);
-				}
-				volume->Release();
-			}
-			known = true;
-		}
-
-		if (id)
-			CoTaskMemFree(id);
-		if (device)
-			device->Release();
-		if (enumerator)
-			enumerator->Release();
-		if (uninitialize)
-			CoUninitialize();
-		return known;
 	}
 
 	using PatchSite = Framework::InstructionPatch::SiteDescriptor<5>;
@@ -1257,6 +2262,93 @@ namespace {
 			<< " bytes=" << bytes.str() << std::dec << std::endl);
 	}
 
+	bool InstallInputTrim() {
+		if (g_inputTrimPatches)
+			return g_inputTrimInstalled.load(std::memory_order_acquire);
+		const auto build = GameVersion::Current();
+		const auto base = GameVersion::ModuleBase();
+		const auto resolve = [&](const char* name, std::uintptr_t va, std::uintptr_t rva) {
+			return Framework::GameVersion::Resolve({ name, va, rva }, build, base);
+		};
+		const auto execute = resolve("input execute", 0x00C460C0, 0x845220);
+		const auto copyBranch = resolve("input copy branch", 0x00C4611C, 0x84527C);
+		// After the unlock at 0x00C46186 and before the detector callback at 0x00C4619F.
+		const auto site = resolve("capture tap", 0x00C4618C, 0x8452EC);
+		const auto window = resolve("capture unlock", 0x00C4617F, 0x8452DF);
+		const auto callback = resolve("input detector callback", 0x004EA4D0, 0x0EB160);
+		g_inputTrimModeTable = resolve("input mode table", 0x013577B0, 0xF587B0);
+		g_inputTrimDetectorCallback = callback;
+		g_inputTrimContinue = site + 5;
+
+		using Framework::InstructionPatch::MakeBytes;
+		const auto executeBytes = MakeBytes(0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x53,
+			0x8B, 0x5D, 0x08, 0x0F, 0xB7, 0x43, 0x0C, 0x56, 0x57, 0x8B, 0xF1,
+			0x0F, 0xB7, 0x7E, 0x24, 0x0F, 0xAF, 0xF8);
+		const auto copy2022 = MakeBytes(0x39, 0xBE, 0x40, 0x40, 0, 0, 0x72, 0x5B,
+			0x8B, 0x03, 0x66, 0x8B, 0x53, 0x0C, 0x8D, 0x4E, 0x40, 0x57, 0x51, 0x50,
+			0x66, 0x89, 0x53, 0x0E, 0xE8, 0x8D, 0x4F, 0x31, 0);
+		const auto copyLp = MakeBytes(0x39, 0xBE, 0x40, 0x40, 0, 0, 0x72, 0x5B,
+			0x8B, 0x03, 0x66, 0x8B, 0x53, 0x0C, 0x8D, 0x4E, 0x40, 0x57, 0x51, 0x50,
+			0x66, 0x89, 0x53, 0x0E, 0xE8, 0x9D, 0x67, 0x31, 0);
+		const auto displaced = MakeBytes(0x8B, 0x46, 0x04, 0x85, 0xC0);
+		// LEA EAX,[ESI+404C]; PUSH EAX; CALL [unlock]; MOV EAX,[ESI+4]; TEST EAX,EAX; JZ +11.
+		const char* unlockWindow = "8D 86 4C 40 00 00 50 FF 15 @CB7080 8B 46 04 85 C0 74 11";
+		const char* mapping2022 = "8B 45 08 83 F8 09 0F 87 0C 02 00 00 8B 0C 85 @F577B0 "
+			"89 4D EC 83 F9 05 0F 84 F9 01 00 00 33 C0 90 39 0C 85 @F577B0 "
+			"74 0B 40 83 F8 0A 7C F1 5F 8B E5 5D C3 83 F8 FF 0F 84 D9 01 00 00 "
+			"53 3B CF 75 0B 8B 0D @F5F57C 8B 59 10 EB 11 83 F9 02 0F 85 BF 01 00 00 "
+			"A1 @F5F57C 8B 58 14";
+		const char* mappingLp = "8B 45 08 83 F8 09 0F 87 0C 02 00 00 8B 0C 85 @F587B0 "
+			"89 4D EC 83 F9 05 0F 84 F9 01 00 00 33 C0 90 39 0C 85 @F587B0 "
+			"74 0B 40 83 F8 0A 7C F1 5F 8B E5 5D C3 83 F8 FF 0F 84 D9 01 00 00 "
+			"53 3B CF 75 0B 8B 0D @F6057C 8B 59 10 EB 11 83 F9 02 0F 85 BF 01 00 00 "
+			"A1 @F6057C 8B 58 14";
+		std::vector<unsigned char> mapping;
+		const bool lp = build == Framework::GameVersion::Build::LearnAndPlayDec2024;
+		const bool executeMatches = execute && MemUtil::MatchesBytes(execute, executeBytes);
+		const bool copyMatches = copyBranch && MemUtil::MatchesBytes(copyBranch, lp ? copyLp : copy2022);
+		std::vector<unsigned char> windowBytes;
+		const bool siteMatches = site && window && site == window + 13
+			&& LnpSites::Expand(unlockWindow, static_cast<std::uint32_t>(base), windowBytes)
+			&& MemUtil::MatchesBytes(window, windowBytes) && MemUtil::MatchesBytes(site, displaced);
+		const bool mappingExpanded = LnpSites::Expand(lp ? mappingLp : mapping2022,
+			static_cast<std::uint32_t>(base), mapping);
+		const bool mappingMatches = callback && mappingExpanded
+			&& MemUtil::MatchesBytes(callback + 0x1E, mapping);
+		if (!executeMatches || !copyMatches || !siteMatches || !g_inputTrimModeTable || !mappingMatches) {
+			LOG_WARNING("(INPUT TRIM) guard mismatch: execute=" << executeMatches
+				<< " copy=" << copyMatches << " site=" << siteMatches
+				<< " modeTable=" << (g_inputTrimModeTable != 0)
+				<< " mappingExpanded=" << mappingExpanded << " callback=" << mappingMatches
+				<< "; trim off" << std::endl);
+			return false;
+		}
+		LogOriginal({ "capture tap", site,
+			std::vector<std::uint8_t>(displaced.begin(), displaced.end()), {} });
+		auto patches = std::make_unique<MemUtil::PreparedPatchSet>();
+		MemUtil::PreparedPatchRequest request{};
+		request.address = reinterpret_cast<void*>(site);
+		request.kind = MemUtil::PreparedPatchKind::Jump;
+		request.expectedBytes = displaced;
+		request.replacementTarget = reinterpret_cast<std::uintptr_t>(&CaptureTapThunk);
+		request.length = displaced.size();
+		if (!patches->Append(request)) {
+			patches->Report("Input trim");
+			return false;
+		}
+		const auto result = patches->Commit();
+		if (result == MemUtil::PatchResult::Installed) {
+			g_inputTrimPatches = std::move(patches);
+			g_inputTrimInstalled.store(true, std::memory_order_release);
+			LOG_INFO("(INPUT TRIM) P1 capture tap installed; P2 has no selected trim" << std::endl);
+			return true;
+		}
+		patches->Report("Input trim");
+		if (result == MemUtil::PatchResult::RollbackIncomplete)
+			g_inputTrimPatches = std::move(patches);
+		return false;
+	}
+
 	const char* StageName(OverlayStage stage) noexcept {
 		switch (stage) {
 		case OverlayStage::InputGain: return "input gain";
@@ -1273,9 +2365,9 @@ namespace {
 		case LevelStatus::Adjusting: return "adjusting";
 		case LevelStatus::Settling: return "in range";
 		case LevelStatus::TooQuiet: return "too quiet";
-		case LevelStatus::TooLoud: return "too loud";
+		case LevelStatus::TooLoud: return "above target";
 		case LevelStatus::TurnUp: return "turn up";
-		case LevelStatus::TurnDown: return "turn down";
+		case LevelStatus::TurnDown: return "above target";
 		case LevelStatus::Clipping: return "clipping";
 		}
 		return "unknown";
@@ -1284,18 +2376,12 @@ namespace {
 	const char* StatusTitle(LevelStatus status) noexcept {
 		switch (status) {
 		case LevelStatus::TooQuiet: return "TOO QUIET";
-		case LevelStatus::TooLoud: return "TOO LOUD";
+		case LevelStatus::TooLoud: return "ABOVE TARGET";
 		case LevelStatus::TurnUp: return "TURN UP";
-		case LevelStatus::TurnDown: return "TURN DOWN";
-		case LevelStatus::Clipping: return "TOO LOUD";
+		case LevelStatus::TurnDown: return "ABOVE TARGET";
+		case LevelStatus::Clipping: return "CLIPPING";
 		default: return nullptr;
 		}
-	}
-
-	bool IsWarning(LevelStatus status) noexcept {
-		return status == LevelStatus::TooQuiet || status == LevelStatus::TooLoud
-			|| status == LevelStatus::TurnUp || status == LevelStatus::TurnDown
-			|| status == LevelStatus::Clipping;
 	}
 }
 
@@ -1314,7 +2400,7 @@ SettingDefs CalibrationMod::Settings() const {
 			.Default("0")
 			.Range(CalibrationPolicy::kMinimumFloorOffsetDb, CalibrationPolicy::kMaximumFloorOffsetDb)
 			.Category("Mod Settings")
-			.Hint("Adjusts the measured floor and jitter by whole decibels during calibration.")
+			.Hint("Moves the saved floor by whole decibels; it stays at least 3 dB above the measured median.")
 			.EditedBy("CalibrationOverlay")
 			.Heading(Framework::SettingHeading::Audio),
 		SettingDef::Numeric(kOffsetP2, "Noise Floor Offset (Player 2)")
@@ -1325,6 +2411,10 @@ SettingDefs CalibrationMod::Settings() const {
 			.Hint("Player 2's own noise floor offset in whole decibels, used in multiplayer calibration.")
 			.EditedBy("CalibrationOverlay")
 			.Heading(Framework::SettingHeading::Audio),
+		SettingDef::Toggle(kResultsPopup, kResultsPopup, "Show Calibration Results",
+			kSettingsSection, "Mod Settings", "on")
+			.Hint("Shows the results summary after calibration.")
+			.ListedUnder(kEnabled),
 	};
 }
 
@@ -1332,7 +2422,27 @@ bool CalibrationMod::IsEnabled(const ModContext& c) const {
 	return c.IsOn(kEnabled);
 }
 
+void CalibrationMod::SetInterfaceLine(std::string_view line) noexcept {
+	const std::size_t length = (std::min)(line.size(), interfaceLine_.size() - 1);
+	for (std::size_t i = 0; i < length; ++i)
+		interfaceLine_[i].store(line[i], std::memory_order_relaxed);
+	interfaceLine_[length].store('\0', std::memory_order_relaxed);
+	interfaceLineLength_.store(length, std::memory_order_release);
+}
+
+void CalibrationMod::CopyInterfaceLine(char* destination, std::size_t capacity) const noexcept {
+	if (!destination || !capacity)
+		return;
+
+	const std::size_t length = (std::min)(interfaceLineLength_.load(std::memory_order_acquire), capacity - 1);
+	for (std::size_t i = 0; i < length; ++i)
+		destination[i] = interfaceLine_[i].load(std::memory_order_relaxed);
+	destination[length] = '\0';
+}
+
 void CalibrationMod::OnInitialize(ModContext& c) {
+	g_showResults.store(c.IsOn(kResultsPopup), std::memory_order_release);
+	LoadRsAsioInputConfig();
 	const int margins[2] = { CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
 		CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)) };
 	for (int i = 0; i < 2; ++i) {
@@ -1340,39 +2450,175 @@ void CalibrationMod::OnInitialize(ModContext& c) {
 		g_requestedOffsetDb[i].store(margins[i], std::memory_order_relaxed);
 	}
 
-	bool isRsAsio = false;
-	const bool knownEndpoint = DetectRsAsioCaptureEndpoint(isRsAsio);
-	const CaptureMode captureMode = !knownEndpoint ? CaptureMode::Unknown
-		: isRsAsio ? CaptureMode::Asio : CaptureMode::Wasapi;
-	g_captureMode.store(static_cast<std::uint32_t>(captureMode), std::memory_order_release);
-	g_manualGain.store((!knownEndpoint || isRsAsio) ? 1u : 0u, std::memory_order_relaxed);
-	LOG_INFO("(CALIBRATION) gain path=" << (IsManualGain() ? "manual" : "software")
-		<< (knownEndpoint ? " endpoint checked" : " endpoint unavailable")
-		<< " input=" << CaptureModeName(captureMode) << std::endl);
+	g_captureMode.store(static_cast<std::uint32_t>(CaptureMode::Unknown), std::memory_order_release);
+	g_manualGain.store(1u, std::memory_order_relaxed);
+	captureEndpointClassifiedInputId_ = -1;
+	captureEndpointClassifiedWithRsAsio_ = false;
+	captureEndpointLogged_ = false;
+	captureEndpointKnown_ = false;
 
+	c.Draw().RegisterFrame([](IDirect3DDevice9*) { TickGates(); });
+	c.Draw().RegisterTextureLifecycle({}, [] { RestoreGates(); });
+	LoadInstruments();
+	PublishGateParameters();
+	if (GameVersion::Current() == Framework::GameVersion::Build::September2022
+		&& instrumentFileWritable_ && instruments_.selected < instruments_.instruments.size()) {
+		g_instrumentCalibrationOffset.store(instruments_.instruments[instruments_.selected].gateOffsetDb,
+			std::memory_order_relaxed);
+		g_selectedInstrumentAvailable.store(true, std::memory_order_release);
+	}
+	SetInterfaceLine(std::string(CaptureModeName(CaptureMode::Unknown)) + " (device name unavailable)");
 	c.Menu().RegisterOverlay("calibration-meter", 15, [this] { DrawOverlay(); });
 }
 
 void CalibrationMod::OnEnabled(ModContext&) {
 	if (!InstallHooks())
 		throw std::runtime_error("Calibration hooks unavailable");
+
+	InstallInputTrim();
 	g_enabled.store(1, std::memory_order_release);
+	UpdateCaptureEndpoint();
 }
 
-void CalibrationMod::OnDisabled(ModContext&) {
+void CalibrationMod::UpdateCaptureEndpoint() {
+	const bool moduleLoaded = GetModuleHandleW(L"RS_ASIO.dll") != nullptr;
+	const int selectedInputId = g_selectedInputId.load(std::memory_order_acquire);
+	const bool selectionChanged = selectedInputId != captureEndpointClassifiedInputId_;
+	if (captureEndpointKnown_ && !selectionChanged
+		&& moduleLoaded == captureEndpointClassifiedWithRsAsio_
+		&& g_captureMode.load(std::memory_order_acquire) != static_cast<std::uint32_t>(CaptureMode::Unknown))
+		return;
+
+	const bool readerAvailable = g_captureReaderAvailable.load(std::memory_order_acquire);
+	CaptureEndpoint capture{};
+	if (readerAvailable && ReadCaptureEndpoint(capture)
+		&& capture.id == g_selectedInputId.load(std::memory_order_acquire)) {
+		const int inputIndex = AsioInputIndex(capture.name);
+		const bool sectionEnabled = inputIndex >= 0
+			&& g_asioInputEnabled[static_cast<std::size_t>(inputIndex)];
+		const bool asioEnabled = g_rsAsioIniLoaded && g_rsAsioEnabled;
+		const CaptureMode mode = CalibrationPolicy::ClassifyCaptureMode(true, inputIndex >= 0,
+			std::strncmp(capture.name, "{ASIO", 5) == 0, moduleLoaded, g_rsAsioIniLoaded,
+			asioEnabled, sectionEnabled);
+		const bool volumeAvailable = CaptureVolumeAvailable(capture)
+			&& (mode != CaptureMode::Asio
+				|| RsAsioSoftwareEndpointVolumeEnabled(inputIndex, moduleLoaded));
+		const std::string endpointName = BoundedLogText(capture.name);
+		const std::string driverName = inputIndex >= 0
+			? BoundedLogText(g_asioInputDriverNames[static_cast<std::size_t>(inputIndex)].c_str()) : "";
+		constexpr const char* sections[] = { "Asio.Input.0", "Asio.Input.1", "Asio.Input.Mic" };
+		const char* section = inputIndex >= 0 ? sections[inputIndex] : "none";
+		const bool classificationChanged = !captureEndpointLogged_
+			|| captureEndpointClassifiedInputId_ != capture.id
+			|| captureEndpointClassifiedWithRsAsio_ != moduleLoaded
+			|| g_captureMode.load(std::memory_order_acquire) != static_cast<std::uint32_t>(mode);
+
+		g_captureMode.store(static_cast<std::uint32_t>(mode), std::memory_order_release);
+		g_manualGain.store(CalibrationPolicy::ManualGain(mode) ? 1u : 0u, std::memory_order_relaxed);
+		const std::string interfaceLine = mode == CaptureMode::Asio && !driverName.empty()
+			? driverName + "  ASIO" : endpointName + "  " + CaptureModeName(mode);
+		SetInterfaceLine(interfaceLine);
+		captureEndpointKnown_ = mode != CaptureMode::Unknown;
+		captureEndpointClassifiedInputId_ = capture.id;
+		captureEndpointClassifiedWithRsAsio_ = moduleLoaded;
+		if (classificationChanged) {
+			LOG_INFO("(CALIBRATION) input endpoint=\"" << endpointName << "\" id=" << capture.id
+				<< " mode=" << CaptureModeName(mode)
+				<< " rsAsioDll=" << (moduleLoaded ? "loaded" : "missing")
+				<< " ini=" << (g_rsAsioIniLoaded ? "loaded" : "missing")
+				<< " enableAsio=" << (asioEnabled ? "1" : "0")
+				<< " section=" << section
+				<< " sectionEnabled=" << (sectionEnabled ? "1" : "0")
+				<< " driver=\"" << driverName << "\""
+				<< " softwareEndpointVolume=" << (volumeAvailable ? "available" : "unavailable")
+				<< std::endl);
+			captureEndpointLogged_ = true;
+		}
+		if (capture.volume)
+			capture.volume->Release();
+		return;
+	}
+
+	if (capture.volume)
+		capture.volume->Release();
+	if (captureEndpointKnown_) {
+		captureEndpointKnown_ = false;
+		g_captureMode.store(static_cast<std::uint32_t>(CaptureMode::Unknown), std::memory_order_release);
+		g_manualGain.store(1u, std::memory_order_relaxed);
+		SetInterfaceLine(std::string(CaptureModeName(CaptureMode::Unknown)) + " (device name unavailable)");
+		LOG_WARNING("(CALIBRATION) input endpoint became unavailable; mode=UNKNOWN INPUT" << std::endl);
+	}
+	if (!captureEndpointKnown_ && !captureEndpointLogged_ && !readerAvailable) {
+		g_captureMode.store(static_cast<std::uint32_t>(CaptureMode::Unknown), std::memory_order_release);
+		LOG_INFO("(CALIBRATION) input endpoint=unavailable id=-1 mode=UNKNOWN INPUT"
+			<< " evidence=byte-check-unavailable"
+			<< " rsAsioDll=" << (moduleLoaded ? "loaded" : "missing")
+			<< " ini=" << (g_rsAsioIniLoaded ? "loaded" : "missing")
+			<< " enableAsio=" << (g_rsAsioEnabled ? "1" : "0")
+			<< " softwareEndpointVolume=unavailable" << std::endl);
+		captureEndpointLogged_ = true;
+	}
+}
+
+void CalibrationMod::OnDisabled(ModContext& c) {
+	g_gateInSong.store(false, std::memory_order_release);
+	c.Draw().RequestTextureRelease();
 	g_enabled.store(0, std::memory_order_release);
+	g_inputTrimBypass.store(true, std::memory_order_release);
+	CancelInstrumentCalibration();
+}
+
+void CalibrationMod::OnShutdown(ModContext& c) {
+	g_enabled.store(0, std::memory_order_release);
+	g_inputTrimBypass.store(true, std::memory_order_release);
+	g_gateInSong.store(false, std::memory_order_release);
+	c.Draw().RequestTextureRelease();
+}
+
+void CalibrationMod::OnSongEnter(ModContext&) {
+	g_gateInSong.store(true, std::memory_order_release);
+}
+
+void CalibrationMod::OnSongExit(ModContext& c) {
+	g_gateInSong.store(false, std::memory_order_release);
+	c.Draw().RequestTextureRelease();
 }
 
 void CalibrationMod::OnSettingsChanged(ModContext& c) {
-	g_requestedOffsetDb[0].store(CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
-		std::memory_order_release);
-	g_requestedOffsetDb[1].store(CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)),
-		std::memory_order_release);
+	g_showResults.store(c.IsOn(kResultsPopup), std::memory_order_release);
+	const int incoming[] = { CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
+		CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)) };
+	for (std::uint32_t player = 0; player < kPlayerCount; ++player)
+		CalibrationPolicy::AcceptOffsetNotification(g_requestedOffsetDb[player],
+			g_offsetDb[player].load(std::memory_order_acquire), incoming[player]);
 }
 
 void CalibrationMod::OnTick(ModContext&) {
 	if (!HooksEnabled())
 		return;
+	// One line when the calibration screen opens, so a slow entry shows up in the log.
+	static bool inCalibration = false;
+	const bool onCalibrationScreen = Contains(GameState::currentMenu, GameState::calibrationMenus)
+		|| GameState::currentMenu == "FECalibrationMeter";
+	const bool calibrating = onCalibrationScreen || HasRecentCalibrationPublication();
+	static bool observedCalibration = false;
+	if (calibrating) {
+		observedCalibration = true;
+		g_inputTrimBypass.store(true, std::memory_order_release);
+	}
+	else if (observedCalibration) {
+		observedCalibration = false;
+		g_inputTrimWaitingForCalibration.store(false, std::memory_order_release);
+	}
+	if (onCalibrationScreen && !inCalibration)
+		LOG_INFO("(CALIBRATION) entered menu=" << GameState::currentMenu << std::endl);
+	inCalibration = onCalibrationScreen;
+	UpdateCaptureEndpoint();
+	if (!calibrating) {
+		ApplyPendingTrim();
+		if (!g_inputTrimWaitingForCalibration.load(std::memory_order_acquire))
+			g_inputTrimBypass.store(false, std::memory_order_release);
+	}
 	for (std::uint32_t player = 0; player < kPlayerCount; ++player) {
 		std::uintptr_t detector = 0, dsp = 0;
 		const bool found = ReadPlayerDsp(player, detector, dsp);
@@ -1391,18 +2637,21 @@ void CalibrationMod::OnTick(ModContext&) {
 			player == 0 ? "Calibration noise floor offset" : "Calibration noise floor offset (Player 2)", true });
 		g_floorApplyPending.store(1, std::memory_order_release);
 		LOG_INFO("(CALIBRATION) P" << (player + 1) << " floor offset=" << requested << " dB"
-			<< (g_floorReady.load(std::memory_order_relaxed) ? " applied to measured floor" : " pending floor measurement")
+			<< (g_overlay[player].floorReady.load(std::memory_order_acquire)
+				? " applied to measured floor" : " pending floor measurement")
 			<< std::endl);
 	}
 
 	const std::uint32_t state = g_state.load(std::memory_order_acquire);
 	if (state != lastLoggedState_ && CurrentStage() != OverlayStage::Inactive) {
 		lastLoggedState_ = state;
+		const auto player = g_overlayPlayer.load(std::memory_order_relaxed) & 1u;
+		const auto& slot = g_overlay[player];
+		const bool floorReady = slot.floorReady.load(std::memory_order_acquire) != 0;
 		LOG_INFO("(CALIBRATION) stage=" << StageName(CurrentStage())
 			<< " status=" << StatusName(CurrentStatus())
 			<< " level=" << std::fixed << std::setprecision(1) << LoadFloat(g_levelBits)
-			<< " floor=" << (g_floorReady.load(std::memory_order_relaxed)
-				? LoadFloat(g_floorBits) : -96.0f)
+			<< " floor=" << (floorReady ? LoadFloat(slot.floorBits) : -96.0f)
 			<< " gain=" << std::setprecision(3) << LoadFloat(g_gainBits)
 			<< " path=" << (IsManualGain() ? "manual" : "software") << std::endl);
 	}
@@ -1411,16 +2660,21 @@ void CalibrationMod::OnTick(ModContext&) {
 bool CalibrationMod::InstallHooks() {
 	if (patches_)
 		return hooksInstalled_;
+	g_gateAvailable.store(false, std::memory_order_relaxed);
 
 	if (GameVersion::Current() == Framework::GameVersion::Build::Unknown) {
 		LOG_WARNING("(CALIBRATION) hooks unavailable on this executable" << std::endl);
 		return false;
 	}
+	bool gateAvailable = false;
 
 	const auto resolve = [](const char* name, std::uintptr_t va, std::uintptr_t rva) {
 		return Framework::GameVersion::Resolve({ name, va, rva },
 			GameVersion::Current(), GameVersion::ModuleBase());
 	};
+	g_captureRegistry = resolve("capture registry", 0x0138B2D8, 0xF8C2D8);
+	g_captureVtable = resolve("capture vtable", 0x01221758, 0xE22FC0);
+	g_captureModeTable = resolve("capture mode table", 0x013577B0, 0xF587B0);
 	kAddToGainClamped = resolve("kAddToGainClamped", 0x005EE6B0, 0x1EF170);
 	kEnableInputForPlayerSlot = resolve("kEnableInputForPlayerSlot", 0x005E8890, 0x1E9410);
 	kUpdateChannelTimerByLevelRange = resolve("kUpdateChannelTimerByLevelRange", 0x005EE720, 0x1EF1E0);
@@ -1562,6 +2816,100 @@ bool CalibrationMod::InstallHooks() {
 		return false;
 	}
 
+	if (GameVersion::Current() == Framework::GameVersion::Build::September2022) {
+		const std::array<unsigned char, 10> profileReaderBytes{
+			0x55, 0x8B, 0xEC, 0x51, 0x8B, 0x15, 0xCC, 0x04, 0x36, 0x01 };
+		const std::array<unsigned char, 9> guitarClassBytes{
+			0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x24 };
+		const std::array<unsigned char, 9> profileWriterBytes{
+			0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xC0, 0x83, 0xEC, 0x34 };
+		const std::array<unsigned char, 11> inputRtpcBytes{
+			0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x38, 0xA1, 0x40, 0xB2, 0x25, 0x01 };
+		g_readProfileFloat = MemUtil::MatchesBytes(0x00862030, profileReaderBytes)
+			&& MemUtil::MatchesBytes(Offsets::func_resolveGuitarClass.GetValue(), guitarClassBytes)
+			&& MemUtil::MatchesBytes(kSetPropertyFloat, profileWriterBytes)
+			&& MemUtil::MatchesBytes(0x00589B60, inputRtpcBytes) ? 0x00862030 : 0;
+		const std::array<unsigned char, 12> rtpcWriterBytes{
+			0x55, 0x8B, 0xEC, 0x51, 0x57, 0x8B, 0xF8, 0xA1, 0x54, 0x76, 0x35, 0x01 };
+		gateAvailable = g_readProfileFloat && MemUtil::MatchesBytes(0x007CEA30, rtpcWriterBytes);
+		const auto inputListBytes = MakeBytes(0x33, 0xC0, 0x8D, 0x8A, 0x14, 0x02, 0, 0,
+			0x57, 0x8D, 0xA4, 0x24, 0, 0, 0, 0, 0x80, 0x79, 0xFC, 0, 0x74, 0x07,
+			0x8B, 0x39, 0x39, 0x77, 0x0C, 0x74, 0x10, 0x40, 0x81, 0xC1, 0x14, 0x02, 0, 0,
+			0x83, 0xF8, 0x0A, 0x7C, 0xE7, 0x33, 0xC0, 0x5F, 0xC3, 0x69, 0xC0, 0x14, 0x02, 0, 0,
+			0x8D, 0x44, 0x10, 0x04, 0x5F, 0xC3);
+		const auto gainWriterBytes = MakeBytes(0x55, 0x8B, 0xEC, 0x56, 0x8B, 0xF1,
+			0x8B, 0x8E, 0x48, 0x40, 0, 0, 0xB8, 0xF0, 0xD8, 0xFF, 0xFF,
+			0x85, 0xC9, 0x74, 0x0F, 0x6A, 0x01, 0x8D, 0x45, 0x08, 0x50, 0x51,
+			0xE8, 0x4F, 0xD1, 0x22, 0, 0x83, 0xC4, 0x0C);
+		const auto endpointBytes = MakeBytes(0x83, 0xB8, 0xFC, 0x01, 0, 0, 0, 0x74, 0x40,
+			0x83, 0x7D, 0x10, 0, 0x8B, 0x80, 0xFC, 0x01, 0, 0, 0x8B, 0x55, 0x0C, 0x8B, 0x08,
+			0x75, 0x12, 0x52, 0x50, 0x8B, 0x41, 0x24, 0xFF, 0xD0, 0x85, 0xC0, 0x74, 0x20,
+			0xB8, 0xFE, 0xD8, 0xFF, 0xFF, 0x5D, 0xC3, 0xD9, 0x02, 0x6A, 0, 0x51, 0xD9, 0x1C, 0x24,
+			0x50, 0x8B, 0x41, 0x1C, 0xFF, 0xD0);
+		g_captureReaderAvailable.store(MemUtil::MatchesBytes(0x00C44720, inputListBytes)
+			&& MemUtil::MatchesBytes(0x00C46250, gainWriterBytes)
+			&& MemUtil::MatchesBytes(0x00E733CA, endpointBytes)
+			&& MemUtil::MatchesBytes(0x00C46210, MakeBytes(0x8D, 0x81, 0x64, 0x40, 0, 0, 0xC3))
+			&& MemUtil::MatchesBytes(0x005E88A7, MakeBytes(0x39, 0x0C, 0xB5, 0xB0, 0x77, 0x35, 0x01))
+			&& MemUtil::MatchesBytes(0x00C44853, MakeBytes(0x8B, 0x88, 0x10, 0x02, 0, 0, 0x85, 0xC9,
+				0x74, 0x18, 0x80, 0x79, 0x13, 0, 0x74, 0x12, 0x8B, 0x01, 0xD9, 0x45, 0x0C,
+				0x8B, 0x50, 0x08, 0x51, 0xD9, 0x1C, 0x24, 0xFF, 0xD2)), std::memory_order_release);
+		constexpr std::uintptr_t missionCall = 0x006662A2;
+		static const SiteBytes missionOriginal{ 0xE8, 0xB9, 0x20, 0x00, 0x00 };
+		static SiteBytes missionReplacement{};
+		missionReplacement = RelativeCall(missionCall, reinterpret_cast<std::uintptr_t>(&MissionCalibrationCall));
+		MemUtil::PreparedPatchRequest mission{};
+		mission.address = reinterpret_cast<LPVOID>(missionCall);
+		mission.kind = MemUtil::PreparedPatchKind::Bytes;
+		mission.expectedBytes = missionOriginal;
+		mission.replacementBytes = missionReplacement;
+		mission.length = missionOriginal.size();
+		if (!patches->Append(mission)) {
+			patches->Report("Calibration Path/Input dialog");
+			return false;
+		}
+		LogOriginal({ "Path/Input dialog", missionCall,
+			std::vector<std::uint8_t>(missionOriginal.begin(), missionOriginal.end()), {} });
+
+	}
+	else if (isLp) {
+		const auto base = static_cast<std::uint32_t>(GameVersion::ModuleBase());
+		const LnpSites::Span spans[] = { LnpSites::kCaptureInputList, LnpSites::kCaptureInputActive,
+			LnpSites::kCaptureInputName, LnpSites::kCaptureGainWriter, LnpSites::kCaptureEndpointVolume,
+			LnpSites::kCaptureModeRead, LnpSites::kCaptureModeTable, LnpSites::kCaptureRegistry,
+			LnpSites::kCaptureVtable };
+		bool valid = true;
+		for (const auto& span : spans) {
+			std::vector<unsigned char> expected;
+			if (!LnpSites::Expand(span.bytes, base, expected)
+				|| !MemUtil::MatchesBytes(base + span.rva, expected)) {
+				valid = false;
+				break;
+			}
+		}
+		g_captureReaderAvailable.store(valid, std::memory_order_release);
+
+		const LnpSites::Span gateSpans[] = { LnpSites::kGateProfileFloatReader, LnpSites::kGateGuitarClass,
+			LnpSites::kGateRtpcWriter, LnpSites::kGateDetectorChain, LnpSites::kGateDetectorLevel };
+		gateAvailable = Offsets::func_resolveGuitarClass.GetValue() == base + LnpSites::kGateGuitarClass.rva
+			&& kPlaySoundRTPC == base + LnpSites::kGateRtpcWriter.rva
+			&& g_detectorGlobal == base + 0xF6057C;
+		for (const auto& span : gateSpans) {
+			std::vector<unsigned char> expected;
+			if (!LnpSites::Expand(span.bytes, base, expected)
+				|| !MemUtil::MatchesBytes(base + span.rva, expected)) {
+				gateAvailable = false;
+				break;
+			}
+		}
+		g_lpReadProfileFloat = gateAvailable ? base + LnpSites::kGateProfileFloatReader.rva : 0;
+	}
+	LOG_INFO("(GATE) controller " << (gateAvailable ? "available" : "unavailable: byte checks failed")
+		<< std::endl);
+	if (g_captureReaderAvailable.load(std::memory_order_acquire))
+		LOG_INFO("(CALIBRATION) capture reader byte checks passed" << std::endl);
+	else
+		LOG_WARNING("(CALIBRATION) capture reader byte checks failed" << std::endl);
 
 	for (const auto& site : captured.sites)
 		LogOriginal(site);
@@ -1570,6 +2918,7 @@ bool CalibrationMod::InstallHooks() {
 
 	const MemUtil::PatchResult result = patches->Commit();
 	if (result == MemUtil::PatchResult::Installed) {
+		g_gateAvailable.store(gateAvailable, std::memory_order_release);
 		patches_ = std::move(patches);
 		hooksInstalled_ = true;
 		LOG_INFO("(CALIBRATION) installed 2022 hooks" << std::endl);
@@ -1583,8 +2932,11 @@ bool CalibrationMod::InstallHooks() {
 	return false;
 }
 
-// After the calibration screen closes, show what was saved for 12 seconds.
+// After the calibration screen closes, show what was saved for 10 seconds.
 void CalibrationMod::DrawResults(std::uint32_t screenLastSeen) {
+	if (!g_showResults.load(std::memory_order_acquire))
+		return;
+
 	const std::uint32_t resultTick = g_resultTick.load(std::memory_order_acquire);
 	const std::uint32_t now = GetTickCount();
 	if (!resultTick || !screenLastSeen || now - resultTick > 600000u
@@ -1613,9 +2965,11 @@ void CalibrationMod::DrawResults(std::uint32_t screenLastSeen) {
 	ImGui::SetWindowFontScale(unit / io.FontGlobalScale);
 
 	const float gain = LoadFloat(g_resultGainBits);
+	const auto captureMode = static_cast<CaptureMode>(g_resultCaptureMode.load(std::memory_order_relaxed));
 	const bool floorSaved = g_resultFloorSaved.load(std::memory_order_relaxed) != 0;
+	const bool snrReady = g_resultSnrReady.load(std::memory_order_relaxed) != 0;
 	const ImVec4 highlight(1.0f, 0.86f, 0.32f, 1.0f);
-	const ImVec4 warning(1.0f, 0.42f, 0.36f, 1.0f);
+	const ImVec4 warning(1.0f, 0.64f, 0.28f, 1.0f);
 	const ImVec4 label(0.85f, 0.85f, 0.85f, 1.0f);
 	ImGui::TextUnformatted("CALIBRATION SAVED");
 	ImGui::Separator();
@@ -1633,21 +2987,53 @@ void CalibrationMod::DrawResults(std::uint32_t screenLastSeen) {
 	if (ImGui::BeginTable("##RSModsCalibrationResultRows", 2)) {
 		ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthFixed, 110.0f * unit);
 		ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
-		row("Input", nullptr, "%s", CaptureModeName(static_cast<CaptureMode>(g_captureMode.load(std::memory_order_acquire))));
-		if (IsManualGain())
-			row("Gain", nullptr, "%.0f%%  (your interface knob sets the level)", gain * 100.0f);
+		if (resultInstrumentTick_ == resultTick) {
+			ImGui::TableNextRow();
+			ImGui::TableSetColumnIndex(0);
+			ImGui::TextColored(label, "Instrument");
+			ImGui::TableSetColumnIndex(1);
+			ImGui::TextWrapped("%s", resultInstrumentName_.c_str());
+			row("Position", nullptr, "%s", resultInstrumentPosition_.c_str());
+		}
+		row("Input", nullptr, "%s", CaptureModeName(captureMode));
+		row("Accepted level", nullptr, "%.1f dBFS (estimated)", LoadFloat(g_resultLevelBits));
+		if (g_resultClipped.load(std::memory_order_relaxed))
+			row("Trim", nullptr, "not stored: input clipped, lower your interface gain");
+		else if (g_resultTrimReady.load(std::memory_order_relaxed))
+			row("Trim", nullptr, "%.1f dB (%s)", LoadFloat(g_resultTrimBits), ResultTrimStatusName());
+		const auto volume = CalibrationPolicy::ResultVolumeFor(captureMode,
+			g_resultManualGain.load(std::memory_order_relaxed));
+		if (volume == CalibrationPolicy::ResultVolume::Interface)
+			row("Input volume", nullptr, "Set on interface");
+		else if (volume == CalibrationPolicy::ResultVolume::GameGain)
+			row("Input volume", nullptr, "%.0f%%", gain * 100.0f);
 		else
-			row("Gain", nullptr, "%.0f%%", gain * 100.0f);
+			row("Input volume", nullptr, "unavailable");
 		if (floorSaved) {
-			row("Noise floor", &highlight, "%.1f dBFS", LoadFloat(g_resultFloorBits));
-			row("  measured", nullptr, "%.1f dBFS", LoadFloat(g_resultBaseBits));
-			row("  jitter", nullptr, "+%.1f dB", LoadFloat(g_resultJitterBits));
-			row("  your offset", nullptr, "%+d dB", g_resultOffset.load(std::memory_order_relaxed));
+			row("Noise median", nullptr, "%.1f dBFS", LoadFloat(g_resultMedianBits));
+			row("Noise P95", nullptr, "%.1f dBFS", LoadFloat(g_resultP95Bits));
+			row("Jitter", nullptr, "%.1f dB", LoadFloat(g_resultJitterBits));
+			row("Floor saved", &highlight, "%.1f dBFS", LoadFloat(g_resultFloorBits));
+			row("Floor rule", nullptr, "%s", CalibrationPolicy::FloorRuleName(
+				static_cast<CalibrationPolicy::FloorRule>(g_resultFloorRule.load(std::memory_order_relaxed))));
+			char rangeText[64]{};
+			CalibrationPolicy::FormatRangeHeadroom(rangeText, sizeof(rangeText),
+				LoadFloat(g_resultRangeBits), LoadFloat(g_resultHeadroomBits));
+			row("Range", snrReady && LoadFloat(g_resultSnrBits) < 40.0f ? &warning : nullptr,
+				"%s%s", rangeText + 6, snrReady && LoadFloat(g_resultSnrBits) < 40.0f ? "  noisy input" : "");
+			row("Mute set", nullptr, "%s", MuteSetName(g_resultMuteSet.load(std::memory_order_relaxed)));
+			row("Offset", nullptr, "%+d dB", g_resultOffset.load(std::memory_order_relaxed));
 		}
 		else {
-			row("Noise floor", &warning, "not measured, previous value kept");
-			row("", nullptr, "input stayed above %.0f dBFS:", CalibrationPolicy::kMuteCeilingDb);
-			row("", nullptr, "strings still sounding or a noisy interface");
+			row("Noise median", nullptr, "unavailable");
+			row("Noise P95", nullptr, "unavailable");
+			row("Jitter", nullptr, "unavailable");
+			row("Floor saved", &warning, "previous value kept");
+			char rangeText[64]{};
+			CalibrationPolicy::FormatRangeHeadroom(rangeText, sizeof(rangeText),
+				LoadFloat(g_resultRangeBits), LoadFloat(g_resultHeadroomBits));
+			row("Range", nullptr, "%s", rangeText + 6);
+			row("Mute set", nullptr, "none");
 		}
 		ImGui::EndTable();
 	}
@@ -1669,7 +3055,8 @@ void CalibrationMod::DrawOverlay() {
 	const ImGuiIO& io = ImGui::GetIO();
 	const std::uint32_t lastSeen = g_lastSeenTick.load(std::memory_order_acquire);
 	const bool enabled = HooksEnabled();
-	const auto menu = enabled ? GameState::ReadCurrentMenu() : std::string{};
+	static const std::string noMenu;
+	const std::string& menu = enabled ? CachedCurrentMenu() : noMenu;
 	const bool multiplayer = menu == "CalibrationMeter_MP";
 	if (multiplayer) {
 		const auto now = GetTickCount();
@@ -1699,15 +3086,15 @@ void CalibrationMod::DrawOverlay() {
 		resultNotBefore_ = lastSeen;
 		lastMultiplayerTick_ = 0;
 	}
-	const std::uint32_t age = GetTickCount() - lastSeen;
-	const float fadeTarget = lastSeen && age < 600
-		? age <= 250 ? 1.0f : 1.0f - static_cast<float>(age - 250) / 350.0f
-		: 0.0f;
+	const float fadeTarget = CalibrationPolicy::OverlayOpacity(lastSeen, GetTickCount());
 	const float fadeStep = (std::min)(1.0f, io.DeltaTime / 0.2f);
 	visibility_ = fadeTarget < visibility_ ? fadeTarget : (std::min)(fadeTarget, visibility_ + fadeStep);
 	if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f || io.FontGlobalScale <= 0.0f)
 		return;
 	if (visibility_ <= 0.001f) {
+		for (auto& readout : g_readouts)
+			if (readout.valid)
+				readout = {};
 		DrawResults(lastSeen);
 		return;
 	}
@@ -1726,7 +3113,7 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	const ImGuiIO& io = ImGui::GetIO();
 	const float fontScale = unit / io.FontGlobalScale;
 	ImGui::SetNextWindowPos(ImVec2(left, top), ImGuiCond_Always);
-	ImGui::SetNextWindowSize(ImVec2(width, 145.0f * unit), ImGuiCond_Always);
+	ImGui::SetNextWindowSize(ImVec2(width, 160.0f * unit), ImGuiCond_Always);
 	constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings
 		| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground;
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * unit, 7.0f * unit));
@@ -1744,12 +3131,36 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	const auto stage = static_cast<OverlayStage>(state & 0xFFu);
 	const auto status = static_cast<LevelStatus>((state >> 8) & 0xFFu);
 	const bool floorReady = (state & (1u << 17)) != 0;
-	const float levelDb = LoadFloat(slot.levelBits) + CalibrationPolicy::kDetectorToInputRmsDb;
+	const float levelOffset = stage == OverlayStage::MuteStrings
+		? 0.0f : CalibrationPolicy::kDetectorToInputRmsDb;
 	const float heldDetectorDb = LoadFloat(slot.peakBits);
 	const bool playingStage = stage == OverlayStage::InputGain || stage == OverlayStage::Validation
 		|| stage == OverlayStage::Complete;
-	const bool peakReady = active && IsManualAsio() && playingStage
+	const bool peakReady = active && playingStage
 		&& slot.peakReady.load(std::memory_order_acquire) != 0;
+	// The bar integrates the measure the hold counts: the 50 ms detector peak while it is held,
+	// otherwise the live detector level, both shifted onto the input scale.
+	const float countedDb = (peakReady ? heldDetectorDb : LoadFloat(slot.levelBits)) + levelOffset;
+	auto& view = g_meterViews[player & 1u];
+	if (!view.valid || view.stage != stage || GetTickCount() - view.tick > 1000) {
+		view = {};
+		view.valid = true;
+		view.stage = stage;
+	}
+	view.tick = GetTickCount();
+	const float frameSeconds = CalibrationPolicy::FrameDelta(io.DeltaTime);
+	view.integratedDb = CalibrationPolicy::IntegrateLevel(view.integratedDb,
+		active ? countedDb : CalibrationPolicy::kMeterFloorDb, frameSeconds);
+	if (playingStage) {
+		view.signal = CalibrationPolicy::AdvanceSignalPeak(view.signal, view.integratedDb, frameSeconds);
+		view.noise = CalibrationPolicy::AdvanceNoisePeak(view.noise, view.integratedDb, frameSeconds);
+	}
+	if (stage == OverlayStage::MuteStrings) {
+		view.signal = CalibrationPolicy::AdvanceSignalPeak(view.signal,
+			active ? countedDb : CalibrationPolicy::kMeterFloorDb, frameSeconds,
+			CalibrationPolicy::kNoiseDisplayFallDbPerSecond);
+	}
+	const float levelDb = stage == OverlayStage::MuteStrings ? view.signal.db : view.integratedDb;
 	const float floorDb = LoadFloat(slot.floorBits);
 	const float gain = LoadFloat(slot.gainBits);
 	const bool signalJitterReady = stage == OverlayStage::Validation
@@ -1757,53 +3168,38 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	const bool jitterReady = floorReady || signalJitterReady;
 	const float jitter = signalJitterReady ? LoadFloat(slot.jitterBits) : LoadFloat(slot.floorJitterBits);
 	const float progress = LoadFloat(slot.progressBits);
-	// Live estimates until the mute pass measures the floor: the floor snaps down to any quieter frame and
-	// rises 1 dB/s, like the game's own tracker; jitter is the smoothed deviation from the smoothed level.
-	struct LiveEstimate {
-		float floorDb = 0.0f;
-		float meanDb = -96.0f;
-		float jitterDb = 0.0f;
-		ULONGLONG lastTick = 0;
-	};
-	static std::array<LiveEstimate, kPlayerCount> liveEstimates{};
-	LiveEstimate& live = liveEstimates[player];
-	const ULONGLONG nowTick = GetTickCount64();
-	const float liveDt = live.lastTick
-		? (std::min)(0.25f, static_cast<float>(nowTick - live.lastTick) / 1000.0f) : 0.0f;
-	live.lastTick = nowTick;
-	const float rms = LoadFloat(g_rmsSamples[player].bits);
-	const bool liveValid = active && std::isfinite(rms) && rms > 0.0f;
-	if (liveValid && liveDt > 0.0f) {
-		const float rawDb = 20.0f * std::log10(rms);
-		live.floorDb = (std::min)(live.floorDb + liveDt, rawDb);
-		const float smoothing = (std::min)(1.0f, liveDt / 0.5f);
-		live.meanDb += (rawDb - live.meanDb) * smoothing;
-		live.jitterDb += (std::fabs(rawDb - live.meanDb) - live.jitterDb) * smoothing;
-	}
-	const char* warning = StatusTitle(status);
-	const char* inputMode = CaptureModeName(
-		static_cast<CaptureMode>(g_captureMode.load(std::memory_order_acquire)));
-	char title[64]{};
-	char stateTitle[48]{};
+	const bool aboveTarget = status == LevelStatus::TooLoud || status == LevelStatus::TurnDown;
+	const char* warning = aboveTarget ? nullptr : StatusTitle(status);
+	const auto captureMode = static_cast<CaptureMode>(g_captureMode.load(std::memory_order_acquire));
+	const char* inputMode = CaptureModeName(captureMode);
+	// ASIO never uses the Windows endpoint gain, so the percentage would be meaningless.
+	const bool asioInput = captureMode == CaptureMode::Asio;
 	const bool notQuiet = stage == OverlayStage::MuteStrings
 		&& slot.notQuiet.load(std::memory_order_relaxed);
+	const bool floorSaved = floorReady && stage == OverlayStage::Complete;
+	const bool previousFloorKnown = player == 0 && g_previousFloorKnown.load(std::memory_order_acquire) != 0;
+	const bool instrumentRun = player == 0 && InstrumentPolicy::UsesInstrumentOffset(
+		g_instrumentCalibrationStage.load(std::memory_order_acquire));
+	const int margin = instrumentRun ? FloorOffset(0) : g_requestedOffsetDb[player & 1u].load(std::memory_order_acquire);
+	auto& readout = g_readouts[player & 1u];
+	const bool snrReady = active && playingStage && floorReady;
+	const float snr = levelDb - floorDb;
+	// The title warning is held like the others, on the last status that raised it.
 	if (warning)
-		std::snprintf(stateTitle, sizeof(stateTitle), "%s", warning);
-	else if (notQuiet)
-		std::snprintf(stateTitle, sizeof(stateTitle), "NOT QUIET: ABOVE %.0f dBFS",
-			CalibrationPolicy::kMuteCeilingDb);
-	else if (stage == OverlayStage::MuteStrings)
-		std::snprintf(stateTitle, sizeof(stateTitle), "MUTE STRINGS");
-	else if (stage == OverlayStage::Validation)
-		std::snprintf(stateTitle, sizeof(stateTitle), "PLAY NORMALLY  %.0f%%", progress);
-	else if (stage == OverlayStage::Complete)
-		std::snprintf(stateTitle, sizeof(stateTitle), "CALIBRATION COMPLETE");
-	else
-		std::snprintf(stateTitle, sizeof(stateTitle), "INPUT CALIBRATION");
-	if (multiplayer)
-		std::snprintf(title, sizeof(title), "P%u  %s  |  %s MODE", player + 1, stateTitle, inputMode);
-	else
-		std::snprintf(title, sizeof(title), "%s  |  %s MODE", stateTitle, inputMode);
+		readout.titleStatus = status;
+	const bool showTitleWarning = CalibrationPolicy::UpdateNotice(readout.titleWarning, warning != nullptr, now);
+	const bool showAboveTarget = CalibrationPolicy::UpdateNotice(readout.aboveTarget, aboveTarget, now);
+	const bool showNotQuiet = CalibrationPolicy::UpdateNotice(readout.notQuiet, notQuiet, now);
+	const bool showNoisyInput = CalibrationPolicy::UpdateNotice(readout.noisyInput, snrReady && snr < 40.0f, now);
+
+	const std::uint32_t readoutKey = static_cast<std::uint32_t>(stage)
+		| (static_cast<std::uint32_t>(status) << 8) | (active ? 1u << 16 : 0u)
+		| (floorReady ? 1u << 17 : 0u) | (peakReady ? 1u << 18 : 0u) | (notQuiet ? 1u << 19 : 0u)
+		| (floorSaved ? 1u << 20 : 0u) | (previousFloorKnown ? 1u << 21 : 0u)
+		| (asioInput ? 1u << 22 : 0u) | (multiplayer ? 1u << 23 : 0u) | (jitterReady ? 1u << 24 : 0u)
+		| (showTitleWarning ? 1u << 25 : 0u);
+	const bool refresh = !readout.valid || readout.key != readoutKey || readout.margin != margin
+		|| now - readout.tick >= kReadoutIntervalMilliseconds;
 
 	const float safeGain = std::isfinite(gain)
 		? std::clamp(gain, CalibrationPolicy::kMinimumGain, CalibrationPolicy::kMaximumGain)
@@ -1812,6 +3208,7 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	const auto alpha = [&](int value) { return static_cast<int>(value * visibility); };
 	const ImU32 white = IM_COL32(255, 255, 255, alpha(255));
 	const ImU32 red = IM_COL32(255, 72, 64, alpha(255));
+	const ImU32 orange = IM_COL32(255, 165, 64, alpha(255));
 	const ImU32 shadow = IM_COL32(0, 0, 0, alpha(160));
 	const ImU32 dim = IM_COL32(215, 215, 215, alpha(255));
 	const ImVec2 windowMin = ImGui::GetWindowPos();
@@ -1826,47 +3223,90 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 		drawList->AddText(ImGui::GetFont(), size, at, colour, text);
 	};
 
-	shadowedText(ImVec2(contentLeft, contentTop), IsWarning(status) || notQuiet ? red : white, title, 0.72f);
+	const ImU32 titleColor = white;
 	const float gainColumnWidth = 122.0f * unit;
 	const float gainColumnLeft = contentLeft + contentWidth - gainColumnWidth;
-	char gainText[48]{};
-	const int gainPercent = static_cast<int>(safeGain * 100.0f + 0.5f);
-	if (active)
-		std::snprintf(gainText, sizeof(gainText), "GAIN %d%%", gainPercent);
-	else
-		std::snprintf(gainText, sizeof(gainText), "GAIN --");
-
-	char levelText[40]{};
-	char floorText[40]{};
-	char jitterText[40]{};
-	char heldText[32]{};
-	if (active)
-		std::snprintf(levelText, sizeof(levelText), "%.1f dBFS", levelDb);
-	else
-		std::snprintf(levelText, sizeof(levelText), "--");
-	if (peakReady)
-		std::snprintf(heldText, sizeof(heldText), "%.1f dB", heldDetectorDb);
-	else
-		std::snprintf(heldText, sizeof(heldText), "--");
-	if (floorReady)
-		std::snprintf(floorText, sizeof(floorText), "%.1f dBFS", floorDb);
-	else if (liveValid)
-		std::snprintf(floorText, sizeof(floorText), "~%.1f dBFS", live.floorDb);
-	else
-		std::snprintf(floorText, sizeof(floorText), "--");
-	if (jitterReady)
-		std::snprintf(jitterText, sizeof(jitterText), "%.1f dB", jitter);
-	else if (liveValid)
-		std::snprintf(jitterText, sizeof(jitterText), "~%.1f dB", live.jitterDb);
-	else
-		std::snprintf(jitterText, sizeof(jitterText), "--");
-
 	const float metricY = contentTop + 17.0f * unit;
-	const float dataWidth = contentWidth - gainColumnWidth - 12.0f * unit;
-	char targetText[32]{};
-	std::snprintf(targetText, sizeof(targetText), "%.0f dBFS",
-		CalibrationPolicy::kTargetDb + CalibrationPolicy::kDetectorToInputRmsDb);
-	shadowedText(ImVec2(contentLeft, metricY), white, levelText, 0.94f);
+	const float dataWidth = asioInput ? contentWidth : contentWidth - gainColumnWidth - 12.0f * unit;
+	if (refresh) {
+		readout.valid = true;
+		readout.key = readoutKey;
+		readout.margin = margin;
+		readout.tick = now;
+		char stateTitle[48]{};
+		if (stage == OverlayStage::MuteStrings)
+			std::snprintf(stateTitle, sizeof(stateTitle), "MUTE STRINGS");
+		else if (stage == OverlayStage::Validation)
+			std::snprintf(stateTitle, sizeof(stateTitle), "PLAY NORMALLY  %.0f%%", progress);
+		else if (stage == OverlayStage::Complete)
+			std::snprintf(stateTitle, sizeof(stateTitle), "CALIBRATION COMPLETE");
+		else
+			std::snprintf(stateTitle, sizeof(stateTitle), "INPUT CALIBRATION");
+		if (multiplayer)
+			std::snprintf(readout.title, sizeof(readout.title), "P%u  %s", player + 1, stateTitle);
+		else
+			std::snprintf(readout.title, sizeof(readout.title), "%s", stateTitle);
+		std::snprintf(readout.mode, sizeof(readout.mode), "%s MODE%s", inputMode, asioInput ? " | set the level on your interface" : "");
+		std::snprintf(readout.notQuietTitle, sizeof(readout.notQuietTitle), "NOT QUIET: ABOVE %.0f dBFS",
+			CalibrationPolicy::kMuteCeilingDb);
+		if (active)
+			std::snprintf(readout.gain, sizeof(readout.gain), "GAIN %d%%",
+				static_cast<int>(safeGain * 100.0f + 0.5f));
+		else
+			std::snprintf(readout.gain, sizeof(readout.gain), "GAIN --");
+		if (active)
+			std::snprintf(readout.level, sizeof(readout.level), "%.1f dBFS", levelDb);
+		else
+			std::snprintf(readout.level, sizeof(readout.level), "--");
+		std::snprintf(readout.target, sizeof(readout.target), "%.0f dBFS",
+			CalibrationPolicy::kTargetDb + CalibrationPolicy::kDetectorToInputRmsDb);
+		if (peakReady)
+			std::snprintf(readout.held, sizeof(readout.held), "%6.1f dB", heldDetectorDb);
+		else
+			std::snprintf(readout.held, sizeof(readout.held), "--");
+		// The median and jitter read measuring until a mute step has produced a result.
+		if (floorReady)
+			std::snprintf(readout.median, sizeof(readout.median), "%6.1f dBFS", floorDb);
+		else if (stage == OverlayStage::MuteStrings)
+			std::snprintf(readout.median, sizeof(readout.median), "MEASURING");
+		else
+			std::snprintf(readout.median, sizeof(readout.median), "--");
+		if (jitterReady)
+			std::snprintf(readout.jitter, sizeof(readout.jitter), "%6.1f dB", jitter);
+		else if (stage == OverlayStage::MuteStrings)
+			std::snprintf(readout.jitter, sizeof(readout.jitter), "MEASURING");
+		else
+			std::snprintf(readout.jitter, sizeof(readout.jitter), "--");
+		{
+			const float savedFloor = CalibrationPolicy::FloorFromReadings(floorDb,
+				LoadFloat(slot.floorJitterBits), LoadFloat(slot.floorP99Bits), margin);
+			const float range = snrReady ? NoiseGatePolicy::RangeDb(LoadFloat(slot.acceptedLevelBits), savedFloor) : std::numeric_limits<float>::quiet_NaN();
+			const float headroom = active && playingStage
+				? CalibrationPolicy::HeadroomDb(LoadFloat(slot.loudPeakBits)) : std::numeric_limits<float>::quiet_NaN();
+			char text[64]{};
+			CalibrationPolicy::FormatRangeHeadroom(text, sizeof(text), range, headroom);
+			std::snprintf(readout.snr, sizeof(readout.snr), "%s", text);
+		}
+		std::snprintf(readout.offset, sizeof(readout.offset), "%+d dB", margin);
+		if (floorSaved) {
+			std::snprintf(readout.floorLabel, sizeof(readout.floorLabel), "SAVED FLOOR");
+			std::snprintf(readout.floorValue, sizeof(readout.floorValue), "%.1f dBFS",
+				CalibrationPolicy::FloorFromReadings(floorDb, LoadFloat(slot.floorJitterBits),
+					LoadFloat(slot.floorP99Bits), margin));
+		}
+		else if (previousFloorKnown) {
+			std::snprintf(readout.floorLabel, sizeof(readout.floorLabel), "PREVIOUS FLOOR");
+			std::snprintf(readout.floorValue, sizeof(readout.floorValue), "%.1f dBFS",
+				LoadFloat(g_previousFloorBits));
+		}
+		else {
+			std::snprintf(readout.floorLabel, sizeof(readout.floorLabel), "(-12 to +12)");
+			readout.floorValue[0] = '\0';
+		}
+	}
+	shadowedText(ImVec2(contentLeft, contentTop), titleColor, readout.title, 0.72f);
+	shadowedText(ImVec2(contentLeft + (asioInput ? 150.0f * unit : dataWidth * 0.62f), contentTop), white, readout.mode, 0.65f);
+	shadowedText(ImVec2(contentLeft, metricY), white, readout.level, 0.94f);
 
 	const float barHeight = 10.0f * unit;
 	const float rounding = 4.0f * unit;
@@ -1879,9 +3319,8 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 			* std::clamp((db - rangeMin) / (rangeMax - rangeMin), 0.0f, 1.0f);
 	};
 	const ImU32 trough = IM_COL32(24, 26, 28, alpha(255));
-	const bool tooHot = status == LevelStatus::TooLoud || status == LevelStatus::TurnDown
-		|| status == LevelStatus::Clipping;
-	const ImU32 fill = tooHot ? IM_COL32(220, 64, 58, alpha(255))
+	const ImU32 fill = status == LevelStatus::Clipping ? red
+		: aboveTarget ? orange
 		: status == LevelStatus::Settling ? IM_COL32(60, 200, 240, alpha(255))
 		: IM_COL32(225, 190, 65, alpha(255));
 	drawList->AddRectFilled(barMin, barMax, trough, rounding);
@@ -1891,10 +3330,10 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 		+ CalibrationPolicy::kDetectorToInputRmsDb;
 	const float targetLeft = positionForDb(targetLowDb);
 	const float targetRight = positionForDb(targetHighDb);
-	const float targetLabelWidth = ImGui::CalcTextSize(targetText).x * 0.62f;
-	shadowedText(ImVec2(positionForDb(CalibrationPolicy::kTargetDb
-		+ CalibrationPolicy::kDetectorToInputRmsDb) - targetLabelWidth * 0.5f,
-		barMin.y - fontSize * 0.62f - 2.0f * unit), dim, targetText, 0.62f);
+	// Guides stay on the input scale through every step, even when mute has no level to judge.
+	const float targetLabelWidth = ImGui::CalcTextSize(readout.target).x * 0.62f;
+	shadowedText(ImVec2(positionForDb(CalibrationPolicy::kTargetDb + CalibrationPolicy::kDetectorToInputRmsDb) - targetLabelWidth * 0.5f,
+		barMin.y - fontSize * 0.62f - 2.0f * unit), dim, readout.target, 0.62f);
 	if (active) {
 		drawList->PushClipRect(barMin, ImVec2(positionForDb(levelDb), barMax.y), true);
 		drawList->AddRectFilled(barMin, barMax, fill, rounding);
@@ -1902,10 +3341,8 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	}
 
 	drawList->AddRectFilled(ImVec2(targetRight, barMin.y), barMax,
-		IM_COL32(230, 64, 58, alpha(120)), rounding);
-	if (barMax.x - targetRight > 48.0f * unit)
-		shadowedText(ImVec2(targetRight + 3.0f * unit, barMin.y + 0.5f * unit), white,
-			"TOO HOT", 0.55f);
+		IM_COL32(255, 165, 64, alpha(120)), rounding);
+
 	drawList->AddRectFilled(ImVec2(targetLeft, barMin.y), ImVec2(targetRight, barMax.y),
 		IM_COL32(150, 220, 150, alpha(70)), rounding);
 	constexpr std::array<float, 5> meterTicks{ -80.0f, -60.0f, -40.0f, -20.0f, 0.0f };
@@ -1918,14 +3355,33 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 		ImVec2(targetLeft, barMax.y + 2.0f * unit), white, 1.0f * unit);
 	drawList->AddLine(ImVec2(targetRight, barMin.y - 2.0f * unit),
 		ImVec2(targetRight, barMax.y + 2.0f * unit), white, 1.0f * unit);
-	if (peakReady) {
-		// The marker uses the existing display estimate and is not a raw sample-peak reading.
-		const float peakX = positionForDb(heldDetectorDb + CalibrationPolicy::kDetectorToInputRmsDb);
+	if (active && playingStage && view.signal.db > -90.0f) {
+		// Where the player's input lands: the highest integrated level, held then falling.
+		const float peakX = positionForDb(view.signal.db);
 		drawList->AddLine(ImVec2(peakX, barMin.y - 3.0f * unit),
 			ImVec2(peakX, barMax.y + 2.0f * unit), white, 1.5f * unit);
 		drawList->AddTriangleFilled(ImVec2(peakX, barMin.y - 2.0f * unit),
 			ImVec2(peakX - 4.0f * unit, barMin.y - 8.0f * unit),
 			ImVec2(peakX + 4.0f * unit, barMin.y - 8.0f * unit), white);
+	}
+	if (active && playingStage && view.noise.ready) {
+		// The quiet level: the top of recent integrated readings with no note ringing.
+		const float noiseX = positionForDb(view.noise.topDb);
+		const ImU32 noiseColor = IM_COL32(120, 170, 255, alpha(255));
+		drawList->AddLine(ImVec2(noiseX, barMin.y - 1.0f * unit),
+			ImVec2(noiseX, barMax.y + 2.0f * unit), noiseColor, 1.5f * unit);
+		drawList->AddTriangleFilled(ImVec2(noiseX, barMax.y + 1.0f * unit),
+			ImVec2(noiseX - 3.5f * unit, barMax.y + 6.0f * unit),
+			ImVec2(noiseX + 3.5f * unit, barMax.y + 6.0f * unit), noiseColor);
+	}
+	const float truePeak = LoadFloat(slot.truePeakBits);
+	if (active && playingStage && truePeak > 0.0f) {
+		// The raw sample peak; its distance to the 0 dBFS tick is the headroom left before clipping.
+		const float truePeakDb = 20.0f * std::log10(truePeak);
+		const float truePeakX = positionForDb(truePeakDb);
+		const ImU32 truePeakColor = truePeak >= InputTrimPolicy::kClipLevel ? red : IM_COL32(255, 120, 200, alpha(255));
+		drawList->AddLine(ImVec2(truePeakX, barMin.y - 1.0f * unit),
+			ImVec2(truePeakX, barMax.y + 1.0f * unit), truePeakColor, 2.0f * unit);
 	}
 	if (floorReady) {
 		const float floorX = positionForDb(floorDb);
@@ -1935,25 +3391,43 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	if (status == LevelStatus::Clipping)
 		drawList->AddCircleFilled(ImVec2(barMax.x - 4.0f * unit, (barMin.y + barMax.y) * 0.5f),
 			5.0f * unit, red);
-	char floorInfo[160]{};
-	std::snprintf(floorInfo, sizeof(floorInfo), "HELD DETECTOR %s   NOISE FLOOR %s   JITTER %s",
-		heldText, floorText, jitterText);
-	shadowedText(ImVec2(contentLeft, contentTop + 72.0f * unit), dim, floorInfo, 0.78f);
-	const float controlsTop = contentTop + 91.0f * unit;
-	int margin = g_requestedOffsetDb[player & 1u].load(std::memory_order_acquire);
-	char caption[96]{};
-	if (floorReady)
-		std::snprintf(caption, sizeof(caption), "NOISE FLOOR OFFSET  %+d dB   SAVED FLOOR %.1f dBFS", margin,
-			CalibrationPolicy::FloorWithOffset(floorDb, margin, LoadFloat(slot.floorJitterBits)));
-	else
-		std::snprintf(caption, sizeof(caption), "NOISE FLOOR OFFSET  %+d dB  (-12 to +12)", margin);
-	const float sliderWidth = dataWidth;
-	ImGui::SetWindowFontScale(fontScale * 0.78f);
-	ImGui::SetCursorScreenPos(ImVec2(contentLeft, controlsTop));
-	if (DottedSlider::Draw(player == 0 ? "##RSModsCalibrationFloorOffsetP1" : "##RSModsCalibrationFloorOffsetP2", &margin,
-		CalibrationPolicy::kMinimumFloorOffsetDb, CalibrationPolicy::kMaximumFloorOffsetDb,
-		caption, DottedSlider::Style{ unit, visibility }, sliderWidth))
-		g_requestedOffsetDb[player & 1u].store(CalibrationPolicy::ClampFloorOffset(margin), std::memory_order_release);
+	const char* const cellLabels[3] = { "HELD DETECTOR", "NOISE MEDIAN", "JITTER" };
+	const char* const cellValues[3] = { readout.held, readout.median, readout.jitter };
+	const float valueX = contentLeft + 150.0f * unit;
+	const float characterWidth = fontSize * 0.9f * 0.65f;
+	for (int i = 0; i < 3; ++i) {
+		const float y = contentTop + (81.0f + 18.0f * static_cast<float>(i)) * unit;
+		shadowedText(ImVec2(contentLeft, y), white, cellLabels[i], 0.85f);
+		for (std::size_t column = 0; cellValues[i][column]; ++column) {
+			const char character[2] = { cellValues[i][column], '\0' };
+			const float x = valueX + characterWidth * static_cast<float>(column);
+			shadowedText(ImVec2(x, y), white, character, 0.9f);
+		}
+	}
+	const float snrY = contentTop + 139.0f * unit;
+	shadowedText(ImVec2(contentLeft, snrY), showNoisyInput ? orange : dim, readout.snr, 0.72f);
+	const bool clippedWhileLoud = active && playingStage
+		&& slot.clippedWhileLoud.load(std::memory_order_relaxed) != 0;
+	const char* advice = stage == OverlayStage::MuteStrings
+		? "Mute the strings and let them settle" : "";
+	ImU32 statusColor = white;
+	if (clippedWhileLoud || status == LevelStatus::Clipping) {
+		advice = "Clipping: lower your interface gain";
+		statusColor = red;
+	}
+	else if (showAboveTarget) {
+		advice = "Above target: play a little softer or lower your interface gain";
+		statusColor = orange;
+	}
+	else if (showNotQuiet) {
+		advice = "Mute the strings and let them settle";
+		statusColor = orange;
+	}
+	else if (status == LevelStatus::Settling || stage == OverlayStage::Complete) {
+		advice = "In range: keep playing normally";
+		statusColor = IM_COL32(150, 220, 150, alpha(255));
+	}
+	shadowedText(ImVec2(contentLeft, contentTop + 64.0f * unit), statusColor, advice, 0.65f);
 
 	const float gainPosition = (safeGain - CalibrationPolicy::kMinimumGain)
 		/ (CalibrationPolicy::kMaximumGain - CalibrationPolicy::kMinimumGain);
@@ -1963,11 +3437,12 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	const float gainMarkerY = gainTrackBottom - gainPosition * (gainTrackBottom - gainTrackTop);
 	const ImVec2 gainTrackMin(gainTrackX - 5.0f * unit, gainTrackTop);
 	const ImVec2 gainTrackMax(gainTrackX + 5.0f * unit, gainTrackBottom);
-	drawList->AddRectFilled(gainTrackMin, gainTrackMax, trough, 4.0f * unit);
-	if (active)
+	if (!asioInput)
+		drawList->AddRectFilled(gainTrackMin, gainTrackMax, trough, 4.0f * unit);
+	if (active && !asioInput)
 		drawList->AddRectFilled(ImVec2(gainTrackMin.x, gainMarkerY), gainTrackMax,
 			IM_COL32(60, 200, 240, alpha(230)), 4.0f * unit);
-	for (int i = 0; i <= 4; ++i) {
+	for (int i = 0; i <= 4 && !asioInput; ++i) {
 		const float position = static_cast<float>(i) / 4.0f;
 		const float y = gainTrackBottom - position * (gainTrackBottom - gainTrackTop);
 		drawList->AddLine(ImVec2(gainTrackX - 8.0f * unit, y),
@@ -1978,11 +3453,12 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 				dim, label, 0.55f);
 		}
 	}
-	if (active)
+	if (active && !asioInput)
 		drawList->AddLine(ImVec2(gainTrackX - 10.0f * unit, gainMarkerY),
 			ImVec2(gainTrackX + 10.0f * unit, gainMarkerY), white, 2.5f * unit);
-	shadowedText(ImVec2(gainColumnLeft + 35.0f * unit, gainTrackBottom + 9.0f * unit),
-		dim, gainText, 0.65f);
+	if (!asioInput)
+		shadowedText(ImVec2(gainColumnLeft + 35.0f * unit, gainTrackBottom + 9.0f * unit),
+			dim, readout.gain, 0.65f);
 	ImGui::SetWindowFontScale(1.0f);
 
 	const ImVec2 windowMax(windowMin.x + ImGui::GetWindowSize().x, windowMin.y + ImGui::GetWindowSize().y);
@@ -1996,3 +3472,205 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 }
 
 static Framework::ModRegistrar<CalibrationMod> _calibrationReg;
+
+void CalibrationMod::PublishGateParameters() {
+	std::uint32_t packed = NoiseGatePolicy::kDefaultHysteresisDb | (NoiseGatePolicy::kDefaultHoldMs << 16);
+	float sustainPosition = 35.0f;
+	std::uint64_t selectedTrim = 0;
+	std::uint64_t gateSignal = NoiseGatePolicy::kDefaultGapDb;
+	if (instruments_.selected < instruments_.instruments.size()) {
+		const auto& instrument = instruments_.instruments[instruments_.selected];
+		const auto& result = instrument.positions[InstrumentPolicy::ActivePosition(instrument, instrumentPosition_)];
+		sustainPosition = InstrumentPolicy::SustainHoldPosition(result);
+		if (result.calibrated && result.hasTrim)
+			selectedTrim = (1ull << 32) | std::bit_cast<std::uint32_t>(result.trimDb);
+		packed = static_cast<std::uint32_t>(instrument.hysteresisDb)
+			| (static_cast<std::uint32_t>(instrument.holdMs) << 16);
+		gateSignal = static_cast<std::uint32_t>(instrument.gapDb);
+		if (result.calibrated && std::isfinite(result.levelDb) && result.levelDb != 0.0f)
+			gateSignal |= static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(result.levelDb)) << 32;
+	}
+	if (g_sustainHoldPosition.exchange(sustainPosition, std::memory_order_relaxed) != sustainPosition)
+		LOG_INFO("(SUSTAIN HOLD) selected position threshold=" << sustainPosition << std::endl);
+	if (g_selectedTrim.exchange(selectedTrim, std::memory_order_acq_rel) != selectedTrim) {
+		PublishInputTrim(selectedTrim);
+	}
+	g_gateParameters.store(packed, std::memory_order_release);
+	g_gateSignal.store(gateSignal, std::memory_order_release);
+}
+
+void CalibrationMod::QueueInstrumentApply() {
+	const auto& instrument = instruments_.instruments[instruments_.selected];
+	const auto position = InstrumentPolicy::ActivePosition(instrument, instrumentPosition_);
+	const auto& result = instrument.positions[position];
+	PublishInputTrim(result.calibrated && result.hasTrim
+		? (1ull << 32) | std::bit_cast<std::uint32_t>(result.trimDb) : 0);
+	const auto decision = InstrumentPolicy::DecideApply(instrument.positions[position],
+		instrument.gateOffsetDb, false, 0.0f, false, 0.0f);
+	if (!decision.available) {
+		g_instrumentApply.store(0, std::memory_order_release);
+		return;
+	}
+	const auto packed = static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(decision.floorDb))
+		| (static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(decision.gain)) << 32);
+	g_instrumentApply.store(packed, std::memory_order_release);
+}
+
+void CalibrationMod::UpdateInstrumentCalibration(const std::string& menu) {
+	using Stage = InstrumentPolicy::CalibrationStage;
+	auto stage = g_instrumentCalibrationStage.load(std::memory_order_acquire);
+	if (stage == Stage::Idle) {
+		if (instrumentCalibrationPending_) {
+			instrumentCalibrationPending_ = false;
+			instrumentCalibrationStatus_ = "Calibration cancelled; previous result kept";
+		}
+		return;
+	}
+	if (!instrumentCalibrationPending_ && stage != Stage::Armed && stage != Stage::Launching) {
+		instrumentCalibrationIndex_ = instruments_.selected;
+		instrumentCalibrationPosition_ = instrumentPosition_;
+		instrumentCalibrationLaunchTick_ = GetTickCount();
+		instrumentCalibrationPending_ = true;
+	}
+	if (!instrumentCalibrationPending_ || stage == Stage::Publishing)
+		return;
+
+	const auto now = GetTickCount();
+	const bool calibrationMenu = Contains(menu, GameState::calibrationMenus) || menu == "FECalibrationMeter";
+	if (stage == Stage::Armed) {
+		if (now - instrumentCalibrationArmedTick_ > 60000 || calibrationMenu) {
+			if (g_instrumentCalibrationStage.compare_exchange_strong(stage, Stage::Idle,
+				std::memory_order_acq_rel)) {
+				instrumentCalibrationPending_ = false;
+				instrumentCalibrationStatus_ = "Calibration request expired; previous result kept";
+			}
+		}
+		return;
+	}
+	if (!instrumentCalibrationLaunchTick_) {
+		instrumentCalibrationLaunchTick_ = now;
+		instrumentCalibrationStatus_ = "Calibration in progress";
+		LOG_INFO("(INSTRUMENT) calibration launched instrument=" << instrumentCalibrationIndex_
+			<< " position=" << instrumentCalibrationPosition_ << std::endl);
+	}
+	if (stage == Stage::Ready) {
+		auto result = g_instrumentCalibrationResult;
+		result.timestamp = static_cast<std::int64_t>(std::time(nullptr));
+		g_instrumentCalibrationStage.store(Stage::Captured, std::memory_order_release);
+		if (InstrumentPolicy::StoreCalibration(instruments_, instrumentCalibrationIndex_,
+			instrumentCalibrationPosition_, result)) {
+			SaveInstruments();
+			if (instrumentFileStatus_.empty()) {
+				const auto& instrument = instruments_.instruments[instrumentCalibrationIndex_];
+				resultInstrumentName_ = instrument.name;
+				resultInstrumentPosition_ = InstrumentPolicy::PositionName(instrument.pickupSwitch,
+					instrumentCalibrationPosition_);
+				resultInstrumentTick_ = g_resultTick.load(std::memory_order_acquire);
+			}
+			PublishGateParameters();
+			instrumentCalibrationStatus_ = instrumentFileStatus_.empty() ? "Calibration saved" : "Calibration measured; file save failed";
+			LOG_INFO("(INSTRUMENT) calibration captured instrument=" << instrumentCalibrationIndex_
+				<< " position=" << instrumentCalibrationPosition_ << " floor=" << result.savedFloorDb
+				<< " offset=" << g_instrumentCalibrationOffset.load(std::memory_order_relaxed)
+				<< " timestamp=" << result.timestamp << std::endl);
+		}
+		return;
+	}
+	const bool leftCalibration = !menu.empty() && !calibrationMenu && !HasRecentCalibrationPublication();
+	const bool launchFailed = stage == Stage::Launching && now - instrumentCalibrationLaunchTick_ > 10000;
+	if ((stage == Stage::Measuring || stage == Stage::Captured) ? leftCalibration : launchFailed) {
+		const bool captured = stage == Stage::Captured;
+		if (g_instrumentCalibrationStage.compare_exchange_strong(stage, Stage::Idle,
+			std::memory_order_acq_rel)) {
+			instrumentCalibrationPending_ = false;
+			if (!captured)
+				instrumentCalibrationStatus_ = "Calibration cancelled; previous result kept";
+			LOG_INFO("(INSTRUMENT) calibration " << (captured ? "finished" : "cancelled; previous result kept")
+				<< std::endl);
+		}
+	}
+}
+
+void CalibrationMod::LoadInstruments() {
+	wchar_t executable[MAX_PATH]{};
+	const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+	if (!length || length >= MAX_PATH) {
+		instrumentFileWritable_ = false;
+		instrumentFileStatus_ = "Cannot locate instrument file";
+		return;
+	}
+	instrumentFile_ = std::filesystem::path(executable).parent_path() / L"RSMods.instruments.ini";
+	const DWORD attributes = GetFileAttributesW(instrumentFile_.c_str());
+	if (attributes == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND)
+		return;
+
+	std::ifstream input(instrumentFile_, std::ios::binary | std::ios::ate);
+	const auto size = input ? input.tellg() : std::streampos(-1);
+	if (size < 0 || size > 1024 * 1024) {
+		instrumentFileWritable_ = false;
+		instrumentFileStatus_ = "Instrument file unreadable; original kept";
+		LOG_WARNING("(INSTRUMENT) file unreadable or too large; writes disabled" << std::endl);
+		return;
+	}
+	std::string text(static_cast<std::size_t>(size), '\0');
+	input.seekg(0);
+	if (!input.read(text.data(), static_cast<std::streamsize>(text.size()))
+		|| !InstrumentPolicy::Parse(text, instruments_)) {
+		instrumentFileWritable_ = false;
+		instrumentFileStatus_ = "Invalid instrument file; original kept";
+		LOG_WARNING("(INSTRUMENT) invalid schema or profile data; writes disabled" << std::endl);
+		return;
+	}
+	instrumentDefaultInitialized_ = true;
+	LOG_INFO("(INSTRUMENT) loaded profiles=" << instruments_.instruments.size()
+		<< " selected=" << instruments_.selected << std::endl);
+}
+
+// A burst of clicks writes the file once, half a second after the last change.
+void CalibrationMod::MarkInstrumentsDirty() {
+	PublishGateParameters();
+	instrumentsDirty_ = true;
+	instrumentsDirtyTick_ = GetTickCount();
+}
+
+void CalibrationMod::FlushInstruments(bool now) {
+	if (instrumentsDirty_ && (now || GetTickCount() - instrumentsDirtyTick_ >= 500))
+		SaveInstruments();
+}
+
+void CalibrationMod::SaveInstruments() {
+	instrumentsDirty_ = false;
+	if (!instrumentFileWritable_)
+		return;
+	const std::string text = InstrumentPolicy::Serialize(instruments_);
+	const auto temporary = std::filesystem::path(instrumentFile_.wstring() + L".tmp");
+	HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL, nullptr);
+	DWORD error = ERROR_SUCCESS;
+	if (file == INVALID_HANDLE_VALUE)
+		error = GetLastError();
+	else {
+		DWORD written = 0;
+		if (!WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr))
+			error = GetLastError();
+		else if (written != text.size())
+			error = ERROR_WRITE_FAULT;
+		else if (!FlushFileBuffers(file))
+			error = GetLastError();
+		if (!CloseHandle(file) && error == ERROR_SUCCESS)
+			error = GetLastError();
+		if (error == ERROR_SUCCESS && !MoveFileExW(temporary.c_str(), instrumentFile_.c_str(),
+			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+			error = GetLastError();
+		if (error != ERROR_SUCCESS)
+			DeleteFileW(temporary.c_str());
+	}
+	if (error != ERROR_SUCCESS) {
+		instrumentFileStatus_ = "Instrument save failed (" + std::to_string(error) + ")";
+		LOG_WARNING("(INSTRUMENT) save failed error=" << error << "; previous file kept" << std::endl);
+		return;
+	}
+	instrumentFileStatus_.clear();
+	LOG_INFO("(INSTRUMENT) saved profiles=" << instruments_.instruments.size()
+		<< " selected=" << instruments_.selected << std::endl);
+}

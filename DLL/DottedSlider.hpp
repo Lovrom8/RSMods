@@ -9,11 +9,12 @@ namespace DottedSlider {
 	struct Style {
 		float unit = 1.0f;
 		float alpha = 1.0f;
+		bool showTicks = true;
+		float height = 22.0f;
 	};
 
-	// One dot per whole step from minimum to maximum, the value's dot highlighted. Click or drag snaps to
-	// the nearest dot. The caption is drawn under the scale; the caller formats it from the value. The caller's
-	// window must accept mouse input. Returns true when the value changed.
+	// Click or drag snaps to the nearest step. Optional ticks mark each whole step; the caption is drawn under the scale.
+	// The caller formats the value. Returns true when the value changes.
 	inline bool Draw(const char* id, int* value, int minimum, int maximum, const char* caption,
 		const Style& style, float requestedWidth = 0.0f) {
 		if (maximum <= minimum)
@@ -31,7 +32,7 @@ namespace DottedSlider {
 		*value = (std::clamp)(*value, minimum, maximum);
 		const int steps = maximum - minimum;
 		const float pad = 8.0f * unit;
-		const float height = 22.0f * unit;
+		const float height = style.height * unit;
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		const float availableWidth = ImGui::GetContentRegionAvail().x;
 		const float width = requestedWidth > 0.0f
@@ -56,12 +57,14 @@ namespace DottedSlider {
 
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled(ImVec2(left, midY - 1.5f * unit), ImVec2(left + span, midY + 1.5f * unit), rail, 1.5f * unit);
-		for (int v = minimum; v <= maximum; ++v) {
-			const float x = dotX(v);
-			if (v == 0 && minimum < 0)
-				drawList->AddLine(ImVec2(x, midY - 7.0f * unit), ImVec2(x, midY + 7.0f * unit), dot, 1.5f * unit);
-			const bool hot = hovered && v == hoverValue && v != *value;
-			drawList->AddCircleFilled(ImVec2(x, midY), (hot ? 3.5f : 2.5f) * unit, hot ? dotHover : dot);
+		if (style.showTicks) {
+			for (int v = minimum; v <= maximum; ++v) {
+				const float x = dotX(v);
+				if (v == 0 && minimum < 0)
+					drawList->AddLine(ImVec2(x, midY - 7.0f * unit), ImVec2(x, midY + 7.0f * unit), dot, 1.5f * unit);
+				const bool hot = hovered && v == hoverValue && v != *value;
+				drawList->AddCircleFilled(ImVec2(x, midY), (hot ? 3.5f : 2.5f) * unit, hot ? dotHover : dot);
+			}
 		}
 		const ImVec2 selected(dotX(*value), midY);
 		drawList->AddCircleFilled(selected, 6.0f * unit, cyan);

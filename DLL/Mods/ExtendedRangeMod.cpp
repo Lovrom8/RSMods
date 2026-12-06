@@ -215,6 +215,12 @@ void ExtendedRangeMod::OnSongEnter(ModContext& c) {
 
 void ExtendedRangeMod::OnSongTick(ModContext& c) {
 	if (songSettleUntil) {
+		// The tuner and calibration screens have no song tuning to read; settle again once a song is up.
+		if (GameState::Menus::IsInSongModeWithoutSong()) {
+			songSettleUntil = SettleDeadline(c);
+			return;
+		}
+
 		if (Clock::now() < *songSettleUntil) return; // Still settling - leave the strings alone.
 
 		songSettleUntil.reset();

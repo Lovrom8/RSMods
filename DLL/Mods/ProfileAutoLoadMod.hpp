@@ -16,4 +16,7 @@ public:
 
 	// Dispatch queued selection from EndScene on the game thread.
 	static void OnFrame();
+
+	// Read on the game thread; an unavailable signed-in name is empty.
+	static std::string SignedInProfileName(unsigned int player);
 };

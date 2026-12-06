@@ -2,27 +2,79 @@
 
 #include "../Framework/Framework.hpp"
 #include "../MemUtil.hpp"
+#include "../InstrumentPolicy.hpp"
 
+#include <array>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <filesystem>
+#include <string>
+#include <string_view>
 
 class CalibrationMod : public Framework::IMod {
 public:
 	MOD_ID(CalibrationMod)
 
-	static void InstallSustainHold();
 	Framework::SettingDefs Settings() const override;
 	bool IsEnabled(const Framework::ModContext& c) const override;
 	void OnInitialize(Framework::ModContext& c) override;
+	static void InstallSustainHold();
 	void OnEnabled(Framework::ModContext& c) override;
 	void OnDisabled(Framework::ModContext& c) override;
+	void OnShutdown(Framework::ModContext& c) override;
+	void OnSongEnter(Framework::ModContext& c) override;
+	void OnSongExit(Framework::ModContext& c) override;
 	void OnSettingsChanged(Framework::ModContext& c) override;
 	void OnTick(Framework::ModContext& c) override;
 	static bool OverlayVisible() noexcept;
+	static bool InstrumentPanelVisible() noexcept;
+	static bool InstrumentPanelWantsInput() noexcept;
 
 private:
 	bool InstallHooks();
 	void DrawOverlay();
+	void DrawInstrumentPanel();
+	void UpdateCaptureEndpoint();
+	void SetInterfaceLine(std::string_view line) noexcept;
+	void CopyInterfaceLine(char* destination, std::size_t capacity) const noexcept;
+	bool DrawInstrumentSelector(float unit, bool& selected);
+	void QueueInstrumentApply();
+	void PublishGateParameters();
+	bool CommitInstrumentRename();
+	void UpdateInstrumentCalibration(const std::string& menu);
+	std::size_t instrumentCalibrationIndex_ = 0;
+	std::size_t instrumentCalibrationPosition_ = 0;
+	std::uint32_t instrumentCalibrationArmedTick_ = 0;
+	std::uint32_t instrumentCalibrationLaunchTick_ = 0;
+	bool instrumentCalibrationPending_ = false;
+	std::string instrumentCalibrationStatus_;
+	std::uint32_t resultInstrumentTick_ = 0;
+	std::string resultInstrumentName_;
+	std::string resultInstrumentPosition_;
+	void LoadInstruments();
+	void SaveInstruments();
+	void MarkInstrumentsDirty();
+	void FlushInstruments(bool now);
+	bool instrumentsDirty_ = false;
+	std::uint32_t instrumentsDirtyTick_ = 0;
+	std::filesystem::path instrumentFile_;
+	bool instrumentFileWritable_ = true;
+	std::string instrumentFileStatus_;
+	bool instrumentDefaultInitialized_ = false;
+	bool instrumentRenaming_ = false;
+	bool instrumentRenameFocus_ = false;
+	std::array<char, InstrumentPolicy::kMaximumNameBytes + 1> instrumentName_{};
+	InstrumentPolicy::ProfileFile instruments_ = InstrumentPolicy::DefaultFile();
+	std::size_t instrumentPosition_ = 4;
+	static constexpr std::size_t kInterfaceLineCapacity = 128;
+	std::array<std::atomic<char>, kInterfaceLineCapacity> interfaceLine_{};
+	std::atomic<std::size_t> interfaceLineLength_{};
+	int captureEndpointClassifiedInputId_ = -1;
+	bool captureEndpointClassifiedWithRsAsio_ = false;
+	bool captureEndpointLogged_ = false;
+	bool captureEndpointKnown_ = false;
 	void DrawPlayerPanel(std::uint32_t player, const char* windowId, float left, float top,
 		float width, float unit, float visibility, bool multiplayer);
 	void DrawResults(std::uint32_t screenLastSeen);

@@ -245,6 +245,7 @@ namespace GameState {
 		bool IsInLessonModes();
 		bool IsInMenusWithDisallowedAutoEnter();
 		bool IsInCalibrationMenus();
+		bool IsInSongModeWithoutSong();
 		bool IsInGuitarcadeGame();
 	}
 };

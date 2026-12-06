@@ -293,6 +293,10 @@ namespace GameState {
 		bool IsInCalibrationMenus() {
 			return Contains(currentMenu, calibrationMenus);
 		}
+
+		bool IsInSongModeWithoutSong() {
+			return IsInTuningMenus() || IsInCalibrationMenus();
+		}
 	}
 }
 

@@ -463,6 +463,10 @@ void MidiMod::OnSongExit(ModContext&) {
 }
 
 void MidiMod::AutoTuneInSong(ModContext& c) {
+	// The tuner and calibration screens are song modes with no song tuning to read.
+	if (GameState::Menus::IsInSongModeWithoutSong())
+		return;
+
 	if (songTuneAt) {
 		if (Clock::now() < *songTuneAt)
 			return; // The song's tuning isn't set yet.
