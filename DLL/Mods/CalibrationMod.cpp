@@ -520,6 +520,8 @@ namespace {
 		}
 	}
 
+	constexpr std::string_view kUnknownInputLine = "UNKNOWN INPUT (device name unavailable)";
+
 	bool HooksEnabled() noexcept {
 		return g_enabled.load(std::memory_order_acquire) != 0;
 	}
@@ -1300,6 +1302,17 @@ namespace {
 		int id = -1;
 	};
 
+	struct CaptureRegistryEntrySnapshot {
+		int id = -1;
+		bool active = false;
+		char name[128]{};
+	};
+
+	struct CaptureRegistrySnapshot {
+		std::array<CaptureRegistryEntrySnapshot, InputLabelPolicy::kInputCount> entries{};
+		std::array<std::uint32_t, InputLabelPolicy::kInputCount> modes{};
+	};
+
 	// This follows the game's GetInputByInputID -> SetGain -> endpoint-volume path.
 	bool ReadCaptureEndpoint(CaptureEndpoint& capture) noexcept {
 		if (!g_captureReaderAvailable.load(std::memory_order_acquire))
@@ -1349,6 +1362,49 @@ namespace {
 			capture.volume = nullptr;
 			return false;
 		}
+	}
+
+	bool ReadCaptureRegistry(CaptureRegistrySnapshot& snapshot) noexcept {
+		if (!g_captureReaderAvailable.load(std::memory_order_acquire)
+			|| !g_captureRegistry || !g_captureVtable || !g_captureModeTable)
+			return false;
+
+		__try {
+			for (std::size_t i = 0; i < snapshot.entries.size(); ++i) {
+				auto& copied = snapshot.entries[i];
+				copied.id = -1;
+				copied.active = false;
+				copied.name[0] = '\0';
+
+				const auto entry = g_captureRegistry + i * 0x214u;
+				if (!*reinterpret_cast<const unsigned char*>(entry + 0x210))
+					continue;
+				const auto input = *reinterpret_cast<const std::uintptr_t*>(entry + 0x214);
+				if (!input || *reinterpret_cast<const std::uintptr_t*>(input) != g_captureVtable
+					|| !*reinterpret_cast<const unsigned char*>(input + 0x13))
+					continue;
+
+				copied.id = *reinterpret_cast<const int*>(input + 0xC);
+				copied.active = true;
+				bool terminated = false;
+				for (unsigned character = 0; character < sizeof(copied.name); ++character) {
+					copied.name[character] = *reinterpret_cast<const char*>(input + 0x4064 + character);
+					if (!copied.name[character]) {
+						terminated = true;
+						break;
+					}
+				}
+				if (!terminated)
+					return false;
+			}
+
+			for (std::size_t id = 0; id < snapshot.modes.size(); ++id)
+				snapshot.modes[id] = *reinterpret_cast<const std::uint32_t*>(g_captureModeTable + id * 4u);
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return false;
+		}
+		return true;
 	}
 
 	int AsioInputIndex(const char* name) noexcept {
@@ -2399,21 +2455,26 @@ bool CalibrationMod::IsEnabled(const ModContext& c) const {
 	return c.IsOn(kEnabled);
 }
 
-void CalibrationMod::SetInterfaceLine(std::string_view line) noexcept {
-	const std::size_t length = (std::min)(line.size(), interfaceLine_.size() - 1);
-	for (std::size_t i = 0; i < length; ++i)
-		interfaceLine_[i].store(line[i], std::memory_order_relaxed);
-	interfaceLine_[length].store('\0', std::memory_order_relaxed);
-	interfaceLineLength_.store(length, std::memory_order_release);
-}
-
-void CalibrationMod::CopyInterfaceLine(char* destination, std::size_t capacity) const noexcept {
-	if (!destination || !capacity)
+void CalibrationMod::SetPlayerInputLine(std::uint32_t player, std::string_view line) noexcept {
+	if (player >= playerInputLines_.size())
 		return;
 
-	const std::size_t length = (std::min)(interfaceLineLength_.load(std::memory_order_acquire), capacity - 1);
+	const std::size_t length = (std::min)(line.size(), playerInputLines_[player].size() - 1);
 	for (std::size_t i = 0; i < length; ++i)
-		destination[i] = interfaceLine_[i].load(std::memory_order_relaxed);
+		playerInputLines_[player][i].store(line[i], std::memory_order_relaxed);
+	playerInputLines_[player][length].store('\0', std::memory_order_relaxed);
+	playerInputLineLengths_[player].store(length, std::memory_order_release);
+}
+
+void CalibrationMod::CopyPlayerInputLine(std::uint32_t player, char* destination,
+	std::size_t capacity) const noexcept {
+	if (player >= playerInputLines_.size() || !destination || !capacity)
+		return;
+
+	const std::size_t length = (std::min)(playerInputLineLengths_[player].load(std::memory_order_acquire),
+		capacity - 1);
+	for (std::size_t i = 0; i < length; ++i)
+		destination[i] = playerInputLines_[player][i].load(std::memory_order_relaxed);
 	destination[length] = '\0';
 }
 
@@ -2444,7 +2505,8 @@ void CalibrationMod::OnInitialize(ModContext& c) {
 			std::memory_order_relaxed);
 		g_selectedInstrumentAvailable.store(true, std::memory_order_release);
 	}
-	SetInterfaceLine(std::string(CaptureModeName(CaptureMode::Unknown)) + " (device name unavailable)");
+	SetPlayerInputLine(0, kUnknownInputLine);
+	SetPlayerInputLine(1, kUnknownInputLine);
 	c.Menu().RegisterOverlay("calibration-meter", 15, [this] { DrawOverlay(); });
 	c.Menu().RegisterOverlay("instrument-panel", 16, [this] { DrawInstrumentPanel(); });
 }
@@ -2495,7 +2557,7 @@ void CalibrationMod::UpdateCaptureEndpoint() {
 		g_manualGain.store(CalibrationPolicy::ManualGain(mode) ? 1u : 0u, std::memory_order_relaxed);
 		const std::string interfaceLine = mode == CaptureMode::Asio && !driverName.empty()
 			? driverName + "  ASIO" : endpointName + "  " + CaptureModeName(mode);
-		SetInterfaceLine(interfaceLine);
+		SetPlayerInputLine(0, interfaceLine);
 		captureEndpointKnown_ = mode != CaptureMode::Unknown;
 		captureEndpointClassifiedInputId_ = capture.id;
 		captureEndpointClassifiedWithRsAsio_ = moduleLoaded;
@@ -2523,7 +2585,7 @@ void CalibrationMod::UpdateCaptureEndpoint() {
 		captureEndpointKnown_ = false;
 		g_captureMode.store(static_cast<std::uint32_t>(CaptureMode::Unknown), std::memory_order_release);
 		g_manualGain.store(1u, std::memory_order_relaxed);
-		SetInterfaceLine(std::string(CaptureModeName(CaptureMode::Unknown)) + " (device name unavailable)");
+		SetPlayerInputLine(0, kUnknownInputLine);
 		LOG_WARNING("(CALIBRATION) input endpoint became unavailable; mode=UNKNOWN INPUT" << std::endl);
 	}
 	if (!captureEndpointKnown_ && !captureEndpointLogged_ && !readerAvailable) {
@@ -2536,6 +2598,57 @@ void CalibrationMod::UpdateCaptureEndpoint() {
 			<< " softwareEndpointVolume=unavailable" << std::endl);
 		captureEndpointLogged_ = true;
 	}
+}
+
+void CalibrationMod::UpdateEarlyInputLabels() {
+	if (GameVersion::Current() != Framework::GameVersion::Build::September2022)
+		return;
+
+	if (!InstrumentPanelVisible()) {
+		lastEarlyInputRefreshTick_ = 0;
+		return;
+	}
+
+	const auto now = GetTickCount();
+	if (lastEarlyInputRefreshTick_ && now - lastEarlyInputRefreshTick_ < 1000)
+		return;
+	lastEarlyInputRefreshTick_ = now;
+
+	CaptureRegistrySnapshot snapshot{};
+	if (!ReadCaptureRegistry(snapshot))
+		return;
+
+	std::array<InputLabelPolicy::RegistryEntry, InputLabelPolicy::kInputCount> inputs{};
+	for (std::size_t i = 0; i < inputs.size(); ++i) {
+		inputs[i] = { snapshot.entries[i].id, snapshot.entries[i].name, snapshot.entries[i].active };
+	}
+	const auto selected = InputLabelPolicy::SelectPlayerInputs(snapshot.modes, inputs);
+	const bool moduleLoaded = GetModuleHandleW(L"RS_ASIO.dll") != nullptr;
+	const auto makeLabel = [&](const InputLabelPolicy::PlayerInput& input) {
+		const int index = input.available ? AsioInputIndex(input.name.data()) : -1;
+		std::string_view driver;
+		if (index >= 0)
+			driver = g_asioInputDriverNames[static_cast<std::size_t>(index)];
+		return InputLabelPolicy::Label(input, moduleLoaded, driver);
+	};
+
+	if (g_selectedInputId.load(std::memory_order_acquire) < 0) {
+		const auto playerOneLabel = makeLabel(selected.playerOne);
+		if (earlyInputLabels_[0] != playerOneLabel) {
+			earlyInputLabels_[0] = playerOneLabel;
+			LOG_INFO("(INSTRUMENT) P1 input label=\""
+				<< (playerOneLabel.empty() ? "UNKNOWN INPUT" : playerOneLabel) << "\"" << std::endl);
+		}
+		SetPlayerInputLine(0, playerOneLabel.empty() ? kUnknownInputLine : std::string_view(playerOneLabel));
+	}
+
+	const auto playerTwoLabel = makeLabel(selected.playerTwo);
+	if (earlyInputLabels_[1] != playerTwoLabel) {
+		earlyInputLabels_[1] = playerTwoLabel;
+		LOG_INFO("(INSTRUMENT) P2 input label=\""
+			<< (playerTwoLabel.empty() ? "UNKNOWN INPUT" : playerTwoLabel) << "\"" << std::endl);
+	}
+	SetPlayerInputLine(1, playerTwoLabel.empty() ? kUnknownInputLine : std::string_view(playerTwoLabel));
 }
 
 void CalibrationMod::OnDisabled(ModContext& c) {
@@ -2593,6 +2706,7 @@ void CalibrationMod::OnTick(ModContext&) {
 		LOG_INFO("(CALIBRATION) entered menu=" << GameState::currentMenu << std::endl);
 	inCalibration = onCalibrationScreen;
 	UpdateCaptureEndpoint();
+	UpdateEarlyInputLabels();
 	if (!calibrating) {
 		ApplyPendingTrim();
 		if (!g_inputTrimWaitingForCalibration.load(std::memory_order_acquire))
@@ -3929,13 +4043,16 @@ void CalibrationMod::DrawInstrumentPanel() {
 		LOG_INFO("(INSTRUMENT) Path/Input marker=MissionMenu" << std::endl);
 	const bool readOnly = GameVersion::Current() != Framework::GameVersion::Build::September2022;
 	const bool lpGateOnly = GameVersion::Current() == Framework::GameVersion::Build::LearnAndPlayDec2024;
+	const bool showPlayerInputRows = GameVersion::Current() == Framework::GameVersion::Build::September2022;
 
 	const float unit = (std::min)(io.DisplaySize.x / 1366.0f, io.DisplaySize.y / 768.0f);
 	const ImVec2 origin((io.DisplaySize.x - 1366.0f * unit) * 0.5f + 896.0f * unit,
 		(io.DisplaySize.y - 768.0f * unit) * 0.5f + 262.0f * unit);
 	ImGui::SetNextWindowPos(origin);
 	const float panelHeight = lpGateOnly ? kLearnAndPlayInstrumentPanelHeight : kInstrumentPanelHeight;
-	ImGui::SetNextWindowSize(ImVec2(414.0f * unit, (instruments_.instruments.empty() ? 112.0f : panelHeight) * unit));
+	const float emptyPanelHeight = showPlayerInputRows ? 134.0f : 112.0f;
+	ImGui::SetNextWindowSize(ImVec2(414.0f * unit,
+		(instruments_.instruments.empty() ? emptyPanelHeight : panelHeight) * unit));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f * unit);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f * unit);
@@ -3969,6 +4086,18 @@ void CalibrationMod::DrawInstrumentPanel() {
 			ImGui::SetTooltip("%s", profileName.c_str());
 	}
 	panel.text(298, 8, 14, InstrumentPanelDrawing::cyan, "+ Add instrument");
+	const auto drawPlayerInputRows = [&](float top) {
+		std::array<char, kInterfaceLineCapacity> playerOne{};
+		std::array<char, kInterfaceLineCapacity> playerTwo{};
+		CopyPlayerInputLine(0, playerOne.data(), playerOne.size());
+		CopyPlayerInputLine(1, playerTwo.data(), playerTwo.size());
+		panel.draw->PushClipRect(panel.point(12, top - 2), panel.point(402, top + 29), true);
+		panel.text(12, top, 13, InstrumentPanelDrawing::grey, "P1");
+		panel.text(32, top, 13, InstrumentPanelDrawing::white, playerOne.data());
+		panel.text(12, top + 15, 13, InstrumentPanelDrawing::grey, "P2");
+		panel.text(32, top + 15, 13, InstrumentPanelDrawing::white, playerTwo.data());
+		panel.draw->PopClipRect();
+	};
 	bool changed = false;
 	bool selected = false;
 	ImGui::BeginDisabled((readOnly && !(lpGateOnly && instruments_.instruments.empty()))
@@ -3982,8 +4111,15 @@ void CalibrationMod::DrawInstrumentPanel() {
 	ImGui::BeginDisabled(readOnly || !instrumentFileWritable_ || instrumentCalibrationPending_);
 	if (instruments_.instruments.empty()) {
 		g_selectedInstrumentAvailable.store(false, std::memory_order_release);
-		panel.text(12, 46, 15, InstrumentPanelDrawing::grey, "Add an instrument to get started.");
-		panel.text(12, 78, 12, InstrumentPanelDrawing::dim, instrumentFileStatus_.c_str());
+		if (showPlayerInputRows) {
+			drawPlayerInputRows(38);
+			panel.text(12, 79, 15, InstrumentPanelDrawing::grey, "Add an instrument to get started.");
+			panel.text(12, 105, 12, InstrumentPanelDrawing::dim, instrumentFileStatus_.c_str());
+		}
+		else {
+			panel.text(12, 46, 15, InstrumentPanelDrawing::grey, "Add an instrument to get started.");
+			panel.text(12, 78, 12, InstrumentPanelDrawing::dim, instrumentFileStatus_.c_str());
+		}
 		ImGui::EndDisabled();
 		if (changed)
 			MarkInstrumentsDirty();
@@ -4006,11 +4142,16 @@ void CalibrationMod::DrawInstrumentPanel() {
 	}
 	auto& instrument = instruments_.instruments[instruments_.selected];
 	instrumentPosition_ = InstrumentPolicy::ActivePosition(instrument, instrumentPosition_);
-	std::array<char, kInterfaceLineCapacity> interfaceLine{};
-	CopyInterfaceLine(interfaceLine.data(), interfaceLine.size());
-	panel.draw->PushClipRect(panel.point(32, 64), panel.point(402, 83), true);
-	panel.text(32, 65, 15, InstrumentPanelDrawing::white, interfaceLine.data());
-	panel.draw->PopClipRect();
+	if (showPlayerInputRows) {
+		drawPlayerInputRows(62);
+	}
+	else {
+		std::array<char, kInterfaceLineCapacity> interfaceLine{};
+		CopyPlayerInputLine(0, interfaceLine.data(), interfaceLine.size());
+		panel.draw->PushClipRect(panel.point(32, 64), panel.point(402, 83), true);
+		panel.text(32, 65, 15, InstrumentPanelDrawing::white, interfaceLine.data());
+		panel.draw->PopClipRect();
+	}
 	const auto currentTick = g_currentInstrumentTick.load(std::memory_order_acquire);
 	if (!instrumentDefaultInitialized_ && instruments_.selected == 0 && currentTick
 		&& GetTickCount() - currentTick < 1000

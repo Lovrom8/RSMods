@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <string>
+#include <string_view>
 
 namespace CalibrationPolicy {
 	// FCOMP m32real retains the original instruction width, with a DLL-owned operand.
@@ -584,4 +586,75 @@ namespace CalibrationPolicy {
 		return noise;
 	}
 
+}
+
+namespace InputLabelPolicy {
+	inline constexpr std::size_t kInputCount = 10;
+	// The input trim tap maps these unique table values to the two guitar players.
+	inline constexpr std::uint32_t kPlayerOneMode = 0;
+	inline constexpr std::uint32_t kPlayerTwoMode = 2;
+
+	struct RegistryEntry {
+		int id = -1;
+		std::string_view name;
+		bool active = false;
+	};
+
+	struct PlayerInput {
+		int id = -1;
+		std::string_view name;
+		bool available = false;
+	};
+
+	struct PlayerInputs {
+		PlayerInput playerOne;
+		PlayerInput playerTwo;
+	};
+
+	inline PlayerInput FindPlayerInput(std::uint32_t mode,
+		const std::array<std::uint32_t, kInputCount>& modes,
+		const std::array<RegistryEntry, kInputCount>& entries) noexcept {
+		const int id = CalibrationPolicy::SelectedInputId(mode, modes);
+		if (id < 0)
+			return {};
+
+		const RegistryEntry* match = nullptr;
+		for (const auto& entry : entries) {
+			if (!entry.active || entry.id != id)
+				continue;
+
+			if (match)
+				return {};
+			match = &entry;
+		}
+
+		if (!match || match->name.empty())
+			return {};
+		return { match->id, match->name, true };
+	}
+
+	inline PlayerInputs SelectPlayerInputs(
+		const std::array<std::uint32_t, kInputCount>& modes,
+		const std::array<RegistryEntry, kInputCount>& entries) noexcept {
+		return {
+			FindPlayerInput(kPlayerOneMode, modes, entries),
+			FindPlayerInput(kPlayerTwoMode, modes, entries),
+		};
+	}
+
+	inline std::string Label(const PlayerInput& input, bool rsAsioLoaded,
+		std::string_view asioDriverName) {
+		if (!input.available || input.name.empty())
+			return {};
+
+		if (input.name.starts_with("{ASIO")) {
+			if (!rsAsioLoaded)
+				return {};
+			if (asioDriverName.empty())
+				return "ASIO input";
+			return std::string(asioDriverName) + "  ASIO";
+		}
+
+		return std::string(input.name) + "  WASAPI";
+	}
 }

@@ -51,6 +51,68 @@ int main() {
 		"absent and sentinel modes remain unknown");
 	modes[2] = 0;
 	Check(SelectedInputId(0, modes) == -1, "duplicate modes remain unknown");
+	{
+		using InputLabelPolicy::RegistryEntry;
+		std::array<std::uint32_t, InputLabelPolicy::kInputCount> inputModes{};
+		inputModes.fill(5);
+		std::array<RegistryEntry, InputLabelPolicy::kInputCount> inputs{};
+		inputs[4] = { 4, "Player 1 cable", true };
+		inputModes[4] = InputLabelPolicy::kPlayerOneMode;
+		const auto playerOne = InputLabelPolicy::SelectPlayerInputs(inputModes, inputs);
+		Check(playerOne.playerOne.available && playerOne.playerOne.id == 4
+			&& playerOne.playerOne.name == "Player 1 cable" && !playerOne.playerTwo.available,
+			"a unique active player 1 input is selected without requiring player 2");
+
+		inputs[2] = { 2, "Player 2 cable", true };
+		inputModes[2] = InputLabelPolicy::kPlayerTwoMode;
+		const auto bothPlayers = InputLabelPolicy::SelectPlayerInputs(inputModes, inputs);
+		Check(bothPlayers.playerOne.id == 4 && bothPlayers.playerTwo.id == 2,
+			"both player inputs use their table modes");
+
+		inputs[0] = { 0, "Microphone", true };
+		inputModes[0] = 1;
+		const auto withMicrophone = InputLabelPolicy::SelectPlayerInputs(inputModes, inputs);
+		Check(withMicrophone.playerOne.id == 4 && withMicrophone.playerTwo.id == 2,
+			"a microphone entry does not take either guitar row");
+
+		inputs[4] = { 4, "Player 1 cable", false };
+		const auto inactivePlayerOne = InputLabelPolicy::SelectPlayerInputs(inputModes, inputs);
+		Check(!inactivePlayerOne.playerOne.available,
+			"an inactive registry entry is not labelled");
+		inputs[4] = { 4, "Player 1 cable", true };
+		inputs[5] = { 4, "Duplicate player 1 cable", true };
+		const auto duplicateInput = InputLabelPolicy::SelectPlayerInputs(inputModes, inputs);
+		Check(!duplicateInput.playerOne.available,
+			"duplicate active registry ids remain unknown");
+
+		inputs[5] = {};
+		inputModes[5] = InputLabelPolicy::kPlayerOneMode;
+		const auto duplicateMode = InputLabelPolicy::SelectPlayerInputs(inputModes, inputs);
+		Check(!duplicateMode.playerOne.available,
+			"duplicate player modes remain unknown");
+
+		std::array<RegistryEntry, InputLabelPolicy::kInputCount> reorderedInputs{};
+		std::array<std::uint32_t, InputLabelPolicy::kInputCount> reorderedModes{};
+		reorderedModes.fill(5);
+		reorderedInputs[0] = { 0, "Microphone", true };
+		reorderedModes[0] = 1;
+		reorderedInputs[4] = { 4, "Player 1 cable", true };
+		reorderedModes[4] = InputLabelPolicy::kPlayerOneMode;
+		const auto control = InputLabelPolicy::SelectPlayerInputs(reorderedModes, reorderedInputs);
+		Check(control.playerOne.id == 4,
+			"the first active entry control cannot substitute the microphone for player 1");
+
+		const InputLabelPolicy::PlayerInput asio{ 1, "{ASIO IN 0}", true };
+		const InputLabelPolicy::PlayerInput wasapi{ 2, "Real Tone Cable", true };
+		Check(InputLabelPolicy::Label(asio, true, "Studio Driver") == "Studio Driver  ASIO",
+			"an ASIO registry entry uses its configured driver name");
+		Check(InputLabelPolicy::Label(asio, true, {}) == "ASIO input",
+			"an ASIO entry without a configured name uses the fallback label");
+		Check(InputLabelPolicy::Label(asio, false, "Studio Driver").empty(),
+			"an ASIO-looking entry without RS_ASIO loaded stays unlabeled");
+		Check(InputLabelPolicy::Label(wasapi, true, {}) == "Real Tone Cable  WASAPI",
+			"a Windows endpoint keeps its friendly name and WASAPI label");
+	}
 	Check(ResultVolumeFor(CaptureMode::Unknown, true) == ResultVolume::Interface,
 		"unknown manual input does not display the placeholder unity gain");
 	Check(ResultVolumeFor(CaptureMode::Unknown, false) == ResultVolume::Unavailable,

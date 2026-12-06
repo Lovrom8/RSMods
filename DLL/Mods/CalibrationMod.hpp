@@ -37,8 +37,9 @@ private:
 	void DrawOverlay();
 	void DrawInstrumentPanel();
 	void UpdateCaptureEndpoint();
-	void SetInterfaceLine(std::string_view line) noexcept;
-	void CopyInterfaceLine(char* destination, std::size_t capacity) const noexcept;
+	void UpdateEarlyInputLabels();
+	void SetPlayerInputLine(std::uint32_t player, std::string_view line) noexcept;
+	void CopyPlayerInputLine(std::uint32_t player, char* destination, std::size_t capacity) const noexcept;
 	bool DrawInstrumentSelector(float unit, bool& selected);
 	void QueueInstrumentApply();
 	void PublishGateParameters();
@@ -67,8 +68,10 @@ private:
 	InstrumentPolicy::ProfileFile instruments_ = InstrumentPolicy::DefaultFile();
 	std::size_t instrumentPosition_ = 4;
 	static constexpr std::size_t kInterfaceLineCapacity = 128;
-	std::array<std::atomic<char>, kInterfaceLineCapacity> interfaceLine_{};
-	std::atomic<std::size_t> interfaceLineLength_{};
+	std::array<std::array<std::atomic<char>, kInterfaceLineCapacity>, 2> playerInputLines_{};
+	std::array<std::atomic<std::size_t>, 2> playerInputLineLengths_{};
+	std::array<std::string, 2> earlyInputLabels_{};
+	std::uint32_t lastEarlyInputRefreshTick_ = 0;
 	int captureEndpointClassifiedInputId_ = -1;
 	bool captureEndpointClassifiedWithRsAsio_ = false;
 	bool captureEndpointLogged_ = false;
