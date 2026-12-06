@@ -51,8 +51,21 @@ internal sealed class ModItemViewModel : ModListRow
     public ObservableCollection<KeybindRowViewModel> Keybinds { get; }
     public bool HasKeybinds => Entry.HasKeybinds;
 
+    /// <summary>One of the mod's keys is bound elsewhere too; the list marks the mod so it can be found.</summary>
+    public bool HasKeyConflict => Keybinds.Any(k => k.HasConflict);
+
+    /// <summary>Call after the rows' conflicts are worked out.</summary>
+    public void RefreshKeyConflict()
+    {
+        OnPropertyChanged(nameof(HasKeyConflict));
+        OnPropertyChanged(nameof(Status));
+    }
+
     public override string Title => Entry.Title;
-    public override string Status => Entry.Status;
+    public override string Status =>
+        !HasKeyConflict ? Entry.Status
+        : Entry.Status.Length == 0 ? "Shares a key bind"
+        : $"{Entry.Status}, shares a key bind";
     public override bool IsSelectable => true;
 
     public bool IsOnScreenText => Entry.Key == "OnScreenFont";

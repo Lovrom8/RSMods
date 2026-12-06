@@ -25,6 +25,13 @@ internal sealed partial class KeybindRowViewModel(KeybindItem item) : Observable
     [NotifyPropertyChangedFor(nameof(ButtonText))]
     private bool _isCapturing;
 
+    /// <summary>Which other binds share this key; empty when it has the key to itself.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConflict))]
+    private string _conflict = string.Empty;
+
+    public bool HasConflict => Conflict.Length > 0;
+
     public string ButtonText => IsCapturing ? "Press a key…" : KeyDisplay;
 
     /// <summary>The stored key without its "VK_" prefix; an unset bind shows as a dash.</summary>

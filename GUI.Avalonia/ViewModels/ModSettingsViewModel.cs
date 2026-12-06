@@ -241,6 +241,8 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
                     LoadKeybindRows(mod.Keybinds, mod.Entry.Keybinds.Select(d => ManifestKeybinds.Create(d, keyIni)));
             }
 
+            RefreshKeyConflicts();
+
             RefreshAuxiliaryProperties();
         }
         finally
@@ -332,8 +334,9 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
         List<string> sharing = BindsUsing(vkey, except: row);
         if (sharing.Count > 0)
         {
+            string list = string.Join("\n", sharing.Select(name => $"• {name}"));
             bool useAnyway = await _dialogs.ShowChoiceAsync(
-                $"{KeyConversion.VKeyToUI(vkey)} is already the keybind for:\n{string.Join("\n", sharing)}\n\n" +
+                $"{KeyConversion.VKeyToUI(vkey)} is already the keybind for:\n{list}\n\n" +
                 $"Pressing it will trigger both. Use it for {row.DisplayName} too?",
                 "Key already in use",
                 "Use anyway",
@@ -346,15 +349,30 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>The other binds set to <paramref name="vkey"/>, named by their mod, e.g. "• Loop (Loop Start)".</summary>
+    /// <summary>The other binds set to <paramref name="vkey"/>, named by their mod, e.g. "Loop (Loop Start)".</summary>
     private List<string> BindsUsing(string vkey, KeybindRowViewModel except) =>
         string.IsNullOrEmpty(vkey) ? [] : _allMods
             .SelectMany(mod => mod.Keybinds
                 .Where(other => other != except && string.Equals(other.Vkey, vkey, StringComparison.OrdinalIgnoreCase))
                 .Select(other => string.Equals(other.DisplayName, mod.Title, StringComparison.OrdinalIgnoreCase)
-                    ? $"• {mod.Title}"
-                    : $"• {mod.Title} ({other.DisplayName})"))
+                    ? mod.Title
+                    : $"{mod.Title} ({other.DisplayName})"))
             .ToList();
+
+    // Two mods can ship the same default key, so a shared key is flagged on its rows, not only when it's captured.
+    private void RefreshKeyConflicts()
+    {
+        foreach (ModItemViewModel mod in _allMods)
+        {
+            foreach (KeybindRowViewModel row in mod.Keybinds)
+            {
+                List<string> sharing = BindsUsing(row.Vkey, except: row);
+                row.Conflict = sharing.Count == 0 ? string.Empty : $"Also the key for {string.Join(", ", sharing)}";
+            }
+
+            mod.RefreshKeyConflict();
+        }
+    }
 
     private void LoadKeybindRows(ObservableCollection<KeybindRowViewModel> target, IEnumerable<KeybindItem> source)
     {
@@ -372,8 +390,11 @@ internal sealed partial class ModSettingsViewModel : ObservableObject
 
     private void OnKeybindRowChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!_loading && e.PropertyName == nameof(KeybindRowViewModel.Vkey))
-            _saver.Request();
+        if (_loading || e.PropertyName != nameof(KeybindRowViewModel.Vkey))
+            return;
+
+        RefreshKeyConflicts();
+        _saver.Request();
     }
 
     private void LoadGuitarSpeakRows()
