@@ -778,21 +778,24 @@
     },
     "type": "Bool",
     "default": "off",
-    "label": "Show Boot Time (s)",
-    "hint": "Shows seconds from launch until the main menu. Works with or without the FPS counter.",
+    "label": "FPS Counter: boot time (s)",
+    "hint": "Adds the seconds from launch until the main menu.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
     "scale": null,
     "choices": [],
     "choicesSource": null,
-    "visibleWhen": null,
+    "visibleWhen": {
+      "key": "FpsCounterEnabled",
+      "equals": "on"
+    },
     "editor": null,
     "editedBy": null,
     "mod": "FpsCounterMod",
-    "entry": "FpsCounterBootTime",
-    "heading": "On-Screen Info",
-    "entryTitle": "Show Boot Time (s)"
+    "entry": "FpsCounterEnabled",
+    "heading": null,
+    "entryTitle": null
   },
   {
     "key": "FpsCounterUptime",
@@ -802,21 +805,24 @@
     },
     "type": "Bool",
     "default": "off",
-    "label": "Show Time Since Launch (s)",
-    "hint": "Shows live seconds since the game process started. Works with or without the FPS counter.",
+    "label": "FPS Counter: time since launch (s)",
+    "hint": "Adds live seconds since the game process started.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
     "scale": null,
     "choices": [],
     "choicesSource": null,
-    "visibleWhen": null,
+    "visibleWhen": {
+      "key": "FpsCounterEnabled",
+      "equals": "on"
+    },
     "editor": null,
     "editedBy": null,
     "mod": "FpsCounterMod",
-    "entry": "FpsCounterUptime",
-    "heading": "On-Screen Info",
-    "entryTitle": "Show Time Since Launch (s)"
+    "entry": "FpsCounterEnabled",
+    "heading": null,
+    "entryTitle": null
   },
   {
     "key": "FpsCounterCorner",

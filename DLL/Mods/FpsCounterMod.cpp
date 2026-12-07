@@ -57,11 +57,13 @@ SettingDefs FpsCounterMod::Settings() const {
 			.Hint("Adds the longest frame of the last second in milliseconds.")
 			.WithVisibleWhen(kEnabledSetting)
 			.Heading(Framework::SettingHeading::OnScreenInfo),
-		SettingDef::Toggle(kBootTimeSetting, "Show Boot Time (s)")
-			.Hint("Shows seconds from launch until the main menu. Works with or without the FPS counter.")
+		SettingDef::Toggle(kBootTimeSetting, "FPS Counter: boot time (s)")
+			.Hint("Adds the seconds from launch until the main menu.")
+			.WithVisibleWhen(kEnabledSetting)
 			.Heading(Framework::SettingHeading::OnScreenInfo),
-		SettingDef::Toggle(kUptimeSetting, "Show Time Since Launch (s)")
-			.Hint("Shows live seconds since the game process started. Works with or without the FPS counter.")
+		SettingDef::Toggle(kUptimeSetting, "FPS Counter: time since launch (s)")
+			.Hint("Adds live seconds since the game process started.")
+			.WithVisibleWhen(kEnabledSetting)
 			.Heading(Framework::SettingHeading::OnScreenInfo),
 		SettingDef::EnumChoice(kCornerSetting, "Toggle Switches", kCornerSetting, "FPS Counter: corner", "top left",
 			{ "top left", "top right", "bottom left", "bottom right" }, "Toggle Switches",
@@ -71,7 +73,7 @@ SettingDefs FpsCounterMod::Settings() const {
 }
 
 bool FpsCounterMod::IsEnabled(const ModContext& context) const {
-	return context.IsOn(kEnabledSetting) || context.IsOn(kBootTimeSetting) || context.IsOn(kUptimeSetting);
+	return context.IsOn(kEnabledSetting);
 }
 
 void FpsCounterMod::OnInitialize(ModContext& context) {
@@ -91,10 +93,10 @@ void FpsCounterMod::RefreshSettings(const ModContext& context) {
 	const bool wasShowingFps = showFps_.load(std::memory_order_relaxed);
 	const bool showFps = context.IsOn(kEnabledSetting);
 	showFps_.store(showFps, std::memory_order_release);
-	showFrameTime_.store(context.IsOn(kFrameTimeSetting), std::memory_order_release);
-	showLongestFrame_.store(context.IsOn(kLongestFrameSetting), std::memory_order_release);
-	showBootTime_.store(context.IsOn(kBootTimeSetting), std::memory_order_release);
-	showUptime_.store(context.IsOn(kUptimeSetting), std::memory_order_release);
+	showFrameTime_.store(showFps && context.IsOn(kFrameTimeSetting), std::memory_order_release);
+	showLongestFrame_.store(showFps && context.IsOn(kLongestFrameSetting), std::memory_order_release);
+	showBootTime_.store(showFps && context.IsOn(kBootTimeSetting), std::memory_order_release);
+	showUptime_.store(showFps && context.IsOn(kUptimeSetting), std::memory_order_release);
 
 	const std::string selectedCorner = context.Value(kCornerSetting);
 	int corner = 0;
