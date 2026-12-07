@@ -57,6 +57,13 @@ namespace RSMods
             return profiles;
         }
 
+        /// <summary>
+        /// Reads a profile's statistics without selecting it: the active profile and every file stay as they are.
+        /// See <see cref="ProfileStatisticsReader.Read"/> for <paramref name="arrangementPaths"/>.
+        /// </summary>
+        public ProfileStatistics ReadStatistics(string profileName, IReadOnlyDictionary<string, string> arrangementPaths) =>
+            ProfileStatisticsReader.Read(ProfileCodec.Decode(GetProfilePath(profileName)).Json, arrangementPaths);
+
         public static string DecodeProfileJson(string path, bool dumpToFile = false, string dumpFile = "profileDump.json")
         {
             try

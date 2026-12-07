@@ -12,6 +12,9 @@ namespace RSMods
     {
         public string Name { get; init; }
 
+        /// <summary>The id profiles file this arrangement's records under; null when the manifest has none.</summary>
+        public string PersistentId { get; init; }
+
         /// <summary>Null for arrangements without one (vocals, show lights).</summary>
         public ArrangementTuning Tuning { get; init; }
 
@@ -49,6 +52,7 @@ namespace RSMods
                 new SongArrangement
                 {
                     Name = (string)Get(attributes, "ArrangementName"),
+                    PersistentId = (string)Get(attributes, "PersistentID"),
                     Tuning = Get(attributes, "Tuning") is JObject strings ? ReadTuning(strings) : null,
                     IsAlternate = Flag(properties, "Represent") == false,
                     IsBonus = Flag(properties, "BonusArr") == true,
