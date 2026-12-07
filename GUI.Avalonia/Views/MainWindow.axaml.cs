@@ -1,13 +1,24 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using RSMods.Core.Settings;
 using RSMods.Services;
 using RSMods.ViewModels;
 
 namespace RSMods.Views;
 
-internal sealed partial class MainWindow : Window
+internal sealed partial class MainWindow : Window, ISearchViewport
 {
     private readonly MainWindowViewModel _viewModel;
+    private readonly List<Control> _landed = [];
+    private readonly DispatcherTimer _landingTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private bool _closeConfirmed;
     private bool _confirmingClose;
 
@@ -16,6 +27,155 @@ internal sealed partial class MainWindow : Window
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
+        viewModel.Viewport = this;
+
+        _landingTimer.Tick += (_, _) => ClearLanding();
+        AddHandler(PointerPressedEvent, OnPointerPressedAnywhere, RoutingStrategies.Tunnel);
+        SearchBox.AddHandler(KeyDownEvent, OnSearchKeyDown, RoutingStrategies.Tunnel);
+        SearchBox.GotFocus += (_, _) => _viewModel.ReopenSearchResults();
+    }
+
+    // Ctrl+F finds; Escape leaves the search for where it began. A control that uses Escape itself (a drop-down, a key
+    // being captured) has handled it by now.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled)
+            return;
+
+        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control && SearchBox.IsEnabled)
+        {
+            SearchBox.Focus(NavigationMethod.Tab);
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && _viewModel.CanEscapeSearch)
+        {
+            _viewModel.EscapeSearch();
+            e.Handled = true;
+        }
+    }
+
+    private void OnSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Down:
+                _viewModel.MovePickedResult(1);
+                e.Handled = true;
+                break;
+            case Key.Up:
+                _viewModel.MovePickedResult(-1);
+                e.Handled = true;
+                break;
+            case Key.Enter:
+                _viewModel.OpenPickedResultCommand.Execute(null);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    // A click anywhere but the box and its list closes the list.
+    private void OnPointerPressedAnywhere(object? sender, PointerPressedEventArgs e)
+    {
+        if (!_viewModel.IsSearchOpen)
+            return;
+        if (e.Source is Visual source && source.GetSelfAndVisualAncestors().Any(v => v == SearchBox || v == SearchResultsPanel))
+            return;
+
+        _viewModel.IsSearchOpen = false;
+    }
+
+    private ScrollViewer? PageScrollViewer => PageHost.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+
+    public double PageScroll => PageScrollViewer?.Offset.Y ?? 0;
+
+    public void RestorePageScroll(double offset) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (PageScrollViewer is not { } scroll)
+                return;
+            scroll.UpdateLayout();
+            scroll.Offset = new Vector(scroll.Offset.X, offset);
+        }, DispatcherPriority.Loaded);
+
+    public async Task LandAsync(IReadOnlyList<object> targets)
+    {
+        ClearLanding();
+
+        // The page is built on the next layout pass.
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+
+        var found = targets
+            .Select(t => (Target: t, Control: PageHost.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => IsTarget(c.DataContext, t))))
+            .Where(f => f.Control is not null)
+            .ToList();
+
+        if (found.Count == 0)
+        {
+            // A page, or a setting its page doesn't show as a control of its own: its navigation item takes the focus.
+            this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("nav") && b.Classes.Contains("active"))
+                ?.Focus(NavigationMethod.Tab);
+            return;
+        }
+
+        Mark(found[0].Control!, found[0].Target);
+
+        // A control of a mod that is off can't take focus; its card's first control does.
+        foreach (var (_, control) in found)
+        {
+            InputElement? focusable = control!.GetVisualDescendants().OfType<InputElement>()
+                .FirstOrDefault(e => e.Focusable && e.IsTabStop && e.IsEffectivelyEnabled && e.IsEffectivelyVisible);
+            if (focusable is not null)
+            {
+                focusable.Focus(NavigationMethod.Tab);
+                break;
+            }
+        }
+
+        Center(found[0].Control!);
+    }
+
+    private static bool IsTarget(object? context, object target) => context == target || (target, context) switch
+    {
+        (ModCard card, ModCardViewModel vm) => vm.Card == card,
+        (ModCardEntry entry, ModEntryRowViewModel row) => row.Entry == entry,
+        (KeybindRowViewModel key, HotkeyRowViewModel row) => row.Key == key,
+        _ => false,
+    };
+
+    // A mod's card is outlined; a setting or a key gets a wash behind its row.
+    private void Mark(Control found, object target)
+    {
+        Control marked = target is ModCard
+            ? found.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("modcard")) ?? found
+            : found;
+        marked.Classes.Add("landing");
+        _landed.Add(marked);
+        _landingTimer.Stop();
+        _landingTimer.Start();
+    }
+
+    private static void Center(Control target)
+    {
+        if (target.FindAncestorOfType<ScrollViewer>() is not { Content: Visual content } scroll)
+            return;
+
+        scroll.UpdateLayout();
+        if (target.TranslatePoint(default, content) is not { } top)
+            return;
+
+        // A card taller than the window starts at the top edge; anything else sits in the middle.
+        double y = target.Bounds.Height > scroll.Viewport.Height ? top.Y - 16 : top.Y - ((scroll.Viewport.Height - target.Bounds.Height) / 2);
+        scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(y, 0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height)));
+    }
+
+    public void ClearLanding()
+    {
+        _landingTimer.Stop();
+        foreach (Control control in _landed)
+            control.Classes.Remove("landing");
+        _landed.Clear();
     }
 
     /// <summary>

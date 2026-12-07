@@ -3,6 +3,18 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:v2="clr-namespace:RSMods.Views.V2">
 
+    <Styles.Resources>
+        <LinearGradientBrush x:Key="DiscordLinkBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#34385B" />
+            <GradientStop Offset="1" Color="#3C3053" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GitHubLinkBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#302B3D" />
+            <GradientStop Offset="0.55" Color="#24292F" />
+            <GradientStop Offset="1" Color="#20342E" />
+        </LinearGradientBrush>
+    </Styles.Resources>
+
     <!-- v2 pages: flat cards with a solid border; a card that is on gets an accent-tinted border. Off is not drawn
          like disabled (no dashes, no fade), so a switched-off mod still reads as something you can turn on. -->
     <Style Selector="Border.modcard">
@@ -232,5 +244,158 @@
     </Style>
     <Style Selector="Button.nav.sub">
         <Setter Property="Padding" Value="26,6,12,6" />
+    </Style>
+
+    <!-- The brand at the top of the sidebar and its community links, which keep their own dark colors in both themes. -->
+    <Style Selector="Border.brand">
+        <Setter Property="Padding" Value="16,14" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Button.community">
+        <Setter Property="Height" Value="34" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+    </Style>
+    <Style Selector="Button.community.discord">
+        <Setter Property="Foreground" Value="#ECECF5" />
+        <Setter Property="BorderBrush" Value="#5B5D80" />
+        <Setter Property="Background" Value="{DynamicResource DiscordLinkBrush}" />
+    </Style>
+    <Style Selector="Button.community.github">
+        <Setter Property="Foreground" Value="#F0F3F6" />
+        <Setter Property="BorderBrush" Value="#626777" />
+        <Setter Property="Background" Value="{DynamicResource GitHubLinkBrush}" />
+    </Style>
+    <Style Selector="Button.community.discord /template/ ContentPresenter#PART_ContentPresenter, Button.community.discord:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.community.discord:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource DiscordLinkBrush}" />
+        <Setter Property="Foreground" Value="#ECECF5" />
+    </Style>
+    <Style Selector="Button.community.github /template/ ContentPresenter#PART_ContentPresenter, Button.community.github:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.community.github:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource GitHubLinkBrush}" />
+        <Setter Property="Foreground" Value="#F0F3F6" />
+    </Style>
+    <Style Selector="Button.community:pointerover">
+        <Setter Property="Opacity" Value="0.9" />
+    </Style>
+
+    <!-- The top bar: the global search and the theme switch. -->
+    <Style Selector="Border.topbar">
+        <Setter Property="Background" Value="{DynamicResource ShellHeaderBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="14,10" />
+    </Style>
+    <Style Selector="TextBox.globalsearch">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+
+    <!-- The results list under the search box: a kind tag, the name and where it lives. The picked line is what Enter opens. -->
+    <Style Selector="Border.searchresults">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="0,54,78,0" />
+        <Setter Property="Width" Value="420" />
+        <Setter Property="ZIndex" Value="5" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BoxShadow" Value="0 6 18 0 #44000000" />
+    </Style>
+    <Style Selector="Button.searchresult">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.searchresult:pointerover /template/ ContentPresenter, Button.searchresult.picked /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+    </Style>
+    <Style Selector="Button.searchresult.picked /template/ ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderThickness" Value="3,0,0,0" />
+    </Style>
+    <Style Selector="TextBlock.searchkind">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- The theme switch: sun and moon on a track, the knob over the theme in use. -->
+    <Style Selector="Button.themetoggle">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="CornerRadius" Value="15" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.themetoggle /template/ ContentPresenter, Button.themetoggle:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="15" />
+    </Style>
+    <Style Selector="Button.themetoggle Border.track">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
+        <Setter Property="CornerRadius" Value="14" />
+    </Style>
+    <Style Selector="Button.themetoggle Path">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="Stroke" Value="{DynamicResource MutedTextBrush}" />
+        <Setter Property="StrokeThickness" Value="1.6" />
+        <Setter Property="StrokeLineCap" Value="Round" />
+        <Setter Property="StrokeJoin" Value="Round" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.themetoggle Path.sun">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="7,0,0,0" />
+    </Style>
+    <Style Selector="Button.themetoggle Path.moon">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Margin" Value="0,0,7,0" />
+    </Style>
+    <Style Selector="Button.themetoggle Ellipse.knob">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Fill" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="4,0,0,0" />
+    </Style>
+    <Style Selector="Button.themetoggle.light Ellipse.knob">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Margin" Value="0,0,4,0" />
+    </Style>
+
+    <!-- Where a search result landed: the card's border, or the row's background, until the next search or a few seconds pass. -->
+    <Style Selector="Border.modcard.landing">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="ContentPresenter.landing">
+        <Setter Property="Background" Value="{DynamicResource LandingBrush}" />
+    </Style>
+    <Style Selector="Grid.landing">
+        <Setter Property="Background" Value="{DynamicResource LandingBrush}" />
+    </Style>
+    <Style Selector="StackPanel.landing">
+        <Setter Property="Background" Value="{DynamicResource LandingBrush}" />
     </Style>
 </Styles>

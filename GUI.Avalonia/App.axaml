@@ -16,6 +16,8 @@
             <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource SystemAccentColor}" />
             <SolidColorBrush x:Key="AccentBrushLight1" Color="{DynamicResource SystemAccentColorLight1}" />
             <SolidColorBrush x:Key="AccentBrushDark1" Color="{DynamicResource SystemAccentColorDark1}" />
+            <!-- The wash behind a search result's row once it has been landed on. -->
+            <SolidColorBrush x:Key="LandingBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.22" />
 
             <!-- Shared page-shell metrics so every tab lines up. PageMaxWidth caps content on wide
                  windows (cards reflow within it); PageProseMaxWidth keeps help text at a readable

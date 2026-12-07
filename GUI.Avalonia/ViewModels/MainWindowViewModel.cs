@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
@@ -30,6 +31,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly NavigationService _navigation;
     private readonly IDialogService _dialogs;
     private readonly AutoSaveService _autoSave;
+    private readonly ModCardSource _cards;
     private bool _initialized;
     private int _navigationCount; // Bumped on every page change, so a slow page load can't pull the user back
     private bool _profilesBackedUp; // A backup of the current save folder was taken this session
@@ -92,6 +94,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         NavigationService navigation,
         IDialogService dialogs,
         AutoSaveService autoSave,
+        ModCardSource cards,
         SetupAppRunner setupApp)
     {
         _startup = startup;
@@ -114,8 +117,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _navigation = navigation;
         _dialogs = dialogs;
         _autoSave = autoSave;
+        _cards = cards;
         SetupApp = setupApp;
         _currentPage = status;
+
+        // The window follows the theme however it changes: the top bar switch or the Appearance page.
+        if (Application.Current is { } app)
+            app.ActualThemeVariantChanged += (_, _) => OnPropertyChanged(nameof(IsLightTheme));
 
         _navigation.RegisterHandler(HandleNavigationAsync);
         _status.PropertyChanged += (_, e) =>
@@ -195,6 +203,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
                 break;
             case NavigationTarget.Library:
                 ShowLibrary();
+                break;
+            case NavigationTarget.Hotkeys:
+                ShowHotkeys();
                 break;
             case NavigationTarget.ModSettings:
                 if (parameter is ModSettingsLocation location)

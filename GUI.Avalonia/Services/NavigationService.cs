@@ -11,6 +11,7 @@ public enum NavigationTarget
     Status,
     Mods,
     Library,
+    Hotkeys,
     // Parameter: the root setting key of the mod to show, or a ModSettingsLocation.
     ModSettings,
     Colors,
