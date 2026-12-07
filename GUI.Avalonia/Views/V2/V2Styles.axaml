@@ -1,6 +1,7 @@
 <Styles
     xmlns="https://github.com/avaloniaui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:v2="clr-namespace:RSMods.Views.V2">
 
     <!-- v2 pages: flat cards with a solid border; a card that is on gets an accent-tinted border. Off is not drawn
          like disabled (no dashes, no fade), so a switched-off mod still reads as something you can turn on. -->
@@ -124,6 +125,29 @@
         <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
         <Setter Property="BorderThickness" Value="1,1,1,2" />
         <Setter Property="CornerRadius" Value="6" />
+    </Style>
+
+    <!-- The playing activity chart: one ring per path, coloured from the path brushes. -->
+    <Style Selector="v2|ChartCenter">
+        <Setter Property="CaptionBrush" Value="{DynamicResource MutedTextBrush}" />
+    </Style>
+    <Style Selector="v2|PathRing">
+        <Setter Property="TrackBrush" Value="{DynamicResource ChartTrackBrush}" />
+        <Setter Property="SelectedTrackBrush" Value="{DynamicResource ChartTrackSelectedBrush}" />
+        <Setter Property="FocusBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="UnselectedLabelOpacity" Value="{DynamicResource ChartUnselectedLabelOpacity}" />
+    </Style>
+    <Style Selector="v2|PathRing.lead">
+        <Setter Property="ArcBrush" Value="{DynamicResource PathLeadArcBrush}" />
+        <Setter Property="LabelBrush" Value="{DynamicResource PathLeadBrush}" />
+    </Style>
+    <Style Selector="v2|PathRing.rhythm">
+        <Setter Property="ArcBrush" Value="{DynamicResource PathRhythmArcBrush}" />
+        <Setter Property="LabelBrush" Value="{DynamicResource PathRhythmBrush}" />
+    </Style>
+    <Style Selector="v2|PathRing.bass">
+        <Setter Property="ArcBrush" Value="{DynamicResource PathBassArcBrush}" />
+        <Setter Property="LabelBrush" Value="{DynamicResource PathBassBrush}" />
     </Style>
 
     <!-- v2 navigation: a page name with an optional second line. -->

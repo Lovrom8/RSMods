@@ -45,6 +45,16 @@
                     <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#3A2F14" />
                     <SolidColorBrush x:Key="WarningBorderBrush" Color="#C7952B" />
                     <SolidColorBrush x:Key="DisabledTextBrush" Color="#5DFFFFFF" />
+                    <!-- Lead, Rhythm and Bass: text and dots, then the same hues for the activity chart's arcs. -->
+                    <SolidColorBrush x:Key="PathLeadBrush" Color="#63C8EA" />
+                    <SolidColorBrush x:Key="PathRhythmBrush" Color="#BF9BE9" />
+                    <SolidColorBrush x:Key="PathBassBrush" Color="#EFAE69" />
+                    <SolidColorBrush x:Key="PathLeadArcBrush" Color="#63C8EA" />
+                    <SolidColorBrush x:Key="PathRhythmArcBrush" Color="#BF9BE9" />
+                    <SolidColorBrush x:Key="PathBassArcBrush" Color="#EFAE69" />
+                    <SolidColorBrush x:Key="ChartTrackBrush" Color="#35373D" />
+                    <SolidColorBrush x:Key="ChartTrackSelectedBrush" Color="#585B61" />
+                    <x:Double x:Key="ChartUnselectedLabelOpacity">0.8</x:Double>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="ShellHeaderBrush" Color="#E1E4E9" />
@@ -62,6 +72,15 @@
                     <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FFF4CE" />
                     <SolidColorBrush x:Key="WarningBorderBrush" Color="#D9A400" />
                     <SolidColorBrush x:Key="DisabledTextBrush" Color="#5C000000" />
+                    <SolidColorBrush x:Key="PathLeadBrush" Color="#0077A8" />
+                    <SolidColorBrush x:Key="PathRhythmBrush" Color="#7A4FC0" />
+                    <SolidColorBrush x:Key="PathBassBrush" Color="#B0620A" />
+                    <SolidColorBrush x:Key="PathLeadArcBrush" Color="#42A9CE" />
+                    <SolidColorBrush x:Key="PathRhythmArcBrush" Color="#AE83DB" />
+                    <SolidColorBrush x:Key="PathBassArcBrush" Color="#E4A052" />
+                    <SolidColorBrush x:Key="ChartTrackBrush" Color="#D9DDE3" />
+                    <SolidColorBrush x:Key="ChartTrackSelectedBrush" Color="#C9CED7" />
+                    <x:Double x:Key="ChartUnselectedLabelOpacity">1</x:Double>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
