@@ -262,6 +262,8 @@ internal sealed class PathRing : Control
         PathName = pathName;
         Radius = radius;
         Classes.Add(pathName.ToLowerInvariant());
+        // The ring shows its own focus; the default adorner would box the whole chart.
+        FocusAdorner = null;
     }
 
     public string PathName { get; }

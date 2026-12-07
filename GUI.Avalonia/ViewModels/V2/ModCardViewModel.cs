@@ -58,10 +58,12 @@ internal sealed partial class ModCardViewModel : ObservableObject
 
     // Audio, MIDI and Guitar Speak aren't redesigned yet, and the Appearance page (Custom Colors) holds the color
     // editors only: their switches and values are in the classic Mod Settings list.
-    private bool OpensModSettings => Card.Placement.Page switch
+    private bool OpensModSettings => OpensModSettingsFor(Card);
+
+    private static bool OpensModSettingsFor(ModCard card) => card.Placement.Page switch
     {
         ModPage.Audio or ModPage.Midi or ModPage.GuitarSpeak => true,
-        ModPage.Appearance => Card.ModId == "RainbowNotesMod",
+        ModPage.Appearance => card.ModId == "RainbowNotesMod",
         _ => false,
     };
 
@@ -70,19 +72,23 @@ internal sealed partial class ModCardViewModel : ObservableObject
     private object? _extra;
 
     [RelayCommand]
-    private Task OpenAsync()
+    private Task OpenAsync() => OpenPageAsync(Card, _navigation);
+
+    /// <summary>Goes to the page that sets the mod up; a mod on the Mods list opens that list.</summary>
+    public static Task OpenPageAsync(ModCard card, INavigationService navigation)
     {
-        if (OpensModSettings)
+        if (OpensModSettingsFor(card))
         {
-            var location = new ModSettingsLocation(Card.Entries.FirstOrDefault()?.Key, SectionOf(Card.Placement.Page));
-            return _navigation.NavigateToAsync(NavigationTarget.ModSettings, location);
+            var location = new ModSettingsLocation(card.Entries.FirstOrDefault()?.Key, SectionOf(card.Placement.Page));
+            return navigation.NavigateToAsync(NavigationTarget.ModSettings, location);
         }
 
-        return Card.Placement.Page switch
+        return card.Placement.Page switch
         {
-            ModPage.Twitch => _navigation.NavigateToAsync(NavigationTarget.Twitch),
-            ModPage.Library => _navigation.NavigateToAsync(NavigationTarget.Library),
-            _ => _navigation.NavigateToAsync(NavigationTarget.Colors),
+            ModPage.Mods => navigation.NavigateToAsync(NavigationTarget.Mods),
+            ModPage.Twitch => navigation.NavigateToAsync(NavigationTarget.Twitch),
+            ModPage.Library => navigation.NavigateToAsync(NavigationTarget.Library),
+            _ => navigation.NavigateToAsync(NavigationTarget.Colors),
         };
     }
 

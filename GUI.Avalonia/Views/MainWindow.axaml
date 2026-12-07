@@ -19,6 +19,9 @@
         <DataTemplate DataType="vm:StatusViewModel">
             <views:StatusView />
         </DataTemplate>
+        <DataTemplate DataType="vm:HomePageViewModel">
+            <v2:HomePageView />
+        </DataTemplate>
         <DataTemplate DataType="vm:ModsPageViewModel">
             <v2:ModsPageView />
         </DataTemplate>
@@ -70,8 +73,8 @@
 
                 <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10,6,10,10" Spacing="2">
-                        <Button Classes="nav" Command="{Binding ShowStatusCommand}" AutomationProperties.Name="Home"
-                                Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Status}">
+                        <Button Classes="nav" Command="{Binding ShowHomeCommand}" AutomationProperties.Name="Home"
+                                Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Home}">
                             <TextBlock Text="Home" />
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowModsCommand}" AutomationProperties.Name="Mods"

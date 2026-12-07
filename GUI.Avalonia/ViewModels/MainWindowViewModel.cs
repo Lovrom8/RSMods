@@ -14,6 +14,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly SettingsWarningPresenter _warnings;
     private readonly ThemeService _theme;
     private readonly StatusViewModel _status;
+    private readonly HomePageViewModel _home;
     private readonly ModsPageViewModel _mods;
     private readonly LibraryPageViewModel _library;
     private readonly HotkeysPageViewModel _hotkeys;
@@ -39,11 +40,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Key of the section currently shown; drives the active sidebar highlight.</summary>
     [ObservableProperty]
-    private string _activeSection = "Status";
+    private string _activeSection = "Home";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(
-        nameof(ShowModsCommand), nameof(ShowLibraryCommand), nameof(ShowAudioCommand), nameof(ShowMidiCommand),
+        nameof(ShowHomeCommand), nameof(ShowModsCommand), nameof(ShowLibraryCommand), nameof(ShowAudioCommand), nameof(ShowMidiCommand),
         nameof(ShowHotkeysCommand), nameof(ShowGuitarSpeakCommand),
         nameof(ShowModSettingsCommand), nameof(ShowColorsCommand), nameof(ShowRocksmithCommand),
         nameof(ShowAsioCommand), nameof(ShowThemesCommand), nameof(ShowProfilesCommand),
@@ -59,7 +60,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     /// </summary>
     public string? ProfilesLockedReason =>
         !SectionsEnabled ? null
-        : !_status.SavePathAvailable ? "Choose your save folder on the Home page to edit profiles."
+        : !_status.SavePathAvailable ? "Choose your save folder under Setup on the Home page to edit profiles."
         : _backupProfile is { Value: false } ? "Turn on Backup Player Profiles on Library & profile to edit profiles. Edits need a backup to fall back on."
         : _backingUpProfiles ? "Backing up your profiles before they can be edited…"
         : !_profilesBackedUp ? "Your profiles couldn't be backed up, so editing them stays locked. Turn Backup Profile off and on again to retry."
@@ -75,6 +76,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         SettingsWarningPresenter warnings,
         ThemeService theme,
         StatusViewModel status,
+        HomePageViewModel home,
         ModsPageViewModel mods,
         LibraryPageViewModel library,
         HotkeysPageViewModel hotkeys,
@@ -96,6 +98,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _warnings = warnings;
         _theme = theme;
         _status = status;
+        _home = home;
         _mods = mods;
         _library = library;
         _hotkeys = hotkeys;
@@ -181,6 +184,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
         switch (target)
         {
+            case NavigationTarget.Home:
+                ShowHome();
+                break;
             case NavigationTarget.Status:
                 ShowStatus();
                 break;
@@ -256,6 +262,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _mods.Load();
         _library.Load();
         _hotkeys.Load();
+        _home.Load();
 
         // Switching Backup Profile in Mod Settings locks or unlocks the Profiles page straight away.
         _backupProfile = _modSettings.Coordinator.Find<BoolSettingFieldViewModel>("BackupProfile");
@@ -272,6 +279,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         }
 
         SectionsEnabled = true;
+        ShowHome();
 
         // Twitch is application-scoped and starts whether or not its page is opened.
         await _twitch.InitializeAsync();
@@ -339,8 +347,12 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         ActiveSection = section;
     }
 
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private void ShowHome() => ShowPage(_home, "Home");
+
+    // Reached from Home's setup list; Home stays highlighted.
     [RelayCommand]
-    private void ShowStatus() => ShowPage(_status, "Status");
+    private void ShowStatus() => ShowPage(_status, "Home");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowMods() => ShowPage(_mods, "Mods");

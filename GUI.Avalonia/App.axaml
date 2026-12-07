@@ -55,6 +55,8 @@
                     <SolidColorBrush x:Key="ChartTrackBrush" Color="#35373D" />
                     <SolidColorBrush x:Key="ChartTrackSelectedBrush" Color="#585B61" />
                     <x:Double x:Key="ChartUnselectedLabelOpacity">0.8</x:Double>
+                    <SolidColorBrush x:Key="ReadyOkBrush" Color="#8AD9AC" />
+                    <SolidColorBrush x:Key="ReadyBadBrush" Color="#FFB2AA" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="ShellHeaderBrush" Color="#E1E4E9" />
@@ -81,6 +83,8 @@
                     <SolidColorBrush x:Key="ChartTrackBrush" Color="#D9DDE3" />
                     <SolidColorBrush x:Key="ChartTrackSelectedBrush" Color="#C9CED7" />
                     <x:Double x:Key="ChartUnselectedLabelOpacity">1</x:Double>
+                    <SolidColorBrush x:Key="ReadyOkBrush" Color="#1D6B41" />
+                    <SolidColorBrush x:Key="ReadyBadBrush" Color="#A12B22" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

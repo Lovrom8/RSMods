@@ -1,0 +1,225 @@
+<UserControl
+    x:Class="RSMods.Views.V2.HomePageView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    xmlns:v2="clr-namespace:RSMods.Views.V2"
+    xmlns:conv="clr-namespace:RSMods.Converters"
+    x:DataType="vm:HomePageViewModel">
+
+    <UserControl.DataTemplates>
+        <!-- A label with its value on the right. -->
+        <DataTemplate DataType="vm:StatRowViewModel">
+            <Border Classes="statrow">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Label}" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Value}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="vm:HomeModChipViewModel">
+            <Button Classes="chip" Content="{Binding Name}" Command="{Binding OpenCommand}"
+                    AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}" />
+        </DataTemplate>
+
+        <DataTemplate DataType="vm:ReadinessRowViewModel">
+            <Border Classes="statrow">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Ellipse Classes.ok="{Binding State, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=ok}"
+                             Classes.warn="{Binding State, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=warn}"
+                             Classes.bad="{Binding State, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=bad}"
+                             Classes.unknown="{Binding State, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=unknown}"
+                             Classes="readymark" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Classes="entrytitle" Text="{Binding Label}" />
+                        <TextBlock Classes="muted" Text="{Binding Detail}" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="link" VerticalAlignment="Center" Content="Open"
+                            AutomationProperties.Name="{Binding Label, StringFormat='Open {0}'}"
+                            Command="{Binding OpenCommand}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="page" Spacing="0" MaxWidth="1100" HorizontalAlignment="Stretch">
+            <TabControl Classes="home" SelectedIndex="{Binding SelectedTabIndex}" AutomationProperties.Name="Home">
+
+                <!-- ============================ Statistics ============================ -->
+                <TabItem Header="Statistics">
+                    <Grid Margin="0,14,0,0">
+                        <!-- The profile could not be shown. -->
+                        <StackPanel Spacing="10" MaxWidth="560" HorizontalAlignment="Left" IsVisible="{Binding !IsReady}">
+                            <StackPanel Spacing="14" IsVisible="{Binding IsLoading}">
+                                <TextBlock Classes="sectiontitle" Margin="0" Text="Loading your profile" />
+                                <TextBlock Classes="muted" Text="Your mods and settings are available while profile statistics load." />
+                                <UniformGrid Columns="3" MaxWidth="850" HorizontalAlignment="Stretch">
+                                    <Border Classes="skeleton" Height="32" /><Border Classes="skeleton" Height="32" /><Border Classes="skeleton" Height="32" />
+                                    <Border Classes="skeleton" Height="90" /><Border Classes="skeleton" Height="90" /><Border Classes="skeleton" Height="90" />
+                                </UniformGrid>
+                            </StackPanel>
+                            <StackPanel Spacing="10" IsVisible="{Binding IsMissing}">
+                                <TextBlock Classes="sectiontitle" Margin="0" Text="No Rocksmith profile found" />
+                                <TextBlock Classes="muted" Text="You can configure mods now and create a profile in Rocksmith later." />
+                                <Button Classes="link" HorizontalAlignment="Left" Content="Check profile location" Command="{Binding CheckProfileLocationCommand}" />
+                            </StackPanel>
+                            <StackPanel Spacing="10" IsVisible="{Binding IsFailed}">
+                                <TextBlock Classes="sectiontitle" Margin="0" Text="Your profile could not be loaded" />
+                                <TextBlock Classes="muted" Text="Your profile file has not been changed. Check its location and try again." />
+                                <Button Classes="link" HorizontalAlignment="Left" Content="Check profile location" Command="{Binding CheckProfileLocationCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,280" ColumnSpacing="20" IsVisible="{Binding IsReady}">
+                            <!-- Left: the profile picker and the counters. -->
+                            <StackPanel MaxWidth="560" HorizontalAlignment="Left" Spacing="0">
+                                <TextBlock Classes="muted" Text="{Binding BuildSummary}" />
+                                <StackPanel Margin="0,8,0,0" Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Classes="fieldlabel" Text="Statistics from" />
+                                    <ComboBox Width="220" ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding SelectedProfile}"
+                                              AutomationProperties.Name="Game profile whose statistics are shown" />
+                                </StackPanel>
+
+                                <TextBlock Classes="sectiontitle" Margin="0,18,0,0" Text="Playing" />
+                                <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding PlayingRows}" />
+
+                                <TextBlock Classes="sectiontitle" Margin="0,20,0,0" Text="Practice and streaks" />
+                                <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding StreakRows}" />
+
+                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,20,0,0">
+                                    <TextBlock Classes="sectiontitle" Margin="0" Text="Guitarcade" />
+                                    <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,2" Text="{Binding Instrument}" />
+                                </StackPanel>
+                                <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding GuitarcadeRows}" />
+                                <TextBlock Classes="muted" Margin="0,6,0,0" Text="{Binding GuitarcadeEmptyText}"
+                                           IsVisible="{Binding GuitarcadeEmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,20,0,0">
+                                    <TextBlock Classes="sectiontitle" Margin="0" Text="Score Attack" />
+                                    <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,2" Text="{Binding SelectedPath}" />
+                                </StackPanel>
+                                <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding ScoreAttackRows}" />
+                                <TextBlock Classes="muted" Margin="0,6,0,0" Text="{Binding ScoreAttackEmptyText}"
+                                           IsVisible="{Binding ScoreAttackEmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <ItemsControl ItemsSource="{Binding ScoreAttackTotals}" />
+                                <TextBlock Classes="muted" FontSize="13" Margin="0,6,0,0" Text="Score Attack: matched arrangements only; difficulty totals overlap." />
+                            </StackPanel>
+
+                            <!-- Right: the chart, path tabs and the library summaries. -->
+                            <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Top">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Classes="cardtitle" FontSize="17" Text="Playing activity chart" />
+                                    <v2:ActivityChart x:Name="Chart" HorizontalAlignment="Center"
+                                                      LeadPlays="{Binding LeadPlays}" RhythmPlays="{Binding RhythmPlays}" BassPlays="{Binding BassPlays}"
+                                                      SelectedPath="{Binding SelectedPath, Mode=TwoWay}" />
+                                    <TextBlock Classes="muted" FontSize="14" Text="{Binding #Chart.Readout}"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+
+                                <UniformGrid Columns="3">
+                                    <Button Classes="sort pathtab" Margin="0,0,3,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            Command="{Binding SelectPathCommand}" CommandParameter="Lead"
+                                            Classes.picked="{Binding SelectedPath, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Lead}">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Ellipse Width="10" Height="10" Fill="{DynamicResource PathLeadBrush}" />
+                                            <TextBlock Text="Lead" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="sort pathtab" Margin="3,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            Command="{Binding SelectPathCommand}" CommandParameter="Rhythm"
+                                            Classes.picked="{Binding SelectedPath, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Rhythm}">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Ellipse Width="10" Height="10" Fill="{DynamicResource PathRhythmBrush}" />
+                                            <TextBlock Text="Rhythm" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="sort pathtab" Margin="3,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            Command="{Binding SelectPathCommand}" CommandParameter="Bass"
+                                            Classes.picked="{Binding SelectedPath, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Bass}">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Ellipse Width="10" Height="10" Fill="{DynamicResource PathBassBrush}" />
+                                            <TextBlock Text="Bass" />
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
+
+                                <Border Classes="modcard" Padding="14,12">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="cardtitle" FontSize="16" Text="Library" />
+                                        <TextBlock Classes="muted">
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" Text="{Binding ArrangementRecordsText}" />
+                                            <Run Text="arrangement records" />
+                                        </TextBlock>
+                                        <TextBlock Classes="muted">
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" Text="{Binding FavouritesText}" />
+                                            <Run Text="favourites ·" />
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" Text="{Binding SongListsText}" />
+                                            <Run Text="song lists" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="modcard" Padding="14,12">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="cardtitle" FontSize="16" Text="Guitarcade" />
+                                        <TextBlock Classes="muted">
+                                            <Run FontWeight="SemiBold" Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" Text="{Binding GuitarcadePlaysText}" />
+                                            <Run Text="plays in total." />
+                                        </TextBlock>
+                                        <TextBlock Classes="muted" Text="{Binding GuitarcadeSharedNote}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+                <!-- ============================ Mods applied ============================ -->
+                <TabItem Header="Mods applied">
+                    <StackPanel Margin="0,14,0,0" Spacing="0">
+                        <TextBlock Classes="sectiontitle" Margin="0" Text="Enabled mods" />
+                        <TextBlock Classes="muted" Margin="0,4,0,0" Text="{Binding ModsSummary}" />
+                        <TextBlock Classes="muted" FontSize="13" Margin="0,6,0,0" Text="The game has not reported which mods it applied; this lists your settings." />
+
+                        <TextBlock Classes="muted" Margin="0,16,0,0" Text="All mods are off." IsVisible="{Binding !HasModGroups}" />
+                        <ItemsControl ItemsSource="{Binding ModGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:HomeModGroupViewModel">
+                                    <StackPanel Margin="0,16,0,0" Spacing="8">
+                                        <TextBlock Classes="sectiontitle" Margin="0" FontSize="20" Text="{Binding Title}" />
+                                        <ItemsControl ItemsSource="{Binding Chips}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Margin="0,16,0,0" Spacing="8" IsVisible="{Binding HasNeedKeyMods}">
+                            <TextBlock Classes="sectiontitle" Margin="0" FontSize="20" Text="Switched on, need a key" />
+                            <TextBlock Classes="muted" FontSize="13" Text="Not counted above: these do nothing until a key is set." />
+                            <ItemsControl ItemsSource="{Binding NeedKeyMods}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============================ Setup ============================ -->
+                <TabItem Header="Setup">
+                    <ItemsControl Margin="0,14,0,0" MaxWidth="760" HorizontalAlignment="Left" ItemsSource="{Binding Readiness}" />
+                </TabItem>
+            </TabControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

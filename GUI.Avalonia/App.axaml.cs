@@ -78,13 +78,14 @@ public sealed class App : Application
             });
             services.AddSingleton<RocksmithEffectServer>();
             services.AddSingleton<TwitchService>();
-            services.AddTransient<StatusViewModel>();
+            services.AddSingleton<StatusViewModel>();
             // One Mod Settings list owns the key bind rows and saves; the v2 pages share it through ModCardSource.
             services.AddSingleton<ModSettingsViewModel>();
             services.AddSingleton<ModCardSource>();
             services.AddSingleton<ModsPageViewModel>();
             services.AddSingleton<LibraryPageViewModel>();
             services.AddSingleton<HotkeysPageViewModel>();
+            services.AddSingleton<HomePageViewModel>();
             services.AddTransient<ColorsViewModel>();
             services.AddTransient<VSyncCacheViewModel>();
             services.AddTransient<RocksmithSettingsViewModel>();

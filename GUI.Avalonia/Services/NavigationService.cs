@@ -6,6 +6,8 @@ namespace RSMods.Services;
 
 public enum NavigationTarget
 {
+    Home,
+    // The folders and updates page: Rocksmith and save folders, debug log, latest release.
     Status,
     Mods,
     Library,
