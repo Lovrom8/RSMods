@@ -7,7 +7,7 @@
     xmlns:v2="clr-namespace:RSMods.Views.V2"
     xmlns:conv="clr-namespace:RSMods.Converters"
     x:DataType="vm:MainWindowViewModel"
-    Title="RSMods"
+    Title="{Binding VersionText}"
     Width="1360"
     Height="860"
     MinWidth="1000"
@@ -92,6 +92,7 @@
                                 </StackPanel>
                             </Button>
                         </Grid>
+                        <TextBlock Classes="muted" FontSize="11" HorizontalAlignment="Center" Text="{Binding VersionText}" />
                     </StackPanel>
                 </Border>
 

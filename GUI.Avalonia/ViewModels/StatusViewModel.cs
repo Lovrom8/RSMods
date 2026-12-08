@@ -31,8 +31,7 @@ internal sealed partial class StatusViewModel : ObservableObject
         _environment = environment;
         _autoSave = autoSave;
 
-        Version? running = Assembly.GetExecutingAssembly().GetName().Version;
-        CurrentVersion = running is null ? null : running.ToString();
+        CurrentVersion = AppVersion.Numeric.ToString();
     }
 
     // The installed DLL decides which releases to check, so the fetch waits for the folder startup resolves.
@@ -203,8 +202,7 @@ internal sealed partial class StatusViewModel : ObservableObject
             return;
 
         // A custom build is updated from its own releases, or from none: an official release would drop its mods.
-        Version running = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
-        ReleaseSource? source = InstalledBuild.Releases(RocksmithFolder, running);
+        ReleaseSource? source = InstalledBuild.Releases(RocksmithFolder, AppVersion.Numeric);
         if (source is null)
         {
             HasRelease = false;

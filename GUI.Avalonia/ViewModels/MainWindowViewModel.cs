@@ -40,6 +40,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private ObservableObject _currentPage;
 
+    /// <summary>"RSMods 1.2.8.4-f3c7930f": this GUI's version, for the brand block and the window title.</summary>
+    public string VersionText { get; } = $"RSMods {AppVersion.Display}";
+
     /// <summary>Key of the section currently shown; drives the active sidebar highlight.</summary>
     [ObservableProperty]
     private string _activeSection = "Home";
