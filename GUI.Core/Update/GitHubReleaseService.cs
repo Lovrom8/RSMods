@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -26,6 +27,17 @@ namespace RSMods.Core.Update
         /// <summary>True when the release is strictly newer. Missing components count as 0, so 0.3 and 0.3.0 are equal.</summary>
         public static bool IsNewer(Version release, Version installed) =>
             Padded(release) > Padded(installed);
+
+        /// <summary>"1.2.9" for 1.2.9.0 and "0.7" for 0.7.0.0: trailing zeros past two components are dropped, as in the in-game notice.</summary>
+        public static string Format(Version version)
+        {
+            Version padded = Padded(version);
+            int[] parts = [padded.Major, padded.Minor, padded.Build, padded.Revision];
+            int count = parts.Length;
+            while (count > 2 && parts[count - 1] == 0)
+                count--;
+            return string.Join(".", parts.Take(count));
+        }
 
         private static Version Padded(Version version) =>
             new(version.Major, version.Minor, Math.Max(version.Build, 0), Math.Max(version.Revision, 0));
