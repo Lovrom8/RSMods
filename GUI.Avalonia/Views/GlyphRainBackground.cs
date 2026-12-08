@@ -44,7 +44,6 @@ internal sealed class GlyphRainBackground : Control
     private Color _color;
     private TimeSpan _last;
     private Window? _window;
-    private bool _reducedMotion;
 
     public GlyphRainBackground()
     {
@@ -132,12 +131,11 @@ internal sealed class GlyphRainBackground : Control
     }
 
     private bool ShouldRun =>
-        Enabled && !_reducedMotion && _window is { IsActive: true, WindowState: not WindowState.Minimized };
+        Enabled && _window is { IsActive: true, WindowState: not WindowState.Minimized };
 
-    // One place decides whether the timer runs: the window is active and shown, the switch is on, animations are on.
+    // One place decides whether the timer runs: the window is active and shown, the switch is on.
     private void Reevaluate()
     {
-        _reducedMotion = !SystemAnimations.AreEnabled();
         if (ShouldRun)
         {
             if (!_timer.IsEnabled)
