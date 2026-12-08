@@ -28,6 +28,11 @@
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
 
+    <!-- Number boxes, dropdowns and text boxes in a card: an edge that reaches 3:1 against the card in both themes. -->
+    <Style Selector="Border.modcard NumericUpDown, Border.modcard ComboBox, Border.modcard TextBox">
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+
     <!-- A group of cards under one switch (Scene & highway cleanup). -->
     <Style Selector="Border.modgroup">
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
