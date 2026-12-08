@@ -63,6 +63,10 @@ internal sealed partial class ThemesViewModel : ObservableObject
     [ObservableProperty]
     private bool _isCustomAccent;
 
+    /// <summary>The falling glyphs behind the window; the window shows them while this is on.</summary>
+    [ObservableProperty]
+    private bool _animatedBackground = true;
+
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
@@ -87,12 +91,29 @@ internal sealed partial class ThemesViewModel : ObservableObject
         return Task.CompletedTask;
     }
 
+    /// <summary>Reads the background switch alone; the window needs it at startup, before this page is first shown.</summary>
+    public void LoadAnimatedBackground()
+    {
+        bool wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
     private void Load()
     {
         _loading = true;
 
         try
         {
+            AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
+
             string variant = RsModsSettings.GUISettings.AppThemeVariant;
             SelectedThemeVariant = ThemeVariants.Contains(variant) ? variant : "System";
 
@@ -120,6 +141,12 @@ internal sealed partial class ThemesViewModel : ObservableObject
     }
 
     partial void OnSelectedThemeVariantChanged(string value) => OnAppearanceChanged();
+
+    partial void OnAnimatedBackgroundChanged(bool value)
+    {
+        if (!_loading)
+            _saver.Request();
+    }
 
     partial void OnSelectedAccentChanged(AccentPreset? value)
     {
@@ -160,6 +187,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
     {
         RsModsSettings.GUISettings.AppThemeVariant = SelectedThemeVariant;
         RsModsSettings.GUISettings.AppAccentColor = AccentHex;
+        RsModsSettings.GUISettings.AnimatedBackground = AnimatedBackground;
 
         await settings.SaveAsync();
         StatusMessage = $"Saved at {DateTime.Now:HH:mm:ss}";

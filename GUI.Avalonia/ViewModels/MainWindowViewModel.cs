@@ -74,6 +74,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>RSMods and its peer mods against their latest releases; the sidebar plaque shows what is newer.</summary>
     public ModUpdatesViewModel Updates => _status.Updates;
 
+    /// <summary>The Appearance page's state; the window reads the animated background switch from it.</summary>
+    public ThemesViewModel Appearance => _themes;
+
     /// <summary>The plaque: Folders and updates, scrolled to its updates list and marked like a search result.</summary>
     [RelayCommand]
     private async Task ShowUpdatesAsync()
@@ -277,6 +280,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
         // Settings are loaded now, so the saved appearance can replace the default theme.
         _theme.ApplyFromSettings();
+        _themes.LoadAnimatedBackground();
 
         _status.RocksmithFolder = result.RocksmithFolder;
         _profilesBackedUp = result.ProfilesBackedUp;

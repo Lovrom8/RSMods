@@ -90,6 +90,21 @@
                             </Border>
                         </WrapPanel>
                     </StackPanel>
+
+                    <Border Classes="divider" />
+
+                    <Grid Classes="action" ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Classes="actionname" Text="Animated background" />
+                            <TextBlock Classes="hint" Text="Guitar glyphs drift down the bottom of the window while it is in front. With Windows animations off they hold still." />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            Classes="v2"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Animated background"
+                            IsChecked="{Binding AnimatedBackground}" />
+                    </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>

@@ -25,6 +25,8 @@ internal sealed partial class MainWindow : Window, ISearchViewport
     public MainWindow(MainWindowViewModel viewModel)
     {
         InitializeComponent();
+        MinWidth = WindowLimits.MinWidth;
+        MinHeight = WindowLimits.MinHeight;
         _viewModel = viewModel;
         DataContext = viewModel;
         viewModel.Viewport = this;
@@ -215,6 +217,13 @@ internal sealed partial class MainWindow : Window, ISearchViewport
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        // A size the system restored below the minimum is raised to it.
+        if (WindowState == WindowState.Normal)
+        {
+            Width = WindowLimits.ClampWidth(Width);
+            Height = WindowLimits.ClampHeight(Height);
+        }
+
         // Run startup resolution once the window exists so its dialogs have an owner.
         try
         {

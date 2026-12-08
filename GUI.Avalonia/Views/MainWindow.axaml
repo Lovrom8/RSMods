@@ -10,8 +10,6 @@
     Title="{Binding VersionText}"
     Width="1360"
     Height="860"
-    MinWidth="1000"
-    MinHeight="680"
     FontFamily="{StaticResource OutfitFont}"
     WindowStartupLocation="CenterScreen">
 
@@ -63,8 +61,14 @@
     <!-- v2 shell: the brand and one navigation list on the left, the page on the right. Pages not redesigned yet
          keep their existing views; Audio, MIDI and Guitar Speak open the classic Mod Settings list. -->
     <Grid>
+    <!-- The panels' backgrounds sit in their own layer so the glyph rain can draw above them and under everything else. -->
+    <Grid ColumnDefinitions="236,*" IsHitTestVisible="False">
+        <Border Background="{DynamicResource ShellNavBrush}" />
+        <Border Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}" />
+    </Grid>
+    <views:GlyphRainBackground VerticalAlignment="Bottom" Enabled="{Binding Appearance.AnimatedBackground}" />
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !SetupApp.IsRunning}">
-        <Border Background="{DynamicResource ShellNavBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
+        <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
             <Grid RowDefinitions="Auto,*,Auto">
                 <!-- The brand: logo, name and slogan, with the community links under them. -->
                 <Border Classes="brand">
@@ -237,7 +241,7 @@
                 </Grid>
             </Border>
 
-            <Border Grid.Row="1" Background="{DynamicResource AppBackgroundBrush}">
+            <Border Grid.Row="1">
                 <ContentControl x:Name="PageHost" Content="{Binding CurrentPage}" />
             </Border>
 
