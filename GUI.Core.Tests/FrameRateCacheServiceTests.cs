@@ -20,7 +20,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
     public FrameRateCacheServiceTests() => File.WriteAllBytes(Cache, Stock);
     public void Dispose() => directory.Dispose();
 
-    [Fact]
+    [WindowsFact]
     public void RealDeltaApiRoundTripsAndKeepsTheStockBackup()
     {
         var service = Service();
@@ -37,7 +37,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         AssertNoTemporaryFiles();
     }
 
-    [Fact]
+    [WindowsFact]
     public void AValidExistingBackupIsReusedWithoutBeingWritten()
     {
         File.WriteAllBytes(Backup, Stock);
@@ -63,7 +63,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         AssertNoTemporaryFiles();
     }
 
-    [Fact]
+    [WindowsFact]
     public void AConflictingBackupIsPreservedAndBlocksApply()
     {
         File.WriteAllText(Backup, "another backup");
@@ -73,7 +73,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         Assert.Equal(Stock, File.ReadAllBytes(Cache));
     }
 
-    [Fact]
+    [WindowsFact]
     public void ARunningGameBlocksApplyBeforeAnyFileIsCreated()
     {
         Assert.False(Service(() => true).Inspect(directory.Path).CanApply);
@@ -81,7 +81,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         Assert.Equal(new[] { Cache }, Directory.GetFiles(directory.Path));
     }
 
-    [Fact]
+    [WindowsFact]
     public void StartingTheGameDuringPreparationLeavesTheOriginalIntact()
     {
         int checks = 0;
@@ -91,7 +91,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         AssertNoTemporaryFiles();
     }
 
-    [Fact]
+    [WindowsFact]
     public void FailedAtomicReplaceLeavesTheOriginalAndBackupIntact()
     {
         Assert.Throws<IOException>(() => Service(replace: (_, _) => throw new IOException("replace failed"))
@@ -101,7 +101,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         AssertNoTemporaryFiles();
     }
 
-    [Fact]
+    [WindowsFact]
     public void ExternalChangesBeforeCommitAreDetectedRatherThanOverwritten()
     {
         int checks = 0;
@@ -116,7 +116,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         AssertNoTemporaryFiles();
     }
 
-    [Fact]
+    [WindowsFact]
     public void CorruptPresetAndWrongOutputHashAbortBeforeBackup()
     {
         Assert.Throws<InvalidDataException>(() => Service(definition: Definition with { DeltaHash = "wrong" }).Apply(directory.Path));
@@ -126,7 +126,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         AssertNoTemporaryFiles();
     }
 
-    [Fact]
+    [WindowsFact]
     public void TheInterprocessLockRefusesASecondWriter()
     {
         using var held = new FileStream(directory.File(".rsmods-vsync.lock"), FileMode.Create,
@@ -136,7 +136,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         Assert.False(File.Exists(Backup));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task SeparateServiceInstancesCannotRaceTheBackup()
     {
         bool Apply()
@@ -151,7 +151,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         AssertNoTemporaryFiles();
     }
 
-    [Fact]
+    [WindowsFact]
     public void RestoreRequiresTheKnownPresetAndAValidBackup()
     {
         File.WriteAllBytes(Cache, Uncapped);
@@ -162,7 +162,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         Assert.Equal(Uncapped, File.ReadAllBytes(Cache));
     }
 
-    [Fact]
+    [WindowsFact]
     public void RestoreNeverOverwritesAnUnknownModifiedCache()
     {
         File.WriteAllBytes(Backup, Stock);
@@ -170,7 +170,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         Assert.Equal(Stock, File.ReadAllBytes(Cache));
     }
 
-    [Fact]
+    [WindowsFact]
     public void ARunningGameAlsoBlocksRestore()
     {
         File.WriteAllBytes(Cache, Uncapped); File.WriteAllBytes(Backup, Stock);
@@ -179,7 +179,7 @@ public sealed class FrameRateCacheServiceTests : IDisposable
         Assert.Equal(Uncapped, File.ReadAllBytes(Cache));
     }
 
-    [Fact]
+    [WindowsFact]
     public void MissingCacheIsReportedWithoutInventingAnAppliedState()
     {
         File.Delete(Cache);
