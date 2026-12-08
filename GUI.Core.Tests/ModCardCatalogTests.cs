@@ -42,6 +42,50 @@ public sealed class ModCardCatalogTests : IDisposable
     }
 
     [Fact]
+    public void EveryManifestSettingIsOnOneCardOnce()
+    {
+        // Left out on purpose: values a bespoke editor owns, buttons that only said where to go, support-only values.
+        var skipped = new HashSet<string>(["TwitchSettings", "MidiCustomEditor", "GuitarSpeakCustomEditor"], StringComparer.OrdinalIgnoreCase);
+        var expected = new ManifestService().AllSettings
+            .Where(d => d.Mod is not null && string.IsNullOrEmpty(d.EditedBy) && !skipped.Contains(d.Key) && !ModPresentation.HiddenSettings.Contains(d.Key))
+            .Select(d => d.Key)
+            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var shown = _cards
+            .SelectMany(c => c.Entries)
+            .SelectMany(e => e.Values.Select(v => v.Key).Concat(e.Keybinds.Select(k => k.Key)).Concat(e.Toggle is { } t ? [t.Key] : []))
+            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        Assert.Equal(expected, shown);
+    }
+
+    [Fact]
+    public void FpsCounterIsOneOnScreenCardWhoseOptionsFollowItsSwitch()
+    {
+        ModCard fps = Card("FpsCounterMod");
+        Assert.False(fps.HasOwnPage);
+        Assert.Equal("On-Screen Info", fps.Category);
+
+        ModCardEntry counter = Entry("FpsCounterMod", "FpsCounterEnabled");
+        var frameTime = counter.Values.Single(v => v.Key == "FpsCounterFrameTime");
+        var longest = counter.Values.Single(v => v.Key == "FpsCounterLongestFrame");
+
+        counter.IsOn = false;
+        Assert.False(frameTime.IsEnabled);
+        Assert.False(longest.IsEnabled);
+
+        counter.IsOn = true;
+        Assert.True(frameTime.IsEnabled);
+        Assert.True(longest.IsEnabled);
+
+        // Boot time and uptime work without the counter, so they are switches of their own.
+        Assert.True(Entry("FpsCounterMod", "FpsCounterBootTime").CanSwitch);
+        Assert.True(Entry("FpsCounterMod", "FpsCounterUptime").CanSwitch);
+    }
+
+    [Fact]
     public void RiffRepeaterIsOneCardWithItsEntriesInOrder()
     {
         ModCard rr = Card("RiffRepeaterMod");

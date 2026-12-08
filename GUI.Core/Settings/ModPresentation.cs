@@ -46,15 +46,19 @@ public static class ModPresentation
         new("SongAccuracyMod", "On-Screen Info", 3, ModPage.Mods, 0),
         new("ShowSongTimerMod", "On-Screen Info", 3, ModPage.Mods, 0),
         new("ShowCurrentNoteMod", "On-Screen Info", 3, ModPage.Mods, 0),
+        new("FpsCounterMod", "On-Screen Info", 3, ModPage.Mods, 0),
         new("SettingsMenuMod", "Game & Window", 7, ModPage.Mods, 0),
         new("LaunchOnExternalMonitorMod", "Game & Window", 7, ModPage.Mods, 0),
         new("UltrafastLoadMod", "Game & Window", 7, ModPage.Mods, 0),
         new("TwoRTCBypassMod", "Game & Window", 7, ModPage.Mods, 0),
+        new("UpdateNoticeMod", "Game & Window", 7, ModPage.Mods, 0),
         new("VolumeDisplayMod", "Audio", 4, ModPage.Audio, 0),
         new("SongPreviewsMod", "Audio", 4, ModPage.Audio, 1),
         new("MicrophoneVolumeOverrideMod", "Audio", 4, ModPage.Audio, 2),
         new("AlternativeSampleRateMod", "Audio", 4, ModPage.Audio, 3),
         new("AllowAudioInBackgroundMod", "Audio", 4, ModPage.Audio, 4),
+        new("InputGainMod", "Audio", 4, ModPage.Audio, 5),
+        new("CalibrationMod", "Audio", 4, ModPage.Audio, 6),
         new("MidiMod", "MIDI", 5, ModPage.Midi, 0),
         new("ProfileAutoLoadMod", "Library & profile", 6, ModPage.Library, 0),
         new("UplayLoginMod", "Library & profile", 6, ModPage.Library, 1),
@@ -62,6 +66,7 @@ public static class ModPresentation
         new("SongDatesMod", "Library & profile", 6, ModPage.Library, 3),
         new("EnumerationMod", "Library & profile", 6, ModPage.Library, 4),
         new("ScreenShotScoresMod", "Library & profile", 6, ModPage.Library, 5),
+        new("SongSourceAuthorGroupsMod", "Library & profile", 6, ModPage.Library, 6),
         new("ExtendedRangeMod", "Appearance", 8, ModPage.Appearance, 0),
         new("CustomHighwayColorsMod", "Appearance", 8, ModPage.Appearance, 1),
         new("RainbowNotesMod", "Appearance", 8, ModPage.Appearance, 2),
@@ -152,6 +157,7 @@ public static class ModPresentation
         ["SongDatesMod"] = "Release Dates for Songs",
         ["UplayLoginMod"] = "Uplay Login",
         ["ProfileAutoLoadMod"] = "Load Profile Automatically",
+        ["FpsCounterMod"] = "FPS Counter",
     };
 
     public static readonly IReadOnlyDictionary<string, string> ModDescriptions = new Dictionary<string, string>
@@ -192,6 +198,11 @@ public static class ModPresentation
         ["SongDatesMod"] = "Gives songs without a release date one, for the song list's Date Released sort.",
         ["UplayLoginMod"] = "Skips the Uplay sign-in at startup, which no longer works.",
         ["ProfileAutoLoadMod"] = "Loads your profile at startup without the profile screen.",
+        ["FpsCounterMod"] = "Shows frame rate, boot time or time since launch in a screen corner.",
+        ["UpdateNoticeMod"] = "Shows a notice in the main menu when a newer RSMods or RS_ASIO release is out.",
+        ["SongSourceAuthorGroupsMod"] = "Groups custom songs by their package author in the SOURCE sort. Takes effect after a game restart.",
+        ["InputGainMod"] = "Restores the default input gain at startup if calibration stored the maximum.",
+        ["CalibrationMod"] = "Steers input gain from the live detector level and saves a measured noise floor.",
     };
 
     /// <summary>Names and one-line descriptions of the entries inside a multi-entry card.</summary>
