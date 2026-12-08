@@ -92,7 +92,6 @@
                                 </StackPanel>
                             </Button>
                         </Grid>
-                        <TextBlock Classes="muted" FontSize="11" HorizontalAlignment="Center" Text="{Binding VersionText}" />
                     </StackPanel>
                 </Border>
 
@@ -135,10 +134,7 @@
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowHotkeysCommand}" AutomationProperties.Name="Hotkeys"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Hotkeys}">
-                            <StackPanel Spacing="1">
-                                <TextBlock Text="Hotkeys" />
-                                <TextBlock Classes="navsub" Text="in Mod Settings" />
-                            </StackPanel>
+                            <TextBlock Text="Hotkeys" />
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowGuitarSpeakCommand}" AutomationProperties.Name="Guitar Speak"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=GuitarSpeak}">

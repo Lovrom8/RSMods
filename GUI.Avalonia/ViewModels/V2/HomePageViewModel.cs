@@ -284,7 +284,7 @@ internal sealed partial class HomePageViewModel : ObservableObject
 
         // Current and longest streak are one row when they are the same number.
         var weeks = s.ConsecutiveWeeks is not null && s.ConsecutiveWeeks == s.MaxConsecutiveWeeks
-            ? new List<StatRowViewModel> { new("Current streak is your longest", Plain(s.ConsecutiveWeeks)) }
+            ? new List<StatRowViewModel> { new("Week streak (your longest)", Plain(s.ConsecutiveWeeks)) }
             : [new("Current week streak", Plain(s.ConsecutiveWeeks)), new("Longest week streak", Plain(s.MaxConsecutiveWeeks))];
         StreakRows =
         [
