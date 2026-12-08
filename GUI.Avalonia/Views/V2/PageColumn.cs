@@ -5,8 +5,8 @@ namespace RSMods.Views.V2;
 
 /// <summary>
 /// The one container every v2 page sits in: its content is as wide as the window allows up to
-/// <see cref="ContentMaxWidth"/> and stays at the left edge, so a wide window leaves empty space on the right
-/// instead of stretching rows or centring the page.
+/// <see cref="ContentMaxWidth"/> and is centred horizontally, so a wide window splits the empty space evenly
+/// left and right instead of stretching rows.
 /// </summary>
 internal sealed class PageColumn : Decorator
 {
@@ -26,7 +26,7 @@ internal sealed class PageColumn : Decorator
         if (Child is null)
             return default;
         Child.Measure(new Size(System.Math.Min(availableSize.Width, ContentMaxWidth), availableSize.Height));
-        double width = double.IsInfinity(availableSize.Width) ? Child.DesiredSize.Width : System.Math.Min(availableSize.Width, ContentMaxWidth);
+        double width = double.IsInfinity(availableSize.Width) ? Child.DesiredSize.Width : availableSize.Width;
         return new Size(width, Child.DesiredSize.Height);
     }
 
@@ -34,7 +34,8 @@ internal sealed class PageColumn : Decorator
     {
         if (Child is null)
             return finalSize;
-        Child.Arrange(new Rect(0, 0, System.Math.Min(finalSize.Width, ContentMaxWidth), finalSize.Height));
+        double width = System.Math.Min(finalSize.Width, ContentMaxWidth);
+        Child.Arrange(new Rect((finalSize.Width - width) / 2, 0, width, finalSize.Height));
         return finalSize;
     }
 }
