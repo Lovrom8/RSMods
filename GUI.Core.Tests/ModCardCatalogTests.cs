@@ -69,20 +69,14 @@ public sealed class ModCardCatalogTests : IDisposable
         Assert.Equal("On-Screen Info", fps.Category);
 
         ModCardEntry counter = Entry("FpsCounterMod", "FpsCounterEnabled");
-        var frameTime = counter.Values.Single(v => v.Key == "FpsCounterFrameTime");
-        var longest = counter.Values.Single(v => v.Key == "FpsCounterLongestFrame");
+        string[] readouts = ["FpsCounterFrameTime", "FpsCounterLongestFrame", "FpsCounterBootTime", "FpsCounterUptime"];
+        var values = readouts.Select(key => counter.Values.Single(v => v.Key == key)).ToList();
 
         counter.IsOn = false;
-        Assert.False(frameTime.IsEnabled);
-        Assert.False(longest.IsEnabled);
+        Assert.All(values, v => Assert.False(v.IsEnabled));
 
         counter.IsOn = true;
-        Assert.True(frameTime.IsEnabled);
-        Assert.True(longest.IsEnabled);
-
-        // Boot time and uptime work without the counter, so they are switches of their own.
-        Assert.True(Entry("FpsCounterMod", "FpsCounterBootTime").CanSwitch);
-        Assert.True(Entry("FpsCounterMod", "FpsCounterUptime").CanSwitch);
+        Assert.All(values, v => Assert.True(v.IsEnabled));
     }
 
     [Fact]
