@@ -89,7 +89,7 @@
     </UserControl.DataTemplates>
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Classes="page" MaxWidth="940">
+        <v2:PageColumn ContentMaxWidth="1004"><StackPanel Classes="v2page">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="4">
                     <TextBlock Classes="pagetitle" Text="Library &amp; profile" />
@@ -106,5 +106,6 @@
                 </ItemsControl.ItemsPanel>
             </ItemsControl>
         </StackPanel>
+        </v2:PageColumn>
     </ScrollViewer>
 </UserControl>

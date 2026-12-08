@@ -37,6 +37,24 @@
         <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
     </Style>
 
+    <!-- The content of a v2 page, inside PageColumn: the same gutters on every page. -->
+    <Style Selector="StackPanel.v2page">
+        <Setter Property="Margin" Value="32,28" />
+        <Setter Property="Spacing" Value="18" />
+    </Style>
+
+    <!-- Home's statistics: the stats column and the chart column side by side; below the width both need they stack. -->
+    <Style Selector="Grid.statsgrid > StackPanel.statsaside">
+        <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <Style Selector="Grid.statsgrid.narrow > StackPanel.statsaside">
+        <Setter Property="Grid.Column" Value="0" />
+        <Setter Property="Grid.Row" Value="1" />
+        <Setter Property="Margin" Value="0,24,0,0" />
+        <Setter Property="MaxWidth" Value="280" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
     <Style Selector="TextBlock.pagetitle">
         <Setter Property="FontSize" Value="30" />
         <Setter Property="FontWeight" Value="SemiBold" />

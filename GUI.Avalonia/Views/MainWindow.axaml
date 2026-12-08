@@ -11,7 +11,7 @@
     Width="1360"
     Height="860"
     MinWidth="1000"
-    MinHeight="600"
+    MinHeight="680"
     FontFamily="{StaticResource OutfitFont}"
     WindowStartupLocation="CenterScreen">
 

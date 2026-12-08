@@ -44,7 +44,7 @@
     </UserControl.DataTemplates>
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Classes="page" Spacing="0" MaxWidth="1100" HorizontalAlignment="Stretch">
+        <v2:PageColumn ContentMaxWidth="1164"><StackPanel Classes="v2page" Spacing="0">
             <TabControl Classes="home" SelectedIndex="{Binding SelectedTabIndex}" AutomationProperties.Name="Home">
 
                 <!-- ============================ Statistics ============================ -->
@@ -72,9 +72,9 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <Grid ColumnDefinitions="*,280" ColumnSpacing="20" IsVisible="{Binding IsReady}">
+                        <Grid x:Name="StatsGrid" Classes="statsgrid" ColumnDefinitions="560,280" RowDefinitions="Auto,Auto" ColumnSpacing="20" HorizontalAlignment="Left" IsVisible="{Binding IsReady}">
                             <!-- Left: the profile picker and the counters. -->
-                            <StackPanel MaxWidth="560" HorizontalAlignment="Left" Spacing="0">
+                            <StackPanel Width="560" HorizontalAlignment="Left" Spacing="0">
                                 <TextBlock Classes="muted" Text="{Binding BuildSummary}" />
                                 <StackPanel Margin="0,8,0,0" Orientation="Horizontal" Spacing="10">
                                     <TextBlock Classes="fieldlabel" Text="Statistics from" />
@@ -108,7 +108,7 @@
                             </StackPanel>
 
                             <!-- Right: the chart, path tabs and the library summaries. -->
-                            <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Top">
+                            <StackPanel Classes="statsaside" Spacing="12" VerticalAlignment="Top">
                                 <StackPanel Spacing="8">
                                     <TextBlock Classes="cardtitle" FontSize="17" Text="Playing activity chart" />
                                     <v2:ActivityChart x:Name="Chart" HorizontalAlignment="Center"
@@ -220,6 +220,6 @@
                     <ItemsControl Margin="0,14,0,0" MaxWidth="760" HorizontalAlignment="Left" ItemsSource="{Binding Readiness}" />
                 </TabItem>
             </TabControl>
-        </StackPanel>
+        </StackPanel></v2:PageColumn>
     </ScrollViewer>
 </UserControl>

@@ -54,7 +54,7 @@
     </UserControl.DataTemplates>
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Classes="page" MaxWidth="940">
+        <v2:PageColumn ContentMaxWidth="1004"><StackPanel Classes="v2page">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -103,5 +103,6 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </StackPanel>
+        </v2:PageColumn>
     </ScrollViewer>
 </UserControl>
