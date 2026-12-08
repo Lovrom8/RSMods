@@ -208,6 +208,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
                 ShowLibrary();
                 break;
             case NavigationTarget.Hotkeys:
+                if (parameter is string filter)
+                    _hotkeys.Query = filter;
                 ShowHotkeys();
                 break;
             case NavigationTarget.ModSettings:

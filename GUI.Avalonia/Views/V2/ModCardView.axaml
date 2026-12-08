@@ -37,8 +37,13 @@
                     IsChecked="{Binding Card.IsOn}" />
             </Grid>
 
-            <!-- A mod set up on its own page: the note says what's missing, the link goes there. -->
-            <TextBlock Classes="needskey" IsVisible="{Binding ShowNeedsKeyNote}" Text="Needs a key to work. Set it on its page." />
+            <!-- A mod set up on its own page: what is missing, with the key buttons, and where it is set up. -->
+            <WrapPanel IsVisible="{Binding ShowNeedsKeyNote}" ItemSpacing="8" LineSpacing="6">
+                <TextBlock Classes="needskey" Text="Needs a key to work." />
+                <Button Classes="link" IsVisible="{Binding NeedKeyRow.HasSuggestedKey}" Content="{Binding NeedKeyRow.SuggestedKeyText}" Command="{Binding NeedKeyRow.UseSuggestedKeyCommand}" />
+                <Button Classes="link" Content="Choose key" Command="{Binding ChooseKeyCommand}" />
+            </WrapPanel>
+            <TextBlock Classes="muted" IsVisible="{Binding ShowSetUpNote}" Text="{Binding SetUpNote}" />
 
             <!-- Each entry: switch, values, keys, in that order. -->
             <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding IsFull}">

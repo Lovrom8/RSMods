@@ -16,11 +16,12 @@ namespace RSMods.ViewModels;
 /// <summary>
 /// A mod card on a v2 page. In full mode it shows the card's switch, then each entry's switch, values and keys;
 /// on the Mods list, a mod set up on its own page shows only its switch (when it has one plain switch), its
-/// needs-a-key note and an Open link.
+/// needs-a-key note with the Use and Choose key buttons, and where it is set up (a link for a redesigned page).
 /// </summary>
 internal sealed partial class ModCardViewModel : ObservableObject
 {
     private readonly INavigationService _navigation;
+    private readonly IReadOnlyList<ModEntryRowViewModel> _keyRows;
 
     public ModCardViewModel(ModCard card, bool isFull, ModCardSource source, INavigationService navigation,
         IReadOnlySet<string>? hiddenValues = null)
@@ -32,6 +33,9 @@ internal sealed partial class ModCardViewModel : ObservableObject
         Rows = isFull
             ? card.Entries.Select(e => new ModEntryRowViewModel(e, ShowsHeader(card, e), source, hiddenValues)).ToList()
             : [];
+
+        // The list card has no key rows of its own; these carry the note and the Use and Choose buttons.
+        _keyRows = isFull ? [] : card.Entries.Where(e => e.HasKeybinds).Select(e => new ModEntryRowViewModel(e, false, source, null)).ToList();
 
         card.PropertyChanged += OnCardChanged;
     }
@@ -49,16 +53,23 @@ internal sealed partial class ModCardViewModel : ObservableObject
 
     public bool ShowSwitch => IsFull ? Card.HasSwitch : Card.ShowsSwitchOnList;
 
-    /// <summary>The Mods list card's note: the details are on the mod's own page.</summary>
+    /// <summary>The Mods list card's note and its Use and Choose key buttons, for the entry that waits for a key.</summary>
     public bool ShowNeedsKeyNote => !IsFull && Card.NeedsKey;
 
-    public bool ShowOpen => !IsFull && Card.HasOwnPage;
+    public ModEntryRowViewModel? NeedKeyRow => _keyRows.FirstOrDefault(r => r.NeedsKey);
 
-    public string OpenLabel => OpensModSettings ? "Open in Mod Settings" : "Open " + ModPresentation.PageName(Card.Placement.Page);
+    /// <summary>Opens the Hotkeys page on this mod's keys.</summary>
+    [RelayCommand]
+    private Task ChooseKeyAsync() => _navigation.NavigateToAsync(NavigationTarget.Hotkeys, Card.Name);
 
-    // Audio, MIDI and Guitar Speak aren't redesigned yet, and the Appearance page (Custom Colors) holds the color
-    // editors only: their switches and values are in the classic Mod Settings list.
-    private bool OpensModSettings => OpensModSettingsFor(Card);
+    /// <summary>Only a page of the new design is linked; the others are named, so nothing leads to a classic screen.</summary>
+    public bool ShowOpen => !IsFull && Card.Placement.Page == ModPage.Library;
+
+    public string OpenLabel => "Open " + ModPresentation.PageName(Card.Placement.Page);
+
+    public bool ShowSetUpNote => !IsFull && Card.HasOwnPage && Card.Placement.Page != ModPage.Library;
+
+    public string SetUpNote => "Set up on the " + ModPresentation.PageName(Card.Placement.Page) + " page.";
 
     private static bool OpensModSettingsFor(ModCard card) => card.Placement.Page switch
     {
@@ -109,7 +120,10 @@ internal sealed partial class ModCardViewModel : ObservableObject
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ModCard.NeedsKey))
+        {
             OnPropertyChanged(nameof(ShowNeedsKeyNote));
+            OnPropertyChanged(nameof(NeedKeyRow));
+        }
     }
 }
 
