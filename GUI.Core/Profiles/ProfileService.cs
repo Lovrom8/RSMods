@@ -58,6 +58,65 @@ namespace RSMods
         }
 
         /// <summary>
+        /// The profile the game boots into next time, by the order the DLL uses: with Load Profile Automatically on, the
+        /// named profile, then the remembered id; else the latest <c>LastModified</c> in LocalProfiles.json (the first
+        /// of equals). Null when nothing records use. Read only.
+        /// </summary>
+        public string ChooseDefaultProfile(bool autoLoad, string profileToLoad, string rememberedId)
+        {
+            try
+            {
+                string path = Path.Combine(_getSaveDirectory(), "LocalProfiles.json");
+                JObject localProfiles = JObject.Parse(ProfileCodec.Decode(path).Json);
+                var entries = new List<(string Name, string Id, double Modified)>();
+                foreach (JToken profile in localProfiles.SelectToken("Profiles"))
+                {
+                    double modified = profile["LastModified"]?.Type is JTokenType.Float or JTokenType.Integer
+                        ? profile["LastModified"].Value<double>() : 0;
+                    entries.Add((profile["PlayerName"]?.ToString(), profile["UniqueID"]?.ToString(), modified));
+                }
+
+                return ChooseDefaultProfile(entries, autoLoad, profileToLoad, rememberedId);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        internal static string ChooseDefaultProfile(IReadOnlyList<(string Name, string Id, double Modified)> entries,
+            bool autoLoad, string profileToLoad, string rememberedId)
+        {
+            if (autoLoad)
+            {
+                foreach (var entry in entries)
+                {
+                    if (!string.IsNullOrEmpty(profileToLoad) && string.Equals(entry.Name, profileToLoad, StringComparison.OrdinalIgnoreCase))
+                        return entry.Name;
+                }
+
+                foreach (var entry in entries)
+                {
+                    if (!string.IsNullOrEmpty(rememberedId) && string.Equals(entry.Id, rememberedId, StringComparison.OrdinalIgnoreCase))
+                        return entry.Name;
+                }
+            }
+
+            string latest = null;
+            double best = 0;
+            foreach (var entry in entries)
+            {
+                if (!string.IsNullOrEmpty(entry.Name) && double.IsFinite(entry.Modified) && entry.Modified > best)
+                {
+                    best = entry.Modified;
+                    latest = entry.Name;
+                }
+            }
+
+            return latest;
+        }
+
+        /// <summary>
         /// Reads a profile's statistics without selecting it: the active profile and every file stay as they are.
         /// See <see cref="ProfileStatisticsReader.Read"/> for <paramref name="arrangementPaths"/>.
         /// </summary>

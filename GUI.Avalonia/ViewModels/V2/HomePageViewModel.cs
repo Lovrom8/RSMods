@@ -172,38 +172,22 @@ internal sealed partial class HomePageViewModel : ObservableObject
             return;
         }
 
-        string pick = DefaultProfile(names);
+        string pick = SelectedProfile is { } picked && names.Contains(picked) ? picked : DefaultProfile(names);
         if (pick == SelectedProfile)
             await LoadStatisticsAsync(pick, showLoading: true);
         else
             SelectedProfile = pick;
     }
 
-    // The profile Load Profile Automatically picks, else the first.
+    // The profile the game boots into next, else the first.
     private string DefaultProfile(IReadOnlyList<string> names)
     {
         SettingsCoordinator coordinator = _source.ModSettings.Coordinator;
+        bool autoLoad = coordinator.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")?.Value ?? false;
         string wanted = coordinator.Find<StringSettingFieldViewModel>("ProfileToLoad")?.Value ?? string.Empty;
-        if (names.Contains(wanted))
-            return wanted;
-
         string lastId = coordinator.Find<StringSettingFieldViewModel>("AutoProfile")?.Value ?? string.Empty;
-        if (lastId.Length > 0)
-        {
-            try
-            {
-                string? last = _profiles.GetAvailableProfiles()
-                    .FirstOrDefault(p => string.Equals(p.Value, lastId, StringComparison.OrdinalIgnoreCase)).Key;
-                if (last is not null && names.Contains(last))
-                    return last;
-            }
-            catch (Exception)
-            {
-                // The first profile does.
-            }
-        }
-
-        return names[0];
+        string? pick = _profiles.ChooseDefaultProfile(autoLoad, wanted, lastId);
+        return pick is not null && names.Contains(pick) ? pick : names[0];
     }
 
     private async Task LoadStatisticsAsync(string profile, bool showLoading)
