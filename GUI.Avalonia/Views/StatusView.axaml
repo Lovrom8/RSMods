@@ -6,10 +6,9 @@
     xmlns:vm="clr-namespace:RSMods.ViewModels"
     x:DataType="vm:StatusViewModel">
 
-    <!-- The page doesn't scroll: the release notes fill what's left and scroll on their own, so there is never a
-         scrolling area inside another. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <Grid Margin="32,28" MaxWidth="{StaticResource PageMaxWidth}" HorizontalAlignment="Stretch"
-          RowDefinitions="Auto,Auto,Auto,*" RowSpacing="18">
+          RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="18">
             <TextBlock Classes="h1" Text="Folders and updates" />
             <TextBlock Grid.Row="1" FontSize="15" TextWrapping="Wrap" Text="{Binding StatusMessage}"
                        IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -52,9 +51,52 @@
                 </StackPanel>
             </Border>
 
+            <!-- RSMods and its peer mods against their latest releases. The sidebar plaque lands here. -->
+            <Border Grid.Row="3" Classes="card" x:DataType="vm:ModUpdatesViewModel" DataContext="{Binding Updates}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="Updates" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <ProgressBar Width="80" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+                            <TextBlock VerticalAlignment="Center" Opacity="0.8" IsVisible="{Binding HasFailures}" Text="Couldn't reach GitHub for some of these." />
+                            <Button Command="{Binding RetryCommand}" Content="Retry" IsVisible="{Binding HasFailures}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="170,*,*,110" ColumnSpacing="12">
+                        <TextBlock Classes="eyebrow" Text="MOD" />
+                        <TextBlock Grid.Column="1" Classes="eyebrow" Text="INSTALLED" />
+                        <TextBlock Grid.Column="2" Classes="eyebrow" Text="LATEST" />
+                        <Border Grid.Column="3" Width="110" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ModUpdateRowViewModel">
+                                <StackPanel>
+                                    <Border Classes="divider" Margin="0,0,0,8" />
+                                    <Grid ColumnDefinitions="170,*,*,110" ColumnSpacing="12" Margin="0,0,0,8"
+                                          AutomationProperties.Name="{Binding AccessibleName}">
+                                        <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding InstalledText}" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding LatestText}" />
+                                            <Border VerticalAlignment="Center" Background="{DynamicResource AccentBrush}" CornerRadius="6" Padding="8,2"
+                                                    IsVisible="{Binding UpdateAvailable}">
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="White" Text="Update available" />
+                                            </Border>
+                                        </StackPanel>
+                                        <Button Grid.Column="3" Width="110" Command="{Binding OpenReleaseCommand}" Content="Release page"
+                                                IsVisible="{Binding HasReleasePage}" AutomationProperties.Name="{Binding Name, StringFormat='Open the {0} release page'}" />
+                                    </Grid>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- What's new: the latest published GitHub release. -->
-            <Border Grid.Row="3" Classes="card">
-                <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+            <Border Grid.Row="4" Classes="card">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12">
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
                             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="What's new" />
@@ -93,7 +135,7 @@
                     <!-- Error / retry -->
                     <StackPanel Grid.Row="2" Spacing="10" IsVisible="{Binding HasReleaseError}">
                         <TextBlock Opacity="0.8" TextWrapping="Wrap" Text="{Binding ReleaseError}" />
-                        <Button HorizontalAlignment="Left" Command="{Binding LoadLatestReleaseCommand}" Content="Retry" />
+                        <Button HorizontalAlignment="Left" Command="{Binding RetryReleaseCommand}" Content="Retry" />
                     </StackPanel>
 
                     <!-- A custom build with no release page of its own -->
@@ -107,9 +149,10 @@
                             Opacity="0.6" FontSize="12"
                             IsVisible="{Binding ReleasePublished, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                             Text="{Binding ReleasePublished, StringFormat='Released {0}'}" />
-                        <md:MarkdownScrollViewer Grid.Row="2" Markdown="{Binding ReleaseNotes}" />
+                        <md:MarkdownScrollViewer Grid.Row="2" MaxHeight="360" Markdown="{Binding ReleaseNotes}" />
                     </Grid>
                 </Grid>
             </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>

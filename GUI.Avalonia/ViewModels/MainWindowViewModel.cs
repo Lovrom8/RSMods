@@ -71,6 +71,18 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         : !_profilesBackedUp ? "Your profiles couldn't be backed up, so editing them stays locked. Turn Backup Profile off and on again to retry."
         : null;
 
+    /// <summary>RSMods and its peer mods against their latest releases; the sidebar plaque shows what is newer.</summary>
+    public ModUpdatesViewModel Updates => _status.Updates;
+
+    /// <summary>The plaque: Folders and updates, scrolled to its updates list and marked like a search result.</summary>
+    [RelayCommand]
+    private async Task ShowUpdatesAsync()
+    {
+        await _navigation.NavigateToAsync(NavigationTarget.Status);
+        if (Viewport is not null)
+            await Viewport.LandAsync([_status.Updates]);
+    }
+
     /// <summary>A mod's setup program; the window is covered while it's open.</summary>
     public SetupAppRunner SetupApp { get; }
 

@@ -92,6 +92,21 @@
                                 </StackPanel>
                             </Button>
                         </Grid>
+                        <!-- Shown only while a tracked item has a newer release; the whole plaque opens its list. -->
+                        <Button Classes="updateplaque" Command="{Binding ShowUpdatesCommand}"
+                                IsVisible="{Binding Updates.HasUpdates}"
+                                AutomationProperties.Name="{Binding Updates.PlaqueAccessibleName}">
+                            <StackPanel Spacing="2">
+                                <TextBlock FontWeight="SemiBold" Text="Update available" />
+                                <ItemsControl ItemsSource="{Binding Updates.PlaqueLines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock FontSize="13" Opacity="0.85" Text="{Binding}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </Border>
 

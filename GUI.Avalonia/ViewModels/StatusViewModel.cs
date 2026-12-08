@@ -20,19 +20,24 @@ namespace RSMods.ViewModels;
 internal sealed partial class StatusViewModel : ObservableObject
 {
     private readonly IDialogService _dialogs;
-    private readonly IGitHubReleaseService _releases;
+    private readonly ModUpdateChecker _checker;
     private readonly IAppEnvironment _environment;
     private readonly AutoSaveService _autoSave;
 
-    public StatusViewModel(IDialogService dialogs, IGitHubReleaseService releases, IAppEnvironment environment, AutoSaveService autoSave)
+    public StatusViewModel(IDialogService dialogs, ModUpdateChecker checker, ModUpdatesViewModel updates, IAppEnvironment environment, AutoSaveService autoSave)
     {
         _dialogs = dialogs;
-        _releases = releases;
+        _checker = checker;
+        Updates = updates;
+        Updates.RetryCommand = RetryReleaseCommand;
         _environment = environment;
         _autoSave = autoSave;
 
         CurrentVersion = AppVersion.Numeric.ToString();
     }
+
+    /// <summary>RSMods and its peer mods against their latest releases.</summary>
+    public ModUpdatesViewModel Updates { get; }
 
     // The installed DLL decides which releases to check, so the fetch waits for the folder startup resolves.
     // Fetched once; failures degrade to a quiet retry link rather than blocking the page.
@@ -195,12 +200,33 @@ internal sealed partial class StatusViewModel : ObservableObject
         StatusMessage = "Save folder updated.";
     }
 
+    // Retry asks GitHub again instead of reusing the failed answer.
     [RelayCommand]
+    private Task RetryReleaseAsync()
+    {
+        _checker.Reset();
+        return LoadLatestReleaseAsync();
+    }
+
     private async Task LoadLatestReleaseAsync()
     {
         if (IsLoadingRelease)
             return;
 
+        // The updates list and this page's release notes share one fetch per repo.
+        Task updatesCheck = Updates.CheckAsync(RocksmithFolder, AppVersion.Numeric);
+        try
+        {
+            await LoadReleaseNotesAsync();
+        }
+        finally
+        {
+            await updatesCheck;
+        }
+    }
+
+    private async Task LoadReleaseNotesAsync()
+    {
         // A custom build is updated from its own releases, or from none: an official release would drop its mods.
         ReleaseSource? source = InstalledBuild.Releases(RocksmithFolder, AppVersion.Numeric);
         if (source is null)
@@ -216,7 +242,7 @@ internal sealed partial class StatusViewModel : ObservableObject
         ReleaseError = null;
         try
         {
-            ReleaseInfo release = await _releases.GetLatestReleaseAsync(source.Repo);
+            ReleaseInfo release = await _checker.GetReleaseAsync(source.Repo);
 
             ReleaseTitle = release.Title;
             ReleaseVersion = release.TagName;
