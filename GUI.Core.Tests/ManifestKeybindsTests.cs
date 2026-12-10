@@ -1,4 +1,5 @@
 #nullable enable
+using System.IO;
 using RSMods.Core.Settings;
 using RSMods.Util;
 
@@ -42,5 +43,24 @@ public sealed class ManifestKeybindsTests
 
         Assert.Equal("VK_F5", ini.GetString("[Keybinds]", "ToggleLoftKey"));
         Assert.Equal("VK_F5", loft.GetKey());
+    }
+
+    [Fact]
+    public void ClearingAKeyWritesAnEmptyValueWithoutRemovingIt()
+    {
+        using var directory = new TemporaryDirectory();
+        string path = directory.File("RSMods.ini");
+        File.WriteAllText(path, "[Keybinds]\nToggleLoftKey=VK_T\n");
+        var ini = new IniManager(path);
+        ini.Load();
+
+        ManifestKeybinds.Mod(new ManifestService(Manifest), ini).Single().SetKey(string.Empty);
+        Assert.True(ini.Save());
+
+        Assert.Contains("ToggleLoftKey=", File.ReadAllLines(path));
+        var reloaded = new IniManager(path);
+        reloaded.Load();
+        Assert.True(reloaded.TryGetString("[Keybinds]", "ToggleLoftKey", out string value));
+        Assert.Equal(string.Empty, value);
     }
 }
