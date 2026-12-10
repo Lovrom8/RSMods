@@ -239,6 +239,7 @@ internal sealed partial class HotkeyRowViewModel : ObservableObject
 {
     private readonly ModCard _card;
     private readonly INavigationService _navigation;
+    private readonly string _defaultKey;
 
     public HotkeyRowViewModel(string id, KeybindRowViewModel key, ModCard card, ModCardEntry entry,
         INavigationService navigation, string defaultKey)
@@ -248,7 +249,10 @@ internal sealed partial class HotkeyRowViewModel : ObservableObject
         _card = card;
         _navigation = navigation;
         Entry = entry;
-        HasNoDefault = string.IsNullOrEmpty(defaultKey);
+        _defaultKey = KeyConversion.VirtualKey(defaultKey);
+        if (string.IsNullOrEmpty(_defaultKey))
+            _defaultKey = defaultKey;
+        HasNoDefault = string.IsNullOrEmpty(_defaultKey);
 
         if (entry.Mode is { } mode)
             mode.PropertyChanged += (_, e) =>
@@ -270,6 +274,8 @@ internal sealed partial class HotkeyRowViewModel : ObservableObject
                     OnPropertyChanged(nameof(ButtonText));
                     OnPropertyChanged(nameof(Warning));
                     OnPropertyChanged(nameof(HasWarning));
+                    OnPropertyChanged(nameof(IsDefault));
+                    ResetToDefaultCommand.NotifyCanExecuteChanged();
                     break;
                 case nameof(KeybindRowViewModel.IsCapturing):
                     // A refusal belongs to one attempt: a new attempt, or giving up, clears it.
@@ -323,7 +329,14 @@ internal sealed partial class HotkeyRowViewModel : ObservableObject
 
     public string ButtonText => IsCapturing ? "Press a key…" : IsBound ? Key.KeyDisplay : "Not set";
 
+    public bool IsDefault => string.Equals(Key.Vkey, _defaultKey, StringComparison.OrdinalIgnoreCase);
+
     public ICommand ClearCommand => Key.ClearCommand;
+
+    [RelayCommand(CanExecute = nameof(CanResetToDefault))]
+    private void ResetToDefault() => Key.Vkey = _defaultKey;
+
+    private bool CanResetToDefault() => !IsDefault;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConflict))]

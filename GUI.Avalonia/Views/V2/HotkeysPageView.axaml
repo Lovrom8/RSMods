@@ -34,7 +34,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:HotkeyRowViewModel">
                                 <StackPanel Spacing="4">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                                         <StackPanel Spacing="1" VerticalAlignment="Center">
                                             <TextBlock Classes="fieldlabel" Text="{Binding Label}" />
                                             <TextBlock Classes="muted" FontSize="12.5" IsVisible="{Binding HasNoDefault}" Text="No key by default" />
@@ -49,6 +49,13 @@
                                             Content="{Binding ButtonText}" />
                                         <Button
                                             Grid.Column="2"
+                                            Classes="link"
+                                            VerticalAlignment="Center"
+                                            Content="Reset to default"
+                                            AutomationProperties.Name="{Binding Label, StringFormat='Reset {0} key to default'}"
+                                            Command="{Binding ResetToDefaultCommand}" />
+                                        <Button
+                                            Grid.Column="3"
                                             Classes="link"
                                             VerticalAlignment="Center"
                                             Content="Clear"
