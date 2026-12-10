@@ -92,10 +92,32 @@ public sealed class HotkeyPageTests : IDisposable
     [InlineData("Insert")]
     [InlineData("Home")]
     [InlineData("Pause")]
+    [InlineData("Backspace")]
+    [InlineData("Left")]
+    [InlineData("Up")]
+    [InlineData("Down")]
+    [InlineData("Right")]
+    [InlineData("OemSemicolon")]
+    [InlineData("SlashQuestionMark")]
     [InlineData("VK_F9")]
     [InlineData("")]
     [InlineData("NotAKey")]
     public void OrdinaryKeysAreNotRefused(string key) => Assert.Null(UnbindableKeys.Refusal(key));
+
+    [Theory]
+    [InlineData("Backspace", "VK_BACK")]
+    [InlineData("Left", "VK_LEFT")]
+    [InlineData("Up", "VK_UP")]
+    [InlineData("Down", "VK_DOWN")]
+    [InlineData("Right", "VK_RIGHT")]
+    public void TextNavigationKeysRemainBindableAndAppearAsGameKeys(string key, string vkey)
+    {
+        Assert.Null(UnbindableKeys.Refusal(key));
+
+        GameKeyUse? use = GameKeys.Find(vkey);
+        Assert.NotNull(use);
+        Assert.False(use!.BlocksHotkey);
+    }
 
     // Avalonia's Key.ToString() for the US symbol keys. Key enum members share values, so some come out as the
     // numbered name (Oem3, Oem4) rather than the descriptive one.
