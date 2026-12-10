@@ -314,6 +314,8 @@ HRESULT APIENTRY D3DHooks::Hook_DIP(IDirect3DDevice9* pDevice, D3DPRIMITIVETYPE 
 
 	// Interceptor Registry Walk
 	DrawContext ctx{ pDevice, current, currentThicc, DrawPath::Indexed, GameState::IsInSong() };
+	ctx.baseVertexIndex = BaseVertexIndex;
+	ctx.minVertexIndex = MinVertexIndex;
 	auto active = Framework::Draw().ActiveSnapshot(DrawPath::Indexed);
 	for (const auto& e : *active) {
 		DrawResult r = Framework::Draw().Intercept(e, ctx);

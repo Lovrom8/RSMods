@@ -61,6 +61,10 @@ namespace Framework {
 		DrawPath path = DrawPath::Indexed;
 		bool inSong = false;
 
+		// Where the draw's vertices start in stream 0 (DrawIndexedPrimitive only; 0 for other paths).
+		int baseVertexIndex = 0;
+		unsigned int minVertexIndex = 0;
+
 		using CrcSource = std::function<std::optional<DWORD>(IDirect3DDevice9*, DWORD stage)>;
 
 		explicit DrawContext(
