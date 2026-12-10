@@ -22,6 +22,7 @@ namespace RSMods.ViewModels;
 internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindOwner
 {
     private readonly ModCardSource _source;
+    private readonly INavigationService _navigation;
     private readonly List<HotkeyRowViewModel> _rows = [];
     private readonly Dictionary<KeybindRowViewModel, HotkeyRowViewModel> _byKey = [];
     private List<HotkeySectionViewModel> _sections = [];
@@ -31,9 +32,10 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
         "Forwards to the game's own fullscreen toggle. This one is built in and can't be changed.");
     private bool _loaded;
 
-    public HotkeysPageViewModel(ModCardSource source)
+    public HotkeysPageViewModel(ModCardSource source, INavigationService navigation)
     {
         _source = source;
+        _navigation = navigation;
     }
 
     public ObservableCollection<HotkeySectionViewModel> Sections { get; } = [];
@@ -84,7 +86,7 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
                 for (int i = 0; i < keys.Count; i++)
                 {
                     string defaultKey = i < entry.Keybinds.Count ? entry.Keybinds[i].Default : string.Empty;
-                    var row = new HotkeyRowViewModel(_rows.Count.ToString(), keys[i], card.Name, defaultKey);
+                    var row = new HotkeyRowViewModel(_rows.Count.ToString(), keys[i], card, entry, _navigation, defaultKey);
                     row.Key.PropertyChanged += OnKeyChanged;
                     rows.Add(row);
                     _rows.Add(row);
@@ -235,14 +237,28 @@ internal sealed class FixedHotkeyViewModel(string name, string keyText, string d
 /// </summary>
 internal sealed partial class HotkeyRowViewModel : ObservableObject
 {
-    private readonly string _cardName;
+    private readonly ModCard _card;
+    private readonly INavigationService _navigation;
 
-    public HotkeyRowViewModel(string id, KeybindRowViewModel key, string cardName, string defaultKey)
+    public HotkeyRowViewModel(string id, KeybindRowViewModel key, ModCard card, ModCardEntry entry,
+        INavigationService navigation, string defaultKey)
     {
         Id = id;
         Key = key;
-        _cardName = cardName;
+        _card = card;
+        _navigation = navigation;
+        Entry = entry;
         HasNoDefault = string.IsNullOrEmpty(defaultKey);
+
+        if (entry.Mode is { } mode)
+            mode.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(EnumSettingFieldViewModel.SelectedValue))
+                {
+                    OnPropertyChanged(nameof(InactiveModeReason));
+                    OnPropertyChanged(nameof(HasInactiveMode));
+                }
+            };
 
         key.PropertyChanged += (_, e) =>
         {
@@ -273,11 +289,30 @@ internal sealed partial class HotkeyRowViewModel : ObservableObject
     public string Label => Key.DisplayName;
 
     /// <summary>The mod the command belongs to.</summary>
-    public string CardName => _cardName;
+    public string CardName => _card.Name;
+
+    public ModCardEntry Entry { get; }
 
     /// <summary>"Start Loop (Riff Repeater)", for naming this command next to another.</summary>
     public string FullName =>
-        string.Equals(Label, _cardName, StringComparison.OrdinalIgnoreCase) ? Label : $"{Label} ({_cardName})";
+        string.Equals(Label, _card.Name, StringComparison.OrdinalIgnoreCase) ? Label : $"{Label} ({_card.Name})";
+
+    public string? InactiveModeReason
+    {
+        get
+        {
+            if (Entry.Mode is not { SelectedValue: { } mode } ||
+                string.Equals(mode, "manual", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            return $"{_card.Name} is set to {ModPresentation.ChoiceLabel(mode)}. Set it to On key to use this key.";
+        }
+    }
+
+    public bool HasInactiveMode => InactiveModeReason is not null;
+
+    [RelayCommand]
+    private Task OpenModAsync() => _navigation.NavigateToAsync(NavigationTarget.Mods, _card);
 
     /// <summary>The DLL ships this command with no key.</summary>
     public bool HasNoDefault { get; }

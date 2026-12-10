@@ -57,6 +57,10 @@
                                     </Grid>
                                     <TextBlock Classes="needskey" IsVisible="{Binding HasWarning}" Text="{Binding Warning}" />
                                     <TextBlock Classes="needskey" IsVisible="{Binding HasConflict}" Text="{Binding Conflict}" />
+                                    <WrapPanel IsVisible="{Binding HasInactiveMode}" ItemSpacing="8" LineSpacing="4">
+                                        <TextBlock Classes="needskey" Text="{Binding InactiveModeReason}" />
+                                        <Button Classes="link" Content="Open mod" Command="{Binding OpenModCommand}" />
+                                    </WrapPanel>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -96,7 +100,7 @@
                         <TextBlock Classes="pagetitle" Text="Hotkeys" />
                         <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
                     </StackPanel>
-                    <TextBlock Classes="muted" Text="Click a key, then press the new one. Clear leaves a command without a key. Changes save as you make them." />
+                    <TextBlock Classes="muted" Text="Click a key, then press the new one. Clear leaves a command without a key. Changes take effect as you make them." />
                 </StackPanel>
                 <TextBox
                     Grid.Column="1"
