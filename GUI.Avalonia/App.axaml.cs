@@ -35,9 +35,11 @@ public sealed class App : Application
             services.AddSingleton<IManifestService, ManifestService>();
             services.AddSingleton<IChoicesProvider, AvaloniaChoicesProvider>();
             services.AddSingleton<SettingsCoordinator>();
+            services.AddSingleton<ChangeTracker>();
             services.AddSingleton<SettingsService>();
             services.AddSingleton<GameSettingsReceiver>();
             services.AddSingleton<AutoSaveService>();
+            services.AddSingleton<ChangeSessionViewModel>();
             services.AddSingleton<SetupAppRunner>();
             services.AddSingleton<RocksmithSettingsService>();
             services.AddSingleton<AsioSettingsService>();

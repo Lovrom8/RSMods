@@ -21,14 +21,16 @@ namespace RSMods.ViewModels;
 internal sealed partial class ModCardViewModel : ObservableObject
 {
     private readonly INavigationService _navigation;
+    private readonly ChangeTracker _changes;
     private readonly IReadOnlyList<ModEntryRowViewModel> _keyRows;
 
     public ModCardViewModel(ModCard card, bool isFull, ModCardSource source, INavigationService navigation,
-        IReadOnlySet<string>? hiddenValues = null)
+        ChangeTracker changes, IReadOnlySet<string>? hiddenValues = null)
     {
         Card = card;
         IsFull = isFull;
         _navigation = navigation;
+        _changes = changes;
 
         Rows = isFull
             ? card.Entries.Select(e => new ModEntryRowViewModel(e, ShowsHeader(card, e), source, hiddenValues)).ToList()
@@ -37,7 +39,83 @@ internal sealed partial class ModCardViewModel : ObservableObject
         // The list card has no key rows of its own; these carry the note and the Use and Choose buttons.
         _keyRows = isFull ? [] : card.Entries.Where(e => e.HasKeybinds).Select(e => new ModEntryRowViewModel(e, false, source, null)).ToList();
 
+        var fields = card.Entries.Select(e => e.Toggle).OfType<SettingFieldViewModel>().ToList();
+        if (isFull)
+            fields.AddRange(card.Entries
+                .SelectMany(e => e.Source.Fields.Append(e.Source.Root))
+                .Where(f => !ModPresentation.HiddenSettings.Contains(f.Key)));
+
+        foreach (SettingFieldViewModel field in fields.Distinct())
+            TrackField(field);
+
+        if (isFull)
+        {
+            foreach (KeybindRowViewModel key in Rows.SelectMany(r => r.Keys).Distinct())
+                TrackKey(key);
+        }
+
         card.PropertyChanged += OnCardChanged;
+    }
+
+    private void TrackField(SettingFieldViewModel field)
+    {
+        if (field is not (BoolSettingFieldViewModel or NumericSettingFieldViewModel or
+            StringSettingFieldViewModel or EnumSettingFieldViewModel))
+            return;
+
+        object? previous = FieldValue(field);
+        field.ValueChanged += (_, _) =>
+        {
+            object? current = FieldValue(field);
+            if (Equals(current, previous))
+                return;
+
+            object? undoValue = previous;
+            previous = current;
+            _changes.Record(() => SetFieldValue(field, undoValue));
+        };
+    }
+
+    private void TrackKey(KeybindRowViewModel key)
+    {
+        string previous = key.Vkey;
+        key.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(KeybindRowViewModel.Vkey) || key.Vkey == previous)
+                return;
+
+            string undoValue = previous;
+            previous = key.Vkey;
+            _changes.Record(() => key.Vkey = undoValue);
+        };
+    }
+
+    private static object? FieldValue(SettingFieldViewModel field) => field switch
+    {
+        BoolSettingFieldViewModel value => value.Value,
+        NumericSettingFieldViewModel value => value.Value,
+        StringSettingFieldViewModel value => value.Value,
+        EnumSettingFieldViewModel value => value.SelectedValue,
+        _ => null,
+    };
+
+    private static void SetFieldValue(SettingFieldViewModel field, object? value)
+    {
+        switch (field)
+        {
+            case BoolSettingFieldViewModel boolean:
+                boolean.Value = (bool)value!;
+                break;
+            case NumericSettingFieldViewModel number:
+                number.Value = (decimal)value!;
+                break;
+            case StringSettingFieldViewModel text:
+                text.Value = (string)value!;
+                break;
+            case EnumSettingFieldViewModel choice:
+                choice.SelectedValue = (string?)value;
+                break;
+        }
     }
 
     public ModCard Card { get; }

@@ -61,7 +61,7 @@
                         <TextBlock Classes="pagetitle" Text="Mods" />
                         <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
                     </StackPanel>
-                    <TextBlock Classes="muted" Text="Every mod on one page. The switch is the mod's state; changes save as you make them." />
+                    <TextBlock Classes="muted" Text="Every mod on one page. The switch is the mod's state." />
                 </StackPanel>
                 <TextBox
                     Grid.Column="1"
@@ -90,6 +90,7 @@
                         IsChecked="{Binding ModsLoaded}" />
                 </Grid>
             </Border>
+            <v2:ChangeSessionView DataContext="{Binding ChangeSession}" />
 
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="Sort" />

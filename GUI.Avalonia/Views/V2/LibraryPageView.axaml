@@ -98,6 +98,8 @@
                 <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Bottom" FontSize="12" Text="{Binding StatusMessage}" />
             </Grid>
 
+            <v2:ChangeSessionView DataContext="{Binding ChangeSession}" />
+
             <ItemsControl ItemsSource="{Binding Items}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>

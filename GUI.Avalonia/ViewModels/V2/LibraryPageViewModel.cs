@@ -29,17 +29,21 @@ internal sealed partial class LibraryPageViewModel : ObservableObject, IKeybindO
     private readonly ProfileService _profiles;
     private readonly SettingsService _settings;
     private readonly DebouncedSaver _saver;
+    private readonly ChangeSessionViewModel _changeSession;
     private bool _loaded;
 
     public LibraryPageViewModel(ModCardSource source, INavigationService navigation, ProfileService profiles,
-        SettingsService settings, AutoSaveService autoSave)
+        SettingsService settings, AutoSaveService autoSave, ChangeSessionViewModel changeSession)
     {
         _source = source;
         _navigation = navigation;
         _profiles = profiles;
         _settings = settings;
+        _changeSession = changeSession;
         _saver = autoSave.Create(SaveBackupCountAsync, ex => StatusMessage = $"Couldn't save: {ex.Message}");
     }
+
+    public ChangeSessionViewModel ChangeSession => _changeSession;
 
     /// <summary>The page's cards in order; the Fast Profile Load/Save card follows the backups card.</summary>
     public List<object> Items { get; } = [];
@@ -58,7 +62,8 @@ internal sealed partial class LibraryPageViewModel : ObservableObject, IKeybindO
         SettingsCoordinator coordinator = _source.ModSettings.Coordinator;
         foreach (ModCard card in _source.Cards.Where(c => c.Placement.Page == ModPage.Library).OrderBy(c => c.Placement.PageOrder))
         {
-            var vm = new ModCardViewModel(card, isFull: true, _source, _navigation, OwnControls);
+            var vm = new ModCardViewModel(card, isFull: true, _source, _navigation,
+                _changeSession.Tracker, OwnControls);
             Items.Add(vm);
 
             if (card.ModId == "ProfileAutoLoadMod")
@@ -90,11 +95,8 @@ internal sealed partial class LibraryPageViewModel : ObservableObject, IKeybindO
         set
         {
             int count = Clamp((int)value);
-            if (count == _numberOfBackups || count == 0)
-                return;
-            _numberOfBackups = count;
-            OnPropertyChanged();
-            _saver.Request();
+            if (count != 0)
+                SetBackupCount(count);
         }
     }
 
@@ -105,10 +107,7 @@ internal sealed partial class LibraryPageViewModel : ObservableObject, IKeybindO
         {
             if (value == KeepEveryBackup)
                 return;
-            _numberOfBackups = value ? 0 : RsModsLimits.NumberOfBackupsDefault;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(NumberOfBackups));
-            _saver.Request();
+            SetBackupCount(value ? 0 : RsModsLimits.NumberOfBackupsDefault);
         }
     }
 
@@ -118,6 +117,19 @@ internal sealed partial class LibraryPageViewModel : ObservableObject, IKeybindO
         _numberOfBackups = Clamp(RsModsSettings.GUISettings.NumberOfBackups);
         OnPropertyChanged(nameof(NumberOfBackups));
         OnPropertyChanged(nameof(KeepEveryBackup));
+    }
+
+    private void SetBackupCount(int count)
+    {
+        if (count == _numberOfBackups)
+            return;
+
+        int previous = _numberOfBackups;
+        _numberOfBackups = count;
+        OnPropertyChanged(nameof(KeepEveryBackup));
+        OnPropertyChanged(nameof(NumberOfBackups));
+        _saver.Request();
+        _changeSession.Tracker.Record(() => SetBackupCount(previous));
     }
 
     private async Task SaveBackupCountAsync()

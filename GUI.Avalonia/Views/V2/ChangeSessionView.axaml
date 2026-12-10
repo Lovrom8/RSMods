@@ -1,0 +1,22 @@
+<UserControl
+    x:Class="RSMods.Views.V2.ChangeSessionView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    x:DataType="vm:ChangeSessionViewModel">
+
+    <Border Classes="modcard" Padding="12">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="4">
+            <TextBlock Classes="fieldlabel" Text="{Binding CountText}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Classes="link" Content="Undo" Command="{Binding UndoCommand}" />
+                <Button Classes="link" Content="Revert" Command="{Binding RevertCommand}" />
+                <Button Classes="link" Content="Save" Command="{Binding SaveCommand}" />
+            </StackPanel>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted" FontSize="13"
+                       Text="Edits take effect as you make them. Save sets a new starting point; Undo and Revert apply immediately." />
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="needskey" FontSize="13"
+                       IsVisible="{Binding HasSaveStatus}" Text="{Binding SaveStatus}" />
+        </Grid>
+    </Border>
+</UserControl>

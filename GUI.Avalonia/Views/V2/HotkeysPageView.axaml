@@ -107,7 +107,7 @@
                         <TextBlock Classes="pagetitle" Text="Hotkeys" />
                         <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
                     </StackPanel>
-                    <TextBlock Classes="muted" Text="Click a key, then press the new one. Clear leaves a command without a key. Changes take effect as you make them." />
+                    <TextBlock Classes="muted" Text="Click a key, then press the new one. Clear leaves a command without a key." />
                 </StackPanel>
                 <TextBox
                     Grid.Column="1"
@@ -125,6 +125,7 @@
                 Width="{x:Static v2:HotkeysPageView.ListWidth}"
                 HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="18" Margin="0,0,14,28">
+                    <v2:ChangeSessionView DataContext="{Binding ChangeSession}" />
                     <TextBlock Classes="needskey" IsVisible="{Binding HasConflicts}" Text="{Binding ConflictNote}" />
 
                     <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No hotkeys match this search." />

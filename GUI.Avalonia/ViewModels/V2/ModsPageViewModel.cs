@@ -17,8 +17,8 @@ namespace RSMods.ViewModels;
 
 /// <summary>
 /// The v2 Mods page: every mod on one list, by category by default. Mods edited here show their switches,
-/// values and keys; mods set up on their own page keep their switch and link there. Changes save as they are
-/// made, through the same settings Mod Settings edits.
+/// values and keys; mods set up on their own page keep their switch and link there. Changes take effect as they
+/// are made, through the same settings Mod Settings edits.
 /// </summary>
 internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwner
 {
@@ -33,13 +33,15 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     private readonly SettingsService _settings;
     private readonly AutoSaveService _autoSave;
     private readonly IManifestService _manifest;
+    private readonly ChangeSessionViewModel _changeSession;
     private List<ModCardViewModel> _cards = [];
     private ModSwitchGroup? _sceneCleanup;
     private IReadOnlySet<string>? _enabledSnapshot;
     private bool _showingLoaderState;
 
     public ModsPageViewModel(ModCardSource source, INavigationService navigation, IDialogService dialogs,
-        SettingsService settings, AutoSaveService autoSave, IManifestService manifest)
+        SettingsService settings, AutoSaveService autoSave, IManifestService manifest,
+        ChangeSessionViewModel changeSession)
     {
         _source = source;
         _navigation = navigation;
@@ -47,6 +49,7 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
         _settings = settings;
         _autoSave = autoSave;
         _manifest = manifest;
+        _changeSession = changeSession;
     }
 
     /// <summary>Raised once RSMods.ini holds only the defaults, so every screen can reread it.</summary>
@@ -69,6 +72,8 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     public bool HasModLoaderNote => ModLoaderNote.Length > 0;
 
     public bool CanSwitchModLoader => !HasModLoaderNote && !IsSwitchingLoader;
+
+    public ChangeSessionViewModel ChangeSession => _changeSession;
 
     public ObservableCollection<ModSectionViewModel> Sections { get; } = [];
 
@@ -97,7 +102,7 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
             return;
 
         _cards = _source.Cards
-            .Select(c => new ModCardViewModel(c, isFull: !c.HasOwnPage, _source, _navigation))
+            .Select(c => new ModCardViewModel(c, isFull: !c.HasOwnPage, _source, _navigation, _changeSession.Tracker))
             .ToList();
 
         var cleanupParts = ModPresentation.SceneCleanupMods

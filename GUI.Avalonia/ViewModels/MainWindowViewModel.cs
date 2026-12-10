@@ -204,6 +204,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
         _theme.ApplyFromSettings();
         _themes.Reload();
+        _mods.ChangeSession.Tracker.MarkSaved();
     }
 
     /// <summary>

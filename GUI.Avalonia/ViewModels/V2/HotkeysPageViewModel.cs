@@ -23,8 +23,10 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
 {
     private readonly ModCardSource _source;
     private readonly INavigationService _navigation;
+    private readonly ChangeSessionViewModel _changeSession;
     private readonly List<HotkeyRowViewModel> _rows = [];
     private readonly Dictionary<KeybindRowViewModel, HotkeyRowViewModel> _byKey = [];
+    private readonly Dictionary<KeybindRowViewModel, string> _previousKeys = [];
     private List<HotkeySectionViewModel> _sections = [];
     private readonly FixedHotkeyViewModel _altEnter = new(
         "Toggle fullscreen",
@@ -32,11 +34,15 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
         "Forwards to the game's own fullscreen toggle. This one is built in and can't be changed.");
     private bool _loaded;
 
-    public HotkeysPageViewModel(ModCardSource source, INavigationService navigation)
+    public HotkeysPageViewModel(ModCardSource source, INavigationService navigation,
+        ChangeSessionViewModel changeSession)
     {
         _source = source;
         _navigation = navigation;
+        _changeSession = changeSession;
     }
+
+    public ChangeSessionViewModel ChangeSession => _changeSession;
 
     public ObservableCollection<HotkeySectionViewModel> Sections { get; } = [];
 
@@ -87,6 +93,9 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
                 {
                     string defaultKey = i < entry.Keybinds.Count ? entry.Keybinds[i].Default : string.Empty;
                     var row = new HotkeyRowViewModel(_rows.Count.ToString(), keys[i], card, entry, _navigation, defaultKey);
+                    bool trackedByCard = !card.HasOwnPage || card.Placement.Page == ModPage.Library;
+                    if (!trackedByCard)
+                        _previousKeys[keys[i]] = keys[i].Vkey;
                     row.Key.PropertyChanged += OnKeyChanged;
                     rows.Add(row);
                     _rows.Add(row);
@@ -132,7 +141,16 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
     private void OnKeyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(KeybindRowViewModel.Vkey))
+        {
+            if (sender is KeybindRowViewModel key && _previousKeys.TryGetValue(key, out string? previous) &&
+                key.Vkey != previous)
+            {
+                _previousKeys[key] = key.Vkey;
+                _changeSession.Tracker.Record(() => key.Vkey = previous);
+            }
+
             Refresh();
+        }
     }
 
     private void Refresh()
