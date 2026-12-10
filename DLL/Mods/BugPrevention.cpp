@@ -116,6 +116,23 @@ namespace BugPrevention {
 		LOG_INFO("(BUG PREVENTION) Prevented Additional Audio Devices Crash" << std::endl);
 	}
 
+	/// <summary>
+	/// The game shows a message box at boot for each audio device it can't use exclusively,
+	/// also when ExclusiveMode=0 in Rocksmith.ini asks for shared mode.
+	/// Point both cases of the sound error switch at its exit. The other sound errors still show.
+	/// </summary>
+	void HideAudioExclusivityWarnings() {
+		const uintptr_t jumpTableEntries = Offsets::ptr_AudioExclusivityWarningCases.Get();
+
+		// Not mapped on Learn & Play
+		if (!jumpTableEntries)
+			return;
+
+		MemUtil::PatchAdr((LPVOID)jumpTableEntries, "\x62\x8D\x78\x00\x62\x8D\x78\x00", 8);
+
+		LOG_INFO("(BUG PREVENTION) Hid Audio Exclusivity Warnings" << std::endl);
+	}
+
 	void __declspec(naked) controllerAxisBoundsHook() {
 		__asm {
 			pushfd

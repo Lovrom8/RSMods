@@ -88,6 +88,7 @@ void Offsets::Initialize() {
 	ptr_AdvancedDisplayCrashJmpBck = { {0x0091FB7A, baseHandle + 0x0051E34A} };			// Code | 8a 51 04 57 8b 7e 0c 88 10 2b 01 33 d2 (fourth opcode)
 	ptr_PortAudioInCrash = { {0x00C43AF5, baseHandle + 0x00842C25} };		// Code | 8b 85 c8 fe ff ff 80 b8 df 1b 00 00 00 (two opcodes before this - cmp)
 	ptr_AdditionalAudioDevicesCrash = { { 0x00E7CF70, baseHandle + 0x00A7BFD0 } };   // Code 8b 8d c4 fd ff ff 8b 1c 81
+	ptr_AudioExclusivityWarningCases = { { 0x00788DBC, 0 } };	// Jump table | cases 5 and 6 of the sound error switch, 81 8c 78 00 c8 8c 78 00
 	ptr_ModdedPtrCrashFix = { {0x0001C640, 0x0001C8A0} };		// Code | 89 46 1c 89 46 2c 89 7e 28 (MOV for ForceSuccess)
 	ptr_ControllerAxisBounds = { {0x005E2080, baseHandle + 0x001E3070} };
 	ptr_ControllerAxisBoundsJmpBck = { {0x005E2086, baseHandle + 0x001E3076} };

@@ -181,6 +181,7 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_AdvancedDisplayCrashJmpBck;
 	inline VersioningStruct<uintptr_t> ptr_PortAudioInCrash; 
 	inline VersioningStruct<uintptr_t> ptr_AdditionalAudioDevicesCrash;
+	inline VersioningStruct<uintptr_t> ptr_AudioExclusivityWarningCases;
 	inline VersioningStruct<uintptr_t> ptr_ModdedPtrCrashFix;
 	inline VersioningStruct<uintptr_t> ptr_ControllerAxisBounds;
 	inline VersioningStruct<uintptr_t> ptr_ControllerAxisBoundsJmpBck;
