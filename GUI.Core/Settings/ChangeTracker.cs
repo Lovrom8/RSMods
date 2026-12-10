@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 
@@ -55,7 +56,7 @@ public sealed class ChangeTracker
         try
         {
             _isUndoing = true;
-            while (_undo.TryPeek(out Action undo))
+            while (_undo.TryPeek(out Action? undo))
             {
                 undo();
                 _undo.Pop();
