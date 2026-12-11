@@ -124,11 +124,14 @@ namespace BugPrevention {
 	void HideAudioExclusivityWarnings() {
 		const uintptr_t jumpTableEntries = Offsets::ptr_AudioExclusivityWarningCases.Get();
 
-		// Not mapped on Learn & Play
 		if (!jumpTableEntries)
 			return;
 
-		MemUtil::PatchAdr((LPVOID)jumpTableEntries, "\x62\x8D\x78\x00\x62\x8D\x78\x00", 8);
+		// The switch exit sits at the same distance before the table on both builds
+		const uintptr_t switchExit = jumpTableEntries - 0x5A;
+		const uintptr_t newEntries[2] = { switchExit, switchExit };
+
+		MemUtil::PatchAdr((LPVOID)jumpTableEntries, newEntries, sizeof(newEntries));
 
 		LOG_INFO("(BUG PREVENTION) Hid Audio Exclusivity Warnings" << std::endl);
 	}
