@@ -3,6 +3,15 @@
 #include <string_view>
 
 namespace AudioOutputPolicy {
+	struct AudioModeWriteDecision {
+		bool exclusiveMode;
+		bool ultraLowLatencyMode;
+	};
+
+	constexpr AudioModeWriteDecision NeedsAudioModeWrite(int exclusiveMode, int ultraLowLatencyMode) noexcept {
+		return { exclusiveMode != 1, ultraLowLatencyMode != 1 };
+	}
+
 	template <typename Ini>
 	bool UsesAsioOutput(const Ini& ini) {
 		const std::string_view driver = ini.GetValue("Asio.Output", "Driver", "");

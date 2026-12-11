@@ -13,6 +13,39 @@ namespace {
 	// These startup groups are installed from MainThread and remain owned for the process lifetime.
 	std::vector<std::unique_ptr<PatchedSiteGroup>> retainedSiteGroups;
 
+	void EnsureRsAsioAudioMode() {
+		const auto path = PathNextToGame(L"Rocksmith.ini");
+		if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+			LOG_WARNING("(BUG PREVENTION) Rocksmith.ini not found, skipping RS_ASIO audio mode update" << std::endl);
+			return;
+		}
+
+		const int exclusiveMode = static_cast<int>(GetPrivateProfileIntW(L"Audio", L"ExclusiveMode", -1, path.c_str()));
+		const int ultraLowLatencyMode = static_cast<int>(GetPrivateProfileIntW(L"Audio", L"Win32UltraLowLatencyMode", -1, path.c_str()));
+		const auto decision = AudioOutputPolicy::NeedsAudioModeWrite(exclusiveMode, ultraLowLatencyMode);
+
+		// The game already read its INI, so the warning remains until next launch.
+		const auto requireOne = [&](const wchar_t* key, const char* keyName, int current, bool shouldWrite) {
+			if (!shouldWrite) {
+				LOG_INFO("(BUG PREVENTION) Rocksmith.ini [Audio] " << keyName << " already 1" << std::endl);
+				return;
+			}
+
+			if (!WritePrivateProfileStringW(L"Audio", key, L"1", path.c_str())) {
+				LOG_ERROR("(BUG PREVENTION) Rocksmith.ini [Audio] " << keyName << " failed to set to 1, was "
+					<< current << std::endl);
+				return;
+			}
+
+			LOG_INFO("(BUG PREVENTION) Rocksmith.ini [Audio] " << keyName << " set to 1, was " << current
+				<< ", takes effect next launch" << std::endl);
+		};
+
+		requireOne(L"ExclusiveMode", "ExclusiveMode", exclusiveMode, decision.exclusiveMode);
+		requireOne(L"Win32UltraLowLatencyMode", "Win32UltraLowLatencyMode", ultraLowLatencyMode,
+			decision.ultraLowLatencyMode);
+	}
+
 	void InstallSites(const char* action, CaptureResult captured) {
 		SitePatch::InstallRetained(retainedSiteGroups, "BUG PREVENTION", action, std::move(captured));
 	}
@@ -227,6 +260,7 @@ namespace BugPrevention {
 	/// </summary>
 	void HideAudioExclusivityWarnings() {
 		if (RsAsioOwnsAudioOutput()) {
+			EnsureRsAsioAudioMode();
 			LOG_INFO("(BUG PREVENTION) Audio exclusivity warnings kept: RS_ASIO owns the output" << std::endl);
 			return;
 		}

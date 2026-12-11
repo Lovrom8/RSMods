@@ -56,6 +56,17 @@ int main() {
 	Check("no output section leaves the fix on",
 		{ { { "Config|EnableAsio", "1" }, { "Config|EnableWasapiOutputs", "0" } } }, false);
 
+	const auto modes = [](const char* name, int exclusive, int ultraLow, bool expectedExclusive, bool expectedUltraLow) {
+		const auto decision = AudioOutputPolicy::NeedsAudioModeWrite(exclusive, ultraLow);
+		const bool pass = decision.exclusiveMode == expectedExclusive && decision.ultraLowLatencyMode == expectedUltraLow;
+		std::cout << (pass ? "  PASS  " : "  FAIL  ") << name << '\n';
+		if (!pass)
+			++failures;
+	};
+	modes("missing audio mode keys need writing", -1, -1, true, true);
+	modes("audio mode keys already one need no writing", 1, 1, false, false);
+	modes("only the non-one audio mode key needs writing", 1, 0, false, true);
+
 	if (failures) {
 		std::cout << failures << " audio output policy check(s) failed\n";
 		return 1;
