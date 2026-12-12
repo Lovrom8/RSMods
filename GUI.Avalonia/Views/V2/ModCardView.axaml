@@ -46,7 +46,7 @@
             <TextBlock Classes="muted" IsVisible="{Binding ShowSetUpNote}" Text="{Binding SetUpNote}" />
 
             <!-- Each entry: switch, values, keys, in that order. -->
-            <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding IsFull}">
+            <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding IsFull}" ClipToBounds="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Spacing="14" />
@@ -56,112 +56,117 @@
                     <DataTemplate x:DataType="vm:ModEntryRowViewModel">
                         <StackPanel Classes="entryrow" Spacing="10">
                             <Border Classes="divider" IsVisible="{Binding ShowHeader}" />
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsVisible="{Binding ShowHeader}">
-                                <StackPanel Spacing="2">
-                                    <TextBlock Classes="entrytitle" Text="{Binding Title}" />
-                                    <TextBlock Classes="muted" IsVisible="{Binding HasDescription}" Text="{Binding Description}" />
+                            <!-- Lit under the pointer, so a switch at the far right is seen to belong to the title on the left. -->
+                            <Border Classes="entrybody">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsVisible="{Binding ShowHeader}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Classes="entrytitle" Text="{Binding Title}" />
+                                            <TextBlock Classes="muted" IsVisible="{Binding HasDescription}" Text="{Binding Description}" />
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Classes="v2"
+                                            VerticalAlignment="Top"
+                                            AutomationProperties.Name="{Binding Title}"
+                                            IsVisible="{Binding ShowSwitch}"
+                                            IsChecked="{Binding Entry.IsOn}" />
+                                    </Grid>
+
+                                    <TextBlock Classes="offnote" IsVisible="{Binding ShowOffNote}" Text="{Binding OffNote}" />
+                                    <ItemsControl Classes="fields" ItemsSource="{Binding Values}" IsVisible="{Binding HasValues}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="10" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.DataTemplates>
+                                            <DataTemplate DataType="settings:BoolSettingFieldViewModel">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
+                                                    <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
+                                                    <ToggleSwitch
+                                                        Grid.Column="1"
+                                                        Classes="v2"
+                                                        AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
+                                                        IsChecked="{Binding Value}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="settings:NumericSettingFieldViewModel">
+                                                <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
+                                                    <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
+                                                    <NumericUpDown
+                                                        AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
+                                                        Minimum="{Binding Minimum}"
+                                                        Maximum="{Binding Maximum}"
+                                                        Increment="{Binding Increment}"
+                                                        FormatString="{Binding FormatString}"
+                                                        Value="{Binding Value}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="settings:EnumSettingFieldViewModel">
+                                                <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
+                                                    <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
+                                                    <ComboBox
+                                                        AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
+                                                        ItemsSource="{Binding Choices}"
+                                                        SelectedItem="{Binding SelectedValue}">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="x:String">
+                                                                <TextBlock Text="{Binding Converter={x:Static conv:ChoiceLabelConverter.Instance}}" />
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                </Grid>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="settings:StringSettingFieldViewModel">
+                                                <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
+                                                    <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
+                                                    <TextBox
+                                                        AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
+                                                        Text="{Binding Value}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="settings:CustomEditorFieldViewModel">
+                                                <Button Classes="link" HorizontalAlignment="Left" Content="{Binding ButtonText}" Command="{Binding OpenEditorCommand}" />
+                                            </DataTemplate>
+                                        </ItemsControl.DataTemplates>
+                                    </ItemsControl>
+
+                                    <ItemsControl ItemsSource="{Binding Keys}" IsVisible="{Binding HasKeys}" IsEnabled="{Binding KeysEnabled}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:KeybindRowViewModel">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                    <TextBlock Classes="fieldlabel" Text="{Binding DisplayName}" />
+                                                    <views:KeyCaptureButton
+                                                        Grid.Column="1"
+                                                        Classes="keycap"
+                                                        Classes.capturing="{Binding IsCapturing}"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='{}{0} key'}"
+                                                        Content="{Binding ButtonText}" />
+                                                    <Button
+                                                        Grid.Column="2"
+                                                        Classes="link"
+                                                        Content="Clear"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='Clear {0} key'}"
+                                                        Command="{Binding ClearCommand}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <!-- Switched on, waiting on an empty key: it does nothing in the game until one is set. -->
+                                    <WrapPanel IsVisible="{Binding NeedsKey}" ItemSpacing="8" LineSpacing="6">
+                                        <TextBlock Classes="needskey" Text="Needs a key to work." />
+                                        <Button Classes="link" IsVisible="{Binding HasSuggestedKey}" Content="{Binding SuggestedKeyText}" Command="{Binding UseSuggestedKeyCommand}" />
+                                        <Button Classes="link" Content="Choose key" Click="OnChooseKey" />
+                                    </WrapPanel>
                                 </StackPanel>
-                                <ToggleSwitch
-                                    Grid.Column="1"
-                                    Classes="v2"
-                                    VerticalAlignment="Top"
-                                    AutomationProperties.Name="{Binding Title}"
-                                    IsVisible="{Binding ShowSwitch}"
-                                    IsChecked="{Binding Entry.IsOn}" />
-                            </Grid>
-
-                            <TextBlock Classes="offnote" IsVisible="{Binding ShowOffNote}" Text="{Binding OffNote}" />
-                            <ItemsControl Classes="fields" ItemsSource="{Binding Values}" IsVisible="{Binding HasValues}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Spacing="10" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.DataTemplates>
-                                    <DataTemplate DataType="settings:BoolSettingFieldViewModel">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
-                                            <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
-                                            <ToggleSwitch
-                                                Grid.Column="1"
-                                                Classes="v2"
-                                                AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
-                                                IsChecked="{Binding Value}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                    <DataTemplate DataType="settings:NumericSettingFieldViewModel">
-                                        <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
-                                            <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
-                                            <NumericUpDown
-                                                AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
-                                                Minimum="{Binding Minimum}"
-                                                Maximum="{Binding Maximum}"
-                                                Increment="{Binding Increment}"
-                                                FormatString="{Binding FormatString}"
-                                                Value="{Binding Value}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                    <DataTemplate DataType="settings:EnumSettingFieldViewModel">
-                                        <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
-                                            <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
-                                            <ComboBox
-                                                AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
-                                                ItemsSource="{Binding Choices}"
-                                                SelectedItem="{Binding SelectedValue}">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate x:DataType="x:String">
-                                                        <TextBlock Text="{Binding Converter={x:Static conv:ChoiceLabelConverter.Instance}}" />
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                            </ComboBox>
-                                        </Grid>
-                                    </DataTemplate>
-                                    <DataTemplate DataType="settings:StringSettingFieldViewModel">
-                                        <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
-                                            <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
-                                            <TextBox
-                                                AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
-                                                Text="{Binding Value}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                    <DataTemplate DataType="settings:CustomEditorFieldViewModel">
-                                        <Button Classes="link" HorizontalAlignment="Left" Content="{Binding ButtonText}" Command="{Binding OpenEditorCommand}" />
-                                    </DataTemplate>
-                                </ItemsControl.DataTemplates>
-                            </ItemsControl>
-
-                            <ItemsControl ItemsSource="{Binding Keys}" IsVisible="{Binding HasKeys}" IsEnabled="{Binding KeysEnabled}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Spacing="8" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:KeybindRowViewModel">
-                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                            <TextBlock Classes="fieldlabel" Text="{Binding DisplayName}" />
-                                            <views:KeyCaptureButton
-                                                Grid.Column="1"
-                                                Classes="keycap"
-                                                Classes.capturing="{Binding IsCapturing}"
-                                                AutomationProperties.Name="{Binding DisplayName, StringFormat='{}{0} key'}"
-                                                Content="{Binding ButtonText}" />
-                                            <Button
-                                                Grid.Column="2"
-                                                Classes="link"
-                                                Content="Clear"
-                                                AutomationProperties.Name="{Binding DisplayName, StringFormat='Clear {0} key'}"
-                                                Command="{Binding ClearCommand}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <!-- Switched on, waiting on an empty key: it does nothing in the game until one is set. -->
-                            <WrapPanel IsVisible="{Binding NeedsKey}" ItemSpacing="8" LineSpacing="6">
-                                <TextBlock Classes="needskey" Text="Needs a key to work." />
-                                <Button Classes="link" IsVisible="{Binding HasSuggestedKey}" Content="{Binding SuggestedKeyText}" Command="{Binding UseSuggestedKeyCommand}" />
-                                <Button Classes="link" Content="Choose key" Click="OnChooseKey" />
-                            </WrapPanel>
+                            </Border>
                         </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

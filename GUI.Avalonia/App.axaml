@@ -52,6 +52,8 @@
                     <SolidColorBrush x:Key="CardBorderBrush" Color="#3F4147" />
                     <SolidColorBrush x:Key="SubtleFillBrush" Color="#1E1F22" />
                     <SolidColorBrush x:Key="NavHoverBrush" Color="#35373D" />
+                    <!-- A card entry under the pointer: a step lighter than the card in dark, darker in light. -->
+                    <SolidColorBrush x:Key="EntryHoverBrush" Color="#323439" />
                     <SolidColorBrush x:Key="NavCaptionBrush" Color="#949BA4" />
                     <SolidColorBrush x:Key="MutedTextBrush" Color="#C0C5CE" />
                     <SolidColorBrush x:Key="LineBrush" Color="#858B96" />
@@ -94,6 +96,7 @@
                     <SolidColorBrush x:Key="CardBorderBrush" Color="#D5DBE3" />
                     <SolidColorBrush x:Key="SubtleFillBrush" Color="#E9ECF0" />
                     <SolidColorBrush x:Key="NavHoverBrush" Color="#D5DBE3" />
+                    <SolidColorBrush x:Key="EntryHoverBrush" Color="#F3F5F8" />
                     <SolidColorBrush x:Key="NavCaptionBrush" Color="#4B515C" />
                     <SolidColorBrush x:Key="MutedTextBrush" Color="#4B515C" />
                     <SolidColorBrush x:Key="LineBrush" Color="#7A828F" />

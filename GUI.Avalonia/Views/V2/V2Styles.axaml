@@ -159,6 +159,23 @@
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- One entry of a card, from its title to its last setting. It reaches into the card's padding so the wash
+         has room around the text. -->
+    <Style Selector="Border.entrybody">
+        <Setter Property="Margin" Value="-10,-6" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <!-- Lit under the pointer, and for keyboard users while one of its controls has the focus. -->
+    <Style Selector="Border.entrybody:pointerover, Border.entrybody:focus-within">
+        <Setter Property="Background" Value="{DynamicResource EntryHoverBrush}" />
+    </Style>
     <!-- Above a switched-off entry's greyed settings: why they can't be changed. -->
     <Style Selector="TextBlock.offnote">
         <Setter Property="FontSize" Value="12.5" />
