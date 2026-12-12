@@ -27,7 +27,7 @@
         </DataTemplate>
         <!-- Cards under one group switch, on while any of them is on. -->
         <DataTemplate DataType="vm:ModGroupBlockViewModel">
-            <Border Classes="modgroup">
+            <Border Classes="modgroup" Classes.on="{Binding Group.IsOn}">
                 <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="4,0,4,2">
                         <StackPanel Spacing="2">

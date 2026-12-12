@@ -21,6 +21,8 @@
             <!-- The selected sidebar item's wash and the hovered one's. -->
             <SolidColorBrush x:Key="NavActiveBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.16" />
             <SolidColorBrush x:Key="NavActiveHoverBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.24" />
+            <!-- The outline of a mod card or group that is on: a tint, so it doesn't compete with the switch. -->
+            <SolidColorBrush x:Key="CardOnBorderBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.45" />
 
             <!-- Shared page-shell metrics so every tab lines up. PageMaxWidth caps content on wide
                  windows (cards reflow within it); PageProseMaxWidth keeps help text at a readable
@@ -64,6 +66,8 @@
                     <SolidColorBrush x:Key="ReadyBadBrush" Color="#FFB2AA" />
                     <!-- Accent-coloured text and icons: a lighter shade reads on the dark surfaces. -->
                     <SolidColorBrush x:Key="AccentTextBrush" Color="{DynamicResource SystemAccentColorLight1}" />
+                    <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#5A5D65" />
+                    <BoxShadows x:Key="CardShadow">0 1 2 0 #40000000, 0 4 14 0 #26000000</BoxShadows>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="ShellHeaderBrush" Color="#E1E4E9" />
@@ -93,6 +97,8 @@
                     <SolidColorBrush x:Key="ReadyOkBrush" Color="#1D6B41" />
                     <SolidColorBrush x:Key="ReadyBadBrush" Color="#A12B22" />
                     <SolidColorBrush x:Key="AccentTextBrush" Color="{DynamicResource SystemAccentColorDark1}" />
+                    <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#AEB7C4" />
+                    <BoxShadows x:Key="CardShadow">0 1 2 0 #14000000, 0 4 14 0 #12000000</BoxShadows>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
