@@ -96,7 +96,7 @@
                     <Grid Classes="action" ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock Classes="actionname" Text="Animated background" />
-                            <TextBlock Classes="hint" Text="Guitar glyphs drift down the bottom of the window while it is in front. With Windows animations off they hold still." />
+                            <TextBlock Classes="hint" Text="Matrix-style rain of fret numbers, note names and tab marks along the bottom of the window while it is in front. With Windows animations off they hold still." />
                         </StackPanel>
                         <ToggleSwitch
                             Grid.Column="1"
@@ -104,6 +104,19 @@
                             VerticalAlignment="Center"
                             AutomationProperties.Name="Animated background"
                             IsChecked="{Binding AnimatedBackground}" />
+                    </Grid>
+
+                    <Grid Classes="action" ColumnDefinitions="*,Auto" IsEnabled="{Binding AnimatedBackground}">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Classes="actionname" Text="Readable background glyphs" />
+                            <TextBlock Classes="hint" Text="Off: mirrored and turned. On: the right way round, so you can read them." />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            Classes="v2"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Readable background glyphs"
+                            IsChecked="{Binding UprightBackgroundGlyphs}" />
                     </Grid>
                 </StackPanel>
             </Border>

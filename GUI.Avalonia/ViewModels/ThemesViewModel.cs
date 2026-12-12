@@ -68,6 +68,9 @@ internal sealed partial class ThemesViewModel : ObservableObject
     private bool _animatedBackground = true;
 
     [ObservableProperty]
+    private bool _uprightBackgroundGlyphs;
+
+    [ObservableProperty]
     private string _statusMessage = string.Empty;
 
     public ThemesViewModel(SettingsService settings, ThemeService theme, AutoSaveService autoSave)
@@ -106,6 +109,8 @@ internal sealed partial class ThemesViewModel : ObservableObject
         try
         {
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
+            UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
+            UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
         }
         finally
         {
@@ -120,6 +125,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
         try
         {
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
+            UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
 
             string variant = RsModsSettings.GUISettings.AppThemeVariant;
             SelectedThemeVariant = ThemeVariants.Contains(variant) ? variant : "System";
@@ -150,6 +156,12 @@ internal sealed partial class ThemesViewModel : ObservableObject
     partial void OnSelectedThemeVariantChanged(string value) => OnAppearanceChanged();
 
     partial void OnAnimatedBackgroundChanged(bool value)
+    {
+        if (!_loading)
+            _saver.Request();
+    }
+
+    partial void OnUprightBackgroundGlyphsChanged(bool value)
     {
         if (!_loading)
             _saver.Request();
@@ -195,6 +207,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
         RsModsSettings.GUISettings.AppThemeVariant = SelectedThemeVariant;
         RsModsSettings.GUISettings.AppAccentColor = AccentHex;
         RsModsSettings.GUISettings.AnimatedBackground = AnimatedBackground;
+        RsModsSettings.GUISettings.UprightBackgroundGlyphs = UprightBackgroundGlyphs;
 
         await settings.SaveAsync();
         StatusMessage = $"Saved at {DateTime.Now:HH:mm:ss}";

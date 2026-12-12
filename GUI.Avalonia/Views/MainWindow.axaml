@@ -66,7 +66,7 @@
         <Border Background="{DynamicResource ShellNavBrush}" />
         <Border Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}" />
     </Grid>
-    <views:GlyphRainBackground VerticalAlignment="Bottom" Enabled="{Binding Appearance.AnimatedBackground}" />
+    <views:GlyphRainBackground VerticalAlignment="Bottom" Enabled="{Binding Appearance.AnimatedBackground}" Upright="{Binding Appearance.UprightBackgroundGlyphs}" />
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !SetupApp.IsRunning}">
         <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
             <Grid RowDefinitions="Auto,*,Auto">

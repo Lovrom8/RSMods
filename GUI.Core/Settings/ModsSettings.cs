@@ -210,6 +210,7 @@ namespace RSMods
             public static string AppThemeVariant { get => _guiSettings.GetString("System"); set => _guiSettings.SetString(value); }
             public static string AppAccentColor { get => _guiSettings.GetString(""); set => _guiSettings.SetString(value); }
             public static bool AnimatedBackground { get => _guiSettings.GetBool(true); set => _guiSettings.SetBool(value); } // Default is "on"
+            public static bool UprightBackgroundGlyphs { get => _guiSettings.GetBool(false); set => _guiSettings.SetBool(value); } // Default is "off": mirrored
             public static bool BackupProfile { get => _guiSettings.GetBool(true); set => _guiSettings.SetBool(value); } // Default is "on"
             public static int NumberOfBackups { get => _guiSettings.GetInt(50); set => _guiSettings.SetInt(value); }
         }
