@@ -21,6 +21,13 @@
             <!-- The selected sidebar item's wash and the hovered one's. -->
             <SolidColorBrush x:Key="NavActiveBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.16" />
             <SolidColorBrush x:Key="NavActiveHoverBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.24" />
+            <!-- Inactive boxes and buttons lose Fluent's grey fill and keep their outline, so their faded text sits on the
+                 card instead of on a grey that leaves it unreadable. -->
+            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="RepeatButtonBackgroundDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="Transparent" />
             <!-- The outline of a mod card or group that is on: a tint, so it doesn't compete with the switch. -->
             <SolidColorBrush x:Key="CardOnBorderBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.45" />
 
@@ -51,7 +58,13 @@
                     <SolidColorBrush x:Key="NeedsKeyBrush" Color="#F5CA83" />
                     <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#3A2F14" />
                     <SolidColorBrush x:Key="WarningBorderBrush" Color="#C7952B" />
-                    <SolidColorBrush x:Key="DisabledTextBrush" Color="#5DFFFFFF" />
+                    <SolidColorBrush x:Key="DisabledTextBrush" Color="#80FFFFFF" />
+                    <!-- Fluent's text inside inactive boxes and buttons, raised to match DisabledTextBrush. -->
+                    <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#80FFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxForegroundDisabled" Color="#80FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#80FFFFFF" />
+                    <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#80FFFFFF" />
+                    <SolidColorBrush x:Key="RepeatButtonForegroundDisabled" Color="#80FFFFFF" />
                     <!-- Lead, Rhythm and Bass: text and dots, then the same hues for the activity chart's arcs. -->
                     <SolidColorBrush x:Key="PathLeadBrush" Color="#63C8EA" />
                     <SolidColorBrush x:Key="PathRhythmBrush" Color="#BF9BE9" />
@@ -67,6 +80,9 @@
                     <!-- Accent-coloured text and icons: a lighter shade reads on the dark surfaces. -->
                     <SolidColorBrush x:Key="AccentTextBrush" Color="{DynamicResource SystemAccentColorLight1}" />
                     <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#5A5D65" />
+                    <!-- With their fill gone, inactive buttons keep a soft outline so they still read as buttons. -->
+                    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#5A5D65" />
+                    <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="#5A5D65" />
                     <BoxShadows x:Key="CardShadow">0 1 2 0 #40000000, 0 4 14 0 #26000000</BoxShadows>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
@@ -84,7 +100,12 @@
                     <SolidColorBrush x:Key="NeedsKeyBrush" Color="#7A4A00" />
                     <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FFF4CE" />
                     <SolidColorBrush x:Key="WarningBorderBrush" Color="#D9A400" />
-                    <SolidColorBrush x:Key="DisabledTextBrush" Color="#5C000000" />
+                    <SolidColorBrush x:Key="DisabledTextBrush" Color="#8C000000" />
+                    <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#8C000000" />
+                    <SolidColorBrush x:Key="ComboBoxForegroundDisabled" Color="#8C000000" />
+                    <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#8C000000" />
+                    <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#8C000000" />
+                    <SolidColorBrush x:Key="RepeatButtonForegroundDisabled" Color="#8C000000" />
                     <SolidColorBrush x:Key="PathLeadBrush" Color="#0077A8" />
                     <SolidColorBrush x:Key="PathRhythmBrush" Color="#7A4FC0" />
                     <SolidColorBrush x:Key="PathBassBrush" Color="#B0620A" />
@@ -98,6 +119,8 @@
                     <SolidColorBrush x:Key="ReadyBadBrush" Color="#A12B22" />
                     <SolidColorBrush x:Key="AccentTextBrush" Color="{DynamicResource SystemAccentColorDark1}" />
                     <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#AEB7C4" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#AEB7C4" />
+                    <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="#AEB7C4" />
                     <BoxShadows x:Key="CardShadow">0 1 2 0 #14000000, 0 4 14 0 #12000000</BoxShadows>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>

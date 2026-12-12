@@ -159,6 +159,13 @@
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- Above a switched-off entry's greyed settings: why they can't be changed. -->
+    <Style Selector="TextBlock.offnote">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontStyle" Value="Italic" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style Selector="TextBlock.needskey">
         <Setter Property="Foreground" Value="{DynamicResource NeedsKeyBrush}" />
         <Setter Property="FontSize" Value="14" />

@@ -143,7 +143,10 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
         entry.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ModCardEntry.IsOn))
+            {
                 OnPropertyChanged(nameof(KeysEnabled));
+                OnPropertyChanged(nameof(ShowOffNote));
+            }
             else if (e.PropertyName == nameof(ModCardEntry.NeedsKey))
             {
                 OnPropertyChanged(nameof(NeedsKey));
@@ -171,6 +174,10 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
 
     /// <summary>Keys of a switched-off entry are greyed out, like its values.</summary>
     public bool KeysEnabled => !Entry.CanSwitch || Entry.IsOn;
+
+    /// <summary>A switched-off entry says why its settings are greyed out.</summary>
+    public bool ShowOffNote => Entry.CanSwitch && !Entry.IsOn && (HasValues || HasKeys);
+    public string OffNote => "Turn on " + Entry.Title + " to change these.";
 
     public bool NeedsKey => Entry.NeedsKey;
 
