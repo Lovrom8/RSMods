@@ -29,7 +29,33 @@
         <StreamGeometry x:Key="NavIconTwitch">M8.5 15.5a5 5 0 0 1 0-7 M15.5 8.5a5 5 0 0 1 0 7 M5.6 18.4a9 9 0 0 1 0-12.8 M18.4 5.6a9 9 0 0 1 0 12.8 M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
         <StreamGeometry x:Key="NavIconIniFile">M6 3h8l4 4v14H6Z M14 3v4h4 M9 12h6 M9 16h6</StreamGeometry>
         <StreamGeometry x:Key="NavIconSettings">M4 6h9 M17 6h3 M15 4v4 M4 12h3 M11 12h9 M9 10v4 M4 18h11 M19 18h1 M17 16v4</StreamGeometry>
+
+        <!-- A soft accent light from the top of the page area. -->
+        <RadialGradientBrush x:Key="AccentGlowBrush" Center="35%,0%" GradientOrigin="35%,0%" RadiusX="75%" RadiusY="55%" Opacity="0.13">
+            <GradientStop Offset="0" Color="{DynamicResource SystemAccentColor}" />
+            <GradientStop Offset="1" Color="Transparent" />
+        </RadialGradientBrush>
     </Styles.Resources>
+
+    <Style Selector="Border.accentglow">
+        <Setter Property="Background" Value="{DynamicResource AccentGlowBrush}" />
+    </Style>
+
+    <!-- A page that opens fades in and settles up a few pixels; the outgoing page is gone at once. -->
+    <Style Selector="ContentControl.pagehost /template/ ContentPresenter > UserControl">
+        <Style.Animations>
+            <Animation Duration="0:0:0.22" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="10" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
 
     <!-- v2 pages: flat cards with a solid border; a card that is on gets an accent-tinted border. Off is not drawn
          like disabled (no dashes, no fade), so a switched-off mod still reads as something you can turn on. -->
@@ -77,8 +103,18 @@
     </Style>
 
     <Style Selector="TextBlock.pagetitle">
-        <Setter Property="FontSize" Value="30" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="32" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LetterSpacing" Value="-0.5" />
+    </Style>
+    <!-- The short accent bar above a page title. -->
+    <Style Selector="Border.pagemark">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="4" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="TextBlock.sectiontitle">
         <Setter Property="FontSize" Value="21" />
