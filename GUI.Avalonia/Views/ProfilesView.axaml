@@ -54,6 +54,28 @@
                             </Grid>
                             <Border Classes="divider" />
 
+                            <StackPanel Spacing="6">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Classes="actionname" Text="Song list names" />
+                                    <TextBlock Classes="hint" Text="The names the game shows, shared by every profile." />
+                                </StackPanel>
+                                <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
+                                    <ComboBox
+                                        HorizontalAlignment="Stretch"
+                                        PlaceholderText="Pick a song list"
+                                        AutomationProperties.Name="Song list to rename"
+                                        ItemsSource="{Binding SongListTitles}"
+                                        SelectedIndex="{Binding SelectedSongListIndex}" />
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Watermark="New name"
+                                        AutomationProperties.Name="New song list name"
+                                        Text="{Binding NewSongListTitle}" />
+                                    <Button Grid.Column="2" Command="{Binding RenameSongListCommand}" Content="Rename" />
+                                </Grid>
+                            </StackPanel>
+                            <Border Classes="divider" />
+
                             <Grid Classes="action" ColumnDefinitions="*,Auto">
                                 <StackPanel Spacing="2">
                                     <TextBlock Classes="actionname" Text="Rewards" />

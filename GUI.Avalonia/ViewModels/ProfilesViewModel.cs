@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
+using RSMods.Services;
 using RSMods.Util;
 
 namespace RSMods.ViewModels;
@@ -21,7 +22,8 @@ internal sealed partial class ProfilesViewModel(
     IDialogService dialogs,
     ProfileService profiles,
     ProfileToneImportService toneImports,
-    SongCatalogService songCatalog) : ObservableObject
+    SongCatalogService songCatalog,
+    SettingsService settings) : ObservableObject
 {
     private bool _initialized;
     private int _selectGeneration; // Bumped by every selection, so only the latest one's load updates the page
@@ -61,7 +63,7 @@ internal sealed partial class ProfilesViewModel(
     [NotifyCanExecuteChangedFor(
         nameof(UnlockRewardsCommand), nameof(LockRewardsCommand), nameof(AddSongListCommand),
         nameof(RemoveSongListCommand), nameof(RevertToBackupCommand), nameof(ImportJsonTonesCommand),
-        nameof(ImportXmlTonesCommand), nameof(LoadSongsCommand), nameof(SaveSongListsCommand)
+        nameof(ImportXmlTonesCommand), nameof(LoadSongsCommand), nameof(SaveSongListsCommand), nameof(RenameSongListCommand)
     )]
     private bool _isLoadingProfile;
 
@@ -72,12 +74,23 @@ internal sealed partial class ProfilesViewModel(
     [ObservableProperty]
     private int _songListCount;
 
+    /// <summary>The names the game shows for song lists 1..SongListCount, kept in RSMods.ini for every profile.</summary>
+    public ObservableCollection<string> SongListTitles { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RenameSongListCommand))]
+    private int _selectedSongListIndex = -1;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RenameSongListCommand))]
+    private string _newSongListTitle = string.Empty;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfile), nameof(ShowBusy))]
     [NotifyCanExecuteChangedFor(
         nameof(UnlockRewardsCommand), nameof(LockRewardsCommand), nameof(AddSongListCommand),
         nameof(RemoveSongListCommand), nameof(RevertToBackupCommand), nameof(ImportJsonTonesCommand),
-        nameof(ImportXmlTonesCommand), nameof(LoadSongsCommand), nameof(SaveSongListsCommand)
+        nameof(ImportXmlTonesCommand), nameof(LoadSongsCommand), nameof(SaveSongListsCommand), nameof(RenameSongListCommand)
     )]
     private bool _isBusy;
 
@@ -92,7 +105,7 @@ internal sealed partial class ProfilesViewModel(
     [NotifyCanExecuteChangedFor(
         nameof(UnlockRewardsCommand), nameof(LockRewardsCommand), nameof(AddSongListCommand),
         nameof(RemoveSongListCommand), nameof(RevertToBackupCommand), nameof(ImportJsonTonesCommand),
-        nameof(ImportXmlTonesCommand), nameof(LoadSongsCommand), nameof(SaveSongListsCommand)
+        nameof(ImportXmlTonesCommand), nameof(LoadSongsCommand), nameof(SaveSongListsCommand), nameof(RenameSongListCommand)
     )]
     private bool _isLoadingSongs;
 
@@ -294,6 +307,79 @@ internal sealed partial class ProfilesViewModel(
         ClearSongGrid();
         StatusMessage = "Removed the newest song list.";
     }, "Failed to remove a song list");
+
+    partial void OnSongListCountChanged(int value) => ReloadSongListTitles();
+
+    /// <summary>
+    /// Rereads the song list names from RSMods.ini, for the rename list and the song grid's headers. Called when
+    /// the profile's list count changes and after RSMods.ini was reset.
+    /// </summary>
+    public void ReloadSongListTitles()
+    {
+        SongListTitles.Clear();
+        for (int listNumber = 1; listNumber <= SongListCount; listNumber++)
+            SongListTitles.Add(RsModsSettings.GetSongListTitle(listNumber));
+
+        SelectedSongListIndex = -1;
+        NewSongListTitle = string.Empty;
+
+        RebuildSongColumnHeaders();
+    }
+
+    // The grid's headers show the list names, so they're rebuilt when songs are on screen.
+    private void RebuildSongColumnHeaders()
+    {
+        if (!HasLoadedSongs)
+            return;
+
+        SongListColumns = BuildSongColumns(SongListCount);
+        SongColumnsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnSelectedSongListIndexChanged(int value)
+    {
+        bool validIndex = value >= 0 && value < SongListTitles.Count;
+        NewSongListTitle = validIndex ? SongListTitles[value] : string.Empty;
+    }
+
+    private bool CanRenameSongList
+    {
+        get
+        {
+            bool listSelected = SelectedSongListIndex >= 0 && SelectedSongListIndex < SongListTitles.Count;
+            // A blank name breaks the game's song list screen.
+            bool hasTitle = !string.IsNullOrWhiteSpace(NewSongListTitle);
+            bool idle = !IsBusy && !IsLoadingProfile && !IsLoadingSongs;
+            return listSelected && hasTitle && idle;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRenameSongList))]
+    private Task RenameSongListAsync() => RunBusyAsync(async () =>
+    {
+        int index = SelectedSongListIndex;
+        int listNumber = index + 1;
+        string title = NewSongListTitle.Trim();
+        string previous = RsModsSettings.GetSongListTitle(listNumber);
+
+        // Saved off the UI thread; a failed save puts the old name back so memory matches the file.
+        RsModsSettings.SetSongListTitle(listNumber, title);
+        try
+        {
+            await settings.SaveAsync();
+        }
+        catch
+        {
+            RsModsSettings.SetSongListTitle(listNumber, previous);
+            throw;
+        }
+
+        SongListTitles[index] = title;
+        SelectedSongListIndex = index;
+        RebuildSongColumnHeaders();
+
+        StatusMessage = $"Renamed song list {listNumber} to '{title}'. Restart the game to see it.";
+    }, "Failed to rename the song list");
 
     [RelayCommand]
     private void RefreshBackups()
