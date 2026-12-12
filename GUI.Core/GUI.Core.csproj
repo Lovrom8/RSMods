@@ -91,6 +91,8 @@
   <ItemGroup>
     <!-- The installer's check of whose xinput1_3.dll is in the game folder; the mod switch leaves another program's alone. -->
     <Compile Include="..\Installer.Core\ExistingNativeMod.cs" Link="Rocksmith\ExistingNativeMod.cs" />
+    <!-- The installer's check of which game build is installed, shown on the Home page. -->
+    <Compile Include="..\Installer.Core\GameBuild.cs" Link="Rocksmith\GameBuild.cs" />
   </ItemGroup>
 
   <ItemGroup>

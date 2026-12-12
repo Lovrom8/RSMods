@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using RS2014_Mod_Installer.Core;
 using RSMods.Core;
 
 namespace RSMods
@@ -31,20 +32,16 @@ namespace RSMods
     /// <summary>The Home page's setup list: what is in place and what isn't, from facts gathered by the caller.</summary>
     public static class SetupReadiness
     {
-        public static IReadOnlyList<ReadinessRow> Build(string? rocksmithFolder, bool gameFound, bool rocksmithIniFound, AsioSetupFacts asio, WwiseCheckResult wwise)
+        public static IReadOnlyList<ReadinessRow> Build(string? rocksmithFolder, bool gameFound, GameBuild gameBuild, bool rocksmithIniFound,
+            AsioSetupFacts asio, WwiseCheckResult wwise)
         {
             bool hasGame = !string.IsNullOrEmpty(rocksmithFolder) && gameFound;
             string iniPath = string.IsNullOrEmpty(rocksmithFolder) ? string.Empty : System.IO.Path.Combine(rocksmithFolder, "Rocksmith.ini");
 
-            // The GUI doesn't read the game's build; it can only say it hasn't checked.
-            var build = hasGame
-                ? new ReadinessRow(ReadyState.Warn, "Game build detected", "Game build not checked", SetupTarget.Folders)
-                : new ReadinessRow(ReadyState.Warn, "Game build detected", "No bought copy of Rocksmith 2014 detected", SetupTarget.Folders);
-
             string[] audio = AsioDetails(asio);
             return
             [
-                build,
+                BuildRow(hasGame, gameBuild),
                 new ReadinessRow(hasGame ? ReadyState.Ok : ReadyState.Warn, "Rocksmith folder", hasGame ? rocksmithFolder! : "Not found", SetupTarget.Folders),
                 new ReadinessRow(
                     hasGame && rocksmithIniFound ? ReadyState.Ok : ReadyState.Unknown, "Rocksmith.ini",
@@ -54,6 +51,24 @@ namespace RSMods
                     audio.Length > 0 ? string.Join(" · ", audio) : asio.Installed ? "Installed" : "Not set up · optional", SetupTarget.RsAsio),
                 WwiseRow(wwise),
             ];
+        }
+
+        // The mods support the September 2022 and Learn & Play builds; any other build gets no patches.
+        private static ReadinessRow BuildRow(bool hasGame, GameBuild gameBuild)
+        {
+            if (!hasGame)
+                return new ReadinessRow(ReadyState.Warn, "Game build detected", "No bought copy of Rocksmith 2014 detected", SetupTarget.Folders);
+
+            (ReadyState state, string detail) = gameBuild switch
+            {
+                GameBuild.September2022 => (ReadyState.Ok, "Remastered (September 2022)"),
+                GameBuild.LearnAndPlayDecember2024 => (ReadyState.Ok, "Learn & Play (December 2024)"),
+                GameBuild.OlderRemastered => (ReadyState.Warn, "Older Remastered build. Update the game through Steam"),
+                GameBuild.Unreadable => (ReadyState.Warn, "Rocksmith is running. Close it to check the build"),
+                _ => (ReadyState.Warn, "Unknown build. Mods may not apply"),
+            };
+
+            return new ReadinessRow(state, "Game build detected", detail, SetupTarget.Folders);
         }
 
         private static string[] AsioDetails(AsioSetupFacts asio)

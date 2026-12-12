@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RS2014_Mod_Installer.Core;
 using RSMods.ASIO;
 using RSMods.Core;
 using RSMods.Core.Settings;
@@ -457,7 +458,21 @@ internal sealed partial class HomePageViewModel : ObservableObject
     {
         bool gameFound = !string.IsNullOrEmpty(folder) && folder.IsRSFolder();
         bool iniFound = gameFound && File.Exists(Path.Combine(folder!, RocksmithSettings.DefaultFileName));
-        return SetupReadiness.Build(folder, gameFound, iniFound, ReadAsio(folder, gameFound), WwiseInstallation.Check());
+        GameBuild build = gameFound ? IdentifyBuild(folder!) : GameBuild.NotFound;
+        return SetupReadiness.Build(folder, gameFound, build, iniFound, ReadAsio(folder, gameFound), WwiseInstallation.Check());
+    }
+
+    // A file the GUI can't read for another reason (permissions, a disk error) is shown as an unknown build.
+    private static GameBuild IdentifyBuild(string folder)
+    {
+        try
+        {
+            return GameBuilds.Identify(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return GameBuild.Unknown;
+        }
     }
 
     // RS_ASIO.ini is only read here; AsioSettings would create or rewrite the file.

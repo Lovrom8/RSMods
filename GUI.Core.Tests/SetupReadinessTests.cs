@@ -1,3 +1,4 @@
+using RS2014_Mod_Installer.Core;
 using RSMods.Core;
 
 namespace RSMods.Core.Tests;
@@ -7,9 +8,9 @@ public sealed class SetupReadinessTests
     private static readonly AsioSetupFacts NoAsio = new(false, true, null, null, null, null);
     private static readonly WwiseCheckResult NoWwise = new(WwiseStatus.NotInstalled, null, []);
 
-    private static IReadOnlyList<ReadinessRow> Build(string? folder = @"C:\Game", bool gameFound = true, bool iniFound = true,
+    private static IReadOnlyList<ReadinessRow> Build(string? folder = @"C:\Game", bool gameFound = true, bool iniFound = true, GameBuild build = GameBuild.September2022,
         AsioSetupFacts? asio = null, WwiseCheckResult? wwise = null) =>
-        SetupReadiness.Build(folder, gameFound, iniFound, asio ?? NoAsio, wwise ?? NoWwise);
+        SetupReadiness.Build(folder, gameFound, build, iniFound, asio ?? NoAsio, wwise ?? NoWwise);
 
     private static ReadinessRow Row(IReadOnlyList<ReadinessRow> rows, string label) => rows.Single(r => r.Label == label);
 
@@ -20,12 +21,12 @@ public sealed class SetupReadinessTests
             Build().Select(r => r.Label));
 
     [Fact]
-    public void AFoundGameShowsItsFolderAndAnUncheckedBuild()
+    public void AFoundGameShowsItsFolderAndBuild()
     {
         IReadOnlyList<ReadinessRow> rows = Build();
 
         Assert.Equal(new ReadinessRow(ReadyState.Ok, "Rocksmith folder", @"C:\Game", SetupTarget.Folders), Row(rows, "Rocksmith folder"));
-        Assert.Equal(new ReadinessRow(ReadyState.Warn, "Game build detected", "Game build not checked", SetupTarget.Folders), Row(rows, "Game build detected"));
+        Assert.Equal(new ReadinessRow(ReadyState.Ok, "Game build detected", "Remastered (September 2022)", SetupTarget.Folders), Row(rows, "Game build detected"));
         Assert.Equal(ReadyState.Ok, Row(rows, "Rocksmith.ini").State);
         Assert.EndsWith("Rocksmith.ini", Row(rows, "Rocksmith.ini").Detail);
     }
@@ -42,6 +43,16 @@ public sealed class SetupReadinessTests
         Assert.Equal("No bought copy of Rocksmith 2014 detected", Row(rows, "Game build detected").Detail);
         Assert.Equal(new ReadinessRow(ReadyState.Unknown, "Rocksmith.ini", "Path not detected", SetupTarget.RocksmithIni), Row(rows, "Rocksmith.ini"));
     }
+
+    [Theory]
+    [InlineData(GameBuild.September2022, ReadyState.Ok, "Remastered (September 2022)")]
+    [InlineData(GameBuild.LearnAndPlayDecember2024, ReadyState.Ok, "Learn & Play (December 2024)")]
+    [InlineData(GameBuild.OlderRemastered, ReadyState.Warn, "Older Remastered build. Update the game through Steam")]
+    [InlineData(GameBuild.Unreadable, ReadyState.Warn, "Rocksmith is running. Close it to check the build")]
+    [InlineData(GameBuild.Unknown, ReadyState.Warn, "Unknown build. Mods may not apply")]
+    [InlineData(GameBuild.NotFound, ReadyState.Warn, "Unknown build. Mods may not apply")]
+    public void TheBuildRowNamesTheInstalledBuild(GameBuild build, ReadyState state, string detail) =>
+        Assert.Equal(new ReadinessRow(state, "Game build detected", detail, SetupTarget.Folders), Row(Build(build: build), "Game build detected"));
 
     [Fact]
     public void AMissingIniIsNotDetected() =>
