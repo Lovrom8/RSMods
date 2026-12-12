@@ -149,10 +149,7 @@
                             <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
                                 <Border Classes="navmark" />
                                 <Path Classes="navicon" Data="{StaticResource NavIconAudio}" />
-                                <StackPanel Grid.Column="2" Spacing="1">
-                                    <TextBlock Text="Audio" />
-                                    <TextBlock Classes="navsub" Text="in Mod Settings" />
-                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="Audio" />
                             </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowMidiCommand}" AutomationProperties.Name="MIDI"
@@ -160,10 +157,7 @@
                             <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
                                 <Border Classes="navmark" />
                                 <Path Classes="navicon" Data="{StaticResource NavIconMidi}" />
-                                <StackPanel Grid.Column="2" Spacing="1">
-                                    <TextBlock Text="MIDI" />
-                                    <TextBlock Classes="navsub" Text="in Mod Settings" />
-                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="MIDI" />
                             </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowLibraryCommand}" AutomationProperties.Name="Library &amp; profile"
@@ -196,10 +190,7 @@
                             <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
                                 <Border Classes="navmark" />
                                 <Path Classes="navicon" Data="{StaticResource NavIconGuitarSpeak}" />
-                                <StackPanel Grid.Column="2" Spacing="1">
-                                    <TextBlock Text="Guitar Speak" />
-                                    <TextBlock Classes="navsub" Text="in Mod Settings" />
-                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="Guitar Speak" />
                             </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowSetAndForgetCommand}" AutomationProperties.Name="Game assets mods"
