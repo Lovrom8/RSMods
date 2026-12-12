@@ -47,6 +47,10 @@ internal sealed partial class ColorsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanEditStringColors))]
     private bool _useCustomStringColors;
 
+    // Shades custom colors the way the game shades its own; off keeps the older, lighter look.
+    [ObservableProperty]
+    private bool _useExactColors;
+
     // --- Note colors ---
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditNoteColors), nameof(CanEditNoteSwatches))]
@@ -120,6 +124,7 @@ internal sealed partial class ColorsViewModel : ObservableObject
         try
         {
             UseCustomStringColors = RsModsSettings.Toggles.CustomStringColors != CustomStringColorMode.Off;
+            UseExactColors = RsModsSettings.Toggles.UseExactColors == OnOffMode.On;
             UseSeparateNoteColors = RsModsSettings.Toggles.SeparateNoteColors == OnOffMode.On;
             UseRocksmithNoteColors = RsModsSettings.ModSettings.SeparateNoteColorsMode == NoteColorMode.RocksmithColors;
             UseCustomHighwayColors = RsModsSettings.HighwayColors.CustomHighwayColors;
@@ -160,6 +165,8 @@ internal sealed partial class ColorsViewModel : ObservableObject
         if (changed.Contains(nameof(UseCustomStringColors)))
             RsModsSettings.Toggles.CustomStringColors =
                 UseCustomStringColors ? CustomStringColorMode.Custom : CustomStringColorMode.Off;
+        if (changed.Contains(nameof(UseExactColors)))
+            RsModsSettings.Toggles.UseExactColors = UseExactColors ? OnOffMode.On : OnOffMode.Off;
         if (changed.Contains(nameof(UseSeparateNoteColors)))
             RsModsSettings.Toggles.SeparateNoteColors =
                 UseSeparateNoteColors ? OnOffMode.On : OnOffMode.Off;
@@ -217,7 +224,7 @@ internal sealed partial class ColorsViewModel : ObservableObject
             return;
 
         // Listing what's saved, not what isn't, so a display-only property added later can't start saving.
-        if (e.PropertyName is nameof(UseCustomStringColors) or nameof(UseSeparateNoteColors)
+        if (e.PropertyName is nameof(UseCustomStringColors) or nameof(UseExactColors) or nameof(UseSeparateNoteColors)
             or nameof(UseRocksmithNoteColors) or nameof(UseCustomHighwayColors))
         {
             lock (_changedToggles)

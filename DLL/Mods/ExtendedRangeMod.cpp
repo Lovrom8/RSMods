@@ -31,6 +31,7 @@ namespace {
 			Settings::IsOn(Setting::ExtendedRangeEnabled) ? 1.0f : 0.0f,
 			static_cast<float>(Settings::GetStringColorMode()),
 			Settings::IsOn(Setting::SeparateNoteColors) ? 1.0f : 0.0f,
+			Settings::IsOn(Setting::UseExactColors) ? 1.0f : 0.0f,
 			static_cast<float>(Settings::GetNoteColorMode()),
 			Settings::IsOn(Setting::RainbowNotesEnabled) ? 1.0f : 0.0f,
 		};
@@ -69,6 +70,9 @@ SettingDefs ExtendedRangeMod::Settings() const {
 			.EditedBy("Colors"),
 		Toggle(Setting::SeparateNoteColors, "SeparateNoteColors", "Separate Note Colors")
 			.Hint("Use a separate set of colors for notes, distinct from the string colors.")
+			.EditedBy("Colors"),
+		Toggle(Setting::UseExactColors, "UseExactColors", "Use Exact Colors")
+			.Hint("Shade custom string and note colors the way the game shades its own, instead of the lighter look.")
 			.EditedBy("Colors"),
 		Numeric(Setting::SeparateNoteColorsMode, "Separate Note Colors Mode")
 			.Hint("Which note color palette to use (normal or colorblind).")
@@ -137,6 +141,16 @@ void ExtendedRangeMod::OnInitialize(ModContext& c) {
 
 		// DrawPath::Indexed
 		if (DrawMesh::IsNoteHead(ctx)) {
+			// The game's note color ramp is still bound here. Use Exact Colors rebuilds the textures from it,
+			// which replaces tex, so pick it again.
+			if (ERMode::CaptureNoteColorRamp(ctx.device) && Settings::IsOn(Setting::UseExactColors)) {
+				ERMode::GenerateStringTextures(ctx.device);
+				ERMode::GenerateNoteTextures(ctx.device);
+				tex = NoteTextureForDraw();
+				if (!tex)
+					return { DrawOutcome::Pass };
+			}
+
 			return { DrawOutcome::ReplaceTexture, 1, tex };
 		}
 

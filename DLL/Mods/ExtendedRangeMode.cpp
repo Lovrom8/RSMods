@@ -5,7 +5,9 @@
 #include "../D3D/D3DHooks.hpp"
 #include "../Settings.hpp"
 #include "../StringState.h"
+#include "TwitchMod.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <thread>
@@ -37,6 +39,120 @@ uintptr_t GetStringColor(uintptr_t stringnum, int state) {
 	currentStringColor = MemUtil::ReadPtr(pointerValue + currentStringColor * 0x4 + state);
 
 	return currentStringColor;
+}
+
+namespace {
+	// The string states Use Exact Colors writes.
+	constexpr std::array<int, 10> kExactColorStates = {
+		Ambient, Enabled, Disabled, Glow, PegsTuning, PegsInTune, PegsNotInTune, Text, BodyNorm, BodyAcc,
+	};
+	constexpr size_t kEnabledStateIdx = 1;
+	constexpr int kStringCount = 6;
+	constexpr int kColorModes = 2;
+
+	using StateColors = std::array<std::array<RSColor, kStringCount>, kExactColorStates.size()>;
+
+	// MainThread only. The game's own string colors per color mode (0 normal, 1 colorblind), saved before
+	// anything recolors them, and the exact colors built from them, per game color mode and per INI color set.
+	std::array<StateColors, kColorModes> gameStringColors{};
+	bool gameStringColorsSaved = false;
+	std::array<std::array<StateColors, 2>, kColorModes> exactStringColors{};
+
+	// The color mode the game is drawing with, or -1 before it is available.
+	int ActiveColorMode() {
+		const uintptr_t pointerValue = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+		if (!pointerValue)
+			return -1;
+
+		const uintptr_t mode = MemUtil::ReadPtr(pointerValue + 0x348);
+		return mode < kColorModes ? static_cast<int>(mode) : -1;
+	}
+
+	uintptr_t StringColorInMode(int mode, int stringnum, int state) {
+		const uintptr_t pointerValue = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+		if (!pointerValue)
+			return NULL;
+
+		return MemUtil::ReadPtr(pointerValue + (mode * 0xA8 + stringnum) * 0x4 + state);
+	}
+
+	// Each state starts from the game's color for the string whose color is closest to the user's, moved to
+	// the user's color. Picking one of the game's own string colors gives exactly the game's colors.
+	StateColors BuildExactColors(const StateColors& game, const ColorList& targets) {
+		const auto& gameEnabled = game[kEnabledStateIdx];
+		const ColorList anchors(gameEnabled.begin(), gameEnabled.end());
+
+		StateColors exact{};
+		for (int strIndex = 0; strIndex < kStringCount; strIndex++) {
+			const size_t source = CollectColors::NearestColor(targets[strIndex], anchors, strIndex);
+			for (size_t stateIdx = 0; stateIdx < kExactColorStates.size(); stateIdx++)
+				exact[stateIdx][strIndex] = CollectColors::Recolor(game[stateIdx][source], anchors[source], targets[strIndex]);
+		}
+
+		return exact;
+	}
+
+	void RebuildExactColors() {
+		if (!gameStringColorsSaved)
+			return;
+
+		for (const bool colorBlind : { false, true }) {
+			const ColorList targets = Settings::GetStringColors(colorBlind);
+			if (targets.size() < kStringCount)
+				return;
+
+			for (int mode = 0; mode < kColorModes; mode++)
+				exactStringColors[mode][colorBlind] = BuildExactColors(gameStringColors[mode], targets);
+		}
+	}
+}
+
+/// <summary>
+/// Save the game's own string colors in both color modes, once. Use Exact Colors builds every string color from
+/// these, so this runs before anything recolors the strings, even with the option off.
+/// </summary>
+void ERMode::SaveGameStringColors() {
+	if (gameStringColorsSaved)
+		return;
+
+	std::array<StateColors, kColorModes> saved{};
+	for (int mode = 0; mode < kColorModes; mode++) {
+		for (size_t stateIdx = 0; stateIdx < kExactColorStates.size(); stateIdx++) {
+			for (int strIndex = 0; strIndex < kStringCount; strIndex++) {
+				const uintptr_t color = StringColorInMode(mode, strIndex, kExactColorStates[stateIdx]);
+				// Not loaded yet; the next tick tries again.
+				if (!color)
+					return;
+
+				saved[mode][stateIdx][strIndex] = *(RSColor*)color;
+			}
+		}
+	}
+
+	gameStringColors = saved;
+	gameStringColorsSaved = true;
+	RebuildExactColors();
+}
+
+/// <summary>
+/// Use Exact Colors: write every string state from the user's colors, shaded the way the game shades its own.
+/// </summary>
+/// <param name="colorBlind"> - Use the colorblind (Extended Range) colors from the INI</param>
+void ERMode::SetExactColors(bool colorBlind) {
+	const int mode = ActiveColorMode();
+	if (!gameStringColorsSaved || mode < 0)
+		return;
+
+	const StateColors& exact = exactStringColors[mode][colorBlind];
+	for (size_t stateIdx = 0; stateIdx < kExactColorStates.size(); stateIdx++) {
+		for (int strIndex = 0; strIndex < kStringCount; strIndex++) {
+			const uintptr_t color = GetStringColor(strIndex, kExactColorStates[stateIdx]);
+			if (!color)
+				return;
+
+			*(RSColor*)color = exact[stateIdx][strIndex];
+		}
+	}
 }
 
 /// <summary>
@@ -124,6 +240,8 @@ void ERMode::SetCustomColors() {
 
 		ERMode::SetCustomColors(strIdx, customColorsFull);
 	}
+
+	RebuildExactColors();
 }
 
 namespace {
@@ -138,14 +256,176 @@ namespace {
 		clamp(c.b);
 	}
 
+	// The game's note color ramp: one row per string, 8 normal rows then 8 colorblind rows, the same layout
+	// as the gradient textures. Render thread only, and empty until the first note head is drawn.
+	constexpr UINT kRampWidth = 256;
+	constexpr UINT kRampHeight = 128;
+	constexpr int kRampRows = 16;
+	constexpr int kRampRowHeight = 8;
+	ColorList noteColorRamp;
+	bool noteColorRampUnsupported = false;
+
+	// The colors each row of the game's ramp was made for.
+	ColorList NoteColorRampAnchors() {
+		ColorList anchors;
+		anchors.reserve(kRampRows);
+		for (const std::string& hex : Settings::defaultStrColors)
+			anchors.push_back(Settings::ConvertHexToColor(hex));
+		for (const std::string& hex : Settings::defaultStrColorsCB)
+			anchors.push_back(Settings::ConvertHexToColor(hex));
+
+		return anchors;
+	}
+
+	BYTE ToByte(float value) {
+		const float clamped = (std::min)((std::max)(value, 0.0f), 1.0f);
+		return static_cast<BYTE>(clamped * 255.0f + 0.5f);
+	}
+
+	// One texel of a row: recolored from the game's ramp once it is read, a plain dark to color to white
+	// ramp until then.
+	RSColor ExactRampTexel(const RSColor& target, const ColorList& anchors, size_t sourceRow, UINT x) {
+		const bool haveGameRamp = noteColorRamp.size() == kRampWidth * kRampRows;
+		if (haveGameRamp)
+			return CollectColors::Recolor(noteColorRamp[sourceRow * kRampWidth + x], anchors[sourceRow], target);
+
+		const CollectColors::HSLColor hsl = CollectColors::ToHSL(target);
+		return CollectColors::FromHSL({ hsl.h, hsl.s, static_cast<float>(x) / (kRampWidth - 1) });
+	}
+
+	void FillExactRamp(const D3DLOCKED_RECT& locked, const ColorList& colorSet) {
+		const ColorList anchors = NoteColorRampAnchors();
+
+		for (int row = 0; row < kRampRows; row++) {
+			const RSColor target = row < static_cast<int>(colorSet.size()) ? colorSet[row] : anchors[row];
+			// Shade from the game row whose color is closest; its own row wins ties.
+			const size_t sourceRow = CollectColors::NearestColor(target, anchors, row);
+
+			for (UINT x = 0; x < kRampWidth; x++) {
+				const RSColor texel = ExactRampTexel(target, anchors, sourceRow, x);
+				const D3DCOLOR pixel = D3DCOLOR_ARGB(255, ToByte(texel.r), ToByte(texel.g), ToByte(texel.b));
+
+				for (int y = row * kRampRowHeight; y < (row + 1) * kRampRowHeight; y++)
+					reinterpret_cast<D3DCOLOR*>(static_cast<BYTE*>(locked.pBits) + y * locked.Pitch)[x] = pixel;
+			}
+		}
+	}
+
+	// Use Exact Colors: the game's own note color ramp recolored, so the shading matches the game's.
+	void GenerateExactColorTexture(IDirect3DDevice9* pDevice, IDirect3DTexture9** ppTexture, const ColorList& colorSet) {
+		D3D::ReleaseTexture(ppTexture);
+
+		if (FAILED(pDevice->CreateTexture(kRampWidth, kRampHeight, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, ppTexture, nullptr)) || !*ppTexture) {
+			LOG_ERROR("Use Exact Colors: failed to create the note color texture" << std::endl);
+			*ppTexture = nullptr;
+			return;
+		}
+
+		D3DLOCKED_RECT locked;
+		if (FAILED((*ppTexture)->LockRect(0, &locked, nullptr, 0))) {
+			LOG_ERROR("Use Exact Colors: failed to lock the note color texture" << std::endl);
+			D3D::ReleaseTexture(ppTexture);
+			return;
+		}
+
+		FillExactRamp(locked, colorSet);
+		(*ppTexture)->UnlockRect(0);
+	}
+
 	void GenerateColorTexture(IDirect3DDevice9* pDevice, IDirect3DTexture9** ppTexture, const ColorList& colorsNormal, const ColorList& colorsColorBlind) {
 		ColorList colorSet;
 		colorSet.reserve(colorsNormal.size() + colorsColorBlind.size());
 		colorSet.insert(colorSet.end(), colorsNormal.begin(), colorsNormal.end());
 		colorSet.insert(colorSet.end(), colorsColorBlind.begin(), colorsColorBlind.end());
 
-		D3D::GenerateGradientTexture(pDevice, ppTexture, colorSet);
+		if (Settings::IsOn(Settings::Setting::UseExactColors))
+			GenerateExactColorTexture(pDevice, ppTexture, colorSet);
+		else
+			D3D::GenerateGradientTexture(pDevice, ppTexture, colorSet);
 	}
+
+	// A texture RSMods made can still be bound from an earlier draw; it must not be read as the game's ramp.
+	bool IsRsModsTexture(IDirect3DBaseTexture9* texture) {
+		auto matches = [texture](IDirect3DTexture9* ours) {
+			return ours && static_cast<IDirect3DBaseTexture9*>(ours) == texture;
+		};
+
+		const bool erTexture = matches(ERMode::customStringColorTexture) || matches(ERMode::customNoteColorTexture)
+			|| std::ranges::any_of(ERMode::rainbowTextures, matches);
+		const bool twitchTexture = matches(TwitchMod::twitchUserDefinedTexture)
+			|| std::ranges::any_of(TwitchMod::randomTextures, matches);
+		return erTexture || twitchTexture || matches(nonexistentTexture);
+	}
+
+	UINT BytesPerTexel(D3DFORMAT format) {
+		if (format == D3DFMT_A8R8G8B8 || format == D3DFMT_X8R8G8B8)
+			return 4;
+		if (format == D3DFMT_R8G8B8)
+			return 3;
+		return 0;
+	}
+
+	// The middle line of each row of a locked ramp, in B, G, R(, A) byte order.
+	ColorList ReadRampRows(const D3DLOCKED_RECT& locked, UINT bytesPerTexel) {
+		ColorList ramp;
+		ramp.reserve(kRampWidth * kRampRows);
+
+		for (int row = 0; row < kRampRows; row++) {
+			const int y = row * kRampRowHeight + kRampRowHeight / 2;
+			const BYTE* line = static_cast<const BYTE*>(locked.pBits) + y * locked.Pitch;
+
+			for (UINT x = 0; x < kRampWidth; x++) {
+				const BYTE* texel = line + x * bytesPerTexel;
+				ramp.emplace_back(texel[2] / 255.0f, texel[1] / 255.0f, texel[0] / 255.0f);
+			}
+		}
+
+		return ramp;
+	}
+
+	// Reads the ramp if the texture has its size and a format we can read. True when it was read.
+	bool ReadNoteColorRamp(IDirect3DTexture9* texture) {
+		D3DSURFACE_DESC desc;
+		const bool rampSized = SUCCEEDED(texture->GetLevelDesc(0, &desc))
+			&& desc.Width == kRampWidth && desc.Height == kRampHeight;
+		if (!rampSized)
+			return false;
+
+		const UINT bytesPerTexel = BytesPerTexel(desc.Format);
+		if (bytesPerTexel == 0) {
+			LOG_ERROR("Use Exact Colors: unsupported note color ramp format " << desc.Format << ". Using the fallback ramp." << std::endl);
+			noteColorRampUnsupported = true;
+			return false;
+		}
+
+		D3DLOCKED_RECT locked;
+		if (FAILED(texture->LockRect(0, &locked, nullptr, D3DLOCK_READONLY)))
+			return false;
+
+		noteColorRamp = ReadRampRows(locked, bytesPerTexel);
+		texture->UnlockRect(0);
+		LOG_INFO("Use Exact Colors: read the game's note color ramp" << std::endl);
+		return true;
+	}
+}
+
+/// <summary>
+/// Read the game's note color ramp from texture stage 1, once. Call it while a note head is being drawn,
+/// before anything replaces that stage's texture.
+/// </summary>
+/// <returns>True if this call read it, so the note color textures should be rebuilt.</returns>
+bool ERMode::CaptureNoteColorRamp(IDirect3DDevice9* pDevice) {
+	if (!noteColorRamp.empty() || noteColorRampUnsupported)
+		return false;
+
+	IDirect3DBaseTexture9* bound = nullptr;
+	if (FAILED(pDevice->GetTexture(1, &bound)) || !bound)
+		return false;
+
+	const bool gameTexture = bound->GetType() == D3DRTYPE_TEXTURE && !IsRsModsTexture(bound);
+	const bool captured = gameTexture && ReadNoteColorRamp(static_cast<IDirect3DTexture9*>(bound));
+	bound->Release();
+	return captured;
 }
 
 void ERMode::GenerateStringTextures(IDirect3DDevice9* pDevice) {
@@ -278,6 +558,9 @@ std::vector<std::vector<RSColor>> defaultColors;
 /// Set colors of strings depending on INI settings.
 /// </summary>
 void ERMode::Toggle7StringMode() {
+	// Always, so turning Use Exact Colors on later still has the game's colors to start from.
+	SaveGameStringColors();
+
 	std::vector<uintptr_t> stringsTest, stringsGlow, stringsDisabled, stringsAmb, stringsEnabled, stringsPegInTune, stringsPegNotInTune, pegsTuning, stringsText, stringsPart, stringsBodyNorm, stringsBodyAcc, stringsBodyPrev;
 
 	// Get the original values for the strings.
@@ -314,6 +597,11 @@ void ERMode::Toggle7StringMode() {
 				SetColors(pegsTuning, colorsPegsTuning);
 				break;
 			case StringColorMode::Custom: // User wants their own custom (ER) colors
+				if (Settings::IsOn(Setting::UseExactColors)) {
+					SetExactColors(true);
+					break;
+				}
+
 				SetColors(stringsEnabled, "Enabled_CB");
 				SetColors(stringsGlow, "Glow_CB");
 				SetColors(stringsDisabled, "Disabled_CB");
@@ -340,7 +628,12 @@ void ERMode::Toggle7StringMode() {
 			ColorsSaved = true;
 		}
 
-		if (Settings::GetStringColorMode() == StringColorMode::Custom) { // User wants their own custom (non-ER) colors
+		// The user's own custom (non-ER) colors, shaded like the game's own with Use Exact Colors.
+		const bool useCustomColors = Settings::GetStringColorMode() == StringColorMode::Custom;
+		if (useCustomColors && Settings::IsOn(Setting::UseExactColors)) {
+			SetExactColors(false);
+		}
+		else if (useCustomColors) {
 			SetColors(stringsEnabled, "Enabled_N");
 			SetColors(stringsGlow, "Glow_N");
 			SetColors(stringsDisabled, "Disabled_N");

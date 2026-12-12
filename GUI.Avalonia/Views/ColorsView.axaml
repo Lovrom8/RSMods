@@ -110,6 +110,16 @@
                                 </Grid>
                                 <ItemsControl ItemsSource="{Binding StringColorRows}" ItemTemplate="{StaticResource PairRow}" />
                             </StackPanel>
+
+                            <CheckBox
+                                IsEnabled="{Binding CanEditStringColors}"
+                                AutomationProperties.Name="Use exact colors"
+                                IsChecked="{Binding UseExactColors}">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="Use exact colors" />
+                                    <TextBlock Classes="hint" Text="Shade your colors the way the game shades its own, instead of the lighter look." />
+                                </StackPanel>
+                            </CheckBox>
                         </StackPanel>
                     </Border>
                 </StackPanel>

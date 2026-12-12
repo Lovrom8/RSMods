@@ -123,6 +123,7 @@ namespace RSMods
             public static bool ExtendedRange { get => _toggleSwitches.GetBool(); set => _toggleSwitches.SetBool(value); }
             public static CustomStringColorMode CustomStringColors { get => _toggleSwitches.GetEnumInt(CustomStringColorMode.Off); set => _toggleSwitches.SetEnumInt(value); }
             public static OnOffMode SeparateNoteColors { get => _toggleSwitches.GetEnum(OnOffMode.Off); set => _toggleSwitches.SetEnum(value); }
+            public static OnOffMode UseExactColors { get => _toggleSwitches.GetEnum(OnOffMode.Off); set => _toggleSwitches.SetEnum(value); }
             public static bool FixOculusCrash { get => _toggleSwitches.GetBool(); set => _toggleSwitches.SetBool(value); }
             public static bool FixBrokenTones { get => _toggleSwitches.GetBool(); set => _toggleSwitches.SetBool(value); }
             public static bool PreventMidSongPause { get => _toggleSwitches.GetBool(); set => _toggleSwitches.SetBool(value); }

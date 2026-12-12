@@ -28,6 +28,9 @@ namespace ERMode {
 	void InitStrings(std::vector<uintptr_t>& strings, int state);
 	void SetColors(std::vector<uintptr_t> strings, std::vector<RSColor> colors);
 	void SetColors(std::vector<uintptr_t> strings, const std::string& colorType);
+	void SaveGameStringColors();
+	void SetExactColors(bool colorBlind);
+	bool CaptureNoteColorRamp(IDirect3DDevice9* pDevice);
 
 	inline LPDIRECT3DTEXTURE9 customStringColorTexture = nullptr;
 	inline LPDIRECT3DTEXTURE9 customNoteColorTexture = nullptr;

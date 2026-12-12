@@ -87,6 +87,7 @@ namespace Settings {
 		inline constexpr char RainbowNotesEnabled[]    = "RainbowNotesEnabled";
 		inline constexpr char ExtendedRangeEnabled[]   = "ExtendedRangeEnabled";
 		inline constexpr char SeparateNoteColors[]     = "SeparateNoteColors";
+		inline constexpr char UseExactColors[]         = "UseExactColors";
 		inline constexpr char ExtendedRangeMode[]          = "ExtendedRangeMode";
 		inline constexpr char ExtendedRangeDropTuning[]    = "ExtendedRangeDropTuning";
 		inline constexpr char ExtendedRangeFixBassTuning[] = "ExtendedRangeFixBassTuning";
