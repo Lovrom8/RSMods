@@ -19,6 +19,7 @@
 #include "Mods/CalibrationMod.hpp"
 #include "Version.h"
 #include "GitVersion.h"
+#include "FrameProfiler.hpp"
 
 namespace Setting = Settings::Setting;
 
@@ -237,6 +238,8 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 	if (Menu::IsOverlayCall()) {
 		return originalReturn;
 	}
+
+	FrameProfiler::OnFrame();
 
 	// Dispatch profile selection on the game thread.
 	ProfileAutoLoadMod::OnFrame();

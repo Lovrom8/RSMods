@@ -19,6 +19,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="FrameProfiler.cpp" />
     <ClCompile Include="SamplingProfiler.cpp" />
     <ClCompile Include="DirectInputComposite.cpp" />
     <ClCompile Include="Mods\DxvkFrameBudget.cpp">
@@ -790,6 +791,7 @@
     <ClInclude Include="Lib\ImGUI\imstb_truetype.h" />
     <ClInclude Include="EngineString.hpp" />
     <ClInclude Include="MemUtil.hpp" />
+    <ClInclude Include="FrameProfiler.hpp" />
     <ClInclude Include="SamplingProfiler.hpp" />
     <ClInclude Include="Offsets.hpp" />
     <ClInclude Include="Settings.hpp" />
