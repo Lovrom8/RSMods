@@ -137,11 +137,10 @@ internal sealed partial class SetAndForgetViewModel(
     /// <summary>Extracts the stock working files and loads the tuning database on first navigation.</summary>
     public async Task InitializeAsync()
     {
+        // Every visit, the first included: the string colors can't be read before RSMods.ini has been loaded.
+        RefreshTuningStringPresentations();
         if (_initialized)
-        {
-            RefreshTuningStringPresentations();
             return;
-        }
 
         _initialized = true;
         IsBusy = true;

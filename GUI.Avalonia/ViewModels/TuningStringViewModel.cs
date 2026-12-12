@@ -23,20 +23,26 @@ internal sealed partial class TuningStringViewModel : ObservableObject
         Index = index;
         Label = label;
         BaseMidiNote = baseMidiNote;
-        RefreshPresentation();
+        // Only the note name: the page is built with the window, before RSMods.ini has been loaded on a first run.
+        RefreshNoteName();
     }
 
     partial void OnOffsetChanged(decimal value) => RefreshPresentation();
 
-    /// <summary>Refreshes settings-backed color state when the user revisits the screen.</summary>
+    /// <summary>Refreshes the note name and the settings-backed color. Call it once RSMods.ini has been loaded.</summary>
     public void RefreshPresentation()
     {
-        int offset = (int)Offset;
-        string noteName = GuitarSpeak.GuitarSpeakNoteOctaveMath((BaseMidiNote + offset).ToString());
-        NoteName = Index == 5 ? noteName.ToLowerInvariant() : noteName;
+        RefreshNoteName();
 
+        int offset = (int)Offset;
         // Rocksmith draws extended-range tunings with the colorblind colors, so the swatch shows those.
         bool extendedRange = RsModsSettings.Toggles.ExtendedRange && RsModsSettings.ModSettings.ExtendedRangeModeAt >= offset;
         ColorHex = RsModsSettings.StringColors.GetStringColor(Index, normal: !extendedRange);
+    }
+
+    private void RefreshNoteName()
+    {
+        string noteName = GuitarSpeak.GuitarSpeakNoteOctaveMath((BaseMidiNote + (int)Offset).ToString());
+        NoteName = Index == 5 ? noteName.ToLowerInvariant() : noteName;
     }
 }
