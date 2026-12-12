@@ -85,6 +85,7 @@ namespace ModManager {
 		BugPrevention::PreventPnPCrash();
 		BugPrevention::PreventPortAudioInDeviceCrash();
 		BugPrevention::PreventExtraAudioDevicesCrash();
+		BugPrevention::HideAudioExclusivityWarnings();
 		BugPrevention::AllowComplexPasswords();
 		BugPrevention::BypassSaveFilePlatformIdCheck();
 		BugPrevention::PreventAdvancedDisplayCrash();

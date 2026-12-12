@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "BugPrevention.hpp"
 #include "../MemUtil.hpp"
+#include "../AudioOutputPolicy.hpp"
 
 namespace BugPrevention {
 
@@ -114,6 +115,68 @@ namespace BugPrevention {
 		MemUtil::PatchAdr(Offsets::ptr_AdditionalAudioDevicesCrash, "\x90\x90\x90\x90\x90\x31\xC9\x31\xDB", 9);
 
 		LOG_INFO("(BUG PREVENTION) Prevented Additional Audio Devices Crash" << std::endl);
+	}
+
+	namespace {
+		// RS_ASIO.ini sits next to the executable, whatever the working folder is.
+		std::filesystem::path PathNextToGame(const wchar_t* fileName) {
+			wchar_t executable[MAX_PATH * 2]{};
+			const DWORD length = GetModuleFileNameW(nullptr, executable, static_cast<DWORD>(std::size(executable)));
+			if (!length || length >= std::size(executable))
+				return fileName;
+			return std::filesystem::path(executable).replace_filename(fileName);
+		}
+
+		bool RsAsioOwnsAudioOutput() {
+			CSimpleIniA ini;
+			if (ini.LoadFile(PathNextToGame(L"RS_ASIO.ini").c_str()) < 0)
+				return false;
+
+			return AudioOutputPolicy::UsesAsioOutput(ini);
+		}
+	}
+
+	/// <summary>
+	/// The game shows a message box at boot for each audio device it can't use exclusively,
+	/// also when ExclusiveMode=0 in Rocksmith.ini asks for shared mode.
+	/// Point both cases of the sound error switch at its exit. The other sound errors still show.
+	/// When RS_ASIO owns the output the boxes are left alone.
+	/// The same switch shows the other audio device messages (cases 0 to 7) and could hide them the same way.
+	/// </summary>
+	void HideAudioExclusivityWarnings() {
+		if (RsAsioOwnsAudioOutput()) {
+			LOG_INFO("(BUG PREVENTION) Audio exclusivity warning fix skipped because RS_ASIO owns output" << std::endl);
+			return;
+		}
+
+		const uintptr_t jumpTableEntries = Offsets::ptr_AudioExclusivityWarningCases.GetValue();
+		const uintptr_t case5 = Offsets::ptr_AudioExclusivityWarningCase5.GetValue();
+		const uintptr_t case6 = Offsets::ptr_AudioExclusivityWarningCase6.GetValue();
+		const uintptr_t exit = Offsets::ptr_AudioExclusivityWarningExit.GetValue();
+		if (!jumpTableEntries || !case5 || !case6 || !exit)
+			return;
+
+		// Cases 5 and 6 of the sound error switch, and the shared exit they are redirected to.
+		// The entries are absolute addresses, so Learn & Play expects them relative to the live module base.
+		const auto entries = [](uintptr_t first, uintptr_t second) {
+			std::array<unsigned char, 8> bytes{};
+			for (int i = 0; i < 4; ++i) {
+				bytes[i] = static_cast<unsigned char>(first >> (8 * i));
+				bytes[4 + i] = static_cast<unsigned char>(second >> (8 * i));
+			}
+			return bytes;
+		};
+		const auto originalEntries = entries(case5, case6);
+		const auto exitEntries = entries(exit, exit);
+
+		if (!MemUtil::MatchesBytes(jumpTableEntries, originalEntries)) {
+			LOG_WARNING("(BUG PREVENTION) Audio exclusivity warning jump table differs from the expected bytes, left untouched" << std::endl);
+			return;
+		}
+
+		MemUtil::PatchAdr((LPVOID)jumpTableEntries, exitEntries.data(), exitEntries.size());
+
+		LOG_INFO("(BUG PREVENTION) Hid Audio Exclusivity Warnings" << std::endl);
 	}
 
 	void __declspec(naked) controllerAxisBoundsHook() {
