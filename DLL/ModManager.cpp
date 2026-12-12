@@ -192,6 +192,8 @@ namespace ModManager {
 		QualityOfLife::RetryFastLoadUponSoftLock(); // Before the first menu loads
 		// Before the guitar input starts
 		QualityOfLife::SupportMonoToStereoChannel();
+		// Before Non-Stop Play builds its menu or song pool
+		ExtraSongLists::Install();
 		Settings::Initialize();
 		UpdateSettings();
 		ERMode::Initialize();

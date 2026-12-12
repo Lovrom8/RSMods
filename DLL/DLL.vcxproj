@@ -249,6 +249,9 @@
     <ClCompile Include="Mods\ExtendedRangeMode.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\ExtraSongLists.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\FretlessMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -577,6 +580,7 @@
     <ClInclude Include="Mods\EnumerationBorrowedHooks.inc" />
     <ClInclude Include="Mods\ExtendedRangeMod.hpp" />
     <ClInclude Include="Mods\ExtendedRangeMode.hpp" />
+    <ClInclude Include="Mods\ExtraSongLists.hpp" />
     <ClInclude Include="Mods\FretlessMod.hpp" />
     <ClInclude Include="Mods\UpdateNoticeMod.hpp" />
     <ClInclude Include="Mods\GameNotification.hpp" />

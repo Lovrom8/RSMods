@@ -128,6 +128,12 @@ namespace Offsets {
 	extern const char* patch_ListNumbers;
 	extern const char* patch_SprintfArgs;
 
+	// Non-Stop Play: extra song lists (Mods/ExtraSongLists.cpp). The service's +0x10 holds the song lists object.
+	inline VersioningStruct<uintptr_t> ptr_songListService;
+	inline VersioningStruct<uintptr_t> ptr_nspSongListIdsLoop, ptr_nspSongListIdsLoopTop, ptr_nspSongListIdsLoopExit;
+	inline VersioningStruct<uintptr_t> ptr_nspSongListLabelsLoop, ptr_nspSongListLabelsLoopTop, ptr_nspSongListLabelsLoopExit;
+	inline VersioningStruct<uintptr_t> ptr_nspPoolSongListSwitch, ptr_nspPoolDispatch, ptr_nspPoolSongList, ptr_nspPoolEmpty;
+
 	// Multiplayer
 	inline VersioningStruct<uintptr_t> ptr_multiplayer;
 	extern std::vector<unsigned int> ptr_multiplayerOffsets;

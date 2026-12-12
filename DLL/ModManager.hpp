@@ -8,6 +8,7 @@
 #include "Keyboard.hpp"
 #include "Keybindings.hpp"
 #include "Mods/ExtendedRangeMode.hpp"
+#include "Mods/ExtraSongLists.hpp"
 #include "Mods/CustomSongTitles.hpp"
 #include "Mods/Enumeration.hpp"
 #include "Mods/EnumerationDrain.hpp"

@@ -97,6 +97,23 @@ void Offsets::Initialize() {
 	patch_addedSpaces = { {0x00551234, baseHandle + 0x00152544 } };			// Code | 8d 45 b0 8d 55 a8 8d 4d c0 89 45 c0 89 4d c4 8b c6 39 55 ac (function call right before these bytes)
 	patch_addedNumbers = { {0x00551275, baseHandle + 0x00152585 } };		// Code | 8b d6 3b d7 74 19 8d 45 c0 39 45 c4 (function call right before these bytes)
 	patch_sprintfArg = { {0x00832653, baseHandle + 0x00432923 } };			// Code | 83 c4 0c 8b 44 24 18 8b 48 4c 2b 48 48 b8 ab aa aa 2a (we want byte 0c)
+	// Non-Stop Play song list choice, built in one function of the Non-Stop Play menu (0x0067A630 / +0x0027B370).
+	// Static Memory | a1 ? ? ? ? at the start of that function (read before the 8 option ids are pushed)
+	ptr_songListService = { {0x0135F5A8, baseHandle + 0x00F605A8 } };
+	// Code | 43 83 fb 08 72 d8 8b 5d a8 b8 08 00 00 00 (the 43), the 72 d8 target, and the 8b 5d a8
+	ptr_nspSongListIdsLoop = { {0x0067A6B7, baseHandle + 0x0027B3F7 } };
+	ptr_nspSongListIdsLoopTop = { {0x0067A695, baseHandle + 0x0027B3D5 } };
+	ptr_nspSongListIdsLoopExit = { {0x0067A6BD, baseHandle + 0x0027B3FD } };
+	// Code | 8b 4d a0 41 89 4d a0 83 f9 08 0f 85 (the first 8b), the 0f 85 target, and the instruction after it
+	ptr_nspSongListLabelsLoop = { {0x0067A855, baseHandle + 0x0027B595 } };
+	ptr_nspSongListLabelsLoopTop = { {0x0067A6EF, baseHandle + 0x0027B42F } };
+	ptr_nspSongListLabelsLoopExit = { {0x0067A865, baseHandle + 0x0027B5A5 } };
+	// Code | 8b 86 a4 00 00 00 83 f8 07 0f 87 ? ? ? ? ff 24 85 (the 83: the pool builder's switch on the chosen id),
+	// the ff 24 85, the table's song list entry (ids 2-7), and the 0f 87 target
+	ptr_nspPoolSongListSwitch = { {0x004EEACE, baseHandle + 0x000EF6CE } };
+	ptr_nspPoolDispatch = { {0x004EEAD7, baseHandle + 0x000EF6D7 } };
+	ptr_nspPoolSongList = { {0x004EEB08, baseHandle + 0x000EF708 } };
+	ptr_nspPoolEmpty = { {0x004EEC6B, baseHandle + 0x000EF86B } };
 	ptr_multiplayer = { {0x00F5F57C, 0x00F6057C} };							// Memory | Copied from timer
 	ptr_currentMenu = { {0x135F62C, baseHandle + 0x00F6062C} };				// Memory | Look for menu names with offset matching ptr_currentMenuOffsets; probably easiest way is by x-refing FECalibrationMeter and finding the place where it dereferences the pointer at the beginning of the function
 	ptr_timer = { {0x00F5F62C, 0x00F6062C} };								// Memory | Start song, keep narrowing down with song time increasing. Eventually do pointer map with ptr_timerBaseOffsets.

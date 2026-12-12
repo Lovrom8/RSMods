@@ -182,6 +182,9 @@
     <ClCompile Include="Mods\ExtendedRangeMode.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\ExtraSongLists.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\FretlessMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -841,6 +844,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\ExtendedRangeMode.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\ExtraSongLists.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\FretlessMod.hpp">
