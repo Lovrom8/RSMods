@@ -529,6 +529,7 @@
     <ClInclude Include="Mods\BugPrevention.hpp" />
     <ClInclude Include="Mods\CalibrationMod.hpp" />
     <ClInclude Include="DottedSlider.hpp" />
+    <ClInclude Include="AudioOutputPolicy.hpp" />
     <ClInclude Include="CalibrationPolicy.hpp" />
     <ClInclude Include="CalibrationSettings.hpp" />
     <ClInclude Include="InputTrimPolicy.hpp" />

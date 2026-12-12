@@ -4,6 +4,8 @@
 #include "../LnpSiteCheck.hpp"
 #include "../SitePatchGroup.hpp"
 #include "../VersioningStruct.h"
+#include "../AudioOutputPolicy.hpp"
+#include "../GameFolderPath.hpp"
 
 namespace {
 	using namespace Framework::InstructionPatch;
@@ -210,6 +212,52 @@ namespace BugPrevention {
 			ExactPattern(MakeBytes(0x8B, 0x8D, 0xC4, 0xFD, 0xFF, 0xFF, 0x8B, 0x1C, 0x81))
 		}, replacement);
 		InstallSites("Additional audio devices guard", CaptureSites(ReadSite, site));
+	}
+
+	namespace {
+		bool RsAsioOwnsAudioOutput() {
+			CSimpleIniA ini;
+			if (ini.LoadFile(PathNextToGame(L"RS_ASIO.ini").c_str()) < 0)
+				return false;
+
+			return AudioOutputPolicy::UsesAsioOutput(ini);
+		}
+
+		// Two jump-table entries, both holding the absolute address target.
+		std::array<std::uint8_t, 8> EntriesTo(std::uintptr_t target) {
+			std::array<std::uint8_t, 8> entries{};
+			for (std::size_t i = 0; i < 4; ++i) {
+				entries[i] = static_cast<std::uint8_t>(target >> (8 * i));
+				entries[4 + i] = entries[i];
+			}
+			return entries;
+		}
+	}
+
+	/// <summary>
+	/// The game shows a message box at boot for each audio device it can't use exclusively, also when
+	/// ExclusiveMode=0 in Rocksmith.ini asks for shared mode. Cases 5 and 6 of the sound error switch
+	/// go to its exit instead; the other sound errors still show. Left alone when RS_ASIO owns the output.
+	/// </summary>
+	void HideAudioExclusivityWarnings() {
+		if (RsAsioOwnsAudioOutput()) {
+			LOG_INFO("(BUG PREVENTION) Audio exclusivity warnings kept: RS_ASIO owns the output" << std::endl);
+			return;
+		}
+
+		const std::uintptr_t switchExit = Offsets::ptr_AudioExclusivityWarningExit.GetValue();
+		if (!switchExit) {
+			SitePatch::LogUnavailable("BUG PREVENTION", "Audio exclusivity warnings", "sound error switch exit");
+			return;
+		}
+
+		// The entries are absolute addresses, so Learn & Play's come from the live module base.
+		const auto site = MakeSite("sound error cases 5 and 6", Offsets::ptr_AudioExclusivityWarningCases.GetValue(),
+			VersionedPattern<8>{
+				ExactPattern(MakeBytes(0x81, 0x8C, 0x78, 0x00, 0xC8, 0x8C, 0x78, 0x00)),
+				ExpandLnpPattern<8>("@389981 @3899C8")
+			}, EntriesTo(switchExit));
+		InstallSites("Audio exclusivity warnings", CaptureSites(ReadSite, site));
 	}
 
 	void __declspec(naked) controllerAxisBoundsHook() {

@@ -129,6 +129,7 @@ $Tests = @(
     @{ Name = 'SongKeyPolicyTests';     Sources = @() },  # header-only DLL/SongKeyPolicy.hpp
     @{ Name = 'GameFolderPathTests';    Sources = @() },  # scans DLL sources for .ini names
     @{ Name = 'InputGainPolicyTests';   Sources = @() },  # header-only DLL/InputGainPolicy.hpp
+    @{ Name = 'AudioOutputPolicyTests'; Sources = @() },  # header-only DLL/AudioOutputPolicy.hpp
     @{ Name = 'CalibrationPolicyTests'; Sources = @() },
     @{ Name = 'InputTrimPolicyTests'; Sources = @() },
     @{ Name = 'InstrumentPolicyTests'; Sources = @() },
