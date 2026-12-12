@@ -54,6 +54,7 @@ namespace {
 	using TickFn = void(__fastcall*)(void* self, void* edx);
 	TickFn originalTick = nullptr;
 	bool installed = false;
+	bool preparationFallbackToStock = false;
 	double ticksPerMs = 0.0;
 
 	unsigned int maxPerTick = 16;
@@ -600,8 +601,8 @@ namespace {
 	constexpr unsigned int prefetchThreads = 8;
 	// Small worker stacks preserve contiguous address space for profile saves.
 	constexpr SIZE_T warmupStackSize = 64 * 1024;
-	// Bound warm-up waits so stuck I/O falls back to native opening.
-	constexpr double maxWarmWaitMs = 5000.0;
+	// Bound every warm-up wait so stock installation can proceed on stalled I/O.
+	constexpr double maxWarmWaitMs = EnumerationWatchPolicy::kMaxWarmWaitMs;
 	// Stop ineffective warming after consecutive slow progress windows.
 	constexpr double prefetchBackoffMsPerInstall = 40.0;
 	constexpr unsigned int prefetchBackoffWindows = 2;
@@ -897,6 +898,8 @@ namespace {
 	void StartPrefetch(const unsigned char* service, bool rescanProbeOnly = false) {
 		if (prefetchJob)
 			return;
+		if (preparationFallbackToStock && !rescanProbeOnly)
+			return;
 		if (!rescanProbeOnly && prefetchKb == 0 && !EnumerationPreparation::IsInstalled()) {
 			LOG_INFO("(ENUMERATION) Prefetch off (FastEnumerationPrefetchKB=0)" << std::endl);
 			return;
@@ -961,7 +964,7 @@ namespace {
 		if (EnumerationPreparation::IsInstalled()) {
 			LOG_INFO("(ENUMERATION) Preparation started: " << count << " files, "
 				<< prefetchHandles.size() << " workers, at most " << prefetchLead
-				<< " packages ahead; no game-thread I/O wait or warm-up timeout fallback" << std::endl);
+			<< " packages ahead; stock installation resumes after " << maxWarmWaitMs << " ms without a prepared file" << std::endl);
 			return;
 		}
 		LOG_INFO("(ENUMERATION) Prefetch started: " << count << " files, " << prefetchHandles.size() << " threads, first " << prefetchKb << " KB of each, up to "
@@ -1355,6 +1358,7 @@ namespace {
 	double warmWaitMs = 0.0;
 	unsigned int stockHolds = 0;
 	bool warmOrderMismatchLogged = false;
+	bool preparedWaitFallbackLogged = false;
 
 	void EndWarmWait(long long now) {
 		if (warmWaitIndex == ~0u)
@@ -1366,7 +1370,7 @@ namespace {
 	bool IsNextWarm(const unsigned char* service) {
 		PrefetchJob* job = prefetchJob;
 		const long long now = Now();
-		if (!draining || !job || job->stop.load(std::memory_order_acquire) || job->endTicks.load(std::memory_order_acquire)
+		if (preparationFallbackToStock || !draining || !job || job->stop.load(std::memory_order_acquire) || job->endTicks.load(std::memory_order_acquire)
 			|| !service[off_installing] || QueueLength(service) == 0) {
 			EndWarmWait(now);
 			return true;
@@ -1397,8 +1401,22 @@ namespace {
 		}
 		if (warmWaitTimedOut)
 			return true;
-		if ((now - warmWaitStart) / ticksPerMs >= maxWarmWaitMs) {
-			if (EnumerationPreparation::IsInstalled()) return false;
+		if (EnumerationWatchPolicy::WarmWaitExpired((now - warmWaitStart) / ticksPerMs)) {
+			if (EnumerationPreparation::IsInstalled()) {
+				preparationFallbackToStock = true;
+				maxPerTick = 0;
+				maxLoadsPerTick = 0;
+				job->stop.store(true, std::memory_order_release);
+				warmWaitTimedOut = true;
+				++warmWaitTimeouts;
+				EndWarmWait(now);
+				if (!preparedWaitFallbackLogged) {
+					preparedWaitFallbackLogged = true;
+					LOG_WARNING("(ENUMERATION) Worker preparation did not finish package #" << index << " within "
+						<< maxWarmWaitMs << " ms; fast drain disabled and stock installs resumed" << std::endl);
+				}
+				return true;
+			}
 			warmWaitTimedOut = true;
 			++warmWaitTimeouts;
 			LOG_INFO("(ENUMERATION) Waited " << maxWarmWaitMs << " ms for #" << index << " " << job->paths[index] << " to warm, the game opens it itself" << std::endl);
@@ -2045,7 +2063,7 @@ namespace {
 			&& !mainMenuSeen.load(std::memory_order_relaxed)
 			&& !UplayLoginMod::IsSourceProfileLoading();
 		const unsigned int perTick = passAll ? 0xFFFFFFFFu : EffectiveMaxPerTick();
-		while (done < perTick && service[off_installing] && QueueLength(service) > 0) {
+		while (!preparationFallbackToStock && done < perTick && service[off_installing] && QueueLength(service) > 0) {
 			if (!passAll && (MsSince(start) >= budget
 				|| (done && MsSince(start) + nextInstallEstimateMs > budget))) {
 				++window.budgetStops;

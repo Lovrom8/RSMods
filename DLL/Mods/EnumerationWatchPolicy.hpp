@@ -11,7 +11,12 @@
 namespace EnumerationWatchPolicy {
 	inline constexpr auto kSettlePeriod = std::chrono::seconds{ 1 };
 	inline constexpr auto kFollowUpPollPeriod = std::chrono::seconds{ 1 };
+	inline constexpr double kMaxWarmWaitMs = 5000.0;
 	using Clock = std::chrono::steady_clock;
+
+	constexpr bool WarmWaitExpired(double elapsedMs) noexcept {
+		return elapsedMs >= kMaxWarmWaitMs;
+	}
 
 	enum class RescanProbeResult {
 		Ready,

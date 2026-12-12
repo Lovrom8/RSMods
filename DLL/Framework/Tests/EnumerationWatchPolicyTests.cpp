@@ -21,6 +21,9 @@ int main() {
 	using EnumerationWatchPolicy::IsRelevantChange;
 	using EnumerationWatchPolicy::IsSettled;
 	using EnumerationWatchPolicy::ShouldRefreshSongList;
+	using EnumerationWatchPolicy::WarmWaitExpired;
+	Check(!WarmWaitExpired(4999.0), "warm wait stays bounded below five seconds");
+	Check(WarmWaitExpired(5000.0), "warm wait expires at five seconds");
 
 	Check(IsRelevantChange(L"custom.PSARC", false, ChangeAction::Added),
 		"case-insensitive custom psarc suffix");
