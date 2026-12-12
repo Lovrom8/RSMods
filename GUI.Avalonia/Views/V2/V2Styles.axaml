@@ -13,6 +13,22 @@
             <GradientStop Offset="0.55" Color="#24292F" />
             <GradientStop Offset="1" Color="#20342E" />
         </LinearGradientBrush>
+
+        <!-- Sidebar icons: strokes on a 24 x 24 grid, drawn by Path.navicon. -->
+        <StreamGeometry x:Key="NavIconHome">M3 10.5 12 3l9 7.5 M5 9v11h5v-6h4v6h5V9</StreamGeometry>
+        <StreamGeometry x:Key="NavIconMods">M10 4a2 2 0 0 1 4 0v1h4v4h1a2 2 0 0 1 0 4h-1v5h-5v-1a2 2 0 0 0 -4 0v1H5v-5h1a2 2 0 0 0 0-4H5V5h5Z</StreamGeometry>
+        <StreamGeometry x:Key="NavIconAppearance">M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.8-9-8.8Z M7 11.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M10 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M14.5 8.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
+        <StreamGeometry x:Key="NavIconAudio">M4 9v6h4l5 4V5L8 9Z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12</StreamGeometry>
+        <StreamGeometry x:Key="NavIconMidi">M3 4h18v16H3Z M8 4v9h2V4 M14 4v9h2V4 M12 13v7</StreamGeometry>
+        <StreamGeometry x:Key="NavIconLibrary">M4 4h4v16H4Z M10 4h4v16h-4Z M15.6 5.2l3.4-.9 3.6 14.6-3.4.9Z</StreamGeometry>
+        <StreamGeometry x:Key="NavIconProfile">M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M4 20c1.2-3.5 4.3-5 8-5s6.8 1.5 8 5</StreamGeometry>
+        <StreamGeometry x:Key="NavIconHotkeys">M3 6h18v12H3Z M7 10h1 M11 10h2 M16 10h1 M8 14h8</StreamGeometry>
+        <StreamGeometry x:Key="NavIconGuitarSpeak">M4 5h16v11h-9l-5 4v-4H4Z M11 12.5a1.5 1.5 0 1 1 -3 0a1.5 1.5 0 1 1 3 0 M11 12.5V8l4-1</StreamGeometry>
+        <StreamGeometry x:Key="NavIconGameAssets">M12 3l8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9</StreamGeometry>
+        <StreamGeometry x:Key="NavIconSoundPacks">M9 18a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0 M20 16a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0 M9 18V6l11-2v12</StreamGeometry>
+        <StreamGeometry x:Key="NavIconTwitch">M8.5 15.5a5 5 0 0 1 0-7 M15.5 8.5a5 5 0 0 1 0 7 M5.6 18.4a9 9 0 0 1 0-12.8 M18.4 5.6a9 9 0 0 1 0 12.8 M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
+        <StreamGeometry x:Key="NavIconIniFile">M6 3h8l4 4v14H6Z M14 3v4h4 M9 12h6 M9 16h6</StreamGeometry>
+        <StreamGeometry x:Key="NavIconSettings">M4 6h9 M17 6h3 M15 4v4 M4 12h3 M11 12h9 M9 10v4 M4 18h11 M19 18h1 M17 16v4</StreamGeometry>
     </Styles.Resources>
 
     <!-- v2 pages: flat cards with a solid border; a card that is on gets an accent-tinted border. Off is not drawn
@@ -257,16 +273,12 @@
         <Setter Property="FontSize" Value="11.5" />
         <Setter Property="Foreground" Value="{DynamicResource NavCaptionBrush}" />
     </Style>
-    <Style Selector="Button.nav.active TextBlock.navsub">
-        <Setter Property="Foreground" Value="White" />
-        <Setter Property="Opacity" Value="0.8" />
-    </Style>
     <!-- Until startup finishes the pages are locked; their names stay flat rather than turning into grey buttons. -->
     <Style Selector="Button.nav:disabled /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.nav.sub">
-        <Setter Property="Padding" Value="26,6,12,6" />
+        <Setter Property="Padding" Value="20,6,12,6" />
     </Style>
 
     <!-- The brand at the top of the sidebar and its community links, which keep their own dark colors in both themes. -->

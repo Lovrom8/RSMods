@@ -18,6 +18,9 @@
             <SolidColorBrush x:Key="AccentBrushDark1" Color="{DynamicResource SystemAccentColorDark1}" />
             <!-- The wash behind a search result's row once it has been landed on. -->
             <SolidColorBrush x:Key="LandingBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.22" />
+            <!-- The selected sidebar item's wash and the hovered one's. -->
+            <SolidColorBrush x:Key="NavActiveBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.16" />
+            <SolidColorBrush x:Key="NavActiveHoverBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.24" />
 
             <!-- Shared page-shell metrics so every tab lines up. PageMaxWidth caps content on wide
                  windows (cards reflow within it); PageProseMaxWidth keeps help text at a readable
@@ -59,6 +62,8 @@
                     <x:Double x:Key="ChartUnselectedLabelOpacity">0.8</x:Double>
                     <SolidColorBrush x:Key="ReadyOkBrush" Color="#8AD9AC" />
                     <SolidColorBrush x:Key="ReadyBadBrush" Color="#FFB2AA" />
+                    <!-- Accent-coloured text and icons: a lighter shade reads on the dark surfaces. -->
+                    <SolidColorBrush x:Key="AccentTextBrush" Color="{DynamicResource SystemAccentColorLight1}" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="ShellHeaderBrush" Color="#E1E4E9" />
@@ -87,6 +92,7 @@
                     <x:Double x:Key="ChartUnselectedLabelOpacity">1</x:Double>
                     <SolidColorBrush x:Key="ReadyOkBrush" Color="#1D6B41" />
                     <SolidColorBrush x:Key="ReadyBadBrush" Color="#A12B22" />
+                    <SolidColorBrush x:Key="AccentTextBrush" Color="{DynamicResource SystemAccentColorDark1}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -219,26 +225,67 @@
         <!-- ============================ Sidebar nav ============================ -->
         <Style Selector="Button.nav">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Padding" Value="6,9,12,9" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button.nav /template/ ContentPresenter">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
         </Style>
         <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
         </Style>
-        <!-- Active item: accent wash + accent text so the current section reads at a glance. -->
+        <!-- Active item: an accent wash, an accent mark on its left edge and an accent icon. -->
         <Style Selector="Button.nav.active /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource NavActiveBrush}" />
         </Style>
         <Style Selector="Button.nav.active">
-            <Setter Property="Foreground" Value="White" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource AccentBrushLight1}" />
+            <Setter Property="Background" Value="{DynamicResource NavActiveHoverBrush}" />
+        </Style>
+
+        <!-- A nav item's content: the selection mark, the icon and the name (ColumnDefinitions="Auto,Auto,*"). -->
+        <Style Selector="Grid.navrow">
+            <Setter Property="ColumnSpacing" Value="10" />
+        </Style>
+        <Style Selector="Border.navmark">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.nav.active Border.navmark">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Path.navicon">
+            <Setter Property="Grid.Column" Value="1" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Stroke" Value="{DynamicResource NavCaptionBrush}" />
+            <Setter Property="StrokeThickness" Value="1.7" />
+            <Setter Property="StrokeLineCap" Value="Round" />
+            <Setter Property="StrokeJoin" Value="Round" />
+        </Style>
+        <Style Selector="Button.nav.active Path.navicon">
+            <Setter Property="Stroke" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <!-- ============================ Accent buttons ============================ -->

@@ -118,74 +118,130 @@
                     <StackPanel Margin="10,6,10,10" Spacing="2">
                         <Button Classes="nav" Command="{Binding ShowHomeCommand}" AutomationProperties.Name="Home"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Home}">
-                            <TextBlock Text="Home" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconHome}" />
+                                <TextBlock Grid.Column="2" Text="Home" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowModsCommand}" AutomationProperties.Name="Mods"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Mods}">
-                            <TextBlock Text="Mods" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconMods}" />
+                                <TextBlock Grid.Column="2" Text="Mods" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowColorsCommand}" AutomationProperties.Name="Appearance"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Colors}">
-                            <TextBlock Text="Appearance" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconAppearance}" />
+                                <TextBlock Grid.Column="2" Text="Appearance" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowAudioCommand}" AutomationProperties.Name="Audio"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Audio}">
-                            <StackPanel Spacing="1">
-                                <TextBlock Text="Audio" />
-                                <TextBlock Classes="navsub" Text="in Mod Settings" />
-                            </StackPanel>
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconAudio}" />
+                                <StackPanel Grid.Column="2" Spacing="1">
+                                    <TextBlock Text="Audio" />
+                                    <TextBlock Classes="navsub" Text="in Mod Settings" />
+                                </StackPanel>
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowMidiCommand}" AutomationProperties.Name="MIDI"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Midi}">
-                            <StackPanel Spacing="1">
-                                <TextBlock Text="MIDI" />
-                                <TextBlock Classes="navsub" Text="in Mod Settings" />
-                            </StackPanel>
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconMidi}" />
+                                <StackPanel Grid.Column="2" Spacing="1">
+                                    <TextBlock Text="MIDI" />
+                                    <TextBlock Classes="navsub" Text="in Mod Settings" />
+                                </StackPanel>
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowLibraryCommand}" AutomationProperties.Name="Library &amp; profile"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Library}">
-                            <TextBlock Text="Library &amp; profile" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconLibrary}" />
+                                <TextBlock Grid.Column="2" Text="Library &amp; profile" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav sub" Command="{Binding ShowProfilesCommand}" AutomationProperties.Name="Profile editor"
                                 ToolTip.Tip="{Binding ProfilesLockedReason}" ToolTip.ShowOnDisabled="True"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Profiles}">
-                            <TextBlock Text="Profile editor" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconProfile}" />
+                                <TextBlock Grid.Column="2" Text="Profile editor" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowHotkeysCommand}" AutomationProperties.Name="Hotkeys"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Hotkeys}">
-                            <TextBlock Text="Hotkeys" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconHotkeys}" />
+                                <TextBlock Grid.Column="2" Text="Hotkeys" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowGuitarSpeakCommand}" AutomationProperties.Name="Guitar Speak"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=GuitarSpeak}">
-                            <StackPanel Spacing="1">
-                                <TextBlock Text="Guitar Speak" />
-                                <TextBlock Classes="navsub" Text="in Mod Settings" />
-                            </StackPanel>
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconGuitarSpeak}" />
+                                <StackPanel Grid.Column="2" Spacing="1">
+                                    <TextBlock Text="Guitar Speak" />
+                                    <TextBlock Classes="navsub" Text="in Mod Settings" />
+                                </StackPanel>
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowSetAndForgetCommand}" AutomationProperties.Name="Game assets mods"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=SetAndForget}">
-                            <StackPanel Spacing="1">
-                                <TextBlock Text="Game assets mods" />
-                                <TextBlock Classes="navsub" Text="formerly Set &amp; Forget" />
-                            </StackPanel>
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconGameAssets}" />
+                                <StackPanel Grid.Column="2" Spacing="1">
+                                    <TextBlock Text="Game assets mods" />
+                                    <TextBlock Classes="navsub" Text="formerly Set &amp; Forget" />
+                                </StackPanel>
+                            </Grid>
                         </Button>
                         <Button Classes="nav sub" Command="{Binding ShowSoundPacksCommand}" AutomationProperties.Name="Sound packs"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=SoundPacks}">
-                            <TextBlock Text="Sound packs" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconSoundPacks}" />
+                                <TextBlock Grid.Column="2" Text="Sound packs" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowTwitchCommand}" AutomationProperties.Name="Twitch"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Twitch}">
-                            <TextBlock Text="Twitch" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconTwitch}" />
+                                <TextBlock Grid.Column="2" Text="Twitch" />
+                            </Grid>
                         </Button>
 
                         <TextBlock Classes="eyebrow" Margin="12,14,0,4" Text="SHARED CONFIGURATION" />
                         <Button Classes="nav" Command="{Binding ShowRocksmithCommand}" AutomationProperties.Name="Rocksmith.ini"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Rocksmith}">
-                            <TextBlock Text="Rocksmith.ini" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconIniFile}" />
+                                <TextBlock Grid.Column="2" Text="Rocksmith.ini" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav" Command="{Binding ShowAsioCommand}" AutomationProperties.Name="RS_ASIO.ini"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Asio}">
-                            <TextBlock Text="RS_ASIO.ini" />
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconIniFile}" />
+                                <TextBlock Grid.Column="2" Text="RS_ASIO.ini" />
+                            </Grid>
                         </Button>
                     </StackPanel>
                 </ScrollViewer>
@@ -193,10 +249,14 @@
                 <Border Grid.Row="2" Margin="10,0,10,10" Padding="0,8,0,0" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0">
                     <Button Classes="nav" Command="{Binding ShowThemesCommand}" AutomationProperties.Name="RSMods settings"
                             Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Themes}">
-                        <StackPanel Spacing="1">
-                            <TextBlock Text="RSMods settings" />
-                            <TextBlock Classes="navsub" Text="Theme and accent" />
-                        </StackPanel>
+                        <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                            <Border Classes="navmark" />
+                            <Path Classes="navicon" Data="{StaticResource NavIconSettings}" />
+                            <StackPanel Grid.Column="2" Spacing="1">
+                                <TextBlock Text="RSMods settings" />
+                                <TextBlock Classes="navsub" Text="Theme and accent" />
+                            </StackPanel>
+                        </Grid>
                     </Button>
                 </Border>
             </Grid>
