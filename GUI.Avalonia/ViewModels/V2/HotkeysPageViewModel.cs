@@ -55,6 +55,9 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
 
     public bool HasConflicts => ConflictNote is not null;
 
+    /// <summary>A card's "Mod is off" link was clicked: show that mod where it is turned on.</summary>
+    public event Action<ModCard>? ModRequested;
+
     /// <summary>The keyboard beside the list: which keys are bound, and which the game, Steam or Windows use.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OffKeyboard), nameof(HasOffKeyboard))]
@@ -93,7 +96,7 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
                 continue;
 
             string section = card.HasOwnPage ? ModPresentation.PageName(card.Placement.Page) : card.CategoryName;
-            cards.Add((section, new HotkeyCardViewModel(card, rows)));
+            cards.Add((section, new HotkeyCardViewModel(card, rows, c => ModRequested?.Invoke(c))));
         }
 
         _sections = cards
@@ -190,13 +193,15 @@ internal sealed class HotkeySectionViewModel(string title, IReadOnlyList<object>
 }
 
 /// <summary>One mod and the keys it listens for. A mod that is switched off keeps its keys, with a note.</summary>
-internal sealed class HotkeyCardViewModel : ObservableObject
+internal sealed partial class HotkeyCardViewModel : ObservableObject
 {
     private readonly ModCard _card;
+    private readonly Action<ModCard> _openMod;
 
-    public HotkeyCardViewModel(ModCard card, IReadOnlyList<HotkeyRowViewModel> rows)
+    public HotkeyCardViewModel(ModCard card, IReadOnlyList<HotkeyRowViewModel> rows, Action<ModCard> openMod)
     {
         _card = card;
+        _openMod = openMod;
         Rows = rows;
         card.PropertyChanged += (_, e) =>
         {
@@ -210,6 +215,10 @@ internal sealed class HotkeyCardViewModel : ObservableObject
 
     /// <summary>The mod has a switch and it is off, so its keys do nothing until it is on.</summary>
     public bool IsOff => _card.HasSwitch && !_card.IsOn;
+
+    /// <summary>Goes to the mod, so it can be turned on.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenMod() => _openMod(_card);
 }
 
 /// <summary>A shortcut the DLL fixes and the GUI can only show.</summary>

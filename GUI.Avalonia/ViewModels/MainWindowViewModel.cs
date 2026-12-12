@@ -126,6 +126,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _mods = mods;
         _library = library;
         _hotkeys = hotkeys;
+        _hotkeys.ModRequested += OpenModFromHotkeys;
         _modSettings = modSettings;
         _colors = colors;
         _rocksmith = rocksmith;

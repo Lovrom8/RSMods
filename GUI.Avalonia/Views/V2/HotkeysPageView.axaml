@@ -15,7 +15,15 @@
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <TextBlock Classes="cardtitle" Text="{Binding Name}" />
-                        <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding IsOff}" Text="Mod is off" />
+                        <Button
+                            Grid.Column="1"
+                            Classes="link"
+                            VerticalAlignment="Center"
+                            IsVisible="{Binding IsOff}"
+                            Content="Mod is off: turn it on"
+                            ToolTip.Tip="Opens the mod, where its switch is"
+                            AutomationProperties.Name="{Binding Name, StringFormat='{}{0} is off. Open it to turn it on'}"
+                            Command="{Binding OpenModCommand}" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding Rows}">
                         <ItemsControl.ItemsPanel>

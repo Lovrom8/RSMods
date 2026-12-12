@@ -177,6 +177,22 @@ internal sealed partial class MainWindowViewModel
         }
     }
 
+    /// <summary>The Hotkeys page's "Mod is off" link: the mod's page, with its card outlined like a search result.</summary>
+    private async void OpenModFromHotkeys(ModCard card)
+    {
+        try
+        {
+            await OpenModPageAsync(card);
+            if (Viewport is not null)
+                await Viewport.LandAsync([card]);
+        }
+        catch (Exception ex)
+        {
+            // async void: nothing awaits this, so a failure to open the page is reported here.
+            CrashReporter.Report(ex, fatal: false);
+        }
+    }
+
     /// <summary>Coming back to the box shows the list again.</summary>
     public void ReopenSearchResults()
     {
