@@ -544,17 +544,21 @@ int main() {
 	MuteWindow noisyWindow{};
 	AdvanceMuteWindow(noisyWindow, -92.0f, 0);
 	AdvanceMuteWindow(noisyWindow, -92.0f, kMuteFallStopMilliseconds);
-	std::array<float, 16> noisySamples{ -92.0f, -92.0f, -92.0f, -92.0f, -88.0f, -88.0f,
-		-88.0f, -88.0f, -88.0f, -88.0f, -88.0f, -88.0f, -84.0f, -84.0f, -84.0f, -84.0f };
+	std::array<float, 17> noisySamples{ -92.0f, -92.0f, -92.0f, -92.0f,
+		-88.0f, -88.0f, -88.0f, -88.0f, -88.0f, -88.0f, -88.0f, -88.0f, -88.0f,
+		-84.0f, -84.0f, -84.0f, -84.0f };
 	MuteSampleResult noisyResult = MuteSampleResult::Collecting;
 	for (std::size_t i = 1; i < noisySamples.size(); ++i) {
-		const unsigned now = i + 1 == noisySamples.size()
-			? kMuteFallStopMilliseconds + kMuteWindowMilliseconds
-			: kMuteFallStopMilliseconds + static_cast<unsigned>(i) * 190;
+		const unsigned windowOffset = i == noisySamples.size() - 2
+			? kMuteWindowMilliseconds - 8
+			: i == noisySamples.size() - 1
+				? kMuteWindowMilliseconds + 8
+				: static_cast<unsigned>(i) * 150;
+		const unsigned now = kMuteFallStopMilliseconds + windowOffset;
 		noisyResult = AdvanceMuteWindow(noisyWindow, noisySamples[i], now);
 	}
 	Check(noisyResult == MuteSampleResult::Ready && noisyWindow.ready,
-		"all noisy readings from a full 3 second window are accepted");
+		"the first quiet sample crossing an irregular 3 second window is accepted");
 	const auto noisyFloor = MeasureFloor(noisySamples, noisySamples.size());
 	CheckNear(noisyFloor.medianDb, -88.0f, "noise median is measured across the full window");
 	CheckNear(noisyFloor.p95Db, -84.0f, "noise P95 keeps the high side of a noisy window");
@@ -567,9 +571,10 @@ int main() {
 	AdvanceMuteWindow(shortWindow, -88.0f, kMuteFallStopMilliseconds);
 	for (std::size_t i = 1; i < kMuteMinimumSamples - 2; ++i)
 		AdvanceMuteWindow(shortWindow, -88.0f, kMuteFallStopMilliseconds + static_cast<unsigned>(i) * 10);
-	Check(AdvanceMuteWindow(shortWindow, -88.0f, kMuteFallStopMilliseconds + kMuteWindowMilliseconds)
+	Check(AdvanceMuteWindow(shortWindow, -88.0f,
+		kMuteFallStopMilliseconds + kMuteWindowMilliseconds + 8)
 		== MuteSampleResult::Restarted,
-		"a full window with too few readings restarts instead of finishing");
+		"a crossed window with too few readings restarts instead of finishing");
 	Check(kMuteWindowMilliseconds == 3000 && kMuteSettleMilliseconds + kMuteWindowMilliseconds
 		< kMuteStepTimeoutMilliseconds,
 		"the three second measuring window fits inside the eight second step cap");

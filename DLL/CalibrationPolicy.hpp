@@ -398,10 +398,6 @@ namespace CalibrationPolicy {
 			window.collectionStartTick = now;
 			window.sampleCount = 0;
 		}
-		if (now - window.collectionStartTick > kMuteWindowMilliseconds) {
-			RestartMuteWindow(window, levelDb, now);
-			return MuteSampleResult::Restarted;
-		}
 		++window.sampleCount;
 		if (now - window.collectionStartTick >= kMuteWindowMilliseconds) {
 			if (window.sampleCount < kMuteMinimumSamples) {
