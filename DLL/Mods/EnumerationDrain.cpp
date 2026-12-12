@@ -53,7 +53,8 @@ namespace {
 
 	using TickFn = void(__fastcall*)(void* self, void* edx);
 	TickFn originalTick = nullptr;
-	bool installed = false;
+	std::atomic<bool> installed = false;
+	std::atomic<bool> enumerationHooksReady = false;
 	bool preparationFallbackToStock = false;
 	double ticksPerMs = 0.0;
 
@@ -82,9 +83,18 @@ namespace {
 		const ULONGLONG ticks = (ULONGLONG{ now.dwHighDateTime } << 32) | now.dwLowDateTime;
 		return created && ticks >= created ? (ticks - created) / 1e7 : 0.0;
 	}
+	extern "C" void __cdecl MarkMainMenuReady() {
+		mainMenuReady.store(true, std::memory_order_release);
+	}
 	void __declspec(naked) MenuReadyReturn() {
-		__asm { mov byte ptr [mainMenuReady], 1 }
-		__asm { jmp dword ptr [menuReadyReturn] }
+		__asm {
+			pushfd
+			pushad
+			call MarkMainMenuReady
+			popad
+			popfd
+			jmp dword ptr [menuReadyReturn]
+		}
 	}
 	void __declspec(naked) MenuReadyHook() {
 		__asm { pop dword ptr [menuReadyReturn] }
@@ -112,7 +122,7 @@ namespace {
 	double EffectiveBudgetMs() {
 		if (draining) {
 			// Boot screens allow a larger scan budget until the main menu.
-			if (!mainMenuReady.load(std::memory_order_relaxed))
+			if (!mainMenuReady.load(std::memory_order_acquire))
 				return previousFrameTicks ? bootScanBudgetMs : 2.0;
 			if (!previousFrameTicks)
 				return 2.0;
@@ -121,7 +131,7 @@ namespace {
 				return (std::min)(bootScanBudgetMs, 12.0);
 			return EnumerationDrain::FrameBudgetMs(true, targetFps, frameWithoutEnumerationMs, 0.0);
 		}
-		if (mainMenuSeen.load(std::memory_order_relaxed))
+		if (mainMenuSeen.load(std::memory_order_acquire))
 			return (std::min)(menuBudgetMs, 2.0);
 		return (std::min)(requestEarly ? bootBudgetMs : budgetMs, 2.0);
 	}
@@ -129,7 +139,7 @@ namespace {
 	unsigned int EffectiveMaxPerTick() {
 		if (draining && scanCount == 1 && maxPerTick)
 			return (std::max)(bootMaxPerTick, maxPerTick);
-		return (!mainMenuSeen.load(std::memory_order_relaxed) && requestEarly && maxPerTick) ? bootMaxPerTick : maxPerTick;
+		return (!mainMenuSeen.load(std::memory_order_acquire) && requestEarly && maxPerTick) ? bootMaxPerTick : maxPerTick;
 	}
 
 	long long Now() {
@@ -1285,9 +1295,9 @@ namespace {
 		return BootWarmupMain(job);
 	}
 
-	void StartBootWarmup() {
+	bool StartBootWarmup() {
 		if (!bootWarmup || bootJob)
-			return;
+			return true;
 		BootJob* job = new BootJob;
 		job->startTicks = Now();
 		job->refs.store(2, std::memory_order_release);
@@ -1295,10 +1305,11 @@ namespace {
 		if (!thread) {
 			LOG_WARNING("(ENUMERATION) Boot warm-up thread couldn't start (error " << GetLastError() << ")" << std::endl);
 			delete job;
-			return;
+			return false;
 		}
 		CloseHandle(thread);
 		bootJob = job;
+		return true;
 	}
 
 	// Transfer warmed flags on the game thread, then stop boot workers after their current I/O.
@@ -1777,7 +1788,7 @@ namespace {
 		LOG_INFO("(ENUMERATION) Scan " << scanCount + 1 << " start: queue=" << queueAtStart << " extra/tick=" << EffectiveMaxPerTick() << " loads/tick=" << maxLoadsPerTick
 			<< " budget=" << EffectiveBudgetMs() << " ms, avg budget=n/a, reached fps=n/a, target fps=" << targetFps << ", open files=" << OpenCrtFiles() << ", waiting loads=" << WaitingLoads() << ", packages " << packagesAtStart
 			<< " (dlc " << dlcAtStart << "), " << (rescanSkip && lastSnapshotComplete ? "rescan: " + std::to_string(knownEntries.size()) + " entries known from the last scan" : std::string("first scan this session"))
-			<< ", " << (mainMenuSeen.load(std::memory_order_relaxed) ? "in menus" : "before the main menu") << ", " << EnumerationEnvironment::MemoryLine() << std::endl);
+			<< ", " << (mainMenuSeen.load(std::memory_order_acquire) ? "in menus" : "before the main menu") << ", " << EnumerationEnvironment::MemoryLine() << std::endl);
 		if (scanCount == 0) {
 			LogSettings();
 			EnumerationEnvironment::LogAsync(SamplePaths(service, queueAtStart, 32));
@@ -1931,7 +1942,7 @@ namespace {
 
 		// Keep empty boot rescans silent; show UP TO DATE for later requests.
 		const bool nothingNew = registered == 0 && unchangedSkipped > 0 && rescanDeferredPaths.empty();
-		const bool silentScan = nothingNew && !mainMenuSeen.load(std::memory_order_relaxed);
+		const bool silentScan = nothingNew && !mainMenuSeen.load(std::memory_order_acquire);
 
 		progressRemaining.store(0, std::memory_order_release);
 		if (progressDeferred && silentScan) {
@@ -1998,7 +2009,7 @@ namespace {
 			<< " ms/tick of " << budget << " ms budget, " << (window.installs ? window.installMs / window.installs : 0.0) << " ms/install, "
 			<< window.budgetStops << " budget stops, " << window.ceilingStops << " ceiling stops, " << window.warmStops << " warm-up waits, "
 			<< window.stockHolds << " stock installs held, " << PrefetchStatus(consumed)
-			<< (mainMenuSeen.load(std::memory_order_relaxed) ? ", in menus" : "") << std::endl);
+			<< (mainMenuSeen.load(std::memory_order_acquire) ? ", in menus" : "") << std::endl);
 
 		std::ostringstream detail;
 		if (window.timing.installs)
@@ -2059,8 +2070,8 @@ namespace {
 
 		unsigned int done = 0;
 		// The first boot scan uses its per-tick cap and budget; earlier rescans can burst.
-		const bool passAll = !(scanCount == 1 && !mainMenuReady.load(std::memory_order_relaxed))
-			&& !mainMenuSeen.load(std::memory_order_relaxed)
+		const bool passAll = !(scanCount == 1 && !mainMenuReady.load(std::memory_order_acquire))
+			&& !mainMenuSeen.load(std::memory_order_acquire)
 			&& !UplayLoginMod::IsSourceProfileLoading();
 		const unsigned int perTick = passAll ? 0xFFFFFFFFu : EffectiveMaxPerTick();
 		while (!preparationFallbackToStock && done < perTick && service[off_installing] && QueueLength(service) > 0) {
@@ -2228,7 +2239,7 @@ namespace {
 			return;
 		if (manualRequest.exchange(false))
 			return;
-		if (!requestEarly || !earlyCompleted || draining || !onSignInScreen.load(std::memory_order_relaxed))
+		if (!requestEarly || !earlyCompleted || draining || !onSignInScreen.load(std::memory_order_acquire))
 			return;
 		service[off_request] = 0;
 		service[off_enabled] = 1;
@@ -2242,6 +2253,9 @@ namespace {
 	unsigned char holdStockNow = 0;
 
 	extern "C" void __cdecl EnumDecideStockInstall(unsigned char* service) {
+		holdStockNow = 0;
+		if (!enumerationHooksReady.load(std::memory_order_acquire))
+			return;
 		// Charge the stock prepared install to the same frame budget as drained installs.
 		const bool queueHasPackage = service && service[off_installing] && QueueLength(service);
 		const bool drainOwnsInstalls = maxPerTick && queueHasPackage
@@ -2332,8 +2346,12 @@ namespace {
 	}
 
 	void __fastcall Hook_DlcServiceTick(void* self, void* edx) {
+		if (!enumerationHooksReady.load(std::memory_order_acquire)) {
+			originalTick(self, edx);
+			return;
+		}
 		static bool menuStampLogged = false;
-		if (!menuStampLogged && mainMenuReady.load(std::memory_order_relaxed)) {
+		if (!menuStampLogged && mainMenuReady.load(std::memory_order_acquire)) {
 			menuStampLogged = true;
 			menuReadySeconds.store(ProcessSeconds(), std::memory_order_release);
 			LOG_INFO("(BOOT) summary: main menu ready " << menuReadySeconds.load()
@@ -2346,7 +2364,7 @@ namespace {
 			// Stop cached folder answers here so later DLC additions are visible.
 			LazyVfs::Report("main menu ready");
 		}
-		AssetLoadDrain::SetBootActive(maxPerTick != 0 && scanCount != 0 && !mainMenuReady.load(std::memory_order_relaxed));
+		AssetLoadDrain::SetBootActive(maxPerTick != 0 && scanCount != 0 && !mainMenuReady.load(std::memory_order_acquire));
 		auto* service = static_cast<unsigned char*>(self);
 		if (!service) {
 			originalTick(self, edx);
@@ -2434,7 +2452,7 @@ namespace {
 void EnumerationDrain::Install() {
 	if (!UltrafastLoad::Enabled())
 		return;
-	if (installed)
+	if (installed.load(std::memory_order_acquire))
 		return;
 
 	if (!ResolveAddresses()) {
@@ -2497,14 +2515,6 @@ void EnumerationDrain::Install() {
 		rescanSkip = false;
 	}
 
-	originalTick = reinterpret_cast<TickFn>(current);
-	const uintptr_t hook = reinterpret_cast<uintptr_t>(&Hook_DlcServiceTick);
-	if (!MemUtil::PatchAdr(reinterpret_cast<LPVOID>(tickSlot), &hook, sizeof(hook))) {
-		LOG_ERROR("(ENUMERATION) Fast enumeration not installed: couldn't write the tick slot" << std::endl);
-		return;
-	}
-	installed = true;
-
 	if (skipShaderScan)
 		shaderScanHooked = RedirectCall(shaderScanCallSite, shaderScanFunc, &ShaderScanThunk, shaderScanOriginalRel, "Shader cache scan");
 	// Banner suppression requires the engine destructor for its string argument.
@@ -2517,7 +2527,18 @@ void EnumerationDrain::Install() {
 	if (stockInstallHooked && registerHooked && maxPerTick)
 		EnumerationPreparation::Install();
 	existsHooked = HookExistsCheck();
-	StartBootWarmup();
+	if (!StartBootWarmup())
+		return;
+
+	originalTick = reinterpret_cast<TickFn>(current);
+	enumerationHooksReady.store(true, std::memory_order_release);
+	const uintptr_t hook = reinterpret_cast<uintptr_t>(&Hook_DlcServiceTick);
+	if (!MemUtil::PatchAdr(reinterpret_cast<LPVOID>(tickSlot), &hook, sizeof(hook))) {
+		enumerationHooksReady.store(false, std::memory_order_release);
+		LOG_ERROR("(ENUMERATION) Fast enumeration not installed: couldn't write the tick slot" << std::endl);
+		return;
+	}
+	installed.store(true, std::memory_order_release);
 
 	LOG_INFO("(ENUMERATION) Fast enumeration installed: extra installs/tick=" << maxPerTick << ", budget=" << budgetMs << " ms (" << menuBudgetMs
 		<< " ms in menus), target=" << targetFps << " fps, shader scan skip " << (shaderScanHooked ? "on" : "off") << ", rescan skip " << (rescanSkip ? "on" : "off")
@@ -2525,7 +2546,7 @@ void EnumerationDrain::Install() {
 }
 
 bool EnumerationDrain::IsInstalled() {
-	return installed;
+	return installed.load(std::memory_order_acquire);
 }
 
 EnumerationDrain::Progress EnumerationDrain::GetProgress() {
@@ -2558,12 +2579,12 @@ void EnumerationDrain::NoteManualRequest() {
 
 void EnumerationDrain::NoteMenu(const std::string& menu) {
 	if (menu == "MainMenu") {
-		if (!mainMenuSeen.load(std::memory_order_relaxed))
+		if (!mainMenuSeen.load(std::memory_order_acquire))
 			mainMenuSeenSeconds.store(ProcessSeconds(), std::memory_order_release);
-		mainMenuSeen.store(true, std::memory_order_relaxed);
+		mainMenuSeen.store(true, std::memory_order_release);
 	}
 	onSignInScreen.store(menu == "pre_enter_prompt" || menu == "TitleScreen" || menu == "SelectionListDialog" ||
-		menu == "ProfileSelect" || menu == "SimpleDialog" || menu == "UplayLoginDialog", std::memory_order_relaxed);
+		menu == "ProfileSelect" || menu == "SimpleDialog" || menu == "UplayLoginDialog", std::memory_order_release);
 }
 
 double EnumerationDrain::MainMenuReadySeconds() { return menuReadySeconds.load(std::memory_order_acquire); }

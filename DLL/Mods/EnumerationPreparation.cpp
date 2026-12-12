@@ -30,7 +30,7 @@ namespace {
 	uintptr_t hashFunc = 0;
 	uintptr_t openFunc = 0;
 	uintptr_t readBody = 0;
-	bool installed = false;
+	std::atomic<bool> installed = false;
 	size_t installedPatchSites = 0;
 	thread_local EnumerationPreparation::Prepared* active = nullptr;
 	thread_local long long openTicks = 0;
@@ -379,7 +379,7 @@ long long EnumerationPreparation::End() {
 	return openTicks;
 }
 
-bool EnumerationPreparation::IsInstalled() { return installed; }
+bool EnumerationPreparation::IsInstalled() { return installed.load(std::memory_order_acquire); }
 bool EnumerationPreparation::ActivePackageIsShaderFree() {
 	return active && active->valid && active->shaderFree;
 }
@@ -387,7 +387,7 @@ unsigned int EnumerationPreparation::CacheOnlyHits() { return g_cacheOnlyHits.lo
 
 #ifndef ENUMERATION_PREPARATION_TEST
 bool EnumerationPreparation::Install() {
-	if (installed) return true;
+	if (installed.load(std::memory_order_acquire)) return true;
 	parserFunc = Offsets::func_enumReadIndex;
 	hashFunc = Offsets::func_enumNameHash;
 	openFunc = Offsets::func_enumOpen;
@@ -507,8 +507,8 @@ bool EnumerationPreparation::Install() {
 	}
 	MapperRestore::PatchCommitted();
 	inflate = reinterpret_cast<EnumerationPackage::Inflate>(decompress);
-	installed = true;
 	installedPatchSites = patches.size();
+	installed.store(true, std::memory_order_release);
 	LOG_INFO("(ENUMERATION) PSARC locate memo " << (locateMemo ? "on" : "off") << std::endl);
 	LOG_INFO("(ENUMERATION) PSARC candidate index " << (candidateIndex ? "on" : "off") << std::endl);
 	LOG_INFO("(ENUMERATION) Worker preparation installed: TOC, file list, appid and MD5; DLC transient interning bypass and duplicate index on; scan-time ownership bypass on; native VFS/census writes/registration stay on game thread" << std::endl);
