@@ -68,20 +68,6 @@ namespace BugPrevention {
 	}
 
 	/// <summary>
-	/// When Rocksmith opens with a Oculus / Meta headset connected to the user computer, it can cause a crash.
-	/// This is due to Rocksmith saying it owns memory that it doesn't have access to.
-	/// In this fix, we jump over the interior of the for-loop (marked as a while with a break case) that writes to invalid memory.
-	/// </summary>
-	void PreventOculusCrash() {
-		const auto replacement = MakeBytes(0xE9, 0x19, 0x02, 0x00, 0x00, 0x90);
-		const auto site = MakeSite("Oculus/PnP first branch", Offsets::ptr_OculusCrashJmp.GetValue(), VersionedPattern<6>{
-			ExactPattern(MakeBytes(0x0F, 0x83, 0x18, 0x02, 0x00, 0x00)),
-			ExactPattern(MakeBytes(0x0F, 0x83, 0x18, 0x02, 0x00, 0x00))
-		}, replacement);
-		InstallSites("Oculus crash guard", CaptureSites(ReadSite, site));
-	}
-
-	/// <summary>
 	/// When the user enters a song with a buggy tone, every tone after it will not work.
 	/// This mod prevents that by changing a conditional jump to a jump that always happens.
 	/// So when the user encounters a broken tone, all they need to do is change the tone and the tones should start working again.

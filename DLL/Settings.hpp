@@ -137,7 +137,6 @@ namespace Settings {
 
 		// Fixes / misc toggles
 		inline constexpr char FixBrokenTones[]      = "FixBrokenTones";
-		inline constexpr char FixOculusCrash[]      = "FixOculusCrash";
 		inline constexpr char PreventMidSongPause[] = "PreventMidSongPause";
 		inline constexpr char BackupProfile[]           = "BackupProfile"; // Shared with the GUI, which also backs up when it opens.
 		inline constexpr char FastProfileLoadAndSave[]  = "FastProfileLoadAndSave";

@@ -263,7 +263,6 @@ Same VKey format. Require `VolumeControl = on`. Use Control with the key to decr
 | `AltOutputSampleRate` | `off` | on/off | Use non-48 kHz output sample rate. |
 | `AllowLooping` | `off` | on/off | Custom loop markers (LoopStart/End keys). |
 | `AllowRewind` | `off` | on/off | Rewind key. |
-| `FixOculusCrash` | `off` | on/off | Mitigate crash with Oculus/Meta headsets. |
 | `FixBrokenTones` | `off` | on/off | Try to recover dead tone system. |
 | `UseCustomNSPTimer` | `off` | on/off | Custom Non-stop Play inter-song timer. |
 | `DisplayCurrentAccuracy` | `off` | on/off | Show current accuracy on screen. |

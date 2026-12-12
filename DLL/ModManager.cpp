@@ -123,10 +123,6 @@ namespace ModManager {
 		if (Settings::IsOn(Setting::FixBrokenTones)) {
 			BugPrevention::PreventStuckTone();
 		}
-
-		if (Settings::IsOn(Setting::FixOculusCrash)) {
-			BugPrevention::PreventOculusCrash();
-		}
 	}
 
 	/// <summary>
