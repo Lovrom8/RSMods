@@ -47,10 +47,46 @@ public sealed class AsioSettingsTests
         settings.ValidationWarning += _ => warnings++;
 
         Assert.Equal(0, settings.Output.AltBaseChannel);
-        Assert.False(settings.Output.EnableRefCountHack);
         Assert.Equal(1, settings.InputMic.Channel);
         Assert.Equal(100, settings.InputMic.SoftwareMasterVolumePercent);
         Assert.Equal(0, warnings);
+    }
+
+    [Fact]
+    public void BlankRefCountHackReadsAsAutomatic()
+    {
+        using var dir = new TemporaryDirectory();
+        string path = dir.File(AsioSettings.DefaultFileName);
+        File.WriteAllText(path, "[Asio.Output]\nEnableRefCountHack=\n");
+
+        var settings = new AsioSettings(path);
+
+        Assert.Null(settings.Output.EnableRefCountHack);
+    }
+
+    [Fact]
+    public void RefCountHackAutomaticRemovesTheKeyAndExplicitValuesUseOneAndZero()
+    {
+        using var dir = new TemporaryDirectory();
+        string path = dir.File(AsioSettings.DefaultFileName);
+        File.WriteAllLines(path,
+        [
+            "[Asio.Output]", "EnableRefCountHack=0", ";EnableRefCountHack=1", "UnknownOutput=keep", "",
+            "[Asio.Input.0]", "EnableRefCountHack=0", "UnknownInput=keep", "",
+            "[Asio.Input.Mic]", "UnknownMic=keep"
+        ]);
+
+        var settings = new AsioSettings(path);
+        settings.Output.EnableRefCountHack = null;
+        settings.Input0.EnableRefCountHack = true;
+        settings.InputMic.EnableRefCountHack = false;
+
+        Assert.Equal<string[]>(
+        [
+            "[Asio.Output]", ";EnableRefCountHack=1", "UnknownOutput=keep", "", "[Asio.Input.0]",
+            "EnableRefCountHack=1", "UnknownInput=keep", "", "[Asio.Input.Mic]", "UnknownMic=keep",
+            "EnableRefCountHack=0"
+        ], File.ReadAllLines(path));
     }
 
     [Fact]

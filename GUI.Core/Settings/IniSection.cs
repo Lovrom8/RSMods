@@ -34,6 +34,22 @@ namespace RSMods
         public void SetBool(bool value, [CallerMemberName] string key = "")
             => _ini.SetBool(_sectionName, key, value, _numericBools);
 
+        public bool? GetNullableBool([CallerMemberName] string key = "")
+        {
+            if (!_ini.TryGetString(_sectionName, key, out string value) || string.IsNullOrWhiteSpace(value))
+                return null;
+
+            return _ini.GetBool(_sectionName, key, forceNumeric: _numericBools);
+        }
+
+        public void SetNullableBool(bool? value, [CallerMemberName] string key = "")
+        {
+            if (value.HasValue)
+                _ini.SetBool(_sectionName, key, value.Value, _numericBools);
+            else
+                _ini.RemoveKey(_sectionName, key);
+        }
+
         public T GetEnum<T>(T defaultValue = default, [CallerMemberName] string key = "") where T : struct, Enum
             => _ini.GetEnum(_sectionName, key, defaultValue);
 

@@ -88,10 +88,17 @@
                             AutomationProperties.Name="{Binding Title, StringFormat='{}{0} software endpoint volume control'}"
                             Content="Software endpoint volume"
                             IsChecked="{Binding EnableEndpointVolume}" />
-                        <CheckBox
-                            AutomationProperties.Name="{Binding Title, StringFormat='{}{0} ref-count hack'}"
-                            Content="Ref-count hack"
-                            IsChecked="{Binding RefCountHack}" />
+                        <Grid Classes="field" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Ref-count hack" />
+                                <TextBlock Classes="hint" Text="Automatic detects ASIO4ALL; On and Off override detection." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox
+                                Grid.Column="1"
+                                AutomationProperties.Name="{Binding Title, StringFormat='{}{0} ref-count hack mode'}"
+                                ItemsSource="{Binding RefCountHackModes}"
+                                SelectedItem="{Binding RefCountHack}" />
+                        </Grid>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -262,10 +269,17 @@
                                     AutomationProperties.Name="Output software endpoint volume control"
                                     Content="Software endpoint volume"
                                     IsChecked="{Binding OutputEnableEndpointVolume}" />
-                                <CheckBox
-                                    AutomationProperties.Name="Output ref-count hack"
-                                    Content="Ref-count hack"
-                                    IsChecked="{Binding OutputRefCountHack}" />
+                                <Grid Classes="field" ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="Ref-count hack" />
+                                        <TextBlock Classes="hint" Text="Automatic detects ASIO4ALL; On and Off override detection." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        AutomationProperties.Name="Output ref-count hack mode"
+                                        ItemsSource="{Binding RefCountHackModes}"
+                                        SelectedItem="{Binding OutputRefCountHack}" />
+                                </Grid>
                             </StackPanel>
                         </StackPanel>
                     </Border>

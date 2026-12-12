@@ -4,6 +4,13 @@ using RSMods.Core;
 
 namespace RSMods.ViewModels;
 
+public enum RefCountHackMode
+{
+    Automatic,
+    On,
+    Off
+}
+
 /// <summary>
 /// One RS_ASIO input channel (Input.0, Input.1, or Input.Mic). All three share the same shape, so the
 /// parent maps each one to/from its store section. "Enabled" plus a driver selection stands in for the
@@ -30,7 +37,9 @@ internal sealed partial class AsioInputViewModel(string title, string hint, Obse
     [ObservableProperty] private bool _enableEndpointVolume;
     [ObservableProperty] private bool _enableMasterVolume;
     [ObservableProperty] private decimal _masterVolumePercent;
-    [ObservableProperty] private bool _refCountHack;
+    [ObservableProperty] private RefCountHackMode _refCountHack;
+
+    public IReadOnlyList<RefCountHackMode> RefCountHackModes { get; } = Enum.GetValues<RefCountHackMode>();
 
     public static decimal ChannelMin => RsAsioLimits.ChannelMin;
     public static decimal ChannelMax => RsAsioLimits.ChannelMax;

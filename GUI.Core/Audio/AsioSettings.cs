@@ -143,7 +143,7 @@ namespace RSMods.ASIO
             public bool EnableSoftwareEndpointVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public bool EnableSoftwareMasterVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public int SoftwareMasterVolumePercent { get => _section.GetInt(100); set { _section.SetInt(value); _section.Save(); } }
-            public bool EnableRefCountHack { get => _section.GetBool(); set { _section.SetBool(value); _section.Save(); } }
+            public bool? EnableRefCountHack { get => _section.GetNullableBool(); set { _section.SetNullableBool(value); _section.Save(); } }
         }
 
         public sealed class InputSettings
@@ -163,7 +163,7 @@ namespace RSMods.ASIO
             public bool EnableSoftwareEndpointVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public bool EnableSoftwareMasterVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public int SoftwareMasterVolumePercent { get => _section.GetInt(100); set { _section.SetInt(value); _section.Save(); } }
-            public bool EnableRefCountHack { get => _section.GetBool(); set { _section.SetBool(value); _section.Save(); } }
+            public bool? EnableRefCountHack { get => _section.GetNullableBool(); set { _section.SetNullableBool(value); _section.Save(); } }
         }
 
         public sealed class Input1Settings
@@ -211,7 +211,7 @@ namespace RSMods.ASIO
             public bool EnableSoftwareEndpointVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public bool EnableSoftwareMasterVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public int SoftwareMasterVolumePercent { get => _section.GetInt(100); set { _section.SetInt(value); _section.Save(); } }
-            public bool EnableRefCountHack { get => _section.GetBool(); set { _section.SetBool(value); _section.Save(); } }
+            public bool? EnableRefCountHack { get => _section.GetNullableBool(); set { _section.SetNullableBool(value); _section.Save(); } }
         }
     }
 }

@@ -82,7 +82,9 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _outputEnableEndpointVolume;
     [ObservableProperty] private bool _outputEnableMasterVolume;
     [ObservableProperty] private decimal _outputMasterVolumePercent;
-    [ObservableProperty] private bool _outputRefCountHack;
+    [ObservableProperty] private RefCountHackMode _outputRefCountHack;
+
+    public IReadOnlyList<RefCountHackMode> RefCountHackModes { get; } = Enum.GetValues<RefCountHackMode>();
 
     public static decimal ChannelMin => RsAsioLimits.ChannelMin;
     public static decimal ChannelMax => RsAsioLimits.ChannelMax;
@@ -208,7 +210,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
             OutputEnableEndpointVolume = s.Output.EnableSoftwareEndpointVolumeControl;
             OutputEnableMasterVolume = s.Output.EnableSoftwareMasterVolumeControl;
             OutputMasterVolumePercent = s.Output.SoftwareMasterVolumePercent;
-            OutputRefCountHack = s.Output.EnableRefCountHack;
+            OutputRefCountHack = ToRefCountHackMode(s.Output.EnableRefCountHack);
 
             LoadInput(Input0, s.Input0.Disabled, s.Input0.Driver, s.Input0.Channel,
                 s.Input0.EnableSoftwareEndpointVolumeControl, s.Input0.EnableSoftwareMasterVolumeControl,
@@ -230,7 +232,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
     }
 
     private static void LoadInput(AsioInputViewModel vm, bool disabled, string driver, int channel,
-        bool endpoint, bool master, int percent, bool refHack)
+        bool endpoint, bool master, int percent, bool? refHack)
     {
         // No driver means RS_ASIO can't use the input. Input 1 marks "disabled" by commenting its driver out, so a
         // blank uncommented one (a missing RS_ASIO.ini gives that) would otherwise show as enabled.
@@ -241,8 +243,22 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
         vm.EnableEndpointVolume = endpoint;
         vm.EnableMasterVolume = master;
         vm.MasterVolumePercent = percent;
-        vm.RefCountHack = refHack;
+        vm.RefCountHack = ToRefCountHackMode(refHack);
     }
+
+    private static RefCountHackMode ToRefCountHackMode(bool? value) => value switch
+    {
+        true => RefCountHackMode.On,
+        false => RefCountHackMode.Off,
+        null => RefCountHackMode.Automatic
+    };
+
+    private static bool? FromRefCountHackMode(RefCountHackMode value) => value switch
+    {
+        RefCountHackMode.On => true,
+        RefCountHackMode.Off => false,
+        _ => null
+    };
 
     private static bool ReadsEnabled(bool disabled, string driver) => !disabled && !string.IsNullOrWhiteSpace(driver);
 
@@ -283,7 +299,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
             s.Output.EnableSoftwareEndpointVolumeControl = OutputEnableEndpointVolume;
             s.Output.EnableSoftwareMasterVolumeControl = OutputEnableMasterVolume;
             s.Output.SoftwareMasterVolumePercent = (int)OutputMasterVolumePercent;
-            s.Output.EnableRefCountHack = OutputRefCountHack;
+            s.Output.EnableRefCountHack = FromRefCountHackMode(OutputRefCountHack);
 
             // Input.0 / Input.Mic: blank-driver disable. Input.1: commented-driver disable.
             // Both are expressed through each section's Disabled/Driver API, so the mapping is uniform.
@@ -305,7 +321,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
 
     private static void SaveInput(AsioInputViewModel vm, bool storedEnabled, Action<bool> setDisabled, Action<string> setDriver,
         Action<int> setChannel, Action<bool> setEndpoint, Action<bool> setMaster, Action<int> setPercent,
-        Action<bool> setRefHack)
+        Action<bool?> setRefHack)
     {
         if (vm.Enabled)
         {
@@ -323,7 +339,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
         setEndpoint(vm.EnableEndpointVolume);
         setMaster(vm.EnableMasterVolume);
         setPercent((int)vm.MasterVolumePercent);
-        setRefHack(vm.RefCountHack);
+        setRefHack(FromRefCountHackMode(vm.RefCountHack));
     }
 
     private void OnChildChanged(object? sender, PropertyChangedEventArgs e)
