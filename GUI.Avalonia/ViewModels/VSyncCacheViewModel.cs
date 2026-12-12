@@ -29,6 +29,8 @@ internal sealed partial class VSyncCacheViewModel : ObservableObject
         _cache = cache;
     }
 
+    public bool IsSupportedPlatform => OperatingSystem.IsWindows();
+
     /// <summary>True when the switch can be flipped: no work is running and the cache allows a change.</summary>
     public bool CanToggle => !IsBusy && _status is { CanApply: true } or { CanRestore: true };
 
