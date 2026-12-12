@@ -2,7 +2,7 @@
 
 #include "../Framework/Framework.hpp"
 
-// Boot selection priority: configured name, remembered id, then newest local profile.
+// Boot selection priority: configured name, then remembered id.
 // Unreadable or absent profiles fall back to the native selector.
 class ProfileAutoLoadMod : public Framework::IMod {
 public:
@@ -16,6 +16,9 @@ public:
 
 	// Dispatch queued selection from EndScene on the game thread.
 	static void OnFrame();
+
+	// True after a player 1 profile selection call completes this session.
+	static bool HasSelectedProfile();
 
 	// Read on the game thread; an unavailable signed-in name is empty.
 	static std::string SignedInProfileName(unsigned int player);

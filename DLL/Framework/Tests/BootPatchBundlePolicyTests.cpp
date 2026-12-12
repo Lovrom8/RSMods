@@ -10,8 +10,9 @@ using Framework::BootPatch::DisabledFeatures;
 using Framework::BootPatch::Member;
 
 int main() {
-	assert(NativeBegin::TitleOwnsProfileCompletion(false));
-	assert(!NativeBegin::TitleOwnsProfileCompletion(true));
+	assert(!NativeBegin::TitleOwnsProfileCompletion(false, false));
+	assert(NativeBegin::TitleOwnsProfileCompletion(false, true));
+	assert(!NativeBegin::TitleOwnsProfileCompletion(true, true));
 
 	assert(BundleFor(Member::SourceSignIn) == Bundle::SignIn);
 	assert(BundleFor(Member::ProfileCompletion) == Bundle::SignIn);

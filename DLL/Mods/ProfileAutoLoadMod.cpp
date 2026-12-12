@@ -4,7 +4,6 @@
 #include "../SettingEdits.hpp"
 
 #include <cctype>
-#include <cmath>
 #include <cstdio>
 
 using Framework::SettingDefs;
@@ -17,11 +16,10 @@ namespace {
 	uintptr_t startSelector = 0;
 
 	// Profile service +0xBC points to entries at +0/+4, stride 0x38.
-	// Entry +0 profile id, +0x28 LastModified, double Unix seconds.
+	// Entry +0 is the profile id.
 	constexpr uintptr_t off_profileManager = 0xBC;
 	constexpr uintptr_t profileEntrySize = 0x38;
 	constexpr unsigned int maxProfiles = 64;
-	constexpr uintptr_t off_entryLastModified = 0x28;
 	// PlayerName uses string end +0x10 and inline sentinel +0x14.
 	// Name matching is disabled on Learn & Play because its layout is unsupported.
 	constexpr uintptr_t off_entryName = 0x10;
@@ -36,6 +34,7 @@ namespace {
 	struct ProfileId { uint32_t part[4]; };
 	using SelectFn = uintptr_t(__thiscall*)(void* connect, unsigned int player, const ProfileId* id);
 	using StartSelectorFn = void(__thiscall*)(void* service, unsigned int player);
+	std::atomic_bool selectedProfile{ false };
 
 	std::string ToHex(const ProfileId& id) {
 		char text[33]{};
@@ -117,7 +116,7 @@ namespace {
 			if (!namesReadable)
 				LOG_WARNING("(PROFILE) The local profile names could not be read, so Profile to Load is not used this time" << std::endl);
 			else if (!rule)
-				LOG_WARNING("(PROFILE) No local profile is named \"" << wanted << "\"; loading the usual profile instead" << std::endl);
+				LOG_WARNING("(PROFILE) No local profile is named \"" << wanted << "\"; checking the remembered profile" << std::endl);
 		}
 
 		const std::string remembered = Settings::ReturnSettingValue(Setting::AutoProfile);
@@ -128,28 +127,8 @@ namespace {
 				rule = "remembered";
 			}
 		}
-		if (!rule && count == 1) {
-			ProfileId id{};
-			if (Read(begin, id)) {
-				pendingId = id;
-				rule = "only one";
-			}
-		}
-		if (!rule && count > 1) {
-			double best = 0.0;
-			for (unsigned int i = 0; i < count; ++i) {
-				ProfileId id{};
-				double modified = 0.0;
-				if (!Read(begin + i * profileEntrySize, id) || !Read(begin + i * profileEntrySize + off_entryLastModified, modified)
-					|| !std::isfinite(modified) || modified <= 0.0 || modified <= best)
-					continue;
-				best = modified;
-				pendingId = id;
-				rule = "most recently used";
-			}
-		}
 		if (!rule) {
-			LOG_INFO("(PROFILE) " << count << " local profiles, none usable: the profile selector opens" << std::endl);
+			LOG_INFO("(PROFILE) " << count << " local profiles, no configured or remembered match: the profile selector opens" << std::endl);
 			return 0;
 		}
 
@@ -224,7 +203,10 @@ namespace {
 			Remember(copy);
 			LOG_INFO("(PROFILE) Remembered the selected profile for later launches" << std::endl);
 		}
-		return reinterpret_cast<SelectFn>(connectSelect)(connect, player, id);
+		const uintptr_t result = reinterpret_cast<SelectFn>(connectSelect)(connect, player, id);
+		if (player == 0)
+			selectedProfile.store(true, std::memory_order_release);
+		return result;
 	}
 
 	bool installed = false;
@@ -238,16 +220,17 @@ SettingDefs ProfileAutoLoadMod::Settings() const {
 			.Heading(Framework::SettingHeading::SongsAndProfiles)
 			.MigratesFrom("Toggle Switches", "ForceProfileLoad"),
 		SettingDef::String(Setting::ProfileToLoad, "Profile to Load")
-			.Hint("The name of the profile to load. Leave it empty to load the profile you picked last.")
+			.Hint("The name of the profile to load. Leave it empty to use the profile picked last, or show the selector if none was remembered.")
 			.WithVisibleWhen(Setting::ProfileAutoLoad),
 		SettingDef::String(Setting::AutoProfile, "Profile Picked Last")
-			.Hint("Remembered for you when you pick a profile. Clear it and the most recently used profile loads instead.")
+			.Hint("Remembered for you when you pick a profile. Clear it to use Profile to Load or show the profile selector.")
 			.Ini("Mod Settings", "AutoProfile")
 			.WithVisibleWhen(Setting::ProfileAutoLoad),
 	};
 }
 
 void ProfileAutoLoadMod::Install() {
+	selectedProfile.store(false, std::memory_order_relaxed);
 	if (!GameVersion::IsSeptember2022() && !GameVersion::IsLearnAndPlay()) {
 		LOG_WARNING("(PROFILE) Automatic profile load not installed: the executable is not a supported build" << std::endl);
 		return;
@@ -283,6 +266,7 @@ void ProfileAutoLoadMod::OnFrame() {
 
 	uintptr_t connect = 0, vtable = 0;
 	if (Read(connectSingleton, connect) && Read(connect, vtable) && vtable == connectVtable && TrySelect(reinterpret_cast<void*>(connect))) {
+		selectedProfile.store(true, std::memory_order_release);
 		LOG_INFO("(PROFILE) Profile selected natively" << std::endl);
 		Remember(pendingId);
 		return;
@@ -290,6 +274,10 @@ void ProfileAutoLoadMod::OnFrame() {
 	LOG_WARNING("(PROFILE) Selecting the profile failed; opening the profile selector" << std::endl);
 	if (!TryStockSelector())
 		LOG_ERROR("(PROFILE) The profile selector couldn't be opened either" << std::endl);
+}
+
+bool ProfileAutoLoadMod::HasSelectedProfile() {
+	return selectedProfile.load(std::memory_order_acquire);
 }
 
 static Framework::ModRegistrar<ProfileAutoLoadMod> _profileAutoLoadReg;

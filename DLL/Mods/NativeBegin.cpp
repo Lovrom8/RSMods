@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "NativeBegin.hpp"
 #include "BootIntro.hpp"
+#include "ProfileAutoLoadMod.hpp"
 #include "../GameState.hpp"
 
 namespace {
@@ -92,12 +93,13 @@ namespace {
 	uintptr_t pickerCompletionCall = 0;
 	uintptr_t pickerCompletionReturn = 0;
 	uintptr_t pickerCompletionTail = 0;
+	bool titleOwnsProfileCompletion = false;
 
 	bool SkipPickerCompletion() {
-		return NativeBegin::TitleOwnsProfileCompletion(GameState::BootComplete.load());
+		return NativeBegin::TitleOwnsProfileCompletion(GameState::BootComplete.load(), titleOwnsProfileCompletion);
 	}
 
-	// The title owns boot completion; the picker receives the same profile-loaded message.
+	// Skip the picker copy only after the title has a selected profile to complete.
 	__declspec(naked) void PickerCompletionThunk() {
 		__asm {
 			pushfd
@@ -186,7 +188,16 @@ namespace {
 			LOG_INFO("(PROFILE) Native title splash released before profile continuation" << std::endl);
 	}
 
+	void SaveBeforeMenu();
+
 	void __cdecl CompleteProfileSignIn() {
+		titleOwnsProfileCompletion = ProfileAutoLoadMod::HasSelectedProfile();
+		if (!titleOwnsProfileCompletion) {
+			LOG_INFO("(NATIVE BEGIN) No local profile selected; leaving completion to the stock profile selector" << std::endl);
+			return;
+		}
+
+		SaveBeforeMenu();
 		const unsigned char mode = PrimaryInputMode();
 		// Sign-in is complete here. Use this profile, never a transient cached mode.
 		if (mode < 4) {
@@ -221,7 +232,6 @@ namespace {
 
 	__declspec(naked) void SignInCompleteThunk() {
 		__asm {
-			call SaveBeforeMenu
 			call dword ptr [signInFlowCompleteCall]
 			jmp dword ptr [handlerTailJump]
 		}

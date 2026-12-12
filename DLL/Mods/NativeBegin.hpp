@@ -2,8 +2,8 @@
 
 // Keep profile completion separate from automatic title advancement.
 namespace NativeBegin {
-	constexpr bool TitleOwnsProfileCompletion(bool bootComplete) noexcept {
-		return !bootComplete;
+	constexpr bool TitleOwnsProfileCompletion(bool bootComplete, bool profileSelected) noexcept {
+		return profileSelected && !bootComplete;
 	}
 
 	// Required profile continuation belongs to the sign-in bundle.
