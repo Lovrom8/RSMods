@@ -46,7 +46,7 @@ public sealed class AsioSettingsTests
         int warnings = 0;
         settings.ValidationWarning += _ => warnings++;
 
-        Assert.Equal(0, settings.Output.AltBaseChannel);
+        Assert.Null(settings.Output.AltBaseChannel);
         Assert.Equal(1, settings.InputMic.Channel);
         Assert.Equal(100, settings.InputMic.SoftwareMasterVolumePercent);
         Assert.Equal(0, warnings);
@@ -203,5 +203,21 @@ public sealed class AsioSettingsTests
 
         settings.Input1.Disabled = false;
         Assert.Equal<string[]>(["[Asio.Input.1]", "Driver=Current", ";Driver=Old", "Channel=1"], File.ReadAllLines(path));
+    }
+
+    [Fact]
+    public void AltBaseChannelCanFollowTheBaseChannelWithoutKeepingAnOverride()
+    {
+        using var dir = new TemporaryDirectory();
+        string path = dir.File(AsioSettings.DefaultFileName);
+        File.WriteAllLines(path, ["[Asio.Output]", "BaseChannel=3", "AltBaseChannel=5", ";AltBaseChannel=1"]);
+
+        var settings = new AsioSettings(path);
+        Assert.Equal(5, settings.Output.AltBaseChannel);
+
+        settings.Output.AltBaseChannel = null;
+
+        Assert.Null(settings.Output.AltBaseChannel);
+        Assert.Equal<string[]>(["[Asio.Output]", "BaseChannel=3", ";AltBaseChannel=1"], File.ReadAllLines(path));
     }
 }

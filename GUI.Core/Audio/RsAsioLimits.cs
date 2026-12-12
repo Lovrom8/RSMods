@@ -13,7 +13,6 @@ namespace RSMods.Core
         public const int ChannelMax = 255;
         public const int ChannelDefault = 0;
         public const int OutputBaseChannelDefault = 0;
-        public const int OutputAltBaseChannelDefault = 0;
         public const int Input0ChannelDefault = 0;
         public const int Input1ChannelDefault = 1;
         public const int InputMicChannelDefault = 1;

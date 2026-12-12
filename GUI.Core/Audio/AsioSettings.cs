@@ -139,7 +139,7 @@ namespace RSMods.ASIO
             public bool Disabled { get => Driver == ""; set { Driver = value ? "" : Driver; } }
             public string Driver { get => _section.GetString(); set { _section.SetString(value); _section.Save(); } }
             public int BaseChannel { get => _section.GetInt(0); set { _section.SetInt(value); _section.Save(); } }
-            public int AltBaseChannel { get => _section.GetInt(0); set { _section.SetInt(value); _section.Save(); } }
+            public int? AltBaseChannel { get => _section.GetNullableInt(); set { _section.SetNullableInt(value); _section.Save(); } }
             public bool EnableSoftwareEndpointVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public bool EnableSoftwareMasterVolumeControl { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
             public int SoftwareMasterVolumePercent { get => _section.GetInt(100); set { _section.SetInt(value); _section.Save(); } }

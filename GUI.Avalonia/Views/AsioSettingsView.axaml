@@ -239,14 +239,21 @@
                                 <Grid Classes="field" ColumnDefinitions="*,Auto">
                                     <StackPanel>
                                         <TextBlock Text="Alt base channel" />
-                                        <TextBlock Classes="hint" Text="A second channel to mirror the audio to. Needs RS_ASIO 0.5.6 or later." />
+                                        <TextBlock Classes="hint" Text="A second channel to mirror the audio to. Needs RS_ASIO 0.5.6 or later." TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <NumericUpDown
-                                        AutomationProperties.Name="Output alt base channel"
-                                        Increment="1"
-                                        Minimum="{Binding ChannelMin}"
-                                        Maximum="{Binding ChannelMax}"
-                                        Value="{Binding OutputAltBaseChannel}" />
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <CheckBox
+                                            AutomationProperties.Name="Use base channel for alt base channel"
+                                            Content="Same as base channel"
+                                            IsChecked="{Binding OutputAltBaseChannelFollowsBase}" />
+                                        <NumericUpDown
+                                            AutomationProperties.Name="Output alt base channel"
+                                            IsVisible="{Binding IsOutputAltBaseChannelCustom}"
+                                            Increment="1"
+                                            Minimum="{Binding ChannelMin}"
+                                            Maximum="{Binding ChannelMax}"
+                                            Value="{Binding OutputAltBaseChannel}" />
+                                    </StackPanel>
                                 </Grid>
                                 <Grid Classes="field" ColumnDefinitions="*,Auto">
                                     <CheckBox

@@ -22,6 +22,22 @@ namespace RSMods
         public void SetInt(int value, [CallerMemberName] string key = "")
             => _ini.SetInt(_sectionName, key, value);
 
+        public int? GetNullableInt([CallerMemberName] string key = "")
+        {
+            if (!_ini.TryGetString(_sectionName, key, out string value) || string.IsNullOrWhiteSpace(value))
+                return null;
+
+            return _ini.GetInt(_sectionName, key);
+        }
+
+        public void SetNullableInt(int? value, [CallerMemberName] string key = "")
+        {
+            if (value.HasValue)
+                _ini.SetInt(_sectionName, key, value.Value);
+            else
+                _ini.RemoveKey(_sectionName, key);
+        }
+
         public decimal GetDecimal(decimal defaultValue = 0, [CallerMemberName] string key = "")
             => _ini.GetDecimal(_sectionName, key, defaultValue);
 
