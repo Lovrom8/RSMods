@@ -33,13 +33,6 @@ internal sealed partial class SetAndForgetViewModel(
     private IReadOnlyList<SongData> _songs = [];
 
     public ObservableCollection<string> TuningNames { get; } = [];
-    public ObservableCollection<string> SongsWithSelectedTuning { get; } = [];
-
-    /// <summary>The song count shown on the collapsed list; raised whenever the list is refilled.</summary>
-    public string SongsWithSelectedTuningHeader => SongsWithSelectedTuning.Count == 1 ? "1 song" : $"{SongsWithSelectedTuning.Count} songs";
-
-    /// <summary>The tuning the song list is showing: the custom tuning picked last, or the editor's defined tuning.</summary>
-    public string? SongListTuning => SelectedCustomTuning?.Label ?? (IsNewTuning ? null : SelectedTuningName);
 
     /// <summary>The songs Rocksmith would show as Custom Tuning, under a heading for each tuning.</summary>
     public ObservableCollection<CustomTuningRow> CustomTuningRows { get; } = [];
@@ -80,7 +73,7 @@ internal sealed partial class SetAndForgetViewModel(
     [NotifyPropertyChangedFor(nameof(ShowIndeterminateBusy))]
     [NotifyCanExecuteChangedFor(
         nameof(AddCustomTuningsCommand), nameof(IncreaseVolumeCommand), nameof(AddExitGameCommand),
-        nameof(AddDirectConnectCommand), nameof(ApplyFastLoadCommand), nameof(RestoreDefaultsCommand),
+        nameof(AddDirectConnectCommand), nameof(AddArrangementScrollingCommand), nameof(ApplyFastLoadCommand), nameof(RestoreDefaultsCommand),
         nameof(ResetCacheCommand), nameof(RemoveTempFoldersCommand),
         nameof(ImportExistingSettingsCommand), nameof(AddTuningCommand), nameof(SaveTuningCommand),
         nameof(RemoveTuningCommand), nameof(LoadSongsCommand), nameof(LoadCustomTuningFromSongCommand),
@@ -175,18 +168,7 @@ internal sealed partial class SetAndForgetViewModel(
     private bool CanAssignDefaultTone => CanRun && !string.IsNullOrEmpty(SelectedProfileTone) && SelectedDefaultToneTarget is not null;
     private bool CanAssignGuitarcadeTone => CanRun && !string.IsNullOrEmpty(SelectedProfileTone) && SelectedGuitarcadeToneTarget is not null;
 
-    partial void OnSelectedTuningNameChanged(string? value)
-    {
-        LoadSelectedTuning(value);
-
-        // Picking a defined tuning shows its songs instead of the custom tuning's. <New> doesn't, so loading a custom
-        // tuning into the editor keeps its songs listed.
-        if (!string.IsNullOrEmpty(value) && !IsNewTuning)
-            SelectedCustomTuningRow = null;
-        RefreshSongsWithSelectedTuning();
-    }
-
-    partial void OnSelectedCustomTuningRowChanged(CustomTuningRow? value) => RefreshSongsWithSelectedTuning();
+    partial void OnSelectedTuningNameChanged(string? value) => LoadSelectedTuning(value);
 
     private void ClearCurrentTuning()
     {
@@ -281,7 +263,7 @@ internal sealed partial class SetAndForgetViewModel(
             _songs = catalog.Songs;
 
             HasLoadedSongs = true;
-            RefreshSongTuningLists();
+            RefreshCustomTuningRows();
 
             string warning = catalog.Warnings.Count == 0 ? string.Empty : $" Skipped {catalog.Warnings.Count} unreadable archive(s).";
             StatusMessage = $"Loaded {_songs.Count} songs and their arrangements.{warning}";
@@ -290,8 +272,6 @@ internal sealed partial class SetAndForgetViewModel(
         {
             _songs = [];
             HasLoadedSongs = false;
-            SongsWithSelectedTuning.Clear();
-            OnPropertyChanged(nameof(SongsWithSelectedTuningHeader));
             CustomTuningRows.Clear();
             SelectedCustomTuningRow = null;
 
@@ -303,12 +283,6 @@ internal sealed partial class SetAndForgetViewModel(
             IsBusy = false;
             IsLoadingSongs = false;
         }
-    }
-
-    private void RefreshSongTuningLists()
-    {
-        RefreshCustomTuningRows();
-        RefreshSongsWithSelectedTuning();
     }
 
     private void RefreshCustomTuningRows()
@@ -325,23 +299,6 @@ internal sealed partial class SetAndForgetViewModel(
             foreach (string song in group.Songs)
                 CustomTuningRows.Add(new CustomTuningSongRow(song, group));
         }
-    }
-
-    private void RefreshSongsWithSelectedTuning()
-    {
-        SongsWithSelectedTuning.Clear();
-        if (HasLoadedSongs)
-        {
-            IEnumerable<string> songs =
-                SelectedCustomTuning is { } custom ? custom.Songs
-                : !string.IsNullOrEmpty(SelectedTuningName) && !IsNewTuning ? _tuning.GetSongsWithSelectedTuning(SelectedTuningName, _songs)
-                : [];
-            foreach (string song in songs)
-                SongsWithSelectedTuning.Add(song);
-        }
-
-        OnPropertyChanged(nameof(SongsWithSelectedTuningHeader));
-        OnPropertyChanged(nameof(SongListTuning));
     }
 
     [RelayCommand(CanExecute = nameof(CanLoadCustomTuningFromSong))]

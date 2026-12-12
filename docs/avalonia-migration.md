@@ -462,9 +462,8 @@ The Avalonia single-file installer (`RS2014-Mod-Installer.exe`) over the headles
 - Added a Load Songs action using the shared `SongManager.ExtractSongDataAsync` scan and its `Progress<int>`
   percentage. It uses the screen's existing global command gate while showing a dedicated determinate
   progress bar; scan failures clear both result lists and surface through `IDialogService`.
-- The selected-definition list is populated through `GetSongsWithSelectedTuning` and refreshes whenever the
-  tuning selection changes or an existing definition is saved. Selecting `<New>` deliberately shows no
-  matches.
+- The screen no longer lists songs in the selected defined tuning: the Custom Tuning list already groups
+  every song by tuning, so the second list only repeated it.
 - The Custom Tuning list is populated through `GetUnknownTuningKeys`. It is recomputed after Add, Save,
   Remove, Restore Backup, or Import Existing Settings so a changed definition set immediately reclassifies
   loaded arrangements.

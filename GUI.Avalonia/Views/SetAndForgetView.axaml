@@ -285,7 +285,7 @@
                             <TextBlock FontWeight="SemiBold" Text="Songs by tuning" />
                             <TextBlock
                                 Classes="hint"
-                                Text="Scan your song library for arrangements in the selected tuning, and for ones Rocksmith would show as Custom Tuning." />
+                                Text="Scan your song library for arrangements Rocksmith would show as Custom Tuning." />
                         </StackPanel>
                         <Button
                             Grid.Column="1"
@@ -303,51 +303,21 @@
                     </StackPanel>
 
                     <Grid
-                        ColumnDefinitions="*,*"
+                        MaxWidth="560"
+                        HorizontalAlignment="Left"
                         RowDefinitions="Auto,Auto,Auto"
-                        ColumnSpacing="18"
                         RowSpacing="6"
                         IsVisible="{Binding HasLoadedSongs}">
-                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                            <TextBlock FontWeight="SemiBold" Text="Songs with selected tuning" />
-                            <TextBlock FontSize="11" Opacity="0.65" Text="{Binding SongListTuning}" />
-                        </StackPanel>
-                        <Expander
-                            Grid.Row="1"
-                            Grid.Column="0"
-                            Grid.RowSpan="2"
-                            VerticalAlignment="Top"
-                            HorizontalAlignment="Stretch"
-                            Header="{Binding SongsWithSelectedTuningHeader}">
-                            <!-- A common tuning can match hundreds of songs: the list scrolls in place, and only builds
-                                 the rows in view. -->
-                            <ItemsControl MaxHeight="280" ItemsSource="{Binding SongsWithSelectedTuning}">
-                                <ItemsControl.Template>
-                                    <ControlTemplate>
-                                        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                                            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
-                                        </ScrollViewer>
-                                    </ControlTemplate>
-                                </ItemsControl.Template>
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <VirtualizingStackPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </Expander>
-
-                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                        <StackPanel Grid.Row="0" Spacing="2">
                             <TextBlock FontWeight="SemiBold" Text="Shows as Custom Tuning" />
                             <TextBlock
                                 FontSize="11"
                                 Opacity="0.65"
                                 TextWrapping="Wrap"
-                                Text="Pick a song to list the others in its tuning, and to copy the tuning's six offsets into the &lt;New&gt; editor." />
+                                Text="Songs grouped by tuning. Pick one to copy its tuning's six offsets into the &lt;New&gt; editor." />
                         </StackPanel>
                         <ComboBox
                             Grid.Row="1"
-                            Grid.Column="1"
                             Classes="customtunings"
                             HorizontalAlignment="Stretch"
                             PlaceholderText="Choose a song"
@@ -368,7 +338,6 @@
                         </ComboBox>
                         <Button
                             Grid.Row="2"
-                            Grid.Column="1"
                             Command="{Binding LoadCustomTuningFromSongCommand}"
                             Content="Load selected into &lt;New&gt;" />
                     </Grid>
