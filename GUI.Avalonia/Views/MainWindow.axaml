@@ -61,13 +61,14 @@
     <!-- v2 shell: the brand and one navigation list on the left, the page on the right. Pages not redesigned yet
          keep their existing views; Audio, MIDI and Guitar Speak open the classic Mod Settings list. -->
     <Grid>
-    <!-- The panels' backgrounds sit in their own layer so the glyph rain can draw above them and under everything else. -->
+    <!-- The panels' backgrounds sit in their own layer so the glyph rain can draw above them and under everything else.
+         The rain stays out of the sidebar, where it would run under the small navigation text. -->
     <Grid ColumnDefinitions="236,*" IsHitTestVisible="False">
         <Border Background="{DynamicResource ShellNavBrush}" />
         <Border Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}" />
         <Border Grid.Column="1" Classes="accentglow" />
+        <views:GlyphRainBackground Grid.Column="1" VerticalAlignment="Bottom" Enabled="{Binding Appearance.AnimatedBackground}" />
     </Grid>
-    <views:GlyphRainBackground VerticalAlignment="Bottom" Enabled="{Binding Appearance.AnimatedBackground}" />
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !SetupApp.IsRunning}">
         <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
             <Grid RowDefinitions="Auto,*,Auto">
