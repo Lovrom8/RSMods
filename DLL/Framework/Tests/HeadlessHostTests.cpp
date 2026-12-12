@@ -97,7 +97,7 @@ namespace {
 	};
 
 	void LoadSettings(const FakeIni& ini) {
-		SettingValues().Load(ini, {});
+		SettingValues().Load(ini);
 	}
 
 	void Press(unsigned int virtualKey) {
@@ -131,7 +131,7 @@ int main() {
 	Check("The manifest can be dumped without the DLL",
 		SettingsSchema().DumpManifestJson().find("HostedKey") != std::string::npos);
 
-	SettingValues().LoadDefaults({});
+	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
 		return VirtualKeyFromName(SettingValues().Value(setting));
 	});

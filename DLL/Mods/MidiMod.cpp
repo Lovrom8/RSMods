@@ -18,6 +18,32 @@ using Framework::KeyEvent;
 using Settings::When;
 namespace Setting = Settings::Setting;
 
+namespace {
+	// Values are Midi::supportedPedals' index + 1; 0 is no pedal.
+	std::vector<SettingDef::ValueLabel> TuningPedalLabels() {
+		return {
+			{ 0, "None" },
+			{ 1, "Digitech Whammy DT" },
+			{ 2, "Digitech Whammy Bass" },
+			{ 5, "Digitech Whammy 4" },
+			{ 3, "Digitech Whammy 5" },
+			{ 4, "Software Pedal" },
+		};
+	}
+
+	constexpr int kMinTuningOffset = -3;
+	constexpr int kMaxTuningOffset = 12;
+
+	// The offset is semitones below E Standard. Named as the HUD names it, so the picker and the game agree.
+	std::vector<SettingDef::ValueLabel> TuningOffsetLabels() {
+		std::vector<SettingDef::ValueLabel> labels;
+		for (int offset = kMinTuningOffset; offset <= kMaxTuningOffset; ++offset)
+			labels.push_back({ offset, Midi::GetTuningOffsetName(offset) });
+
+		return labels;
+	}
+}
+
 SettingDefs MidiMod::Settings() const {
 	return {
 		Toggle(Setting::AutoTuneForSong, "AutoTuneForSong", "Auto Tune For Song")
@@ -43,15 +69,17 @@ SettingDefs MidiMod::Settings() const {
 			.Ini("Mod Settings", "TuningPedal")
 			.Default("0")
 			.Range(0, 5)
-			.ListedUnder(Setting::AutoTuneForSong),
+			.ValueLabels(TuningPedalLabels())
+			.WithVisibleWhen(Setting::AutoTuneForSong),
 		Numeric(Setting::TuningOffset, "Tuning Offset")
 			.Hint("What tuning is your guitar / bass set to?\nWe can adjust how we auto tune based on what you specify here.\nThis value can be changed in game by setting the \"Change Tuning Offset\" keybind.\nPress the keybind to go down in tuning; hold Shift (or Control) while pressing it to go up.")
 			.Ini("Mod Settings", "TuningOffset")
 			.Default("0")
-			.Range(-3, 12)
-			.ListedUnder(Setting::AutoTuneForSong),
+			.Range(kMinTuningOffset, kMaxTuningOffset)
+			.ValueLabels(TuningOffsetLabels())
+			.WithVisibleWhen(Setting::AutoTuneForSong),
 		Toggle(Setting::ChordsMode, "ChordsMode", "Chords Mode")
-			.Hint("If you are using the Whammy or Whammy Bass, are you using the pedal in Chords Mode or Classic Mode?\nClassic Mode = unchecked, Chords Mode = checked.")
+			.Hint("Only for the Whammy 5 and the Whammy Bass: are you using the pedal in Chords Mode or Classic Mode?\nClassic Mode = unchecked, Chords Mode = checked.")
 			.WithVisibleWhen(Setting::AutoTuneForSong),
 		String(Setting::AutoTuneForSoftwareSemitoneSettings, "Software Semitone Settings")
 			.Hint("Semitone offsets applied by the software auto-tuner.")
@@ -293,7 +321,7 @@ void MidiMod::OnInitialize(ModContext& c) {
 		[](ModContext&, const KeyEvent& event) {
 			// A higher offset is a lower tuning. Shift goes up as the hint says; Control did before and still does.
 			Midi::tuningOffset += (event.shift || event.control) ? -1 : 1;
-			Midi::tuningOffset = std::clamp(Midi::tuningOffset, -3, 12);
+			Midi::tuningOffset = std::clamp(Midi::tuningOffset, kMinTuningOffset, kMaxTuningOffset);
 			LOG_INFO("Triggered Mod Setting: Tuning Offset is now set to " << Midi::tuningOffset << std::endl);
 		},
 		[](const ModContext& context, const KeyEvent&) {

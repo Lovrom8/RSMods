@@ -18,13 +18,6 @@
 // std::atomic<std::shared_ptr<const SettingsData>> would make reads lock-free and never block on a reload.
 namespace {
 	std::shared_mutex g_settingsMutex;
-
-	// Host fixes rather than mods, so the schema doesn't know them.
-	constexpr Framework::UndeclaredSetting undeclaredSettings[] = {
-		{ Settings::Setting::FixOculusCrash, "Toggle Switches", "FixOculusCrash", "off" },
-		{ Settings::Setting::FixBrokenTones, "Toggle Switches", "FixBrokenTones", "off" },
-		{ Settings::Setting::PreventMidSongPause, "Toggle Switches", "PreventMidSongPause", "off" },
-	};
 }
 
 /// <summary>
@@ -33,8 +26,8 @@ namespace {
 /// </summary>
 void Settings::Initialize()
 {
-	// Without an INI the readers below keep this, so schema settings (key binds included) need their defaults here too.
-	Framework::SettingValues().LoadDefaults(undeclaredSettings);
+	// Without an INI the readers below leave this in place, so every declared setting (key binds included) starts at its default.
+	Framework::SettingValues().LoadDefaults();
 
 	std::unique_lock lock(g_settingsMutex);
 
@@ -79,7 +72,7 @@ void Settings::ReadModSettings() {
 		return;
 	}
 
-	Framework::SettingValues().Load(reader, undeclaredSettings);
+	Framework::SettingValues().Load(reader);
 }
 
 /// <summary>

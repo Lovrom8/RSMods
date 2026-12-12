@@ -202,6 +202,11 @@ First-cut fields:
 }
 ```
 
+Two fields appear only when declared: `migratesFrom` (`{ "section", "name" }`, the legacy INI location) and
+`valueLabels`, an Int's named values in display order (`[{ "value": 1, "label": "Digitech Whammy DT" }]`,
+from `.ValueLabels()`). The INI still stores the number; a GUI shows a picker of the labels instead of a
+number box, and shows a stored value with no label as the number.
+
 The DLL authors this from each mod's `SettingDecl` (the C++ struct is the subset the DLL needs — `key`,
 `ini`, `type`, `default`; the GUI-only fields ride alongside in the manifest). Because the GUI runs without
 the DLL loaded, commit the manifest as a build artifact: the DLL's `DumpManifest` export (run by

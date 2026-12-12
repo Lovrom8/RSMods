@@ -91,6 +91,7 @@ int main() {
 		SettingDefs declared = {
 			Framework::Toggle("Parent", "Parent setting").Heading(SettingHeading::Audio).EntryTitle("The Entry").Hint("A hint").MigratesFrom("Old", "Parent"),
 			SettingDef::Numeric("Speed", "Mod Settings", "SpeedOnDisk", "Speed", "5").Range(0, 10).Scale(0.5).WithVisibleWhen("Parent"),
+			SettingDef::Numeric("Pedal", "Pedal").ValueLabels({ { 0, "None" }, { 2, "Second" }, { -1, "Below" } }),
 			SettingDef::Enum("Choice", "Choice").Choices({ "one", "two" }, "two").ListedUnder("Parent"),
 			Framework::String("Font", "Font").ChoicesSource("SystemFonts").WithEditor("FontEditor"),
 			Framework::String("Owned", "Owned").EditedBy("FontEditor"),
@@ -112,6 +113,8 @@ int main() {
 		Check("visibleWhen", find("Speed")->visibleWhen && find("Speed")->visibleWhen->key == "Parent");
 		Check("visibleWhen isn't taken for listedUnder", find("Speed")->listedUnder.empty());
 		Check("Choices and default", find("Choice")->choices.size() == 2 && find("Choice")->def == "two");
+		Check("Value labels in order", find("Pedal")->valueLabels == std::vector<SettingDef::ValueLabel>{ { 0, "None" }, { 2, "Second" }, { -1, "Below" } });
+		Check("No value labels unless declared", find("Speed")->valueLabels.empty());
 		Check("listedUnder comes back", find("Choice")->listedUnder == "Parent");
 		Check("Heading", find("Parent")->heading == SettingHeading::Audio);
 		Check("Migration location", find("Parent")->migratesFrom && find("Parent")->migratesFrom->section == "Old" && find("Parent")->migratesFrom->name == "Parent");
@@ -202,7 +205,7 @@ int main() {
 		SettingDefs declared = { SettingDef::Numeric("Speed", "Mod Settings", "SpeedOnDisk", "Speed", "5").Range(0, 10) };
 		NamedMod mod{ "SomeMod" };
 		Framework::SettingsSchema().Register(&mod, SettingsManifest(Dump(declared, "SomeMod")).ForMod("SomeMod"));
-		Framework::SettingValues().Load(NoIni{}, {});
+		Framework::SettingValues().Load(NoIni{});
 		Check("A manifest default is what a mod reads", Framework::SettingValues().Int("Speed") == 5);
 		Framework::SettingsSchema().Clear();
 	}

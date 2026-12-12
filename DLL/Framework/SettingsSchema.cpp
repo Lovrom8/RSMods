@@ -145,6 +145,13 @@ namespace Framework {
 		};
 		if (d.migratesFrom)
 			j["migratesFrom"] = { { "section", d.migratesFrom->section }, { "name", d.migratesFrom->name } };
+
+		if (!d.valueLabels.empty()) {
+			ordered_json labels = ordered_json::array();
+			for (const auto& [value, label] : d.valueLabels)
+				labels.push_back({ { "value", value }, { "label", label } });
+			j["valueLabels"] = std::move(labels);
+		}
 	}
 
 	std::string SettingsSchemaRegistry::DumpManifestJson() const {

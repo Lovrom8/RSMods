@@ -183,6 +183,27 @@
                                     </Grid>
                                 </DataTemplate>
 
+                                <!-- Numeric with named values: the names in a picker; the INI keeps the number. -->
+                                <DataTemplate DataType="settings:LabelledIntSettingFieldViewModel">
+                                    <Grid Classes="field" ColumnDefinitions="*,Auto"
+                                          Margin="{Binding IsNested, Converter={x:Static conv:BoolToIndentConverter.Instance}}">
+                                        <StackPanel>
+                                            <TextBlock TextWrapping="Wrap" Text="{Binding Label}" />
+                                            <TextBlock Classes="hint" IsVisible="{Binding HasHint}" Text="{Binding Hint}" />
+                                        </StackPanel>
+                                        <ComboBox
+                                            AutomationProperties.Name="{Binding Label}"
+                                            ItemsSource="{Binding Choices}"
+                                            SelectedItem="{Binding SelectedChoice}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="settings:SettingValueLabel">
+                                                    <TextBlock Text="{Binding Label}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                </DataTemplate>
+
                                 <!-- Enum / Choices; a font list shows each font in itself. -->
                                 <DataTemplate DataType="settings:EnumSettingFieldViewModel">
                                     <Grid Classes="field" ColumnDefinitions="*,Auto"

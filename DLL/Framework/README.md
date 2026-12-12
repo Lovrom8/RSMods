@@ -349,7 +349,7 @@ the D3D9 hooks. A host provides what `dllmain.cpp` and `ModManager` do on Window
 - **Keys:** post `KeyEvent`s to `Inbox()`, and give `Commands().SetKeyResolver` a function from a key setting to its
   code. `virtualKey` is a Windows virtual-key code on every platform, because `RSMods.ini` stores key binds by those
   names (`VirtualKeyFromName`), so a host maps its own key codes to them.
-- **Settings:** `SettingValues().Load(reader, ...)` with any reader that has `CSimpleIniA`'s `GetValue` and
+- **Settings:** `SettingValues().Load(reader)` with any reader that has `CSimpleIniA`'s `GetValue` and
   `GetLongValue`. Off Windows, SimpleIni needs `ConvertUTF.c` or ICU, or `SI_NO_CONVERSION` for the narrow API alone.
 - **Declarations:** a mod that exists on Windows too doesn't declare its settings again. It keeps the Windows mod's
   `Id()` and returns `manifest.ForMod(Id())` from `Settings()`, with `manifest` a `SettingsManifest` of

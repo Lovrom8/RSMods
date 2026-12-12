@@ -132,6 +132,7 @@ public sealed partial class SettingsCoordinator : ObservableObject
         return desc.Type switch
         {
             SettingType.Bool => new BoolSettingFieldViewModel(desc),
+            SettingType.Int when desc.ValueLabels is { Count: > 0 } => new LabelledIntSettingFieldViewModel(desc),
             SettingType.Int => new NumericSettingFieldViewModel(desc),
             SettingType.Enum => new EnumSettingFieldViewModel(desc, choicesProvider),
             SettingType.String => (desc.Choices is { Count: > 0 } || !string.IsNullOrEmpty(desc.ChoicesSource))

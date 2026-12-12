@@ -1,5 +1,77 @@
 [
   {
+    "key": "FixOculusCrash",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FixOculusCrash"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Fix Oculus Crash",
+    "hint": "Rocksmith usually crashes on startup with an Oculus / Meta headset connected.\nThis skips the code that crashes, and may fix other audio-related crashes at startup.\nTakes effect the next time the game starts.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "GameFixesMod",
+    "entry": "FixOculusCrash",
+    "heading": "Game & Window",
+    "entryTitle": "Fix Oculus Crash"
+  },
+  {
+    "key": "FixBrokenTones",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "FixBrokenTones"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Fix Broken Tones",
+    "hint": "In some songs the tone system stops working until the game is restarted.\nThis tries to keep it working.\nTakes effect the next time the game starts.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "GameFixesMod",
+    "entry": "FixBrokenTones",
+    "heading": "Game & Window",
+    "entryTitle": "Fix Broken Tones"
+  },
+  {
+    "key": "PreventMidSongPause",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "PreventMidSongPause"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Prevent Pause Mid Song",
+    "hint": "Keeps a song playing when the game window loses focus, instead of pausing it.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "GameFixesMod",
+    "entry": "PreventMidSongPause",
+    "heading": "Game & Window",
+    "entryTitle": "Prevent Pause Mid Song"
+  },
+  {
     "key": "MissedNoteDotsEnabled",
     "ini": {
       "section": "Toggle Switches",
@@ -1956,9 +2028,38 @@
     "scale": null,
     "choices": [],
     "choicesSource": null,
-    "visibleWhen": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSong",
+      "equals": "on"
+    },
     "editor": null,
     "editedBy": null,
+    "valueLabels": [
+      {
+        "value": 0,
+        "label": "None"
+      },
+      {
+        "value": 1,
+        "label": "Digitech Whammy DT"
+      },
+      {
+        "value": 2,
+        "label": "Digitech Whammy Bass"
+      },
+      {
+        "value": 5,
+        "label": "Digitech Whammy 4"
+      },
+      {
+        "value": 3,
+        "label": "Digitech Whammy 5"
+      },
+      {
+        "value": 4,
+        "label": "Software Pedal"
+      }
+    ],
     "mod": "MidiMod",
     "entry": "AutoTuneForSong",
     "heading": null,
@@ -1980,9 +2081,78 @@
     "scale": null,
     "choices": [],
     "choicesSource": null,
-    "visibleWhen": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSong",
+      "equals": "on"
+    },
     "editor": null,
     "editedBy": null,
+    "valueLabels": [
+      {
+        "value": -3,
+        "label": "G Standard / Drop F (Up)"
+      },
+      {
+        "value": -2,
+        "label": "F# Standard / Drop E (Up)"
+      },
+      {
+        "value": -1,
+        "label": "F Standard / Drop Eb (Up)"
+      },
+      {
+        "value": 0,
+        "label": "E Standard / Drop D"
+      },
+      {
+        "value": 1,
+        "label": "Eb Standard / Drop C#"
+      },
+      {
+        "value": 2,
+        "label": "D Standard / Drop C"
+      },
+      {
+        "value": 3,
+        "label": "C# Standard / Drop B"
+      },
+      {
+        "value": 4,
+        "label": "C Standard / Drop A#"
+      },
+      {
+        "value": 5,
+        "label": "B Standard / Drop A"
+      },
+      {
+        "value": 6,
+        "label": "A# Standard / Drop G#"
+      },
+      {
+        "value": 7,
+        "label": "A Standard / Drop G"
+      },
+      {
+        "value": 8,
+        "label": "G# Standard / Drop F#"
+      },
+      {
+        "value": 9,
+        "label": "G Standard / Drop F (Down)"
+      },
+      {
+        "value": 10,
+        "label": "F# Standard / Drop E (Down)"
+      },
+      {
+        "value": 11,
+        "label": "F Standard / Drop Eb (Down)"
+      },
+      {
+        "value": 12,
+        "label": "E Standard / Drop D (Down)"
+      }
+    ],
     "mod": "MidiMod",
     "entry": "AutoTuneForSong",
     "heading": null,
@@ -1997,7 +2167,7 @@
     "type": "Bool",
     "default": "off",
     "label": "Chords Mode",
-    "hint": "If you are using the Whammy or Whammy Bass, are you using the pedal in Chords Mode or Classic Mode?\nClassic Mode = unchecked, Chords Mode = checked.",
+    "hint": "Only for the Whammy 5 and the Whammy Bass: are you using the pedal in Chords Mode or Classic Mode?\nClassic Mode = unchecked, Chords Mode = checked.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -3085,6 +3255,52 @@
     },
     "editor": null,
     "editedBy": null,
+    "valueLabels": [
+      {
+        "value": -2,
+        "label": "D"
+      },
+      {
+        "value": -3,
+        "label": "C#"
+      },
+      {
+        "value": -4,
+        "label": "C"
+      },
+      {
+        "value": -5,
+        "label": "B"
+      },
+      {
+        "value": -6,
+        "label": "A#"
+      },
+      {
+        "value": -7,
+        "label": "A"
+      },
+      {
+        "value": -8,
+        "label": "G#"
+      },
+      {
+        "value": -9,
+        "label": "G"
+      },
+      {
+        "value": -10,
+        "label": "F#"
+      },
+      {
+        "value": -11,
+        "label": "F"
+      },
+      {
+        "value": -12,
+        "label": "Octave Down"
+      }
+    ],
     "mod": "ExtendedRangeMod",
     "entry": "ExtendedRangeEnabled",
     "heading": null,

@@ -17,11 +17,8 @@ namespace Framework {
 		}
 	}
 
-	void SettingsStore::LoadDefaults(std::span<const UndeclaredSetting> undeclared) {
+	void SettingsStore::LoadDefaults() {
 		Values next;
-		for (const UndeclaredSetting& setting : undeclared)
-			next.strings[setting.key] = setting.def;
-
 		for (const auto& decl : SettingsSchema().GetAll()) {
 			if (decl.type == SettingType::Int)
 				next.ints.try_emplace(decl.key, decl.GetIntDefault());

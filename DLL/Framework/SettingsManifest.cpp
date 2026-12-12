@@ -64,6 +64,11 @@ namespace Framework {
 			if (auto choices = item.find("choices"); choices != item.end())
 				def.choices = choices->get<std::vector<std::string>>();
 
+			if (auto labels = item.find("valueLabels"); labels != item.end() && !labels->is_null()) {
+				for (const json& label : *labels)
+					def.valueLabels.push_back({ label.at("value").get<int>(), label.at("label").get<std::string>() });
+			}
+
 			if (auto visibleWhen = item.find("visibleWhen"); visibleWhen != item.end() && !visibleWhen->is_null())
 				def.visibleWhen.emplace(visibleWhen->at("key").get<std::string>(), visibleWhen->at("equals").get<std::string>());
 

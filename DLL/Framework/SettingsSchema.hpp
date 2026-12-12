@@ -75,6 +75,16 @@ namespace Framework {
 		std::optional<double> scale = std::nullopt;                      // Tier 2: e.g. 0.001 to show ms as seconds
 		std::vector<std::string> choices = {};                           // Enum only: display order = underlying int
 		std::string choicesSource = {};                                  // Tier 2: "SystemFonts" | "MidiOutDevices" | ...
+
+		// A name for one stored value of an Int setting. The INI keeps the number; only the picker shows the name.
+		struct ValueLabel {
+			int value = 0;
+			std::string label;
+
+			bool operator==(const ValueLabel&) const = default;
+		};
+		// Int only: picker entries, in display order
+		std::vector<ValueLabel> valueLabels = {};
 		
 		struct VisibleWhen {
 			std::string key;
@@ -175,6 +185,17 @@ namespace Framework {
 			else if (copy.def.empty() && !copy.choices.empty()) {
 				copy.def = copy.choices.front();
 			}
+			return copy;
+		}
+
+		// For an Int that picks one of a few named options: the GUI shows these names and stores the value.
+		SettingDef ValueLabels(std::vector<ValueLabel> labels) && {
+			valueLabels = std::move(labels);
+			return std::move(*this);
+		}
+		SettingDef ValueLabels(std::vector<ValueLabel> labels) const & {
+			SettingDef copy = *this;
+			copy.valueLabels = std::move(labels);
 			return copy;
 		}
 

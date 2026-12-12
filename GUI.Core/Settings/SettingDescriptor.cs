@@ -24,6 +24,12 @@ public sealed record SettingVisibilityCondition(
     [property: JsonPropertyName("equals")] string ExpectedValue
 );
 
+/// <summary>A name for one number an Int setting stores, e.g. 1 = "Digitech Whammy DT".</summary>
+public sealed record SettingValueLabel(
+    [property: JsonPropertyName("value")] int Value,
+    [property: JsonPropertyName("label")] string Label
+);
+
 public sealed record SettingDescriptor(
     [property: JsonPropertyName("key")] string Key,
     [property: JsonPropertyName("ini")] IniLocation Ini,
@@ -48,5 +54,7 @@ public sealed record SettingDescriptor(
     // Only on the setting that starts an entry.
     [property: JsonPropertyName("heading")] string? Heading = null,
     [property: JsonPropertyName("entryTitle")] string? EntryTitle = null,
-    [property: JsonPropertyName("migratesFrom")] IniLocation? MigratesFrom = null
+    [property: JsonPropertyName("migratesFrom")] IniLocation? MigratesFrom = null,
+    // An Int's named values in display order; the INI still stores the number, and the GUI shows a picker.
+    [property: JsonPropertyName("valueLabels")] IReadOnlyList<SettingValueLabel>? ValueLabels = null
 );

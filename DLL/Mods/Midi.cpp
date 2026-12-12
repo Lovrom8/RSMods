@@ -640,10 +640,10 @@ namespace Midi {
 				return "F# Standard / Drop E (Down)";
 				break;
 			case 11:
-				return "F Standard / Drop E (Down)";
+				return "F Standard / Drop Eb (Down)";
 				break;
 			case 12:
-				return "E Standard / Drop Eb (Down)";
+				return "E Standard / Drop D (Down)";
 				break;
 			default:
 				return "UNKNOWN TUNING";

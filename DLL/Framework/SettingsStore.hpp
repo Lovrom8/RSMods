@@ -3,7 +3,6 @@
 #include <functional>
 #include <map>
 #include <shared_mutex>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,29 +21,18 @@ namespace Settings {
 }
 
 namespace Framework {
-	// A host's own setting: no mod declares it, so the schema can't say where it lives.
-	struct UndeclaredSetting {
-		const char* key;
-		const char* section;
-		const char* name;
-		const char* def;
-	};
-
 	// The current value of every setting, read from any thread (the render thread, CrowdControl). Int settings keep
 	// ints, the rest strings. Reads never insert, so a miss can't mutate the maps under another reader.
 	class SettingsStore {
 	public:
 		// Every declared setting at its default, for when there's no INI to load.
-		void LoadDefaults(std::span<const UndeclaredSetting> undeclared);
+		void LoadDefaults();
 
 		// Replaces every value at once. IniReader is CSimpleIniA, or anything with its GetValue and GetLongValue: which
 		// text conversion SimpleIni builds with differs per platform, so the host owns the reader and the file's path.
 		template <typename IniReader>
-		void Load(const IniReader& reader, std::span<const UndeclaredSetting> undeclared) {
+		void Load(const IniReader& reader) {
 			Values next;
-			for (const UndeclaredSetting& setting : undeclared)
-				next.strings[setting.key] = reader.GetValue(setting.section, setting.name, setting.def);
-
 			for (const auto& decl : SettingsSchema().GetAll()) {
 				const char* section = decl.ini.section.c_str();
 				const char* name = decl.ini.name.c_str();

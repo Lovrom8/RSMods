@@ -228,6 +228,7 @@ int main() {
 			Check("item0 choices is empty array", item0["choices"].is_array() && item0["choices"].empty());
 			Check("item0 editor is null", item0["editor"].is_null());
 			Check("item0 editedBy is null", item0["editedBy"].is_null());
+			Check("item0 has no valueLabels", !item0.contains("valueLabels"));
 			Check("item0 mod == 'DumpMod'", item0["mod"] == "DumpMod");
 			Check("item0 starts its own entry", item0["entry"] == "AllowRewind");
 			Check("item0 heading is null", item0["heading"].is_null());

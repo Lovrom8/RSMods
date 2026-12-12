@@ -122,6 +122,29 @@ namespace SettingsMenu {
 				Apply(def, edited);
 		}
 
+		// An Int with named values picks a name and stores its number; a number without a name shows as itself.
+		void DrawLabelledInt(const SettingDef& def, const std::string& value) {
+			const SettingDef::ValueLabel* current = nullptr;
+			for (const auto& entry : def.valueLabels) {
+				if (std::to_string(entry.value) == value) {
+					current = &entry;
+					break;
+				}
+			}
+			const std::string shown = current ? current->label : value;
+
+			if (ImGui::BeginCombo(def.label.c_str(), shown.c_str())) {
+				for (const auto& entry : def.valueLabels) {
+					const bool selected = &entry == current;
+					if (ImGui::Selectable(entry.label.c_str(), selected) && !selected)
+						Apply(def, std::to_string(entry.value));
+					if (selected)
+						ImGui::SetItemDefaultFocus();
+				}
+				ImGui::EndCombo();
+			}
+		}
+
 		void DrawEnum(const SettingDef& def, const std::string& value) {
 			if (def.choices.empty()) {
 				DrawReadOnly(def, value);
@@ -182,7 +205,12 @@ namespace SettingsMenu {
 			ImGui::PushID(def.key.c_str());
 			switch (def.type) {
 				case SettingType::Bool:   DrawBool(def, value); break;
-				case SettingType::Int:    DrawInt(def, value); break;
+				case SettingType::Int:
+					if (def.valueLabels.empty())
+						DrawInt(def, value);
+					else
+						DrawLabelledInt(def, value);
+					break;
 				case SettingType::Enum:   DrawEnum(def, value); break;
 				case SettingType::String: DrawString(def, value); break;
 				case SettingType::Key:    // Key capture and colour picking stay in the GUI

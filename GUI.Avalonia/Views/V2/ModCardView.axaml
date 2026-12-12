@@ -99,6 +99,21 @@
                                                 Value="{Binding Value}" />
                                         </Grid>
                                     </DataTemplate>
+                                    <DataTemplate DataType="settings:LabelledIntSettingFieldViewModel">
+                                        <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
+                                            <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
+                                            <ComboBox
+                                                AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
+                                                ItemsSource="{Binding Choices}"
+                                                SelectedItem="{Binding SelectedChoice}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="settings:SettingValueLabel">
+                                                        <TextBlock Text="{Binding Label}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </Grid>
+                                    </DataTemplate>
                                     <DataTemplate DataType="settings:EnumSettingFieldViewModel">
                                         <Grid Classes="v2field" ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Hint}">
                                             <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />

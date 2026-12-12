@@ -43,6 +43,23 @@ namespace {
 
 		return inputs;
 	}
+
+	// The lowest string's offset from E, in semitones: -2 is D, -12 an octave down.
+	std::vector<SettingDef::ValueLabel> ThresholdLabels() {
+		return {
+			{ -2, "D" },
+			{ -3, "C#" },
+			{ -4, "C" },
+			{ -5, "B" },
+			{ -6, "A#" },
+			{ -7, "A" },
+			{ -8, "G#" },
+			{ -9, "G" },
+			{ -10, "F#" },
+			{ -11, "F" },
+			{ -12, "Octave Down" },
+		};
+	}
 }
 
 SettingDefs ExtendedRangeMod::Settings() const {
@@ -61,6 +78,7 @@ SettingDefs ExtendedRangeMod::Settings() const {
 			.Ini("Mod Settings", "ExtendedRangeModeAt")
 			.Default("-5")
 			.Range(-12, -2)
+			.ValueLabels(ThresholdLabels())
 			.WithVisibleWhen(Setting::ExtendedRangeEnabled),
 		Numeric(Setting::CustomStringColors, "Custom String Colors")
 			.Hint("Lets you define the string / note colors you want.\nSaves a normal set and a colorblind set.")

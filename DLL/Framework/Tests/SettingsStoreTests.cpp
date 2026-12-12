@@ -14,7 +14,6 @@ using Framework::IMod;
 using Framework::SettingDef;
 using Framework::SettingType;
 using Framework::SettingValues;
-using Framework::UndeclaredSetting;
 using Settings::When;
 
 namespace {
@@ -47,10 +46,6 @@ namespace {
 			return it != entries.end() ? std::strtol(it->second.c_str(), nullptr, 0) : def;
 		}
 	};
-
-	const UndeclaredSetting undeclared[] = {
-		{ "HostFix", "Toggle Switches", "HostFixOnDisk", "off" },
-	};
 }
 
 int main() {
@@ -70,10 +65,9 @@ int main() {
 	Framework::ModContext ctx;
 
 	// 1. Defaults: what the mods see with no INI at all
-	store.LoadDefaults(undeclared);
+	store.LoadDefaults();
 	Check("Default: declared toggle", store.IsOn("ToggleKey"));
 	Check("Default: calibration results popup is shown", ctx.IsOn(CalibrationSettings::kResultsPopup));
-	Check("Default: undeclared toggle", store.IsOff("HostFix"));
 	Check("Default: int", store.Int("SpeedKey") == 7);
 	Check("Default: enum", store.WhenOf("WhenKey") == When::Song);
 
@@ -81,26 +75,24 @@ int main() {
 	FakeIni ini;
 	ini.entries["Toggle Switches|ToggleOnDisk"] = "off";
 	ini.entries["Toggle Switches|ToggleKey"] = "on"; // The in-code key isn't what's on disk
-	ini.entries["Toggle Switches|HostFixOnDisk"] = "on";
 	ini.entries["Mod Settings|Speed"] = "120";
-	store.Load(ini, undeclared);
+	store.Load(ini);
 	Check("Load: the declared name wins", store.IsOff("ToggleKey"));
-	Check("Load: undeclared setting", store.IsOn("HostFix"));
 	Check("Load: int", store.Int("SpeedKey") == 120);
 	Check("Load: missing key keeps its default", store.WhenOf("WhenKey") == When::Song);
 	Check("Load: missing calibration results key keeps popup shown",
 		ctx.IsOn(CalibrationSettings::kResultsPopup));
 	FakeIni popupOff = ini;
 	popupOff.entries["Mod Settings|CalibrationShowResults"] = "off";
-	store.Load(popupOff, undeclared);
+	store.Load(popupOff);
 	Check("Load: calibration results popup can be hidden",
 		!ctx.IsOn(CalibrationSettings::kResultsPopup));
-	store.Load(ini, undeclared);
+	store.Load(ini);
 
 	// 3. Load replaces everything: a value set at run time doesn't survive it
 	store.SetValue("RuntimeOnly", "on");
 	store.SetInt("SpeedKey", 5);
-	store.Load(ini, undeclared);
+	store.Load(ini);
 	Check("Reload: unknown key is gone", store.Value("RuntimeOnly").empty());
 	Check("Reload: changed int comes back from the file", store.Int("SpeedKey") == 120);
 
@@ -194,7 +186,7 @@ int main() {
 		const auto checkValues = [&](const FakeIni& source, const std::string& prefix,
 			bool toggle, int integer, std::string_view enumeration, std::string_view string,
 			std::string_view color, std::string_view key) {
-			store.Load(source, undeclared);
+			store.Load(source);
 			Check(prefix + "bool", toggle ? store.IsOn("NewToggle") : store.IsOff("NewToggle"));
 			Check(prefix + "int", store.Int("NewInt") == integer);
 			Check(prefix + "enum", store.Value("NewEnum") == enumeration);
