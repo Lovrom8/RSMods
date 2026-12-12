@@ -82,21 +82,25 @@ SettingDefs MidiMod::Settings() const {
 			.Hint("Only for the Whammy 5 and the Whammy Bass: are you using the pedal in Chords Mode or Classic Mode?\nClassic Mode = unchecked, Chords Mode = checked.")
 			.WithVisibleWhen(Setting::AutoTuneForSong),
 		String(Setting::AutoTuneForSoftwareSemitoneSettings, "Software Semitone Settings")
-			.Hint("Semitone offsets applied by the software auto-tuner.")
+			.Hint("How the Software Pedal sends drop-tuning changes: \"value at song end, PC or CC, channel from 0[, controller]\".")
 			.Ini("Toggle Switches", "AutoTuneForSoftwareSemitoneSettings")
-			.WithVisibleWhen(Setting::AutoTuneForSong),
+			.WithVisibleWhen(Setting::AutoTuneForSong)
+			.EditedBy("SoftwarePedal"),
 		String(Setting::AutoTuneForSoftwareSemitoneTriggers, "Software Semitone Triggers")
-			.Hint("Which tunings trigger the software semitone auto-tuner.")
+			.Hint("The value the Software Pedal sends for each pitch shift: \"shift value\" pairs, e.g. \"-2 30, -1 40\".")
 			.Ini("Toggle Switches", "AutoTuneForSoftwareSemitoneTriggers")
-			.WithVisibleWhen(Setting::AutoTuneForSong),
+			.WithVisibleWhen(Setting::AutoTuneForSong)
+			.EditedBy("SoftwarePedal"),
 		String(Setting::AutoTuneForSoftwareTrueTuningSettings, "Software True Tuning Settings")
-			.Hint("True-tuning (cents) values applied by the software auto-tuner.")
+			.Hint("How the Software Pedal sends true-tuning changes: \"value at song end, PC or CC, channel from 0[, controller]\".")
 			.Ini("Toggle Switches", "AutoTuneForSoftwareTrueTuningSettings")
-			.WithVisibleWhen(Setting::AutoTuneForSong),
+			.WithVisibleWhen(Setting::AutoTuneForSong)
+			.EditedBy("SoftwarePedal"),
 		String(Setting::AutoTuneForSoftwareTrueTuningTriggers, "Software True Tuning Triggers")
-			.Hint("Which tunings trigger the software true-tuning auto-tuner.")
+			.Hint("The value the Software Pedal sends for each song A pitch in whole Hz: \"hz value\" pairs, e.g. \"432 20\".")
 			.Ini("Toggle Switches", "AutoTuneForSoftwareTrueTuningTriggers")
-			.WithVisibleWhen(Setting::AutoTuneForSong),
+			.WithVisibleWhen(Setting::AutoTuneForSong)
+			.EditedBy("SoftwarePedal"),
 		SettingDef{
 			"MidiCustomEditor",
 			{ "Mod Settings", "MidiCustomEditor" },

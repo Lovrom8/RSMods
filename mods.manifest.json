@@ -2194,7 +2194,7 @@
     "type": "String",
     "default": "",
     "label": "Software Semitone Settings",
-    "hint": "Semitone offsets applied by the software auto-tuner.",
+    "hint": "How the Software Pedal sends drop-tuning changes: \"value at song end, PC or CC, channel from 0[, controller]\".",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -2206,9 +2206,9 @@
       "equals": "on"
     },
     "editor": null,
-    "editedBy": null,
+    "editedBy": "SoftwarePedal",
     "mod": "MidiMod",
-    "entry": "AutoTuneForSong",
+    "entry": null,
     "heading": null,
     "entryTitle": null
   },
@@ -2221,7 +2221,7 @@
     "type": "String",
     "default": "",
     "label": "Software Semitone Triggers",
-    "hint": "Which tunings trigger the software semitone auto-tuner.",
+    "hint": "The value the Software Pedal sends for each pitch shift: \"shift value\" pairs, e.g. \"-2 30, -1 40\".",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -2233,9 +2233,9 @@
       "equals": "on"
     },
     "editor": null,
-    "editedBy": null,
+    "editedBy": "SoftwarePedal",
     "mod": "MidiMod",
-    "entry": "AutoTuneForSong",
+    "entry": null,
     "heading": null,
     "entryTitle": null
   },
@@ -2248,7 +2248,7 @@
     "type": "String",
     "default": "",
     "label": "Software True Tuning Settings",
-    "hint": "True-tuning (cents) values applied by the software auto-tuner.",
+    "hint": "How the Software Pedal sends true-tuning changes: \"value at song end, PC or CC, channel from 0[, controller]\".",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -2260,9 +2260,9 @@
       "equals": "on"
     },
     "editor": null,
-    "editedBy": null,
+    "editedBy": "SoftwarePedal",
     "mod": "MidiMod",
-    "entry": "AutoTuneForSong",
+    "entry": null,
     "heading": null,
     "entryTitle": null
   },
@@ -2275,7 +2275,7 @@
     "type": "String",
     "default": "",
     "label": "Software True Tuning Triggers",
-    "hint": "Which tunings trigger the software true-tuning auto-tuner.",
+    "hint": "The value the Software Pedal sends for each song A pitch in whole Hz: \"hz value\" pairs, e.g. \"432 20\".",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -2287,9 +2287,9 @@
       "equals": "on"
     },
     "editor": null,
-    "editedBy": null,
+    "editedBy": "SoftwarePedal",
     "mod": "MidiMod",
-    "entry": "AutoTuneForSong",
+    "entry": null,
     "heading": null,
     "entryTitle": null
   },

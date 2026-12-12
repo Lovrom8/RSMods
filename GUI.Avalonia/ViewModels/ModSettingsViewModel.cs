@@ -94,6 +94,18 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
 
     public ObservableCollection<GuitarSpeakRowViewModel> GuitarSpeakMappings { get; } = [];
 
+    // --- MIDI Software Pedal ---
+    public SoftwarePedalViewModel SoftwarePedal { get; } = new();
+
+    /// <summary>The Software Pedal's setup shows under the MIDI settings once it is the picked pedal.</summary>
+    public bool ShowSoftwarePedal =>
+        SelectedMod?.Entry.Key == "AutoTuneForSong"
+        && (Coordinator.Find<BoolSettingFieldViewModel>("AutoTuneForSong")?.Value ?? false)
+        && Coordinator.Find<LabelledIntSettingFieldViewModel>("TuningPedal")?.SelectedChoice?.Value == SoftwarePedalValue;
+
+    // TuningPedal's stored value for the Software Pedal.
+    private const int SoftwarePedalValue = 4;
+
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
@@ -113,6 +125,11 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
         _saver = autoSave.Create(SaveAsync, ex => StatusMessage = $"Couldn't save: {ex.Message}");
 
         WireCustomEditors();
+        SoftwarePedal.Changed += (_, _) =>
+        {
+            if (!_loading)
+                _saver.Request();
+        };
 
         foreach (ModEntryViewModel entry in Coordinator.Mods)
             _allMods.Add(new ModItemViewModel(entry, []));
@@ -223,7 +240,10 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
         OnPropertyChanged(nameof(SecondaryMonitorEnabled));
         OnPropertyChanged(nameof(SecondaryMonitorPositionText));
         OnPropertyChanged(nameof(GuitarSpeakEnabled));
+        OnPropertyChanged(nameof(ShowSoftwarePedal));
     }
+
+    partial void OnSelectedModChanged(ModItemViewModel? value) => OnPropertyChanged(nameof(ShowSoftwarePedal));
 
     /// <summary>Loads the editable snapshot from the settings store. Call after settings are loaded.</summary>
     public void Load()
@@ -235,6 +255,8 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
                 Coordinator.Load(ini);
 
             LoadGuitarSpeakRows();
+            if (RsModsSettings.Ini is { } pedalIni)
+                SoftwarePedal.Load(pedalIni);
 
             if (RsModsSettings.Ini is { } keyIni)
             {
@@ -269,6 +291,8 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
             // Rows write only when they changed, so they can't overwrite an edit made to the same key elsewhere.
             foreach (GuitarSpeakRowViewModel row in GuitarSpeakMappings)
                 row.WriteBack();
+            if (RsModsSettings.Ini is { } pedalIni)
+                SoftwarePedal.WriteBack(pedalIni);
             foreach (KeybindRowViewModel row in _allMods.SelectMany(m => m.Keybinds))
                 row.WriteBack();
         }

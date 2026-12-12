@@ -298,6 +298,11 @@
                             IsVisible="{Binding SelectedMod.IsGuitarSpeak, FallbackValue=False}"
                             IsEnabled="{Binding GuitarSpeakEnabled}" />
 
+                        <!-- MIDI Software Pedal: the four stored strings, broken out -->
+                        <Panel IsVisible="{Binding ShowSoftwarePedal}">
+                            <views:SoftwarePedalControl DataContext="{Binding SoftwarePedal}" />
+                        </Panel>
+
                         <!-- Key binds -->
                         <StackPanel Spacing="10" IsVisible="{Binding SelectedMod.HasKeybinds, FallbackValue=False}">
                             <Border Classes="divider" />

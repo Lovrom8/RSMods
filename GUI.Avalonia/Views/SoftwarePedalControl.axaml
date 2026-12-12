@@ -1,0 +1,123 @@
+<UserControl
+    x:Class="RSMods.Views.SoftwarePedalControl"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    x:DataType="vm:SoftwarePedalViewModel">
+
+    <UserControl.DataTemplates>
+        <!-- One half: how to send, then what to send for each shift or pitch. -->
+        <DataTemplate DataType="vm:PedalSectionViewModel">
+            <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="4">
+                    <TextBlock Classes="hint" Text="Send as" />
+                    <ComboBox
+                        Grid.Row="1"
+                        MinWidth="190"
+                        AutomationProperties.Name="Send as"
+                        ItemsSource="{x:Static vm:PedalSectionViewModel.SendOptions}"
+                        SelectedIndex="{Binding SendIndex}" />
+
+                    <TextBlock Grid.Column="1" Classes="hint" IsVisible="{Binding IsOn}" Text="MIDI channel" />
+                    <NumericUpDown
+                        Grid.Row="1" Grid.Column="1"
+                        Width="110"
+                        Minimum="1" Maximum="16" Increment="1" FormatString="0"
+                        IsVisible="{Binding IsOn}"
+                        AutomationProperties.Name="MIDI channel"
+                        Value="{Binding Channel}" />
+
+                    <TextBlock Grid.Column="2" Classes="hint" IsVisible="{Binding IsControlChange}" Text="Controller number" />
+                    <NumericUpDown
+                        Grid.Row="1" Grid.Column="2"
+                        Width="110"
+                        Minimum="0" Maximum="127" Increment="1" FormatString="0"
+                        IsVisible="{Binding IsControlChange}"
+                        AutomationProperties.Name="Controller number"
+                        Value="{Binding Controller}" />
+
+                    <TextBlock Grid.Column="3" Classes="hint" IsVisible="{Binding IsOn}" Text="Value when the song ends" />
+                    <NumericUpDown
+                        Grid.Row="1" Grid.Column="3"
+                        Width="110"
+                        Minimum="0" Maximum="127" Increment="1" FormatString="0"
+                        IsVisible="{Binding IsOn}"
+                        AutomationProperties.Name="Value sent when the song ends"
+                        Value="{Binding EndValue}" />
+                </Grid>
+
+                <StackPanel Spacing="6" IsVisible="{Binding IsOn}">
+                    <TextBlock Classes="hint" IsVisible="{Binding !HasRows}" Text="Nothing is sent until you add a row." />
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="6" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.DataTemplates>
+                            <DataTemplate DataType="vm:PedalTriggerRowViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock VerticalAlignment="Center" Text="When the song needs" />
+                                    <ComboBox
+                                        Width="230"
+                                        IsVisible="{Binding $parent[ItemsControl].((vm:PedalSectionViewModel)DataContext).IsSemitone}"
+                                        AutomationProperties.Name="Pitch shift"
+                                        ItemsSource="{x:Static vm:PedalSectionViewModel.ShiftOptions}"
+                                        SelectedItem="{Binding Shift}" />
+                                    <StackPanel
+                                        Orientation="Horizontal"
+                                        Spacing="6"
+                                        IsVisible="{Binding $parent[ItemsControl].((vm:PedalSectionViewModel)DataContext).IsTrueTuning}">
+                                        <TextBlock VerticalAlignment="Center" Text="A =" />
+                                        <NumericUpDown
+                                            Width="120"
+                                            Minimum="260" Maximum="520" Increment="1" FormatString="0"
+                                            AutomationProperties.Name="Song pitch in hertz"
+                                            Value="{Binding Hertz}" />
+                                        <TextBlock VerticalAlignment="Center" Text="Hz" />
+                                    </StackPanel>
+                                    <TextBlock VerticalAlignment="Center" Text="send" />
+                                    <NumericUpDown
+                                        Width="110"
+                                        Minimum="0" Maximum="127" Increment="1" FormatString="0"
+                                        AutomationProperties.Name="Value to send"
+                                        Value="{Binding MidiValue}" />
+                                    <Button Content="Remove" Command="{Binding RemoveCommand}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.DataTemplates>
+                    </ItemsControl>
+                    <Button HorizontalAlignment="Left" Content="Add row" Command="{Binding AddRowCommand}" />
+                </StackPanel>
+
+                <TextBlock Classes="hint" Foreground="{DynamicResource NeedsKeyBrush}" IsVisible="{Binding HasWarning}" Text="{Binding Warning}" />
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <StackPanel Spacing="14">
+        <Border Classes="divider" />
+        <StackPanel Spacing="2">
+            <TextBlock Classes="h3" Text="Software Pedal" />
+            <TextBlock
+                Classes="hint"
+                Text="For a pedal or plugin that isn't in the list: pick the MIDI message it listens for, then the value to send for each tuning. The pedal's manual lists its channel and values. Turning a section off applies after the game restarts." />
+        </StackPanel>
+
+        <StackPanel Spacing="8">
+            <StackPanel Spacing="2">
+                <TextBlock FontWeight="SemiBold" Text="Drop tuning" />
+                <TextBlock Classes="hint" Text="Sent when a song is tuned lower or higher than your guitar (the Tuning Offset above). The shift is how far the pedal has to move the pitch." />
+            </StackPanel>
+            <ContentControl Content="{Binding Semitones}" />
+        </StackPanel>
+
+        <StackPanel Spacing="8">
+            <StackPanel Spacing="2">
+                <TextBlock FontWeight="SemiBold" Text="True tuning" />
+                <TextBlock Classes="hint" Text="Sent when a song isn't at A = 440 Hz (for example A = 432 Hz). Pitches below 260 Hz are read an octave up." />
+            </StackPanel>
+            <ContentControl Content="{Binding TrueTuning}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>
