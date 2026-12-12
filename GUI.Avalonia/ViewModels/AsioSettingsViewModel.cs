@@ -79,13 +79,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
 
     public bool OutputDriverNotInstalled => !string.IsNullOrEmpty(OutputDriver) && !IsInstalled(OutputDriver);
     [ObservableProperty] private decimal _outputBaseChannel;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOutputAltBaseChannelCustom))]
-    private bool _outputAltBaseChannelFollowsBase;
-
-    public bool IsOutputAltBaseChannelCustom => !OutputAltBaseChannelFollowsBase;
-
-    [ObservableProperty] private decimal _outputAltBaseChannel;
+    [ObservableProperty] private decimal? _outputAltBaseChannel;
     [ObservableProperty] private bool _outputEnableEndpointVolume;
     [ObservableProperty] private bool _outputEnableMasterVolume;
     [ObservableProperty] private decimal _outputMasterVolumePercent;
@@ -213,8 +207,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
             OutputEnabled = !s.Output.Disabled;
             OutputDriver = string.IsNullOrWhiteSpace(s.Output.Driver) ? null : s.Output.Driver;
             OutputBaseChannel = s.Output.BaseChannel;
-            OutputAltBaseChannelFollowsBase = s.Output.AltBaseChannel is null;
-            OutputAltBaseChannel = s.Output.AltBaseChannel ?? (int)OutputBaseChannel;
+            OutputAltBaseChannel = s.Output.AltBaseChannel;
             OutputEnableEndpointVolume = s.Output.EnableSoftwareEndpointVolumeControl;
             OutputEnableMasterVolume = s.Output.EnableSoftwareMasterVolumeControl;
             OutputMasterVolumePercent = s.Output.SoftwareMasterVolumePercent;
@@ -273,12 +266,6 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
     private static string NormalizeBufferMode(string mode) =>
         RsAsioLimits.IsValidBufferMode(mode) ? mode.Trim().ToLowerInvariant() : RsAsioLimits.BufferModeDriver;
 
-    partial void OnOutputBaseChannelChanged(decimal value)
-    {
-        if (OutputAltBaseChannelFollowsBase)
-            OutputAltBaseChannel = value;
-    }
-
     private async Task SaveAsync()
     {
         var s = _service.Get();
@@ -311,7 +298,9 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
                 s.Output.Disabled = true;
             }
             s.Output.BaseChannel = (int)OutputBaseChannel;
-            s.Output.AltBaseChannel = OutputAltBaseChannelFollowsBase ? null : (int)OutputAltBaseChannel;
+            s.Output.AltBaseChannel = OutputAltBaseChannel is decimal altBaseChannel
+                ? (int)altBaseChannel
+                : null;
             s.Output.EnableSoftwareEndpointVolumeControl = OutputEnableEndpointVolume;
             s.Output.EnableSoftwareMasterVolumeControl = OutputEnableMasterVolume;
             s.Output.SoftwareMasterVolumePercent = (int)OutputMasterVolumePercent;
@@ -378,8 +367,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
     [
         nameof(WasapiOutputs), nameof(EnableWasapiInputs), nameof(EnableAsio),
         nameof(BufferSizeMode), nameof(CustomBufferSize),
-        nameof(OutputEnabled), nameof(OutputDriver), nameof(OutputBaseChannel), nameof(OutputAltBaseChannelFollowsBase),
-        nameof(OutputAltBaseChannel),
+        nameof(OutputEnabled), nameof(OutputDriver), nameof(OutputBaseChannel), nameof(OutputAltBaseChannel),
         nameof(OutputEnableEndpointVolume), nameof(OutputEnableMasterVolume), nameof(OutputMasterVolumePercent),
         nameof(OutputRefCountHack),
     ];
