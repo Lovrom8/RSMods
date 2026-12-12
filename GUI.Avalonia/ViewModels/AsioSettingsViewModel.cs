@@ -63,12 +63,13 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
     private string _bufferSizeMode = RsAsioLimits.BufferModeDriver;
 
     public bool IsCustomBufferSize => BufferSizeMode == RsAsioLimits.BufferModeCustom;
-    [ObservableProperty] private decimal _customBufferSize;
+    [ObservableProperty] private decimal? _customBufferSize;
 
     public static string[] BufferModes { get; } = [RsAsioLimits.BufferModeDriver, RsAsioLimits.BufferModeHost, RsAsioLimits.BufferModeCustom];
 
     public static decimal CustomBufferSizeMin => RsAsioLimits.CustomBufferSizeMin;
     public static decimal CustomBufferSizeMax => RsAsioLimits.CustomBufferSizeMax;
+    public static decimal CustomBufferSizeDefault => RsAsioLimits.CustomBufferSizeDefault;
 
     // --- Output ---
     [ObservableProperty] private bool _outputEnabled;
@@ -207,7 +208,7 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
             EnableAsio = s.Config.EnableAsio;
 
             BufferSizeMode = NormalizeBufferMode(s.AsioSection.BufferSizeMode);
-            CustomBufferSize = s.AsioSection.CustomBufferSize;
+            CustomBufferSize = s.AsioSection.CustomBufferSizeOverride;
 
             OutputEnabled = !s.Output.Disabled;
             OutputDriver = string.IsNullOrWhiteSpace(s.Output.Driver) ? null : s.Output.Driver;
@@ -294,7 +295,9 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
             // The screen shows an unknown mode as "driver"; the file keeps it unless another mode is picked.
             if (BufferSizeMode != NormalizeBufferMode(s.AsioSection.BufferSizeMode))
                 s.AsioSection.BufferSizeMode = BufferSizeMode;
-            s.AsioSection.CustomBufferSize = (int)CustomBufferSize;
+            s.AsioSection.CustomBufferSizeOverride = CustomBufferSize is decimal customBufferSize
+                ? (int)customBufferSize
+                : null;
 
             // Output disable convention: blank Driver.
             if (OutputEnabled)

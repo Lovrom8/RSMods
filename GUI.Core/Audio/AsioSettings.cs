@@ -148,6 +148,18 @@ namespace RSMods.ASIO
                     _section.Save();
                 }
             }
+
+            public int? CustomBufferSizeOverride
+            {
+                get => _ini.TryGetString(SectionName, nameof(CustomBufferSize), out _)
+                    ? _section.GetInt(RsAsioLimits.CustomBufferSizeDefault, nameof(CustomBufferSize))
+                    : null;
+                set
+                {
+                    if (value.HasValue)
+                        CustomBufferSize = value.Value;
+                }
+            }
         }
 
         public sealed class OutputSettings

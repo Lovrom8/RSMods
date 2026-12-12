@@ -182,6 +182,23 @@ public sealed class AsioSettingsTests
     }
 
     [Fact]
+    public void ClearingCustomBufferSizeLeavesTheSavedOverrideUntouched()
+    {
+        using var dir = new TemporaryDirectory();
+        string path = dir.File(AsioSettings.DefaultFileName);
+        string[] original = ["[Asio]", "BufferSizeMode=custom", "CustomBufferSize=16"];
+        File.WriteAllLines(path, original);
+
+        var settings = new AsioSettings(path);
+        Assert.Equal(16, settings.AsioSection.CustomBufferSizeOverride);
+
+        settings.AsioSection.CustomBufferSizeOverride = null;
+
+        Assert.Equal(16, settings.AsioSection.CustomBufferSize);
+        Assert.Equal<string[]>(original, File.ReadAllLines(path));
+    }
+
+    [Fact]
     public void WasapiOutputsUsesRsAsiosKey()
     {
         using var dir = new TemporaryDirectory();

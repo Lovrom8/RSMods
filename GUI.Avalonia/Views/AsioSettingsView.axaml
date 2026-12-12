@@ -183,13 +183,14 @@
                             <Grid Classes="field" ColumnDefinitions="*,Auto" IsEnabled="{Binding IsCustomBufferSize}">
                                 <StackPanel>
                                     <TextBlock Text="Custom buffer size" />
-                                    <TextBlock Classes="hint" Text="Lower means less latency but more chance of crackling." />
+                                    <TextBlock Classes="hint" Text="Leave blank for the default: 128 samples. Lower means less latency but more chance of crackling." />
                                 </StackPanel>
                                 <NumericUpDown
                                     AutomationProperties.Name="Custom buffer size"
                                     Increment="1"
                                     Minimum="{Binding CustomBufferSizeMin}"
                                     Maximum="{Binding CustomBufferSizeMax}"
+                                    Watermark="{Binding CustomBufferSizeDefault}"
                                     Value="{Binding CustomBufferSize}" />
                             </Grid>
                         </StackPanel>
