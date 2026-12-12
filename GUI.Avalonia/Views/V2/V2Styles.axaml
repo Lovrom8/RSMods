@@ -63,11 +63,17 @@
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="18,14" />
+        <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+            </Transitions>
+        </Setter>
     </Style>
-    <Style Selector="Border.modcard.on">
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Style Selector="Border.modcard:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource CardHoverBorderBrush}" />
     </Style>
 
     <!-- Number boxes, dropdowns and text boxes in a card: an edge that reaches 3:1 against the card in both themes. -->
@@ -82,6 +88,18 @@
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="14" />
         <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
+    </Style>
+
+    <!-- On: an accent-tinted outline. Declared after the card and group styles so it wins over their borders. -->
+    <Style Selector="Border.modcard.on, Border.modgroup.on">
+        <Setter Property="BorderBrush" Value="{DynamicResource CardOnBorderBrush}" />
+    </Style>
+    <!-- In a group only the group is outlined; its cards would repeat what its switch already says. -->
+    <Style Selector="Border.modgroup Border.modcard.on">
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+    </Style>
+    <Style Selector="Border.modgroup Border.modcard.on:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource CardHoverBorderBrush}" />
     </Style>
 
     <!-- The content of a v2 page, inside PageColumn: the same gutters on every page. -->
