@@ -92,6 +92,7 @@
         <v2:PageColumn ContentMaxWidth="1004"><StackPanel Classes="v2page">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="4">
+                    <Border Classes="pagemark" />
                     <TextBlock Classes="pagetitle" Text="Library &amp; profile" />
                     <TextBlock Classes="muted" Text="How Rocksmith loads your profile and songs at startup, profile backups, and your song library." />
                 </StackPanel>

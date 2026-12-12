@@ -65,6 +65,7 @@
     <Grid ColumnDefinitions="236,*" IsHitTestVisible="False">
         <Border Background="{DynamicResource ShellNavBrush}" />
         <Border Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}" />
+        <Border Grid.Column="1" Classes="accentglow" />
     </Grid>
     <views:GlyphRainBackground VerticalAlignment="Bottom" Enabled="{Binding Appearance.AnimatedBackground}" />
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !SetupApp.IsRunning}">
@@ -305,7 +306,7 @@
             </Border>
 
             <Border Grid.Row="1">
-                <ContentControl x:Name="PageHost" Content="{Binding CurrentPage}" />
+                <ContentControl x:Name="PageHost" Classes="pagehost" Content="{Binding CurrentPage}" />
             </Border>
 
             <!-- The search results, under the search box. -->
