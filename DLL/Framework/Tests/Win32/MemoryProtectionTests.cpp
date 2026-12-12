@@ -408,6 +408,9 @@ namespace {
 	HANDLE g_recheckRelease = nullptr;
 	HANDLE g_recheckCreatedThread = nullptr;
 	bool g_recheckCreateFailed = false;
+	DWORD g_resumeFailureThreadId = 0;
+	std::atomic<bool> g_resumeWorkerStarted{ false };
+	std::atomic<bool> g_resumeWorkerExited{ false };
 
 	DWORD WINAPI SpinCodeWorker(void*) {
 		const TestFunction function = g_spinFunction.load(std::memory_order_acquire);
@@ -423,6 +426,21 @@ namespace {
 	DWORD WINAPI WaitForReleaseWorker(void*) {
 		WaitForSingleObject(g_recheckRelease, INFINITE);
 		return 0;
+	}
+
+	DWORD WINAPI ResumeFailureWorker(void*) {
+		g_resumeWorkerStarted.store(true, std::memory_order_release);
+		WaitForSingleObject(g_recheckRelease, INFINITE);
+		g_resumeWorkerExited.store(true, std::memory_order_release);
+		return 0;
+	}
+
+	DWORD WINAPI FailSelectedResume(HANDLE thread) {
+		if (GetThreadId(thread) != g_resumeFailureThreadId)
+			return ResumeThread(thread);
+		g_resumeFailureThreadId = 0;
+		SetLastError(ERROR_ACCESS_DENIED);
+		return static_cast<DWORD>(-1);
 	}
 
 	void __cdecl CreateThreadBeforeSuspend() {
@@ -640,6 +658,51 @@ namespace {
 		assert(CloseHandle(g_recheckRelease));
 		g_recheckRelease = nullptr;
 		assert(CloseHandle(exited));
+		assert(VirtualFree(page, 0, MEM_RELEASE));
+	}
+
+	void TestResumeThreadFailure() {
+		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
+			MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+		assert(page);
+		page[0] = 1;
+		const unsigned char replacement = 2;
+		MemUtil::PreparedPatchRequest request{};
+		request.address = page;
+		request.kind = MemUtil::PreparedPatchKind::Bytes;
+		request.replacementBytes = std::span<const unsigned char>(&replacement, 1);
+		MemUtil::PreparedPatchSet patches;
+		patches.RequireThreadExclusion();
+		assert(patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+
+		g_recheckRelease = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+		assert(g_recheckRelease);
+		g_resumeWorkerStarted.store(false, std::memory_order_relaxed);
+		g_resumeWorkerExited.store(false, std::memory_order_relaxed);
+		HANDLE worker = CreateThread(nullptr, 0, ResumeFailureWorker, nullptr, 0, nullptr);
+		assert(worker);
+		while (!g_resumeWorkerStarted.load(std::memory_order_acquire))
+			Sleep(0);
+		g_resumeFailureThreadId = GetThreadId(worker);
+		assert(g_resumeFailureThreadId);
+
+		MemUtil::Detail::SetExecutionSyncResumeThreadForTest(FailSelectedResume);
+		const MemUtil::PatchResult result = patches.Commit();
+		MemUtil::Detail::SetExecutionSyncResumeThreadForTest(nullptr);
+		assert(result == MemUtil::PatchResult::Installed);
+		assert(patches.ExclusionFailed());
+		assert(page[0] == replacement);
+		patches.Report("(TEST) Resume failure");
+
+		assert(SetEvent(g_recheckRelease));
+		Sleep(10);
+		assert(!g_resumeWorkerExited.load(std::memory_order_acquire));
+		assert(ResumeThread(worker) == 1);
+		assert(WaitForSingleObject(worker, INFINITE) == WAIT_OBJECT_0);
+		assert(g_resumeWorkerExited.load(std::memory_order_acquire));
+		assert(CloseHandle(worker));
+		assert(CloseHandle(g_recheckRelease));
+		g_recheckRelease = nullptr;
 		assert(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
@@ -1464,6 +1527,7 @@ int main(int argc, char** argv) {
 	TestExecutionSafePatch();
 	TestNewThreadRecheck();
 	TestExitedThreadWithOpenHandle();
+	TestResumeThreadFailure();
 	TestThreadInsideSpanFailsClosed();
 	TestNoExclusionWithoutOptIn();
 	TestRefusedAppendBlocksCommit();

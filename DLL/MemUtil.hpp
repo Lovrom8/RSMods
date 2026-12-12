@@ -314,7 +314,9 @@ namespace MemUtil {
 		PatchOutcome Outcome() const noexcept { return outcome_; }
 		uintptr_t FailureAddress() const noexcept { return failureAddress_; }
 		void Report(const char* group) const;
-		bool ExclusionFailed() const noexcept { return failure_ == Failure::ExecutionSyncFailed; }
+		bool ExclusionFailed() const noexcept {
+			return failure_ == Failure::ExecutionSyncFailed || failure_ == Failure::ThreadResumeFailed;
+		}
 		// Returning an owned entry publishes its address, so the allocation is retained.
 		void* NativeEntry(size_t site) const noexcept;
 		uintptr_t SiteAddress(size_t site) const noexcept;
@@ -325,7 +327,7 @@ namespace MemUtil {
 		friend PBYTE TrampHook(PBYTE src, PBYTE dst, unsigned int len, PatchResult* result,
 			uintptr_t* original);
 		enum class Failure { None, InvalidRequest, BytesMismatch, ReadFailed, QueryFailed, GatewayFailed,
-			CommitFailed, ExecutionSyncFailed };
+			CommitFailed, ExecutionSyncFailed, ThreadResumeFailed };
 		struct Site {
 			Detail::PatchTransactionSite transaction{};
 			std::vector<unsigned char> original;

@@ -1013,11 +1013,12 @@ namespace MemUtil {
 #ifdef MEMUTIL_TESTING
 		static void(__cdecl* g_executionSyncTestBeforeSuspend)() = nullptr;
 		static void(__cdecl* g_executionSyncTestWhileSuspended)() = nullptr;
+		static DWORD(WINAPI* g_executionSyncTestResumeThread)(HANDLE) = nullptr;
 		static unsigned int g_executionSyncTestUntrackedThreads = 0;
 #endif
 
 		enum class ExclusionFailure { None, Snapshot, TooManyThreads, OpenLiveThread,
-			SuspendLiveThread, Recheck, NewThread, Context, InPatchSpan };
+			SuspendLiveThread, Recheck, NewThread, Context, InPatchSpan, ResumeLiveThread };
 
 		const char* ExclusionFailureName(ExclusionFailure failure) noexcept {
 			switch (failure) {
@@ -1029,6 +1030,7 @@ namespace MemUtil {
 			case ExclusionFailure::NewThread: return "a thread started after the snapshot";
 			case ExclusionFailure::Context: return "could not read a suspended thread context";
 			case ExclusionFailure::InPatchSpan: return "a thread was stopped inside a patched span";
+			case ExclusionFailure::ResumeLiveThread: return "ResumeThread failed; the thread may remain suspended";
 			case ExclusionFailure::None: break;
 			}
 			return "unknown";
@@ -1282,7 +1284,17 @@ namespace MemUtil {
 				for (size_t i = threadCount_; i > 0; --i) {
 					ExclusionThread& thread = storage_.threads[i - 1];
 					if (thread.suspended) {
-						ResumeThread(thread.handle);
+						DWORD resumed = 0;
+#ifdef MEMUTIL_TESTING
+						resumed = g_executionSyncTestResumeThread
+							? g_executionSyncTestResumeThread(thread.handle) : ResumeThread(thread.handle);
+#else
+						resumed = ResumeThread(thread.handle);
+#endif
+						if (resumed == static_cast<DWORD>(-1)) {
+							failure_ = { ExclusionFailure::ResumeLiveThread, thread.id, GetLastError(), failure_.pass };
+							continue;
+						}
 						thread.suspended = false;
 					}
 				}
@@ -1304,6 +1316,9 @@ namespace MemUtil {
 		}
 		void SetExecutionSyncWhileSuspendedForTest(void(__cdecl* hook)()) noexcept {
 			g_executionSyncTestWhileSuspended = hook;
+		}
+		void SetExecutionSyncResumeThreadForTest(DWORD(WINAPI* hook)(HANDLE)) noexcept {
+			g_executionSyncTestResumeThread = hook;
 		}
 		unsigned int ExecutionSyncUntrackedThreadsForTest() noexcept {
 			return g_executionSyncTestUntrackedThreads;
@@ -1780,8 +1795,12 @@ namespace MemUtil {
 				exclusion = threads.FailureDetails();
 			}
 			ReleaseSRWLockExclusive(&Detail::g_exclusionLock);
-			if (!excluded) {
-				failure_ = Failure::ExecutionSyncFailed;
+			const bool resumeFailed = exclusion.reason == Detail::ExclusionFailure::ResumeLiveThread;
+			if (resumeFailed)
+				for (size_t i = 0; i < sites_.size(); ++i)
+					sites_[i].transaction.everPublished = transactionSites[i].everPublished;
+			if (!excluded || resumeFailed) {
+				failure_ = resumeFailed ? Failure::ThreadResumeFailed : Failure::ExecutionSyncFailed;
 				failureCode_ = exclusion.error;
 				exclusionReason_ = Detail::ExclusionFailureName(exclusion.reason);
 				exclusionThread_ = exclusion.threadId;
@@ -1830,6 +1849,16 @@ namespace MemUtil {
 		}
 		if (prepared_ && !operationAttempted_) {
 			LOG_INFO(group << " was prepared; no patch was attempted" << std::endl);
+			return;
+		}
+		if (failure_ == Failure::ThreadResumeFailed) {
+			const char* patchState = "patch byte state is unknown";
+			if (outcome_.bytes == PatchByteState::Replacement)
+				patchState = "patch bytes were committed";
+			else if (outcome_.bytes == PatchByteState::Original)
+				patchState = "patch bytes remain original";
+			LOG_ERROR(group << " ResumeThread failed for thread " << exclusionThread_ << " after the resume phase (error "
+				<< failureCode_ << "); " << patchState << ", the thread may remain suspended" << std::endl);
 			return;
 		}
 		if (failure_ == Failure::ExecutionSyncFailed) {
