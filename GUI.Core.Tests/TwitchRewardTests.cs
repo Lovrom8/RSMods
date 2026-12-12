@@ -74,6 +74,36 @@ public sealed class TwitchRewardTests
     }
 
     [Fact]
+    public void Repository_LoadsAUtf16DeclarationOverUtf8Bytes()
+    {
+        // The shape of a file from earlier versions: a utf-16 declaration over UTF-8 bytes without a BOM.
+        const string earlierVersionFile = """
+            <?xml version="1.0" encoding="utf-16"?>
+            <ArrayOfTwitchReward xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+              <TwitchReward xsi:type="ChannelPointsReward">
+                <InternalMsgEnable>solidnotes</InternalMsgEnable>
+                <AdditionalMsg>A0B1C2</AdditionalMsg>
+                <Name>Solid notés</Name>
+                <Length>7</Length>
+                <Enabled>true</Enabled>
+                <PointsID>2</PointsID>
+                <PointsAmount>500</PointsAmount>
+              </TwitchReward>
+            </ArrayOfTwitchReward>
+            """;
+        using var temporary = new TemporaryDirectory();
+        string path = temporary.File("TwitchEnabledEffects.xml");
+        File.WriteAllText(path, earlierVersionFile, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        List<TwitchReward> loaded = new TwitchRewardRepository(path).Load();
+
+        ChannelPointsReward points = Assert.IsType<ChannelPointsReward>(Assert.Single(loaded));
+        Assert.Equal("Solid notés", points.Name);
+        Assert.Equal(500, points.PointsAmount);
+        Assert.Equal("A0B1C2", points.AdditionalMsg);
+    }
+
+    [Fact]
     public void Matcher_PreservesExactAmountAndSubscriptionRules()
     {
         var enabledBits = new BitsReward { Enabled = true, BitsAmount = 100 };

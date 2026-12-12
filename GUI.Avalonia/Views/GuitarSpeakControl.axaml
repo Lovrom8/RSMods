@@ -6,10 +6,20 @@
     x:DataType="vm:ModSettingsViewModel">
 
     <StackPanel Spacing="10">
-        <StackPanel Spacing="2">
-            <TextBlock Classes="h3" Text="Note mappings" />
-            <TextBlock Classes="hint" Text="Pick the note and octave that press each key, so you can drive menus with your guitar." />
-        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="2">
+                <TextBlock Classes="h3" Text="Note mappings" />
+                <TextBlock Classes="hint" Text="Pick the note and octave that press each key, so you can drive menus with your guitar." />
+            </StackPanel>
+            <Button
+                Grid.Column="1"
+                Classes="link"
+                VerticalAlignment="Top"
+                Content="Help"
+                AutomationProperties.Name="Open the Guitar Speak help"
+                Command="{Binding OpenLinkCommand}"
+                CommandParameter="https://pastebin.com/raw/PZ0FQTn0" />
+        </Grid>
 
         <!-- Every mapping at once, in rows rather than a scrolling list, so the pane's own scroll is the only one. -->
         <ItemsControl ItemsSource="{Binding GuitarSpeakMappings}">

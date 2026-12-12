@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.ASIO;
@@ -97,6 +98,9 @@ internal sealed partial class AsioSettingsViewModel : ObservableObject
     private string _setupWarning = string.Empty;
 
     public bool HasSetupWarning => SetupWarning.Length > 0;
+
+    [RelayCommand]
+    private static void OpenLink(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
     /// <summary>
     /// First-time load: enumerates devices, captures validation warnings while reading the snapshot,

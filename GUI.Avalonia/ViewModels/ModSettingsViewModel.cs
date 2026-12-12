@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -279,6 +280,9 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
         await _settingsService.SaveAsync();
         StatusMessage = $"Saved at {DateTime.Now:HH:mm:ss}";
     }
+
+    [RelayCommand]
+    private static void OpenLink(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
     [RelayCommand]
     private void CaptureSecondaryMonitorPosition(Window? window)

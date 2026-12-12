@@ -45,7 +45,9 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     [ObservableProperty] private decimal _screenWidth;
     [ObservableProperty] private decimal _screenHeight;
     [ObservableProperty] private FullscreenMode _fullscreen;
-    [ObservableProperty] private VisualQualityMode _visualQuality;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditQualityEffects))]
+    private VisualQualityMode _visualQuality;
     [ObservableProperty] private bool _enablePostEffects;
     [ObservableProperty] private bool _enableShadows;
     [ObservableProperty] private bool _enableHighResScope;
@@ -59,6 +61,20 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     public static VisualQualityMode[] VisualQualityModes { get; } = (VisualQualityMode[])Enum.GetValues(typeof(VisualQualityMode));
 
     public static MsaaMode[] MsaaModes { get; } = (MsaaMode[])Enum.GetValues(typeof(MsaaMode));
+
+    /// <summary>The Low, Medium and High presets set post effects, high-res scope and depth of field; Custom frees them.</summary>
+    public bool CanEditQualityEffects => VisualQuality == VisualQualityMode.Custom;
+
+    // Picking a preset sets the effects it controls. Loading leaves the file as it is.
+    partial void OnVisualQualityChanged(VisualQualityMode value)
+    {
+        if (_loading || value == VisualQualityMode.Custom)
+            return;
+
+        EnablePostEffects = true;
+        EnableHighResScope = true;
+        EnableDepthOfField = value != VisualQualityMode.Low;
+    }
 
     // --- Net ---
     [ObservableProperty] private bool _useProxy;

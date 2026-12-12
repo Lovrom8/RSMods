@@ -113,6 +113,17 @@
                     Text="{Binding StatusMessage}" />
             </Grid>
 
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Classes="hint" VerticalAlignment="Center" Text="RS_ASIO is made by mdias." />
+                <Button
+                    Classes="link"
+                    VerticalAlignment="Center"
+                    Content="RS_ASIO on GitHub"
+                    AutomationProperties.Name="Open RS_ASIO on GitHub"
+                    Command="{Binding OpenLinkCommand}"
+                    CommandParameter="https://github.com/mdias/rs_asio" />
+            </StackPanel>
+
             <Border Classes="warning" Margin="0,0,18,0" IsVisible="{Binding HasSetupWarning}">
                 <StackPanel Spacing="4">
                     <TextBlock FontWeight="SemiBold" Text="RS_ASIO isn't set up" />

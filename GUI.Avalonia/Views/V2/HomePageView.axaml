@@ -122,25 +122,25 @@
                                     <Button Classes="sort pathtab" Margin="0,0,3,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                             Command="{Binding SelectPathCommand}" CommandParameter="Lead"
                                             Classes.picked="{Binding SelectedPath, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Lead}">
-                                        <StackPanel Orientation="Horizontal" Spacing="7">
-                                            <Ellipse Width="10" Height="10" Fill="{DynamicResource PathLeadBrush}" />
-                                            <TextBlock Text="Lead" />
+                                        <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Ellipse Width="10" Height="10" VerticalAlignment="Center" Fill="{DynamicResource PathLeadBrush}" />
+                                            <TextBlock VerticalAlignment="Center" Text="Lead" />
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="sort pathtab" Margin="3,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                             Command="{Binding SelectPathCommand}" CommandParameter="Rhythm"
                                             Classes.picked="{Binding SelectedPath, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Rhythm}">
-                                        <StackPanel Orientation="Horizontal" Spacing="7">
-                                            <Ellipse Width="10" Height="10" Fill="{DynamicResource PathRhythmBrush}" />
-                                            <TextBlock Text="Rhythm" />
+                                        <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Ellipse Width="10" Height="10" VerticalAlignment="Center" Fill="{DynamicResource PathRhythmBrush}" />
+                                            <TextBlock VerticalAlignment="Center" Text="Rhythm" />
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="sort pathtab" Margin="3,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                             Command="{Binding SelectPathCommand}" CommandParameter="Bass"
                                             Classes.picked="{Binding SelectedPath, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Bass}">
-                                        <StackPanel Orientation="Horizontal" Spacing="7">
-                                            <Ellipse Width="10" Height="10" Fill="{DynamicResource PathBassBrush}" />
-                                            <TextBlock Text="Bass" />
+                                        <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Ellipse Width="10" Height="10" VerticalAlignment="Center" Fill="{DynamicResource PathBassBrush}" />
+                                            <TextBlock VerticalAlignment="Center" Text="Bass" />
                                         </StackPanel>
                                     </Button>
                                 </UniformGrid>

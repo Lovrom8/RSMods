@@ -26,8 +26,10 @@ namespace RSMods.Twitch
             if (!File.Exists(_filePath))
                 return [];
 
-            using var stream = File.OpenRead(_filePath);
-            return (List<TwitchReward>)Serializer.Deserialize(stream);
+            // Files from earlier versions hold UTF-8 bytes under an encoding="utf-16" declaration. Reading through a text reader
+            // takes the encoding from the byte order mark (UTF-8 without one) and ignores the declaration.
+            using var reader = new StreamReader(_filePath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return (List<TwitchReward>)Serializer.Deserialize(reader);
         }
 
         public Task<List<TwitchReward>> LoadAsync() => Task.Run(Load);

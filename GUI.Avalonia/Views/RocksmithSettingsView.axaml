@@ -174,6 +174,7 @@
                             <Grid Classes="field" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Visual quality" />
+                                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="Low, Medium and High set post effects, high-res scope and depth of field; Custom lets you choose them." />
                                 </StackPanel>
                                 <ComboBox
                                     AutomationProperties.Name="Visual quality"
@@ -222,20 +223,20 @@
                             <Border Classes="divider" />
 
                             <WrapPanel Classes="effects" Orientation="Horizontal">
-                                <CheckBox AutomationProperties.Name="Enable post effects" IsChecked="{Binding EnablePostEffects}">
+                                <CheckBox AutomationProperties.Name="Enable post effects" IsEnabled="{Binding CanEditQualityEffects}" IsChecked="{Binding EnablePostEffects}">
                                     <StackPanel Spacing="1">
                                         <TextBlock Text="Post effects" />
                                         <TextBlock Classes="hint" Text="Bloom, glow and color correction." />
                                     </StackPanel>
                                 </CheckBox>
-                                <CheckBox AutomationProperties.Name="Enable high-res scope" IsChecked="{Binding EnableHighResScope}">
+                                <CheckBox AutomationProperties.Name="Enable high-res scope" IsEnabled="{Binding CanEditQualityEffects}" IsChecked="{Binding EnableHighResScope}">
                                     <StackPanel Spacing="1">
                                         <TextBlock Text="High-res scope" />
                                         <TextBlock Classes="hint" Text="The high-resolution audio visualizer." />
                                     </StackPanel>
                                 </CheckBox>
                                 <CheckBox AutomationProperties.Name="Enable shadows" Content="Shadows" IsChecked="{Binding EnableShadows}" />
-                                <CheckBox AutomationProperties.Name="Enable depth of field" Content="Depth of field" IsChecked="{Binding EnableDepthOfField}" />
+                                <CheckBox AutomationProperties.Name="Enable depth of field" Content="Depth of field" IsEnabled="{Binding CanEditQualityEffects}" IsChecked="{Binding EnableDepthOfField}" />
                             <CheckBox AutomationProperties.Name="Enable per-pixel lighting" Content="Per-pixel lighting" IsChecked="{Binding EnablePerPixelLighting}" />
                         </WrapPanel>
 

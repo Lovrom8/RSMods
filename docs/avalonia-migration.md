@@ -672,6 +672,27 @@ and `[GUI Settings]` is excluded as frontend-only.
 Its `KnownUnexposed` allowlist is the inventory of settings the DLL reads that no GUI exposes. It is empty
 now; keep it that way.
 
+The test counts a key as written when `RsModsSettings` has a property for it, whether or not any screen
+shows that property. That is how `FixOculusCrash`, `FixBrokenTones` and `PreventMidSongPause` went missing
+from every screen when Mod Settings became data-driven while the test stayed green. They are now declared by
+the settings-only `GameFixesMod`, so they reach the manifest like any other mod setting.
+
+### Features restored after the move to the manifest
+
+The data-driven settings screen and the removal of the WinForms project dropped a few features that the
+sections above still describe as ported. They were restored as follows:
+
+- `TuningPedal`, `TuningOffset` and `ExtendedRangeModeAt` are named again through the manifest's
+  `valueLabels` field (see `DLL/Framework/docs/settings-schema.md`). The INI keeps the same numbers.
+  `ChordsMode` shows whenever auto-tune is on; a visibility rule can only test one value, so it cannot yet
+  be limited to the Whammy Bass and Whammy 5.
+- Song list names are renamed on the Profiles screen.
+- The Mods page has the "turn off all mods" switch (renames `xinput1_3.dll` to `xinput1_3.dll.off`) and a
+  reset of every mod setting.
+- Custom Colors resets the highway colors to the game's own.
+- Twitch rewards files written by the WinForms GUI (UTF-8 bytes under an `encoding="utf-16"` declaration)
+  load again.
+
 ## Current migration boundary
 
 The user-facing configurator screens are migrated: Mod Settings, Custom Colors, Rocksmith, RS_ASIO,
