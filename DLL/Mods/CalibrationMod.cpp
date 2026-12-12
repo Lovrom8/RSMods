@@ -647,7 +647,7 @@ namespace {
 			// Clips are judged on the raw samples, before any trim.
 			const float peak = InputTrimPolicy::PacketPeak(buffer->samples, frames);
 			InputTrimPolicy::RecordPeak(tap.peak, peak, GetTickCount());
-			if (peak >= InputTrimPolicy::kClipLevel)
+			if (InputTrimPolicy::IsClippingPeak(peak))
 				tap.clips.fetch_add(1, std::memory_order_release);
 			if (player == 0)
 				ApplyInputTrim(buffer, copiedBytes);
@@ -3462,7 +3462,10 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 		// The raw sample peak; its distance to the 0 dBFS tick is the headroom left before clipping.
 		const float truePeakDb = 20.0f * std::log10(truePeak);
 		const float truePeakX = positionForDb(truePeakDb);
-		const ImU32 truePeakColor = truePeak >= InputTrimPolicy::kClipLevel ? red : IM_COL32(255, 120, 200, alpha(255));
+		const bool clippingPeak = InputTrimPolicy::IsClippingPeak(truePeak);
+		const bool nearClippingPeak = InputTrimPolicy::IsNearClippingPeak(truePeak);
+		const ImU32 truePeakColor = clippingPeak ? red
+			: nearClippingPeak ? orange : IM_COL32(255, 120, 200, alpha(255));
 		drawList->AddLine(ImVec2(truePeakX, barMin.y - 1.0f * unit),
 			ImVec2(truePeakX, barMax.y + 1.0f * unit), truePeakColor, 2.0f * unit);
 	}
@@ -3491,12 +3494,18 @@ void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId,
 	shadowedText(ImVec2(contentLeft, snrY), showNoisyInput ? orange : dim, readout.snr, 0.72f);
 	const bool clippedWhileLoud = active && playingStage
 		&& slot.clippedWhileLoud.load(std::memory_order_relaxed) != 0;
+	const bool nearClippingWhileLoud = active && playingStage
+		&& InputTrimPolicy::IsNearClippingPeak(LoadFloat(slot.loudPeakBits));
 	const char* advice = stage == OverlayStage::MuteStrings
 		? "Mute the strings and let them settle" : "";
 	ImU32 statusColor = white;
 	if (clippedWhileLoud || status == LevelStatus::Clipping) {
 		advice = "Clipping: lower your interface gain";
 		statusColor = red;
+	}
+	else if (nearClippingWhileLoud) {
+		advice = "Near clipping: little headroom remains";
+		statusColor = orange;
 	}
 	else if (showAboveTarget) {
 		advice = "Above target: play a little softer or lower your interface gain";

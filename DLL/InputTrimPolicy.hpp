@@ -96,9 +96,17 @@ namespace InputTrimPolicy {
 		return matches == 1 ? (modes[id] == 0 ? 0 : 1) : -1;
 	}
 
-	// A raw sample at or above -0.3 dBFS counts as a clip.
-	inline constexpr float kClipLevel = 0.96605f;
+	inline constexpr float kNearClipLevel = 0.96605f;
+	inline constexpr float kClipLevel = 1.0f;
 	inline constexpr std::uint16_t kMaximumFrames = 4096;
+
+	inline bool IsClippingPeak(float peak) noexcept {
+		return peak >= kClipLevel;
+	}
+
+	inline bool IsNearClippingPeak(float peak) noexcept {
+		return peak >= kNearClipLevel && peak < kClipLevel;
+	}
 
 	inline std::uint16_t CapturedFrames(std::uint16_t capacity, std::uint16_t valid,
 		std::uint32_t copiedBytes) noexcept {

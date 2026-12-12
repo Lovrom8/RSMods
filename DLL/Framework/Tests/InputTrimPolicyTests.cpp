@@ -111,14 +111,18 @@ int main() {
 	std::array<float, 4> staleTail{ 0.2f, -0.3f, 0.4f, 1.0f };
 	const auto validFrames = InputTrimPolicy::CapturedFrames(4, 3, 12);
 	assert(InputTrimPolicy::PacketPeak(staleTail.data(), validFrames)
-		< InputTrimPolicy::kClipLevel);
+		< InputTrimPolicy::kNearClipLevel);
 	assert(InputTrimPolicy::PacketPeak(staleTail.data(), 4)
 		>= InputTrimPolicy::kClipLevel);
 	std::array<float, 4> loud{ 0.2f, -0.97f, 0.5f, std::numeric_limits<float>::quiet_NaN() };
 	assert(InputTrimPolicy::PacketPeak(loud.data(), 4) == 0.97f);
-	assert(InputTrimPolicy::PacketPeak(loud.data(), 4) >= InputTrimPolicy::kClipLevel);
+	assert(InputTrimPolicy::IsNearClippingPeak(InputTrimPolicy::PacketPeak(loud.data(), 4)));
+	assert(!InputTrimPolicy::IsClippingPeak(InputTrimPolicy::PacketPeak(loud.data(), 4)));
+	loud[1] = -1.0f;
+	assert(InputTrimPolicy::IsClippingPeak(InputTrimPolicy::PacketPeak(loud.data(), 4)));
+	assert(!InputTrimPolicy::IsNearClippingPeak(InputTrimPolicy::PacketPeak(loud.data(), 4)));
 	loud[1] = -0.96f;
-	assert(InputTrimPolicy::PacketPeak(loud.data(), 4) < InputTrimPolicy::kClipLevel);
+	assert(!InputTrimPolicy::IsNearClippingPeak(InputTrimPolicy::PacketPeak(loud.data(), 4)));
 	assert(InputTrimPolicy::PacketPeak(nullptr, 4) == 0.0f);
 
 	InputTrimPolicy::PeakWindow window{};

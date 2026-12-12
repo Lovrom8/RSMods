@@ -142,7 +142,9 @@ int main() {
 		Check(CleanPassTrim(4.0f, 0.25f, false, trim) && trim == 4.0f,
 			"makeup gain is kept when the loudest sample stays below the clip level");
 		Check(CleanPassTrim(6.0f, 0.7079f, false, trim) && std::fabs(trim - 2.7f) < 0.01f,
-			"makeup gain stops where the loudest sample would reach -0.3 dBFS");
+			"makeup gain keeps a 0.3 dB headroom reserve");
+		Check(CleanPassTrim(6.0f, 0.97f, false, trim) && trim == 0.0f,
+			"a near-full-scale peak keeps trim storage available without makeup gain");
 		Check(CleanPassTrim(6.0f, 0.0f, false, trim) && trim == 6.0f,
 			"an unknown peak leaves the makeup gain to the trim range");
 		Check(!CleanPassTrim(std::numeric_limits<float>::quiet_NaN(), 0.5f, false, trim),

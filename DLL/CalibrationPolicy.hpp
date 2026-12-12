@@ -103,18 +103,16 @@ namespace CalibrationPolicy {
 			? std::clamp(kTargetDb - acceptedLevelDb, kMinimumTrimDb, kMaximumTrimDb) : 0.0f;
 	}
 
-	// A raw sample at or above this counts as a clip.
-	inline constexpr float kClipLevelDb = -0.3f;
+	inline constexpr float kTrimHeadroomDb = -0.3f;
 
-	// The trim only fine-tunes a clean pass: a clip during the loud steps keeps no trim (a trim after
-	// the interface cannot undo clipping), and makeup gain never lifts the loudest raw sample of the
-	// pass past the clip level. loudPeak is linear; 0 means unknown.
+	// A measured clip rejects the trim. Makeup gain also keeps a 0.3 dB headroom reserve.
+	// loudPeak is linear; 0 means unknown.
 	inline bool CleanPassTrim(float trimDb, float loudPeak, bool clipped, float& trimOut) noexcept {
 		if (clipped || !std::isfinite(trimDb))
 			return false;
 		float trim = std::clamp(trimDb, kMinimumTrimDb, kMaximumTrimDb);
 		if (trim > 0.0f && std::isfinite(loudPeak) && loudPeak > 0.0f)
-			trim = (std::min)(trim, (std::max)(0.0f, kClipLevelDb - 20.0f * std::log10(loudPeak)));
+			trim = (std::min)(trim, (std::max)(0.0f, kTrimHeadroomDb - 20.0f * std::log10(loudPeak)));
 		trimOut = trim;
 		return true;
 	}
