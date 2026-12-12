@@ -145,6 +145,43 @@ public sealed class AsioSettingsTests
     }
 
     [Fact]
+    public void OptionalAsioSettingsKeepForkKeysAndCommentsDuringRoundTrip()
+    {
+        using var dir = new TemporaryDirectory();
+        string path = dir.File(AsioSettings.DefaultFileName);
+        File.WriteAllLines(path,
+        [
+            "; keep header", "[Asio]", "; keep buffer note", "BufferSizeMode=custom", "UnknownBuffer=keep", "",
+            "[Asio.Output]", "; keep output note", "Driver=Out", "AltBaseChannel=4", ";AltBaseChannel=2",
+            "EnableRefCountHack=0", ";EnableRefCountHack=1", "UnknownOutput=keep", "",
+            "[Asio.Input.0]", "; keep input note",
+            "EnableRefCountHack=0", "UnknownInput=keep", "", "[Asio.Input.Mic]", "; keep mic note",
+            "UnknownMic=keep", "", "[Fork]", "Unknown=keep"
+        ]);
+
+        var settings = new AsioSettings(path);
+        Assert.Equal(128, settings.AsioSection.CustomBufferSize);
+        settings.AsioSection.CustomBufferSize = 128;
+        settings.Output.AltBaseChannel = null;
+        settings.Output.EnableRefCountHack = null;
+        settings.Input0.EnableRefCountHack = true;
+        settings.InputMic.EnableRefCountHack = false;
+
+        Assert.Equal<string[]>(
+        [
+            "; keep header", "[Asio]", "; keep buffer note", "BufferSizeMode=custom", "UnknownBuffer=keep", "",
+            "[Asio.Output]", "; keep output note", "Driver=Out", ";AltBaseChannel=2",
+            ";EnableRefCountHack=1", "UnknownOutput=keep", "", "[Asio.Input.0]", "; keep input note", "EnableRefCountHack=1",
+            "UnknownInput=keep", "", "[Asio.Input.Mic]", "; keep mic note", "UnknownMic=keep",
+            "EnableRefCountHack=0", "", "[Fork]", "Unknown=keep"
+        ], File.ReadAllLines(path));
+
+        settings.AsioSection.CustomBufferSize = 64;
+        Assert.Contains("CustomBufferSize=64", File.ReadAllLines(path));
+        Assert.Contains("; keep buffer note", File.ReadAllLines(path));
+    }
+
+    [Fact]
     public void WasapiOutputsUsesRsAsiosKey()
     {
         using var dir = new TemporaryDirectory();

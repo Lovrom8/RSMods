@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using RSMods.Core;
 
 namespace RSMods.ASIO
 {
@@ -121,12 +122,32 @@ namespace RSMods.ASIO
 
         public sealed class AsioSectionSettings
         {
+            private const string SectionName = "[Asio]";
+            private readonly IniManager _ini;
             private readonly IniSection _section;
 
-            internal AsioSectionSettings(IniManager ini) => _section = new IniSection(ini, "[Asio]", numericBools: true);
+            internal AsioSectionSettings(IniManager ini)
+            {
+                _ini = ini;
+                _section = new IniSection(ini, SectionName, numericBools: true);
+            }
 
             public string BufferSizeMode { get => _section.GetString("driver"); set { _section.SetString(value); _section.Save(); } }
-            public int CustomBufferSize { get => _section.GetInt(48); set { _section.SetInt(value); _section.Save(); } }
+            public int CustomBufferSize
+            {
+                get => _ini.TryGetString(SectionName, nameof(CustomBufferSize), out _)
+                    ? _section.GetInt(RsAsioLimits.CustomBufferSizeDefault)
+                    : RsAsioLimits.CustomBufferSizeDefault;
+                set
+                {
+                    bool missing = !_ini.TryGetString(SectionName, nameof(CustomBufferSize), out _);
+                    if (missing && value == RsAsioLimits.CustomBufferSizeDefault)
+                        return;
+
+                    _section.SetInt(value);
+                    _section.Save();
+                }
+            }
         }
 
         public sealed class OutputSettings

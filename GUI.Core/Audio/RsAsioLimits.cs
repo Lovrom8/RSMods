@@ -7,7 +7,7 @@ namespace RSMods.Core
     {
         public const int CustomBufferSizeMin = 1;
         public const int CustomBufferSizeMax = 65536;
-        public const int CustomBufferSizeDefault = 48;
+        public const int CustomBufferSizeDefault = 128;
 
         public const int ChannelMin = 0;
         public const int ChannelMax = 255;
