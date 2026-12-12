@@ -118,7 +118,7 @@
                 <Button
                     Classes="link"
                     VerticalAlignment="Center"
-                    Content="RS_ASIO on GitHub"
+                    Content="RS__ASIO on GitHub"
                     AutomationProperties.Name="Open RS_ASIO on GitHub"
                     Command="{Binding OpenLinkCommand}"
                     CommandParameter="https://github.com/mdias/rs_asio" />
