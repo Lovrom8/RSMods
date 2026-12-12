@@ -6,7 +6,7 @@
       "name": "FixOculusCrash"
     },
     "type": "Bool",
-    "default": "off",
+    "default": "on",
     "label": "Fix Oculus Crash",
     "hint": "Rocksmith usually crashes on startup with an Oculus / Meta headset connected.\nThis skips the code that crashes, and may fix other audio-related crashes at startup.\nTakes effect the next time the game starts.",
     "category": "Toggle Switches",
@@ -30,7 +30,7 @@
       "name": "FixBrokenTones"
     },
     "type": "Bool",
-    "default": "off",
+    "default": "on",
     "label": "Fix Broken Tones",
     "hint": "In some songs the tone system stops working until the game is restarted.\nThis tries to keep it working.\nTakes effect the next time the game starts.",
     "category": "Toggle Switches",
@@ -54,7 +54,7 @@
       "name": "PreventMidSongPause"
     },
     "type": "Bool",
-    "default": "off",
+    "default": "on",
     "label": "Prevent Pause Mid Song",
     "hint": "Keeps a song playing when the game window loses focus, instead of pausing it.",
     "category": "Toggle Switches",
