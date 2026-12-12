@@ -5,6 +5,7 @@
     xmlns:vm="clr-namespace:RSMods.ViewModels"
     xmlns:views="clr-namespace:RSMods.Views"
     xmlns:v2="clr-namespace:RSMods.Views.V2"
+    xmlns:util="clr-namespace:RSMods.Util;assembly=GUI.Core"
     x:DataType="vm:HotkeysPageViewModel">
 
     <UserControl.DataTemplates>
@@ -72,9 +73,16 @@
         </DataTemplate>
     </UserControl.DataTemplates>
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <v2:PageColumn ContentMaxWidth="1004"><StackPanel Classes="v2page">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+    <!-- The list scrolls on its own so the keyboard beside it stays in view. When the page is too narrow for both, the
+         keyboard moves above the list (code-behind). -->
+    <v2:PageColumn ContentMaxWidth="1640">
+        <Grid
+            x:Name="Layout"
+            Margin="32,28,32,0"
+            ColumnDefinitions="Auto,*"
+            RowDefinitions="Auto,Auto,*"
+            ColumnSpacing="32">
+            <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,18">
                 <StackPanel Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Classes="pagetitle" Text="Hotkeys" />
@@ -91,32 +99,103 @@
                     Text="{Binding Query}" />
             </Grid>
 
-            <TextBlock Classes="needskey" IsVisible="{Binding HasConflicts}" Text="{Binding ConflictNote}" />
+            <ScrollViewer
+                x:Name="ListScroller"
+                Grid.Row="1"
+                Grid.RowSpan="2"
+                Width="{x:Static v2:HotkeysPageView.ListWidth}"
+                HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="18" Margin="0,0,14,28">
+                    <TextBlock Classes="needskey" IsVisible="{Binding HasConflicts}" Text="{Binding ConflictNote}" />
 
-            <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No hotkeys match this search." />
+                    <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No hotkeys match this search." />
 
-            <ItemsControl ItemsSource="{Binding Sections}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Spacing="18" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:HotkeySectionViewModel">
-                        <StackPanel Spacing="10">
-                            <TextBlock Classes="sectiontitle" Text="{Binding Title}" />
-                            <ItemsControl ItemsSource="{Binding Items}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Spacing="10" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Sections}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="18" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HotkeySectionViewModel">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="sectiontitle" Text="{Binding Title}" />
+                                    <ItemsControl ItemsSource="{Binding Items}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="10" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- The keyboard: shows which keys are in use; hover a key to see what uses it. -->
+            <Border
+                x:Name="KeyboardPanel"
+                Grid.Row="1"
+                Grid.Column="1"
+                Grid.RowSpan="2"
+                Classes="modcard"
+                VerticalAlignment="Top"
+                Margin="0,0,0,28">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="3">
+                        <TextBlock Classes="cardtitle" Text="Keys in use" />
+                        <TextBlock Classes="muted" Text="Hover a key to see what uses it." />
+                    </StackPanel>
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                        <v2:KeyboardCanvas Map="{Binding Map}" />
+                    </Viewbox>
+
+                    <!-- Legend: the same marks the keys carry. -->
+                    <WrapPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,20,6">
+                            <Border Classes="kbkey" Width="30" Height="28" />
+                            <TextBlock Classes="muted" VerticalAlignment="Center" Text="Free" />
                         </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-        </v2:PageColumn>
-    </ScrollViewer>
+                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,20,6">
+                            <Border Classes="kbkey hotkey" Width="30" Height="28">
+                                <Ellipse Classes="kbdot" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                            </Border>
+                            <TextBlock Classes="muted" VerticalAlignment="Center" Text="RSMods hotkey" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,20,6">
+                            <Border Classes="kbkey hotkey shared" Width="30" Height="28">
+                                <Border Classes="kbcount" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                    <TextBlock Text="2" />
+                                </Border>
+                            </Border>
+                            <TextBlock Classes="muted" VerticalAlignment="Center" Text="Shared by several commands" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,20,6">
+                            <Border Classes="kbkey game" Width="30" Height="28">
+                                <Grid>
+                                    <Border Classes="kbhatch" Margin="-4,-2" />
+                                    <Path Classes="kblock" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                          Data="M2.5,6 L2.5,4 C2.5,1.6 7.5,1.6 7.5,4 L7.5,6 M1,6 L9,6 L9,12 L1,12 Z" />
+                                </Grid>
+                            </Border>
+                            <TextBlock Classes="muted" VerticalAlignment="Center" Text="Used by Rocksmith, Steam or Windows" />
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <StackPanel Spacing="4" IsVisible="{Binding HasOffKeyboard}">
+                        <TextBlock Classes="fieldlabel" FontWeight="SemiBold" Text="Also bound" />
+                        <ItemsControl ItemsSource="{Binding OffKeyboard}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="util:OffKeyboardBinding">
+                                    <TextBlock Classes="muted" Text="{Binding Text}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </v2:PageColumn>
 </UserControl>

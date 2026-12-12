@@ -55,6 +55,15 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
 
     public bool HasConflicts => ConflictNote is not null;
 
+    /// <summary>The keyboard beside the list: which keys are bound, and which the game, Steam or Windows use.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OffKeyboard), nameof(HasOffKeyboard))]
+    private KeyboardMapResult _map = KeyboardMap.Build([]);
+
+    /// <summary>Bound keys the keyboard doesn't draw: mouse buttons, media keys, F13-F24.</summary>
+    public IReadOnlyList<OffKeyboardBinding> OffKeyboard => Map.OffKeyboard;
+    public bool HasOffKeyboard => Map.OffKeyboard.Count > 0;
+
     /// <summary>Builds the rows; call once settings are loaded.</summary>
     public void Load()
     {
@@ -138,6 +147,8 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
 
         int sharing = conflicts.Count;
         ConflictNote = sharing == 0 ? null : $"{sharing} commands share a key with another command. Pressing it triggers all of them.";
+
+        Map = KeyboardMap.Build(_rows.Select(r => new BoundCommand(r.Key.Vkey, r.Label, r.CardName)));
     }
 
     private void Rebuild()
@@ -251,6 +262,9 @@ internal sealed partial class HotkeyRowViewModel : ObservableObject
     public KeybindRowViewModel Key { get; }
 
     public string Label => Key.DisplayName;
+
+    /// <summary>The mod the command belongs to.</summary>
+    public string CardName => _cardName;
 
     /// <summary>"Start Loop (Riff Repeater)", for naming this command next to another.</summary>
     public string FullName =>

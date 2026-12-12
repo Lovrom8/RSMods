@@ -102,7 +102,7 @@ public sealed class HotkeyPageTests : IDisposable
     {
         Assert.StartsWith("F11", UnbindableKeys.Refusal("F11"));
         Assert.StartsWith("Page Down", UnbindableKeys.Refusal("PageDown"));
-        Assert.StartsWith("NUMPAD5", UnbindableKeys.Refusal("NumPad5"));
+        Assert.StartsWith("Num 5", UnbindableKeys.Refusal("NumPad5"));
     }
 
     [Fact]

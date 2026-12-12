@@ -162,6 +162,67 @@
         <Setter Property="CornerRadius" Value="6" />
     </Style>
 
+    <!-- The Hotkeys keyboard. Each state has a mark besides colour: a dot (RSMods hotkey), hatching and a lock
+         (something else uses the key), a count (several commands share it). -->
+    <Style Selector="Border.kbkey">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1,1,1,2" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.kbkey.hotkey">
+        <Setter Property="Background" Value="{DynamicResource LandingBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderThickness" Value="2,2,2,3" />
+    </Style>
+    <Style Selector="Border.kbkey.shared">
+        <Setter Property="BorderBrush" Value="{DynamicResource NeedsKeyBrush}" />
+    </Style>
+    <Style Selector="Border.kbhatch">
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0,0" EndPoint="7,7" SpreadMethod="Repeat">
+                <GradientStop Offset="0" Color="#00808080" />
+                <GradientStop Offset="0.6" Color="#00808080" />
+                <GradientStop Offset="0.6" Color="#50808080" />
+                <GradientStop Offset="1" Color="#50808080" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector="TextBlock.kblabel">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Ellipse.kbdot">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Stroke" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+        <Setter Property="StrokeThickness" Value="1" />
+    </Style>
+    <Style Selector="Path.kblock">
+        <Setter Property="Width" Value="9" />
+        <Setter Property="Height" Value="11" />
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="Stroke" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+        <Setter Property="StrokeThickness" Value="1.4" />
+    </Style>
+    <Style Selector="Border.kbcount">
+        <Setter Property="MinWidth" Value="13" />
+        <Setter Property="Height" Value="13" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Padding" Value="3,0" />
+        <Setter Property="Background" Value="{DynamicResource NeedsKeyBrush}" />
+    </Style>
+    <Style Selector="Border.kbcount TextBlock">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- The playing activity chart: one ring per path, coloured from the path brushes. -->
     <Style Selector="v2|ChartCenter">
         <Setter Property="CaptionBrush" Value="{DynamicResource MutedTextBrush}" />
