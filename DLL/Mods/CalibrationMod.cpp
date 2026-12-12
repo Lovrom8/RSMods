@@ -439,7 +439,8 @@ namespace {
 	};
 	std::array<MuteStepState, 2> g_muteSteps{};
 	std::atomic<std::uint32_t> g_floorApplyPending{};
-	void ApplyFloorToGame();
+	void ApplyFloorToGame(std::uint32_t player);
+	void ApplyPendingFloor(std::uint32_t player);
 	bool ReadCurrentProfileFloat(const char* key, float* value, std::uint32_t player = 0) noexcept;
 	int __cdecl CallGuitarClass(std::uintptr_t function, std::uint32_t player);
 
@@ -1667,8 +1668,7 @@ namespace {
 			return;
 
 		BeginFirstPass(player, GetTickCount());
-		if (g_floorApplyPending.exchange(0, std::memory_order_acq_rel))
-			ApplyFloorToGame();
+		ApplyPendingFloor(player);
 
 		PlayerState& state = g_players[player];
 		PlayerReading reading{};
@@ -1755,8 +1755,7 @@ namespace {
 	void __fastcall UpdateSecondPassProgress(std::uint32_t player, std::uintptr_t meter) noexcept {
 		if (!HooksEnabled() || player >= kPlayerCount || !meter)
 			return;
-		if (g_floorApplyPending.exchange(0, std::memory_order_acq_rel))
-			ApplyFloorToGame();
+		ApplyPendingFloor(player);
 
 		// The stock game reads the pump for the second loud pass only when both bytes are set
 		// (UpdatePlayerCalibration 0x005EF62A); +0x320 alone is also set around the mute pass.
@@ -1962,8 +1961,7 @@ namespace {
 					player, levelDb,
 					LoadFloat(g_overlay[player].gainBits), LoadFloat(g_overlay[player].jitterBits), 0.0f);
 			}
-			if (g_floorApplyPending.exchange(0, std::memory_order_acq_rel))
-				ApplyFloorToGame();
+			ApplyPendingFloor(player);
 		}
 
 	}
@@ -2232,17 +2230,30 @@ namespace {
 		}
 	}
 
-	void ApplyFloorToGame() {
-		const auto& floor = g_floors[0];
+	void ApplyFloorToGame(std::uint32_t player) {
+		if (player >= kPlayerCount)
+			return;
+
+		const auto& floor = g_floors[player];
 		if (!floor.ready.load(std::memory_order_acquire))
 			return;
-		const float floorWithMargin = SavedFloorDb(floor, FloorOffset(0));
 
-		WriteGateFloor(0, floorWithMargin);
+		const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), player);
+		if (guitarClass != 1 && guitarClass != 2)
+			return;
+
+		const char* floorKey = InstrumentPolicy::FloorKey(guitarClass == 2);
+		const float floorWithMargin = SavedFloorDb(floor, FloorOffset(player));
+
+		WriteGateFloor(player, floorWithMargin);
 
 		auto setProperty = reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat);
-		setProperty(0, "NoiseFloor", floorWithMargin);
-		setProperty(0, "NoiseFloorBass", floorWithMargin);
+		setProperty(player, floorKey, floorWithMargin);
+	}
+
+	void ApplyPendingFloor(std::uint32_t player) {
+		if (CalibrationPolicy::TakeFloorApplyPending(g_floorApplyPending, player))
+			ApplyFloorToGame(player);
 	}
 
 	using PatchSite = Framework::InstructionPatch::SiteDescriptor<5>;
@@ -2728,7 +2739,7 @@ void CalibrationMod::OnTick(ModContext&) {
 		const char* key = player == 0 ? kOffset : kOffsetP2;
 		SettingEdits::Apply({ key, kSettingsSection, key, std::to_string(requested),
 			player == 0 ? "Calibration noise floor offset" : "Calibration noise floor offset (Player 2)", true });
-		g_floorApplyPending.store(1, std::memory_order_release);
+		CalibrationPolicy::MarkFloorApplyPending(g_floorApplyPending, player);
 		LOG_INFO("(CALIBRATION) P" << (player + 1) << " floor offset=" << requested << " dB"
 			<< (g_overlay[player].floorReady.load(std::memory_order_acquire)
 				? " applied to measured floor" : " pending floor measurement")

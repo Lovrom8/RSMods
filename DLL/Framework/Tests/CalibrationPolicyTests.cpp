@@ -189,6 +189,17 @@ int main() {
 	Check(requestedOffset.load() == 2, "an older notification preserves a newer offset edit");
 	AcceptOffsetNotification(requestedOffset, 2, -4);
 	Check(requestedOffset.load() == -4, "an external setting is accepted when no offset edit is pending");
+	std::atomic<std::uint32_t> pendingFloorPlayers{};
+	MarkFloorApplyPending(pendingFloorPlayers, 0);
+	MarkFloorApplyPending(pendingFloorPlayers, 1);
+	Check(TakeFloorApplyPending(pendingFloorPlayers, 1)
+		&& !TakeFloorApplyPending(pendingFloorPlayers, 1)
+		&& TakeFloorApplyPending(pendingFloorPlayers, 0)
+		&& !TakeFloorApplyPending(pendingFloorPlayers, 0),
+		"each player's floor update is consumed independently");
+	MarkFloorApplyPending(pendingFloorPlayers, 2);
+	Check(!TakeFloorApplyPending(pendingFloorPlayers, 2) && pendingFloorPlayers.load() == 0,
+		"an invalid player cannot queue a floor update");
 	{
 		for (unsigned hyst = 0; hyst <= 12; ++hyst) {
 			for (unsigned gap : { 0u, 10u, 30u, 50u }) {

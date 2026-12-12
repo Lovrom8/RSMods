@@ -431,6 +431,22 @@ namespace CalibrationPolicy {
 		requested.compare_exchange_strong(applied, incoming, std::memory_order_acq_rel);
 	}
 
+	inline constexpr std::uint32_t kFloorApplyPlayerCount = 2;
+
+	inline void MarkFloorApplyPending(std::atomic<std::uint32_t>& pending,
+		std::uint32_t player) noexcept {
+		if (player < kFloorApplyPlayerCount)
+			pending.fetch_or(1u << player, std::memory_order_release);
+	}
+
+	inline bool TakeFloorApplyPending(std::atomic<std::uint32_t>& pending,
+		std::uint32_t player) noexcept {
+		if (player >= kFloorApplyPlayerCount)
+			return false;
+		const auto bit = 1u << player;
+		return (pending.fetch_and(~bit, std::memory_order_acq_rel) & bit) != 0;
+	}
+
 	inline int ClampFloorOffset(int offsetDb) noexcept {
 		return std::clamp(offsetDb, kMinimumFloorOffsetDb, kMaximumFloorOffsetDb);
 	}
