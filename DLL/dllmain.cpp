@@ -258,6 +258,7 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 	Framework::Draw().RunPendingReleases();
 	TwitchMod::RunPerFrameEffects(pDevice);
 	UpdateGameWindowStacking();
+	QualityOfLife::FixNonExclusiveFullscreen();
 	// The mod HUD is drawn inside Menu::RenderImGuiMenu's ImGui frame (PrepareImGuiHud/DrawImGuiHud).
 
 	return originalReturn;

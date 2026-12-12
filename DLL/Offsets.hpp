@@ -301,6 +301,10 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> func_playnextTrim;
 	inline VersioningStruct<uintptr_t> func_profileSongs;
 
+	// Non-Exclusive Fullscreen: the renderer and the offset of its display flags (0x80 non-exclusive, 0x04 exclusive).
+	inline VersioningStruct<uintptr_t> ptr_renderer;
+	inline constexpr unsigned int rendererDisplayFlagsOffset = 0x910;
+
 	inline VersioningStruct<uintptr_t> enumAnchorAppsRead;
 	inline VersioningStruct<uintptr_t> enumAnchorContentRead;
 	inline VersioningStruct<uintptr_t> enumBannerStringDestroy;

@@ -189,6 +189,86 @@ namespace {
 			jmp MemUtil::JumpToVersioned
 		}
 	}
+
+	// The renderer's display flags.
+	constexpr uint32_t displayFlagNonExclusive = 0x80;
+	constexpr uint32_t displayFlagExclusive = 0x04;
+
+	constexpr LONG_PTR windowFrameStyles = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+	constexpr LONG_PTR windowFrameExStyles = WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE;
+
+	// The mode is read every frame. While it stays the same, the window is re-checked this often,
+	// because Launch On External Monitor or the user may move or resize it.
+	constexpr ULONGLONG displayRecheckIntervalMs = 250;
+
+	enum class DisplayMode { Unknown, Windowed, NonExclusive, Exclusive };
+
+	// Render thread only.
+	DisplayMode lastDisplayMode = DisplayMode::Unknown;
+	ULONGLONG nextDisplayCheck = 0;
+
+	// Set once the frame is stripped. The saved values are what windowed mode gets back.
+	bool borderlessApplied = false;
+	LONG_PTR savedWindowStyle = 0;
+	LONG_PTR savedWindowExStyle = 0;
+	RECT savedWindowRect{};
+
+	DisplayMode ReadDisplayMode() {
+		uintptr_t renderer = 0;
+		uint32_t flags = 0;
+		if (!MemUtil::TryRead(Offsets::ptr_renderer.GetValue(), renderer) || !renderer)
+			return DisplayMode::Unknown;
+		if (!MemUtil::TryRead(renderer + Offsets::rendererDisplayFlagsOffset, flags))
+			return DisplayMode::Unknown;
+
+		if (flags & displayFlagNonExclusive)
+			return DisplayMode::NonExclusive;
+		if (flags & displayFlagExclusive)
+			return DisplayMode::Exclusive;
+		return DisplayMode::Windowed;
+	}
+
+	void MakeWindowBorderless(HWND hWnd) {
+		const LONG_PTR style = GetWindowLongPtr(hWnd, GWL_STYLE);
+		const LONG_PTR exStyle = GetWindowLongPtr(hWnd, GWL_EXSTYLE);
+		RECT windowRect{};
+		MONITORINFO monitor{ sizeof(monitor) };
+		const bool measured = GetWindowRect(hWnd, &windowRect)
+			&& GetMonitorInfo(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &monitor);
+		if (!measured)
+			return;
+
+		const bool framed = (style & windowFrameStyles) || (exStyle & windowFrameExStyles);
+		const bool fillsMonitor = EqualRect(&windowRect, &monitor.rcMonitor);
+		if (!framed && fillsMonitor)
+			return;
+
+		if (!borderlessApplied) {
+			savedWindowStyle = style;
+			savedWindowExStyle = exStyle;
+			savedWindowRect = windowRect;
+			borderlessApplied = true;
+		}
+
+		if (framed) {
+			SetWindowLongPtr(hWnd, GWL_STYLE, (style & ~windowFrameStyles) | WS_POPUP);
+			SetWindowLongPtr(hWnd, GWL_EXSTYLE, exStyle & ~windowFrameExStyles);
+		}
+
+		const RECT& screen = monitor.rcMonitor;
+		SetWindowPos(hWnd, nullptr, screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top,
+			SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+	}
+
+	void RestoreWindowFrame(HWND hWnd) {
+		SetWindowLongPtr(hWnd, GWL_STYLE, savedWindowStyle);
+		SetWindowLongPtr(hWnd, GWL_EXSTYLE, savedWindowExStyle);
+
+		const RECT& saved = savedWindowRect;
+		SetWindowPos(hWnd, nullptr, saved.left, saved.top, saved.right - saved.left, saved.bottom - saved.top,
+			SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+		borderlessApplied = false;
+	}
 }
 
 namespace QualityOfLife {
@@ -299,5 +379,30 @@ namespace QualityOfLife {
 			ExactPattern(MakeBytes(0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8))
 		}, loadJump);
 		InstallSites("Fast Load soft-lock retry", CaptureSites(ReadSite, movieSite, loadSite));
+	}
+
+	/// <summary>
+	/// Makes the game's Non-Exclusive Fullscreen (Fullscreen=1 in Rocksmith.ini) fill the screen. The game
+	/// renders a desktop-sized back buffer but keeps the window's frame and windowed size, so it looks like
+	/// windowed mode. While the mode is active the frame is stripped and the window covers its monitor;
+	/// windowed mode gets both back. Runs on the render thread, which owns the window.
+	/// </summary>
+	void FixNonExclusiveFullscreen() {
+		const DisplayMode mode = ReadDisplayMode();
+		const ULONGLONG now = GetTickCount64();
+		if (mode == lastDisplayMode && now < nextDisplayCheck)
+			return;
+
+		lastDisplayMode = mode;
+		nextDisplayCheck = now + displayRecheckIntervalMs;
+		HWND hWnd = D3DHooks::GetGameWindow();
+		if (!hWnd || IsIconic(hWnd))
+			return;
+
+		// Exclusive fullscreen owns the screen, so the window is left alone until it is windowed again.
+		if (mode == DisplayMode::NonExclusive)
+			MakeWindowBorderless(hWnd);
+		else if (mode == DisplayMode::Windowed && borderlessApplied)
+			RestoreWindowFrame(hWnd);
 	}
 }
