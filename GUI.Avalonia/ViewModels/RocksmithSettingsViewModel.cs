@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Collections.ObjectModel;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RSMods.Audio;
 using RSMods.Core;
 using RSMods.Rocksmith;
 using RSMods.Services;
@@ -29,6 +32,30 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _exclusiveMode;
     [ObservableProperty] private decimal _latencyBuffer;
     [ObservableProperty] private string _forceDefaultPlaybackDevice = string.Empty;
+
+    public ObservableCollection<PlaybackDeviceChoice> PlaybackDevices { get; } =
+    [
+        new PlaybackDeviceChoice("System default", string.Empty)
+    ];
+
+    public bool CanSelectPlaybackDevice => OperatingSystem.IsWindows();
+    public bool ShowPlaybackDeviceValue => !OperatingSystem.IsWindows();
+
+    public PlaybackDeviceChoice? SelectedPlaybackDevice
+    {
+        get => PlaybackDevices.FirstOrDefault(device => device.Value == ForceDefaultPlaybackDevice)
+            ?? PlaybackDevices.FirstOrDefault(device => device.Label == ForceDefaultPlaybackDevice);
+        set
+        {
+            if (value is not null)
+                ForceDefaultPlaybackDevice = value.Value;
+        }
+    }
+
+    public string PlaybackDeviceDisplay => string.IsNullOrWhiteSpace(ForceDefaultPlaybackDevice)
+        ? "System default"
+        : ForceDefaultPlaybackDevice;
+
     [ObservableProperty] private bool _forceWdm;
     [ObservableProperty] private bool _forceDirectXSink;
     [ObservableProperty] private bool _dumpAudioLog;
@@ -133,6 +160,7 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
         _loading = true;
         try
         {
+            PopulatePlaybackDevices(s.Audio.ForceDefaultPlaybackDevice);
             EnableMicrophone = s.Audio.EnableMicrophone;
             ExclusiveMode = s.Audio.ExclusiveMode;
             LatencyBuffer = s.Audio.LatencyBuffer;
@@ -165,6 +193,31 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
             _loading = false;
             StatusMessage = string.Empty;
         }
+    }
+
+    private void PopulatePlaybackDevices(string savedValue)
+    {
+        PlaybackDevices.Clear();
+        PlaybackDevices.Add(new PlaybackDeviceChoice("System default", string.Empty));
+
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        foreach (WasapiOutputDevice device in OutputDevices.ActiveDevices())
+        {
+            PlaybackDevices.Add(new PlaybackDeviceChoice(device.FriendlyName, device.Id));
+        }
+
+        bool savedValueIsListed = PlaybackDevices.Any(device =>
+            device.Value == savedValue || device.Label == savedValue);
+        if (!string.IsNullOrWhiteSpace(savedValue) && !savedValueIsListed)
+            PlaybackDevices.Add(new PlaybackDeviceChoice($"Saved: {savedValue}", savedValue));
+    }
+
+    partial void OnForceDefaultPlaybackDeviceChanged(string value)
+    {
+        OnPropertyChanged(nameof(SelectedPlaybackDevice));
+        OnPropertyChanged(nameof(PlaybackDeviceDisplay));
     }
 
     // How each saved property is written to the store, keyed by property name.

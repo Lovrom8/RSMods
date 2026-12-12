@@ -68,4 +68,18 @@ public sealed class RocksmithSettingsTests
         Assert.Contains("LatencyBuffer=4", lines);
         Assert.Contains("MsaaSamples=4", lines);
     }
+
+    [Fact]
+    public void PlaybackDeviceValueIsStoredInTheForceDefaultPlaybackDeviceKey()
+    {
+        using var dir = new TemporaryDirectory();
+        string path = dir.File(RocksmithSettings.DefaultFileName);
+        const string endpointId = "{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}";
+
+        var settings = new RocksmithSettings(path);
+        settings.Audio.ForceDefaultPlaybackDevice = endpointId;
+
+        Assert.Equal(endpointId, settings.Audio.ForceDefaultPlaybackDevice);
+        Assert.Contains($"ForceDefaultPlaybackDevice={endpointId}", File.ReadAllLines(path));
+    }
 }

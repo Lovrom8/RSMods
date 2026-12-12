@@ -127,13 +127,20 @@
                             </Grid>
                             <Grid Classes="field" ColumnDefinitions="*,Auto">
                                 <StackPanel>
-                                    <TextBlock Text="Force playback device" />
-                                    <TextBlock Classes="hint" Text="Leave empty to use the Windows default device." />
+                                    <TextBlock Text="Output device" />
+                                    <TextBlock Classes="hint" Text="Choose the WASAPI output Rocksmith should open. System default follows Windows; this does not choose an RS_ASIO driver." TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBox
-                                    AutomationProperties.Name="Force playback device"
-                                    Watermark="(system default)"
-                                    Text="{Binding ForceDefaultPlaybackDevice}" />
+                                <ComboBox
+                                    Grid.Column="1"
+                                    AutomationProperties.Name="Output device"
+                                    ItemsSource="{Binding PlaybackDevices}"
+                                    IsVisible="{Binding CanSelectPlaybackDevice}"
+                                    SelectedItem="{Binding SelectedPlaybackDevice}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding ShowPlaybackDeviceValue}"
+                                    Text="{Binding PlaybackDeviceDisplay}" />
                             </Grid>
                         </StackPanel>
                     </Border>
