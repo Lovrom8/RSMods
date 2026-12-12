@@ -53,8 +53,9 @@
         </DataTemplate>
     </UserControl.DataTemplates>
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <v2:PageColumn ContentMaxWidth="1004"><StackPanel Classes="v2page">
+    <Grid>
+    <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnScrollChanged">
+        <v2:PageColumn x:Name="PageContent" ContentMaxWidth="1004"><StackPanel Classes="v2page">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel Spacing="4">
                     <Border Classes="pagemark" />
@@ -80,9 +81,26 @@
                 <Button Classes="sort" Classes.picked="{Binding IsSortedByName}" Content="A-Z" Command="{Binding SortByNameCommand}" />
             </StackPanel>
 
+            <!-- Links to the categories below, for a page too long to scroll through. -->
+            <DockPanel IsVisible="{Binding HasJumpLinks}">
+                <TextBlock DockPanel.Dock="Left" Classes="muted" VerticalAlignment="Top" Margin="0,6,10,0" Text="Jump to" />
+                <ItemsControl ItemsSource="{Binding Sections}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemSpacing="6" LineSpacing="6" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ModSectionViewModel">
+                            <Button Classes="link" IsVisible="{Binding HasTitle}" Content="{Binding Title}" Click="OnJumpToSection" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+
             <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No mods match this search." />
 
-            <ItemsControl ItemsSource="{Binding Sections}">
+            <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Spacing="18" />
@@ -106,4 +124,16 @@
         </StackPanel>
         </v2:PageColumn>
     </ScrollViewer>
+
+    <!-- Shown once the top of the page, with its category links, has scrolled out of sight: the category being read,
+         and a way back up. -->
+    <Border x:Name="CategoryBar" Classes="categorybar" IsVisible="False">
+        <v2:PageColumn ContentMaxWidth="1004">
+            <Grid ColumnDefinitions="*,Auto" Margin="32,0">
+                <TextBlock x:Name="CurrentCategory" Classes="categorybartitle" />
+                <Button Grid.Column="1" Classes="link" VerticalAlignment="Center" Content="Back to top" Click="OnBackToTop" />
+            </Grid>
+        </v2:PageColumn>
+    </Border>
+    </Grid>
 </UserControl>

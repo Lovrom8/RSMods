@@ -176,6 +176,21 @@
     <Style Selector="Border.entrybody:pointerover, Border.entrybody:focus-within">
         <Setter Property="Background" Value="{DynamicResource EntryHoverBrush}" />
     </Style>
+    <!-- Pinned to the top of the Mods page while it scrolls; the right margin keeps the scrollbar clear. Its content
+         keeps the page's own 32 px gutter. -->
+    <Style Selector="Border.categorybar">
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Margin" Value="0,0,14,0" />
+        <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="TextBlock.categorybartitle">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
     <!-- Above a switched-off entry's greyed settings: why they can't be changed. -->
     <Style Selector="TextBlock.offnote">
         <Setter Property="FontSize" Value="12.5" />
