@@ -37,7 +37,8 @@ pwsh DLL/Framework/Tests/Win32/BuildEnumerationTests.ps1        # the DLC scan
 `MemUtil`, a patch site or a hook runs it before the change is considered done.
 
 The repo is developed on both Windows and macOS. On macOS the configurator builds for plain `net10.0` without the
-Windows-only parts, and the native DLL itself cannot be built. Keep code that only works on Windows behind
+Windows-only parts, and the native DLL itself cannot be built. The `DLL (Windows)` GitHub workflow builds it, runs
+the Win32 suites and uploads the regenerated `mods.manifest.json` as an artifact to commit from macOS. Keep code that only works on Windows behind
 `[WindowsFact]`/`[WindowsTheory]` in tests (not an early `return`, which reports a pass that never ran) and out of
 the portable framework test set: `BuildAndRun.sh` builds every `DLL/Framework/Tests/*Tests.cpp`, so Windows-only
 framework tests go in `DLL/Framework/Tests/Win32/`.
