@@ -70,6 +70,7 @@
                                     IsChecked="{Binding Entry.IsOn}" />
                             </Grid>
 
+                            <TextBlock Classes="offnote" IsVisible="{Binding ShowOffNote}" Text="{Binding OffNote}" />
                             <ItemsControl Classes="fields" ItemsSource="{Binding Values}" IsVisible="{Binding HasValues}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
