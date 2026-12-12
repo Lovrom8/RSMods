@@ -2579,9 +2579,11 @@ void EnumerationDrain::NoteManualRequest() {
 
 void EnumerationDrain::NoteMenu(const std::string& menu) {
 	if (menu == "MainMenu") {
-		if (!mainMenuSeen.load(std::memory_order_acquire))
+		if (!mainMenuSeen.load(std::memory_order_acquire)) {
 			mainMenuSeenSeconds.store(ProcessSeconds(), std::memory_order_release);
-		mainMenuSeen.store(true, std::memory_order_release);
+			mainMenuSeen.store(true, std::memory_order_release);
+			LazyVfs::Report("main menu ready");
+		}
 	}
 	onSignInScreen.store(menu == "pre_enter_prompt" || menu == "TitleScreen" || menu == "SelectionListDialog" ||
 		menu == "ProfileSelect" || menu == "SimpleDialog" || menu == "UplayLoginDialog", std::memory_order_release);

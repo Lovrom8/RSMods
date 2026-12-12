@@ -39,7 +39,7 @@ namespace {
 	};
 	const int lazyMagic = 0;
 
-	bool lazyOn = false;
+	std::atomic<bool> lazyOn = false;
 	using Stat32Fn = int(__cdecl*)(const char* path, struct _stat32* out);
 	Stat32Fn crtStat32 = nullptr;
 	std::atomic<unsigned int> byRead{ 0 }, bySize{ 0 }, byModification{ 0 };
@@ -169,27 +169,34 @@ namespace {
 	}
 
 	bool __cdecl Open(const char* path, int mode, void** out) {
+		const bool bundleCommitted = MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::UltrafastCore);
+		const bool callbacksEnabled = lazyOn.load(std::memory_order_acquire);
+		if (!bundleCommitted || !callbacksEnabled || !out || !crtStat32)
+			return NativeOpen()(path, mode, out);
+
+		if (!IsDlcPsarc(path))
+			return NativeOpen()(path, mode, out);
+
 		struct _stat32 st{};
-		// Missing or unreadable files fall back to native Open.
-		if (lazyOn && out && IsDlcPsarc(path) && crtStat32 && crtStat32(path, &st) == 0) {
-			auto* lazy = new Lazy{ &lazyMagic };
-			lazy->path = path;
-			lazy->mode = mode;
-			lazy->fileSize = static_cast<uint32_t>(st.st_size);
-			lazy->fileTime = static_cast<int32_t>(st.st_mtime);
-			{
-				std::lock_guard<std::mutex> guard(cacheLock);
-				auto it = cache.find(Key(lazy->path));
-				if (it != cache.end() && it->second.fileSize == lazy->fileSize && it->second.fileTime == lazy->fileTime) {
-					lazy->cached = &it->second;
-					seen.insert(it->first);
-				}
+		if (crtStat32(path, &st) != 0)
+			return NativeOpen()(path, mode, out);
+
+		auto* lazy = new Lazy{ &lazyMagic };
+		lazy->path = path;
+		lazy->mode = mode;
+		lazy->fileSize = static_cast<uint32_t>(st.st_size);
+		lazy->fileTime = static_cast<int32_t>(st.st_mtime);
+		{
+			std::lock_guard<std::mutex> guard(cacheLock);
+			auto it = cache.find(Key(lazy->path));
+			if (it != cache.end() && it->second.fileSize == lazy->fileSize && it->second.fileTime == lazy->fileTime) {
+				lazy->cached = &it->second;
+				seen.insert(it->first);
 			}
-			*out = lazy;
-			lazyOpens.fetch_add(1, std::memory_order_relaxed);
-			return true;
 		}
-		return NativeOpen()(path, mode, out);
+		*out = lazy;
+		lazyOpens.fetch_add(1, std::memory_order_relaxed);
+		return true;
 	}
 
 	void __cdecl Close(void* handle) {
@@ -295,6 +302,7 @@ namespace {
 	// Cache missing folders only until main-menu readiness so later files remain visible.
 	using ExistsFn = int(__cdecl*)(const char* path, int* mode);
 	std::atomic<bool> existsOn{ false };
+	std::atomic<bool> mainMenuReported{ false };
 	SRWLOCK foldersLock = SRWLOCK_INIT;
 	// Normalized lowercase backslash paths; fully listed folders imply absent unknown children.
 	enum class Folder : unsigned char { Missing, There, Listed };
@@ -392,7 +400,9 @@ namespace {
 
 	int __cdecl Exists(const char* path, int* mode) {
 		const auto native = reinterpret_cast<ExistsFn>(natives[1]);
-		if (!existsOn.load(std::memory_order_relaxed) || !path)
+		const bool bundleCommitted = MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::UltrafastCore);
+		const bool callbacksEnabled = existsOn.load(std::memory_order_acquire);
+		if (!bundleCommitted || !callbacksEnabled || !path)
 			return native(path, mode);
 		existsCalls.fetch_add(1, std::memory_order_relaxed);
 		// Answer read-mode existence probes from one metadata lookup per package per boot.
@@ -473,15 +483,15 @@ void LazyVfs::Install() {
 		LOG_WARNING("(VFS) Callback patch failed; rollback " << (restored ? "complete" : "failed") << std::endl);
 		return;
 	}
-	lazyOn = true;
-	existsOn = true;
+	lazyOn.store(true, std::memory_order_release);
+	existsOn.store(true, std::memory_order_release);
 	LOG_INFO("(VFS) Exists answered from folder checks until the main menu is ready" << std::endl);
 	LOG_INFO("(VFS) Native file callbacks wrapped: lazy DLC psarc opens on" << std::endl);
 }
 
 bool LazyVfs::Covers(const wchar_t* path) {
 	if (!MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::UltrafastCore)
-		|| !lazyOn || !path || !cacheLoaded.load(std::memory_order_acquire))
+		|| !lazyOn.load(std::memory_order_acquire) || !path || !cacheLoaded.load(std::memory_order_acquire))
 		return false;
 	char narrow[MAX_PATH * 2]{};
 	if (!WideCharToMultiByte(CP_ACP, 0, path, -1, narrow, sizeof(narrow), nullptr, nullptr))
@@ -494,13 +504,20 @@ bool LazyVfs::Covers(const wchar_t* path) {
 }
 
 void LazyVfs::Report(const char* when) {
+	const bool mainMenuReady = strcmp(when, "main menu ready") == 0;
+	if (mainMenuReady) {
+		existsOn.store(false, std::memory_order_release);
+		if (mainMenuReported.exchange(true, std::memory_order_acq_rel))
+			return;
+	}
+
 	AcquireSRWLockShared(&foldersLock);
 	const size_t folderCount = folders.size();
 	ReleaseSRWLockShared(&foldersLock);
-	if (lazyOn && strcmp(when, "scan done") == 0)
+	const bool bundleCommitted = MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::UltrafastCore);
+	const bool callbacksEnabled = lazyOn.load(std::memory_order_acquire);
+	if (bundleCommitted && callbacksEnabled && strcmp(when, "scan done") == 0)
 		SaveCache();
-	if (strcmp(when, "main menu ready") == 0)
-		existsOn = false;
 	LOG_INFO("(VFS) " << when << ": Exists calls " << existsCalls.load() << ", known DLC psarcs " << existsKnown.load() << ", answered from folder checks "
 		<< existsAnswered.load() << ", folders known " << folderCount << " (asked the disk " << folderQueries.load() << ")" << std::endl);
 	LOG_INFO("(VFS) " << when << ": lazy DLC psarc opens " << lazyOpens.load() << ", opened for real "
