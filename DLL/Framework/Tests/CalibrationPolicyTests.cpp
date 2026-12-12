@@ -230,6 +230,16 @@ int main() {
 	NoiseGatePolicy::Parameters gateParameters{};
 	Check(gateParameters.hysteresisDb == 2 && gateParameters.holdMs == 100,
 		"the gate defaults to 2 dB hysteresis and 100 ms hold");
+	const NoiseGatePolicy::Parameters selectedInstrument{ 4, 250, 25, -18.0f };
+	const auto playerOneParameters = NoiseGatePolicy::ForPlayer(0, selectedInstrument);
+	const auto playerTwoParameters = NoiseGatePolicy::ForPlayer(1, selectedInstrument);
+	Check(playerOneParameters.hysteresisDb == 4 && playerOneParameters.holdMs == 250
+		&& NoiseGatePolicy::SignalRelative(playerOneParameters),
+		"the selected instrument's gate settings remain on player 1");
+	Check(!NoiseGatePolicy::Active(playerTwoParameters)
+		&& !NoiseGatePolicy::SignalRelative(playerTwoParameters)
+		&& !std::isfinite(playerTwoParameters.acceptedDb),
+		"player 2 does not inherit player 1's selected instrument gate");
 	// The cases below walk the state machine with a 3 dB hysteresis.
 	gateParameters.hysteresisDb = 3;
 	const float floor = -80.0f;

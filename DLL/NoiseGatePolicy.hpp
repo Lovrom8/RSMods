@@ -46,6 +46,12 @@ namespace NoiseGatePolicy {
 		return parameters.gapDb && std::isfinite(parameters.acceptedDb);
 	}
 
+	inline Parameters ForPlayer(std::uint32_t player, Parameters selectedInstrument) noexcept {
+		if (player == 0)
+			return selectedInstrument;
+		return { 0, 0, 0, std::numeric_limits<float>::quiet_NaN() };
+	}
+
 	// Hysteresis raises opening; GAP can raise it further.
 	inline float OpenThresholdDb(float savedFloor, Parameters parameters) noexcept {
 		const float normal = ThresholdDb(savedFloor) + static_cast<float>(parameters.hysteresisDb);

@@ -2190,13 +2190,13 @@ namespace {
 		const auto now = GetTickCount();
 		const auto packed = g_gateParameters.load(std::memory_order_acquire);
 		const auto signal = g_gateSignal.load(std::memory_order_acquire);
-		float accepted = std::bit_cast<float>(static_cast<std::uint32_t>(signal >> 32));
-		if (!(signal >> 32))
-			accepted = g_resultTick.load(std::memory_order_acquire)
-				? LoadFloat(g_resultLevelBits) : std::numeric_limits<float>::quiet_NaN();
-		const NoiseGatePolicy::Parameters parameters{ packed & 0xFFFFu, packed >> 16,
+		const auto acceptedBits = static_cast<std::uint32_t>(signal >> 32);
+		const float accepted = acceptedBits ? std::bit_cast<float>(acceptedBits)
+			: std::numeric_limits<float>::quiet_NaN();
+		const NoiseGatePolicy::Parameters selectedParameters{ packed & 0xFFFFu, packed >> 16,
 			static_cast<std::uint32_t>(signal), accepted };
 		for (std::uint32_t player = 0; player < kPlayerCount; ++player) {
+			const auto parameters = NoiseGatePolicy::ForPlayer(player, selectedParameters);
 			auto& gate = g_gates[player];
 			std::uintptr_t detector = 0, dsp = 0;
 			float level = 0.0f;
