@@ -6,7 +6,7 @@
       "name": "MissedNoteDotsEnabled"
     },
     "type": "Bool",
-    "default": "on",
+    "default": "off",
     "label": "Missed Note Dots",
     "hint": "Puts a white dot under the skyline at each note you miss, so you can see where in the song the misses were.",
     "category": "Toggle Switches",

@@ -34,6 +34,9 @@ namespace {
 
 	constexpr size_t kMaxDots = 8192;
 
+	// Reserved up front so reading a song's phrases on the render thread never allocates.
+	constexpr size_t kMaxPhraseIterations = 4096;
+
 	// The session's parsed arrangement: [session + 0x78], where session = [[exe + ptr_timer] + 0xB0].
 	// Read on the September 2022 Remastered build; Learn & Play has no entry, so the mod stays idle there.
 	VersioningStruct<uintptr_t> songField = { { 0x78, 0 } };
@@ -121,7 +124,7 @@ void MissedNoteDotsMod::Bounds::Add(float x, float y) {
 
 SettingDefs MissedNoteDotsMod::Settings() const {
 	return {
-		SettingDef::Toggle(kEnabled, kEnabled, "Missed Note Dots", "Toggle Switches", "Toggle Switches", "on")
+		SettingDef::Toggle(kEnabled, kEnabled, "Missed Note Dots", "Toggle Switches", "Toggle Switches", "off")
 			.Hint("Puts a white dot under the skyline at each note you miss, so you can see where in the song the misses were.")
 			.Heading(Framework::SettingHeading::OnScreenInfo),
 	};
@@ -133,6 +136,7 @@ bool MissedNoteDotsMod::IsEnabled(const ModContext& c) const {
 
 void MissedNoteDotsMod::OnInitialize(ModContext& c) {
 	dots_.reserve(kMaxDots);
+	iterations_.reserve(kMaxPhraseIterations);
 
 	c.Draw().Register("MissedNoteDots", 0, DrawPath::Indexed, [this](DrawContext& ctx) {
 		return OnDraw(ctx);
@@ -348,7 +352,7 @@ void MissedNoteDotsMod::FollowSong() {
 	const bool read = MemUtil::TryRead(object + kSongLength, songLength_)
 		&& MemUtil::TryRead(object + kPhraseIterationsBegin, iterations);
 	const size_t iterationCount = iterations[1] > iterations[0] ? (iterations[1] - iterations[0]) / sizeof(PhraseIteration) : 0;
-	if (iterationCount && iterationCount < 4096) {
+	if (iterationCount && iterationCount <= kMaxPhraseIterations) {
 		iterations_.resize(iterationCount);
 		if (!MemUtil::TryReadBytes(iterations[0], iterations_.data(), iterationCount * sizeof(PhraseIteration)))
 			iterations_.clear();
