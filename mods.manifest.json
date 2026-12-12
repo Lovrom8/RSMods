@@ -3139,6 +3139,30 @@
     "entryTitle": null
   },
   {
+    "key": "UseExactColors",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "UseExactColors"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Use Exact Colors",
+    "hint": "Shade custom string and note colors the way the game shades its own, instead of the lighter look.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": "Colors",
+    "mod": "ExtendedRangeMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "SeparateNoteColorsMode",
     "ini": {
       "section": "Mod Settings",
