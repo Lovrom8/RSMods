@@ -149,9 +149,9 @@ namespace RSMods {
             MapAliasesToVK("VK_OEM_MINUS", "OEMMinus", "NumRowMinus");
             MapAliasesToVK("VK_OEM_PERIOD", "Period", "OemPeriod");
             MapAliasesToVK("VK_OEM_2", "SlashQuestionMark", "QuestionMarkSlash", "OemQuestion", "/?");
-            MapAliasesToVK("VK_OEM_3", "Tilda", "BackTick", "Oemtilde");
+            MapAliasesToVK("VK_OEM_3", "Tilda", "BackTick", "Oemtilde", "Oem3");
             MapAliasesToVK("VK_OEM_4", "OemOpenBrackets", "[", "Oem4");
-            MapAliasesToVK("VK_OEM_5", "BackSlashPipe", "PipeBackSlash", "Oem5", "|\\");
+            MapAliasesToVK("VK_OEM_5", "BackSlashPipe", "PipeBackSlash", "Oem5", "OemPipe", "|\\");
             MapAliasesToVK("VK_OEM_6", "CloseBrackets", "]", "Oem6", "OemCloseBrackets");
             MapAliasesToVK("VK_OEM_7", "Quotes", "Oem7", "OemQuotes", "\"'");
             MapAliasesToVK("VK_OEM_CLEAR", "OEMClear");

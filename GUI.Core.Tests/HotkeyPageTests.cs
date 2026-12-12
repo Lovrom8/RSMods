@@ -97,6 +97,23 @@ public sealed class HotkeyPageTests : IDisposable
     [InlineData("NotAKey")]
     public void OrdinaryKeysAreNotRefused(string key) => Assert.Null(UnbindableKeys.Refusal(key));
 
+    // Avalonia's Key.ToString() for the US symbol keys. Key enum members share values, so some come out as the
+    // numbered name (Oem3, Oem4) rather than the descriptive one.
+    [Theory]
+    [InlineData("Oem3", "VK_OEM_3")]
+    [InlineData("OemSemicolon", "VK_OEM_1")]
+    [InlineData("OemPlus", "VK_OEM_PLUS")]
+    [InlineData("OemComma", "VK_OEM_COMMA")]
+    [InlineData("OemMinus", "VK_OEM_MINUS")]
+    [InlineData("OemPeriod", "VK_OEM_PERIOD")]
+    [InlineData("OemQuestion", "VK_OEM_2")]
+    [InlineData("Oem4", "VK_OEM_4")]
+    [InlineData("OemPipe", "VK_OEM_5")]
+    [InlineData("OemCloseBrackets", "VK_OEM_6")]
+    [InlineData("OemQuotes", "VK_OEM_7")]
+    public void AvaloniaSymbolKeyNamesConvert(string avaloniaName, string vkey) =>
+        Assert.Equal(vkey, KeyConversion.VirtualKey(avaloniaName));
+
     [Fact]
     public void RefusalMessagesNameTheKey()
     {
