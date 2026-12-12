@@ -215,7 +215,7 @@ internal sealed partial class ProfileChoiceViewModel : ObservableObject
             string id = _autoProfile?.Value ?? string.Empty;
             if (id.Length == 0)
                 return "None yet";
-            string? name = _profilesByName.FirstOrDefault(p => string.Equals(p.Value, id, StringComparison.OrdinalIgnoreCase)).Key;
+            string? name = _profilesByName.FirstOrDefault(p => ProfileIds.Matches(p.Value, id)).Key;
             return name ?? id;
         }
     }

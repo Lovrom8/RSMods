@@ -97,7 +97,7 @@ namespace RSMods
 
                 foreach (var entry in entries)
                 {
-                    if (!string.IsNullOrEmpty(rememberedId) && string.Equals(entry.Id, rememberedId, StringComparison.OrdinalIgnoreCase))
+                    if (ProfileIds.Matches(entry.Id, rememberedId))
                         return entry.Name;
                 }
             }
