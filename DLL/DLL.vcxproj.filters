@@ -326,6 +326,9 @@
     <ClCompile Include="Mods\SongSourceAuthorGroupsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="MemUtil.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -535,6 +538,9 @@
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\StallMonitor.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\RenderThreadLog.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\GameVersion.cpp">
@@ -999,6 +1005,9 @@
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\MissedNoteDotsMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1155,6 +1164,9 @@
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="Framework\StallMonitor.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\RenderThreadLog.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="Framework\GameVersion.hpp">

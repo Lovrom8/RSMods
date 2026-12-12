@@ -1,5 +1,29 @@
 [
   {
+    "key": "MissedNoteDotsEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "MissedNoteDotsEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Missed Note Dots",
+    "hint": "Puts a white dot under the skyline at each note you miss, so you can see where in the song the misses were.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "MissedNoteDotsMod",
+    "entry": "MissedNoteDotsEnabled",
+    "heading": "On-Screen Info",
+    "entryTitle": "Missed Note Dots"
+  },
+  {
     "key": "AddAuthorSort",
     "ini": {
       "section": "Toggle Switches",
@@ -3100,6 +3124,30 @@
     "default": "off",
     "label": "Separate Note Colors",
     "hint": "Use a separate set of colors for notes, distinct from the string colors.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": "Colors",
+    "mod": "ExtendedRangeMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "UseExactColors",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "UseExactColors"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Use Exact Colors",
+    "hint": "Shade custom string and note colors the way the game shades its own, instead of the lighter look.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,

@@ -152,6 +152,9 @@
     <ClCompile Include="Framework\StallMonitor.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\RenderThreadLog.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\DrawRegistry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -394,6 +397,9 @@
     <ClCompile Include="Mods\SongSourceAuthorGroupsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="ObjectUtil.cpp" />
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../stdafx.h</PrecompiledHeaderFile>
@@ -630,6 +636,7 @@
     <ClInclude Include="Mods\SongDatesMod.hpp" />
     <ClInclude Include="Mods\InputGainMod.hpp" />
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp" />
+    <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />
@@ -645,6 +652,7 @@
     <ClInclude Include="Framework\ResourceLedger.hpp" />
     <ClInclude Include="Framework\HookWatchdog.hpp" />
     <ClInclude Include="Framework\StallMonitor.hpp" />
+    <ClInclude Include="Framework\RenderThreadLog.hpp" />
     <ClInclude Include="Framework\InputCapture.hpp" />
     <ClInclude Include="DirectInputCapture.hpp" />
     <ClInclude Include="DirectInputComposite.hpp" />

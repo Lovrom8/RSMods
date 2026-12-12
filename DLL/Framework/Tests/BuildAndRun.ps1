@@ -97,6 +97,7 @@ $Tests = @(
     @{ Name = 'ResourceLedgerTests';    Sources = @('ResourceLedger.cpp') },
     @{ Name = 'HookWatchdogTests';      Sources = @('HookWatchdog.cpp') },
     @{ Name = 'StallMonitorTests';      Sources = @('StallMonitor.cpp') },
+    @{ Name = 'RenderThreadLogTests';   Sources = @('RenderThreadLog.cpp') },
     @{ Name = 'AspectRatioTests';      Sources = @() },  # header-only aspect math
     @{ Name = 'InputCaptureTests';      Sources = @() },  # header-only mouse filters
     @{ Name = 'CompositeGamepadPolicyTests'; Sources = @() },

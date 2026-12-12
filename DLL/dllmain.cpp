@@ -322,6 +322,10 @@ unsigned WINAPI MainThread() {
 		if (now < nextModTick) continue;
 
 		DxvkFrameBudget::Enforce();
+		Framework::RenderLog().Drain([](const char* owner, const char* text) {
+			LOG_INFO("(" << owner << ") " << text << std::endl);
+		});
+
 		bool wantsFastTick = false;
 		if (GameState::GameLoaded) {
 			ModManager::HandlePostGameLoadedMods();

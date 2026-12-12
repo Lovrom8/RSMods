@@ -47,6 +47,7 @@ public static class ModPresentation
         new("ShowSongTimerMod", "On-Screen Info", 3, ModPage.Mods, 0),
         new("ShowCurrentNoteMod", "On-Screen Info", 3, ModPage.Mods, 0),
         new("FpsCounterMod", "On-Screen Info", 3, ModPage.Mods, 0),
+        new("MissedNoteDotsMod", "On-Screen Info", 3, ModPage.Mods, 0),
         new("SettingsMenuMod", "Game & Window", 7, ModPage.Mods, 0),
         new("LaunchOnExternalMonitorMod", "Game & Window", 7, ModPage.Mods, 0),
         new("UltrafastLoadMod", "Game & Window", 7, ModPage.Mods, 0),
@@ -158,6 +159,7 @@ public static class ModPresentation
         ["UplayLoginMod"] = "Uplay Login",
         ["ProfileAutoLoadMod"] = "Load Profile Automatically",
         ["FpsCounterMod"] = "FPS Counter",
+        ["MissedNoteDotsMod"] = "Missed Note Dots",
     };
 
     public static readonly IReadOnlyDictionary<string, string> ModDescriptions = new Dictionary<string, string>
@@ -199,6 +201,7 @@ public static class ModPresentation
         ["UplayLoginMod"] = "Skips the Uplay sign-in at startup, which no longer works.",
         ["ProfileAutoLoadMod"] = "Loads your profile at startup without the profile screen.",
         ["FpsCounterMod"] = "Shows frame rate, boot time or time since launch in a screen corner.",
+        ["MissedNoteDotsMod"] = "Marks each note you miss with a white dot under the skyline, at its place in the song.",
         ["UpdateNoticeMod"] = "Shows a notice in the main menu when a newer RSMods or RS_ASIO release is out.",
         ["SongSourceAuthorGroupsMod"] = "Groups custom songs by their package author in the SOURCE sort. Takes effect after a game restart.",
         ["InputGainMod"] = "Restores the default input gain at startup if calibration stored the maximum.",
