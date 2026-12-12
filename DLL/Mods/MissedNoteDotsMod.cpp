@@ -10,7 +10,6 @@
 #include "DrawMeshTags.hpp"
 
 #include <cstdarg>
-#include <cstdio>
 
 using Framework::DrawContext;
 using Framework::DrawOutcome;
@@ -46,17 +45,6 @@ namespace {
 	// The skyline's purple phrase bars and the orange section line under them.
 	enum SkylinePart { Bars, SectionLine };
 
-	/// Copies game memory that can be freed under us: the arrangement goes away when a song ends.
-	bool SafeCopy(void* destination, uintptr_t source, size_t size) {
-		__try {
-			memcpy(destination, reinterpret_cast<const void*>(source), size);
-			return true;
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {
-			return false;
-		}
-	}
-
 	uintptr_t ReadSongObject() {
 		const uintptr_t field = songField;
 		if (!field)
@@ -66,7 +54,7 @@ namespace {
 		const uintptr_t address = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_timer, offsets, true);
 
 		uintptr_t object = 0;
-		if (!address || !SafeCopy(&object, address, sizeof(object)))
+		if (!address || !MemUtil::TryRead(address, object))
 			return 0;
 
 		return object;
@@ -82,7 +70,7 @@ namespace {
 
 		const uintptr_t hitOffset = scoreAttack ? 0x4C : 0x30;
 		const uintptr_t missedOffset = scoreAttack ? 0x50 : 0x40;
-		const bool read = SafeCopy(&hit, data + hitOffset, sizeof(hit)) && SafeCopy(&missed, data + missedOffset, sizeof(missed));
+		const bool read = MemUtil::TryRead(data + hitOffset, hit) && MemUtil::TryRead(data + missedOffset, missed);
 
 		return read && hit >= 0 && missed >= 0;
 	}
@@ -109,6 +97,18 @@ namespace {
 
 		declaration->Release();
 		return offset;
+	}
+
+	/// Reading a write-only buffer back is undefined and fails on some drivers and on DXVK.
+	bool CanReadVertices(IDirect3DVertexBuffer9* buffer, UINT end) {
+		D3DVERTEXBUFFER_DESC description{};
+		if (FAILED(buffer->GetDesc(&description)))
+			return false;
+
+		const bool writeOnly = (description.Usage & D3DUSAGE_WRITEONLY) != 0;
+		const bool inside = end <= description.Size;
+
+		return !writeOnly && inside;
 	}
 }
 
@@ -144,8 +144,9 @@ void MissedNoteDotsMod::OnInitialize(ModContext& c) {
 	});
 }
 
-void MissedNoteDotsMod::OnTick(ModContext&) {
-	FlushLog();
+void MissedNoteDotsMod::OnEnabled(ModContext&) {
+	// Misses made while the mod was off must not all land on the next frame.
+	resetMissCount_.store(true, std::memory_order_release);
 }
 
 // ---- Skyline geometry (render thread, inside DrawIndexedPrimitive) ---------------------------------
@@ -180,16 +181,23 @@ void MissedNoteDotsMod::MeasureDraw(DrawContext& ctx, int part) {
 	if (FAILED(ctx.device->GetStreamSource(0, &buffer, &streamOffset, &stride)) || !buffer)
 		return;
 
-	D3DVIEWPORT9 viewport{};
-	ctx.device->GetViewport(&viewport);
-
 	const UINT first = static_cast<UINT>(ctx.baseVertexIndex) + ctx.minVertexIndex;
 	const UINT count = (std::min)(ctx.mesh.NumVertices, 4096u);
-	void* data = nullptr;
-	if (FAILED(buffer->Lock(streamOffset + first * stride, count * stride, &data, D3DLOCK_READONLY)) || !data) {
+	const UINT lockOffset = streamOffset + first * stride;
+	const UINT lockSize = count * stride;
+	if (!CanReadVertices(buffer, lockOffset + lockSize) || static_cast<UINT>(positionOffset) + 2 * sizeof(float) > stride) {
 		buffer->Release();
 		return;
 	}
+
+	void* data = nullptr;
+	if (FAILED(buffer->Lock(lockOffset, lockSize, &data, D3DLOCK_READONLY)) || !data) {
+		buffer->Release();
+		return;
+	}
+
+	D3DVIEWPORT9 viewport{};
+	ctx.device->GetViewport(&viewport);
 
 	// Each bar or line segment is a quad: four vertices in a row.
 	const BYTE* bytes = static_cast<const BYTE*>(data);
@@ -228,8 +236,10 @@ void MissedNoteDotsMod::CloseFrameBounds() {
 	if (measuringThisFrame_ && bars.Valid()) {
 		lastMeasuredFrame_ = frameNumber_;
 
-		const bool moved = !skyline_.Valid() || slotCount_ != frameSlotCount_ || std::fabs(skyline_.left - bars.left) > 1.f
-			|| std::fabs(skyline_.right - bars.right) > 1.f;
+		const bool firstMeasure = !skyline_.Valid();
+		const bool barCountChanged = slotCount_ != frameSlotCount_;
+		const bool edgesMoved = std::fabs(skyline_.left - bars.left) > 1.f || std::fabs(skyline_.right - bars.right) > 1.f;
+		const bool moved = firstMeasure || barCountChanged || edgesMoved;
 		skyline_ = bars;
 		dotsTop_ = line.Valid() ? line.bottom : bars.bottom;
 		slots_ = frameSlots_;
@@ -329,27 +339,18 @@ void MissedNoteDotsMod::FollowSong() {
 	if (object == songObject_)
 		return;
 
+	ResetSongState();
 	songObject_ = object;
-	songLength_ = 0.f;
-	timeStart_ = 0.f;
-	dots_.clear();
-	iterations_.clear();
-	lastMissed_ = -1;
-	lastHit_ = -1;
-	skyline_ = Bounds{};
-	slotCount_ = 0;
-	slotsMatched_ = false;
-	measuringThisFrame_ = true;
 	if (!object)
 		return;
 
-	uintptr_t iterations[2]{};
-	const bool read = SafeCopy(&songLength_, object + kSongLength, sizeof(songLength_))
-		&& SafeCopy(iterations, object + kPhraseIterationsBegin, sizeof(iterations));
+	std::array<uintptr_t, 2> iterations{};
+	const bool read = MemUtil::TryRead(object + kSongLength, songLength_)
+		&& MemUtil::TryRead(object + kPhraseIterationsBegin, iterations);
 	const size_t iterationCount = iterations[1] > iterations[0] ? (iterations[1] - iterations[0]) / sizeof(PhraseIteration) : 0;
 	if (iterationCount && iterationCount < 4096) {
 		iterations_.resize(iterationCount);
-		if (!SafeCopy(iterations_.data(), iterations[0], iterationCount * sizeof(PhraseIteration)))
+		if (!MemUtil::TryReadBytes(iterations[0], iterations_.data(), iterationCount * sizeof(PhraseIteration)))
 			iterations_.clear();
 	}
 	if (!iterations_.empty())
@@ -364,7 +365,26 @@ void MissedNoteDotsMod::FollowSong() {
 	Log("song: length %.2f s, %u phrase iterations, first at %.2f s", songLength_, static_cast<unsigned int>(iterationCount), timeStart_);
 }
 
+void MissedNoteDotsMod::ResetSongState() {
+	songObject_ = 0;
+	songLength_ = 0.f;
+	timeStart_ = 0.f;
+	dots_.clear();
+	iterations_.clear();
+	lastMissed_ = -1;
+	lastHit_ = -1;
+	skyline_ = Bounds{};
+	slotCount_ = 0;
+	slotsMatched_ = false;
+	measuringThisFrame_ = true;
+}
+
 void MissedNoteDotsMod::TrackMisses() {
+	if (resetMissCount_.exchange(false, std::memory_order_acquire)) {
+		lastMissed_ = -1;
+		lastHit_ = -1;
+	}
+
 	if (songLength_ <= 0.f)
 		return;
 
@@ -404,30 +424,13 @@ void MissedNoteDotsMod::DrawDots() const {
 		list->AddCircleFilled(ImVec2(TimeToX(time), y), radius, IM_COL32_WHITE, 12);
 }
 
-// ---- Log hand-off ----------------------------------------------------------------------------------
+// ---- Logging from the render thread ----------------------------------------------------------------
 
 void MissedNoteDotsMod::Log(const char* format, ...) {
-	const size_t written = logWritten_.load(std::memory_order_relaxed);
-	const bool full = written - logRead_.load(std::memory_order_acquire) >= kLogSlots;
-	if (full)
-		return;
-
-	auto& slot = logSlots_[written % kLogSlots];
 	va_list arguments;
 	va_start(arguments, format);
-	vsnprintf(slot.data(), slot.size(), format, arguments);
+	Framework::RenderLog().WriteV("MISSED NOTE DOTS", format, arguments);
 	va_end(arguments);
-
-	logWritten_.store(written + 1, std::memory_order_release);
-}
-
-void MissedNoteDotsMod::FlushLog() {
-	const size_t written = logWritten_.load(std::memory_order_acquire);
-	size_t read = logRead_.load(std::memory_order_relaxed);
-	for (; read != written; read++)
-		LOG_INFO("(MISSED NOTE DOTS) " << logSlots_[read % kLogSlots].data() << std::endl);
-
-	logRead_.store(read, std::memory_order_release);
 }
 
 static Framework::ModRegistrar<MissedNoteDotsMod> _missedNoteDotsModReg;

@@ -16,7 +16,7 @@
 /// miss. Where the skyline sits on screen comes from the game's own skyline draws, so the dots follow
 /// it through resolution and ultrawide changes and disappear with it.
 ///
-/// Everything except the setting and the log hand-off runs on the render thread.
+/// Everything except the setting and OnEnabled runs on the render thread.
 /// </summary>
 class MissedNoteDotsMod final : public Framework::IMod {
 public:
@@ -24,14 +24,16 @@ public:
 	Framework::SettingDefs Settings() const override;
 	bool IsEnabled(const Framework::ModContext& c) const override;
 	void OnInitialize(Framework::ModContext& c) override;
-	void OnTick(Framework::ModContext& c) override;
+	void OnEnabled(Framework::ModContext& c) override;
 
+	// The game's phrase iteration record, read straight out of the arrangement.
 	struct PhraseIteration {
 		int32_t phraseId;
 		float start;
 		float next;
 		int32_t difficulty[3];
 	};
+	static_assert(sizeof(PhraseIteration) == 24);
 
 	struct Bounds {
 		float left = FLT_MAX;
@@ -58,19 +60,11 @@ private:
 	void MatchSlotsToPhrases();
 	float TimeToX(float time) const;
 	void FollowSong();
+	void ResetSongState();
 	void TrackMisses();
 	void DrawDots() const;
 
-	// Render thread -> MainThread log lines. Single producer, single consumer, fixed slots: the
-	// render thread formats into a slot and never allocates or locks.
 	void Log(const char* format, ...);
-	void FlushLog();
-
-	static constexpr size_t kLogSlots = 64;
-	static constexpr size_t kLogLength = 512;
-	std::array<std::array<char, kLogLength>, kLogSlots> logSlots_{};
-	std::atomic<size_t> logWritten_{ 0 };
-	std::atomic<size_t> logRead_{ 0 };
 
 	// Song.
 	uintptr_t songObject_ = 0;
@@ -82,6 +76,9 @@ private:
 	std::vector<float> dots_;
 	int32_t lastMissed_ = -1;
 	int32_t lastHit_ = -1;
+
+	// Set on MainThread when the mod is switched on; the render thread then starts counting afresh.
+	std::atomic<bool> resetMissCount_{ false };
 
 	// Skyline geometry: the phrase bars and the section line.
 	static constexpr size_t kMaxSlots = 512;

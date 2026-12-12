@@ -7,6 +7,7 @@
 #include "IMod.hpp"
 #include "HookWatchdog.hpp"
 #include "StallMonitor.hpp"
+#include "RenderThreadLog.hpp"
 #include "InputCapture.hpp"
 #include "HudRegistry.hpp"
 #include "MenuRegistry.hpp"

@@ -497,6 +497,19 @@ bool MemUtil::IsBadReadPtr(const void* pointer)
 	return true;
 }
 
+bool MemUtil::TryReadBytes(uintptr_t source, void* destination, size_t size) {
+	if (!source || !destination)
+		return false;
+
+	__try {
+		memcpy(destination, reinterpret_cast<const void*>(source), size);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+}
+
 bool MemUtil::MatchesBytes(uintptr_t address, std::span<const unsigned char> expected) {
 	for (size_t i = 0; i < expected.size(); ++i) {
 		unsigned char actual = 0;

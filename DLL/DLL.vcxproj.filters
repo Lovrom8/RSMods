@@ -534,6 +534,9 @@
     <ClCompile Include="Framework\StallMonitor.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
+    <ClCompile Include="Framework\RenderThreadLog.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
     <ClCompile Include="Framework\GameVersion.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
@@ -1148,6 +1151,9 @@
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="Framework\StallMonitor.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\RenderThreadLog.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="Framework\GameVersion.hpp">
