@@ -45,7 +45,7 @@ namespace RSMods
         /// <summary>
         /// Resolves the Rocksmith save folder. Auto-detects first; if that fails, asks the user. Unlike the
         /// install folder, the save folder is optional: cancelling records the decline (Profile Edits stays
-        /// disabled) instead of shutting down.
+        /// disabled) instead of shutting down. While Steam is there but the game hasn't saved yet, nothing is asked.
         /// </summary>
         public static async Task<string> ResolveSaveFolderAsync(IDialogService dialogs)
         {
@@ -62,6 +62,16 @@ namespace RSMods
             string fromRegistry = GenUtil.GetSaveDirectory(true);
             if (!string.IsNullOrEmpty(fromRegistry) && fromRegistry.IsSavePath())
                 return UseSaveFolder(fromRegistry);
+
+            string accounts = GenUtil.SteamAccountsFolder();
+            string anyAccount = GenUtil.FindSaveFolder(accounts);
+            if (anyAccount.Length > 0)
+                return UseSaveFolder(anyAccount);
+
+            // The game hasn't made a save yet, so there is nothing to pick. Nothing is recorded either: detection runs
+            // again on the next launch and whenever the window comes back to the front.
+            if (GenUtil.NoSaveYet(accounts))
+                return string.Empty;
 
             string picked = await PromptForSaveFolderAsync(dialogs);
             if (string.IsNullOrEmpty(picked))
@@ -95,7 +105,22 @@ namespace RSMods
             return string.IsNullOrEmpty(picked) ? null : UseSaveFolder(picked);
         }
 
-        private static string UseSaveFolder(string folder)
+        /// <summary>
+        /// Looks for a save folder with profiles, without asking or recording anything, for rechecks after startup.
+        /// Returns the folder, or an empty string while there is none.
+        /// </summary>
+        public static string DetectSaveFolder()
+        {
+            string fromRegistry = GenUtil.GetSaveDirectory(forceRegistry: true);
+            if (!string.IsNullOrEmpty(fromRegistry) && fromRegistry.IsSavePath())
+                return GenUtil.NormalizePath(fromRegistry);
+
+            string anyAccount = GenUtil.FindSaveFolder(GenUtil.SteamAccountsFolder());
+            return anyAccount.Length > 0 ? GenUtil.NormalizePath(anyAccount) : string.Empty;
+        }
+
+        /// <summary>Makes <paramref name="folder"/> the save folder and clears an earlier decline. Returns it normalized.</summary>
+        public static string UseSaveFolder(string folder)
         {
             Constants.SavePath = GenUtil.NormalizePath(folder);
             Constants.SavePathDeclined = false;

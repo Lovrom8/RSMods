@@ -36,6 +36,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private int _navigationCount; // Bumped on every page change, so a slow page load can't pull the user back
     private bool _profilesBackedUp; // A backup of the current save folder was taken this session
     private bool _backingUpProfiles;
+    private static readonly TimeSpan SaveFolderCheckInterval = TimeSpan.FromSeconds(5);
+    private DateTime _lastSaveFolderCheck = DateTime.MinValue;
+    private bool _checkingSaveFolder;
 
     [ObservableProperty]
     private ObservableObject _currentPage;
@@ -152,6 +155,37 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             else if (e.PropertyName == nameof(StatusViewModel.SavePath) && SectionsEnabled)
                 OnSaveFolderChanged();
         };
+    }
+
+    /// <summary>
+    /// Run when the window comes back to the front: picks up a save folder or a profile the game made meanwhile,
+    /// such as on a first run. Only while one is missing, at most every few seconds, and without asking anything.
+    /// </summary>
+    public async Task RecheckSaveFolderAsync()
+    {
+        bool waiting = !_status.SavePathAvailable || _home.IsMissing;
+        bool checkedRecently = DateTime.UtcNow - _lastSaveFolderCheck < SaveFolderCheckInterval;
+        if (!SectionsEnabled || !waiting || checkedRecently || _checkingSaveFolder)
+            return;
+
+        _lastSaveFolderCheck = DateTime.UtcNow;
+        _checkingSaveFolder = true;
+        try
+        {
+            if (_status.SavePathAvailable)
+            {
+                await _home.RecheckProfilesAsync();
+                return;
+            }
+
+            string found = await Task.Run(RSLocationResolver.DetectSaveFolder);
+            if (found.Length > 0 && !_status.SavePathAvailable)
+                _status.UseDetectedSaveFolder(found);
+        }
+        finally
+        {
+            _checkingSaveFolder = false;
+        }
     }
 
     /// <summary>

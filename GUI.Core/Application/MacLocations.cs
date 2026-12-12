@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using System.Linq;
+using RSMods.Util;
 
 namespace RSMods
 {
@@ -27,25 +27,6 @@ namespace RSMods
         public static string GameFolder => Path.Combine(Home, "game");
 
         /// <summary>The first save folder (steam/&lt;account&gt;/221680/remote) that has profiles, or an empty string.</summary>
-        public static string SaveFolder()
-        {
-            string steam = Path.Combine(Home, "steam");
-            if (!Directory.Exists(steam))
-                return string.Empty;
-            try
-            {
-                return Directory.GetDirectories(steam)
-                    .Select(account => Path.Combine(account, "221680", "remote"))
-                    .FirstOrDefault(remote => File.Exists(Path.Combine(remote, "LocalProfiles.json"))) ?? string.Empty;
-            }
-            catch (IOException)
-            {
-                return string.Empty;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return string.Empty;
-            }
-        }
+        public static string SaveFolder() => GenUtil.FindSaveFolder(Path.Combine(Home, "steam"));
     }
 }

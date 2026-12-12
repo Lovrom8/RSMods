@@ -35,6 +35,21 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         AddHandler(PointerPressedEvent, OnPointerPressedAnywhere, RoutingStrategies.Tunnel);
         SearchBox.AddHandler(KeyDownEvent, OnSearchKeyDown, RoutingStrategies.Tunnel);
         SearchBox.GotFocus += (_, _) => _viewModel.ReopenSearchResults();
+        Activated += OnActivated;
+    }
+
+    // Coming back from the game may bring its first save or profile with it.
+    private async void OnActivated(object? sender, EventArgs e)
+    {
+        try
+        {
+            await _viewModel.RecheckSaveFolderAsync();
+        }
+        catch (Exception ex)
+        {
+            // async void: nothing awaits this, so an error is reported here.
+            CrashReporter.Report(ex, fatal: false);
+        }
     }
 
     // Ctrl+F finds; Escape leaves the search for where it began. A control that uses Escape itself (a drop-down, a key

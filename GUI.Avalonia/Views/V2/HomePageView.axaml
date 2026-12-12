@@ -62,7 +62,7 @@
                             </StackPanel>
                             <StackPanel Spacing="10" IsVisible="{Binding IsMissing}">
                                 <TextBlock Classes="sectiontitle" Margin="0" Text="No Rocksmith profile found" />
-                                <TextBlock Classes="muted" Text="You can configure mods now and create a profile in Rocksmith later." />
+                                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MissingText}" />
                                 <Button Classes="link" HorizontalAlignment="Left" Content="Check profile location" Command="{Binding CheckProfileLocationCommand}" />
                             </StackPanel>
                             <StackPanel Spacing="10" IsVisible="{Binding IsFailed}">

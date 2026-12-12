@@ -98,14 +98,17 @@ internal sealed partial class HomePageViewModel : ObservableObject
         RebuildMods();
 
         _status.PropertyChanged += OnStatusChanged;
-        _ = ReloadProfilesAsync();
+        _ = ReloadProfilesAsync(showLoading: true);
         _ = RefreshSetupAsync();
     }
 
     private void OnStatusChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(StatusViewModel.SavePath) or nameof(StatusViewModel.SavePathAvailable))
-            _ = ReloadProfilesAsync();
+        {
+            OnPropertyChanged(nameof(MissingText));
+            _ = ReloadProfilesAsync(showLoading: true);
+        }
         else if (e.PropertyName == nameof(StatusViewModel.RocksmithFolder))
             _ = RefreshSetupAsync();
     }
@@ -120,6 +123,11 @@ internal sealed partial class HomePageViewModel : ObservableObject
     public bool IsMissing => State == HomeProfileState.Missing;
     public bool IsFailed => State == HomeProfileState.Failed;
     public bool IsReady => State == HomeProfileState.Ready;
+
+    /// <summary>What to do about a missing profile: without a save folder the game hasn't been run yet.</summary>
+    public string MissingText => _status.SavePathAvailable
+        ? "You can configure mods now and create a profile in Rocksmith later."
+        : "Launch Rocksmith 2014 once and create a profile. RSMods picks it up automatically, and you can configure mods meanwhile.";
 
     [ObservableProperty]
     private IReadOnlyList<string> _profileNames = [];
@@ -141,9 +149,13 @@ internal sealed partial class HomePageViewModel : ObservableObject
     [ObservableProperty]
     private string _sourceNote = string.Empty;
 
-    private async Task ReloadProfilesAsync()
+    /// <summary>Looks for profiles again while none were found, such as after the game made its first one.</summary>
+    public Task RecheckProfilesAsync() => IsMissing ? ReloadProfilesAsync(showLoading: false) : Task.CompletedTask;
+
+    private async Task ReloadProfilesAsync(bool showLoading)
     {
-        State = HomeProfileState.Loading;
+        if (showLoading)
+            State = HomeProfileState.Loading;
         string? savePath = _status.SavePathAvailable ? _status.SavePath : null;
 
         (IReadOnlyList<string> names, double? steam) = await Task.Run(() =>

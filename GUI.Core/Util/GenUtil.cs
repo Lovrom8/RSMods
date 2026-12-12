@@ -381,6 +381,51 @@ namespace RSMods.Util
         }
 
         /// <summary>
+        /// The folder with one folder per Steam account, each keeping the game's saves under 221680/remote: Steam's
+        /// userdata, or RS Re-ARMed's steam folder on macOS. Empty when Steam isn't found.
+        /// </summary>
+        public static string SteamAccountsFolder()
+        {
+            if (!OperatingSystem.IsWindows())
+                return Path.Combine(MacLocations.Home, "steam");
+
+            string steam = GetSteamDirectory();
+            return string.IsNullOrEmpty(steam) ? string.Empty : Path.Combine(steam, "userdata");
+        }
+
+        /// <summary>The first account's save folder (&lt;account&gt;/221680/remote) with profiles in it, or an empty string.</summary>
+        public static string FindSaveFolder(string accountsFolder)
+        {
+            if (string.IsNullOrEmpty(accountsFolder) || !Directory.Exists(accountsFolder))
+                return string.Empty;
+
+            try
+            {
+                return Directory.GetDirectories(accountsFolder)
+                    .Select(account => Path.Combine(account, "221680", "remote"))
+                    .FirstOrDefault(IsSavePath) ?? string.Empty;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// True when Steam is there but no account has a Rocksmith save yet: the game hasn't been run, or no profile
+        /// was made. There is nothing to point the player at then; the save turns up once the game makes one.
+        /// </summary>
+        public static bool NoSaveYet(string accountsFolder)
+        {
+            if (string.IsNullOrEmpty(accountsFolder))
+                return false;
+
+            string steamFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(accountsFolder));
+            bool steamFound = !string.IsNullOrEmpty(steamFolder) && Directory.Exists(steamFolder);
+            return steamFound && FindSaveFolder(accountsFolder).Length == 0;
+        }
+
+        /// <summary>
         /// Best-effort detection of the Rocksmith save (profile) folder: the cached value, then the Steam
         /// registry (each user's <c>userdata/&lt;id&gt;/221680/remote</c>), falling back to a userdata probe.
         /// Returns the found path or an empty string. Pure path detection — no prompting.

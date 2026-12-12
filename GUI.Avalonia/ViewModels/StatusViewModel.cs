@@ -191,13 +191,24 @@ internal sealed partial class StatusViewModel : ObservableObject
             return;
         }
 
+        ShowSaveFolder(picked);
+        StatusMessage = "Save folder updated.";
+    }
+
+    /// <summary>Switches to a save folder found without asking, such as the one the game made on its first run.</summary>
+    public void UseDetectedSaveFolder(string folder)
+    {
+        ShowSaveFolder(RSLocationResolver.UseSaveFolder(folder));
+        StatusMessage = "Save folder found.";
+    }
+
+    private void ShowSaveFolder(string folder)
+    {
         // Setting SavePath has the main window drop the old account's profiles and back up the new folder's
         // before profile edits unlock again. Available first: that backup is skipped while no save folder is available.
         SavePathAvailable = true;
-        SavePath = picked;
+        SavePath = folder;
         Constants.SaveBaseSettings();
-
-        StatusMessage = "Save folder updated.";
     }
 
     // Retry asks GitHub again instead of reusing the failed answer.
