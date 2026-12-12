@@ -54,6 +54,10 @@ namespace MemUtil {
 	}
 
 	namespace Detail {
+		// How a patch changes page protection: the documented API, a direct Windows syscall, or
+		// Wine's own stub entered past the bytes the game hooks.
+		enum class ProtectionPath { Documented, Syscall, WineStub };
+
 		constexpr bool CanReplacePreparedRecord(PatchResult result, bool hasOwnedGateway) noexcept {
 			return result == PatchResult::Original && !hasOwnedGateway;
 		}
@@ -348,7 +352,7 @@ namespace MemUtil {
 		// A refused Prepare or Append keeps Commit and Rollback from writing until Reset or Prepare.
 		bool preparationFailed_ = false;
 		bool operationAttempted_ = false;
-		bool useSyscallProtection_ = false;
+		Detail::ProtectionPath protectionPath_ = Detail::ProtectionPath::Documented;
 		bool threadExclusion_ = false;
 	};
 	bool PatchAdr(VersioningStruct<uintptr_t>& address, LPCVOID changeToMake, size_t len, bool addBaseHandle = false);

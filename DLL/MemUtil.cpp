@@ -623,7 +623,8 @@ void MemUtil::LogMemoryProtectionPolicy() {
 	}
 	LOG_INFO("(MEMORY) Detected host=" << policy.detected << "; HostOverride="
 		<< policy.overrideValue << "; path="
-		<< (policy.useWineApis ? "documented only" : "syscall first, documented on failure") << std::endl);
+		<< (policy.useWineApis ? "Wine stub tail, documented if the stub is unrecognised"
+			: "syscall first, documented on failure") << std::endl);
 }
 
 namespace {
@@ -889,6 +890,45 @@ namespace MemUtil {
 				call edx
 					ret 14h
 			}
+		}
+
+		// Wine's i386 stub is "mov eax, <number>; mov edx, <dispatcher>; call edx; ret 14h". The game
+		// replaces its first five bytes with a jump to a handler that refuses our protection changes,
+		// so this loads the number itself and enters the untouched rest of the stub.
+		static uintptr_t wineProtectStubTail = 0;
+
+		// No ret here: the stub's own "ret 14h" returns straight to our caller.
+		static __declspec(naked) NTSTATUS NTAPI WineSyscall_NtProtectVirtualMemory(HANDLE, PVOID*, PSIZE_T, ULONG, PULONG)
+		{
+			__asm {
+				mov eax, ssnProtect
+				jmp dword ptr[wineProtectStubTail]
+			}
+		}
+
+		static bool HasWineStubTail(uintptr_t function) {
+			// mov edx, imm32 at +5, then call edx at +10.
+			BYTE movEdx = 0;
+			std::array<BYTE, 2> callEdx{};
+			const bool read = MemUtil::TryRead(function + 5, movEdx) && MemUtil::TryRead(function + 10, callEdx);
+			return read && movEdx == 0xBA && callEdx[0] == 0xFF && callEdx[1] == 0xD2;
+		}
+
+		// Reads the syscall number from the live stub, or from ntdll on disk once the head is hooked.
+		static bool ResolveWineProtectStub() {
+			HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+			if (!ntdll) return false;
+			const uintptr_t function = reinterpret_cast<uintptr_t>(GetProcAddress(ntdll, "NtProtectVirtualMemory"));
+			if (!function || !HasWineStubTail(function))
+				return false;
+
+			const std::optional<uint32_t> number = GetSyscallNumber("NtProtectVirtualMemory");
+			if (!number)
+				return false;
+
+			ssnProtect = *number;
+			wineProtectStubTail = function + 5;
+			return true;
 		}
 
 		static __declspec(naked) NTSTATUS NTAPI Syscall_NtQueryVirtualMemory(HANDLE, PVOID, ULONG, PVOID, SIZE_T, PSIZE_T)
@@ -1329,16 +1369,24 @@ namespace MemUtil {
 			return FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<LPCVOID>(address), length) != FALSE;
 		}
 
+		NTSTATUS ProtectWithSyscall(Detail::ProtectionPath path, uintptr_t address, size_t length,
+			uint32_t protection) noexcept {
+			PVOID baseAddress = reinterpret_cast<PVOID>(address);
+			SIZE_T regionSize = length;
+			ULONG previous = 0;
+			if (path == Detail::ProtectionPath::WineStub)
+				return Detail::WineSyscall_NtProtectVirtualMemory(GetCurrentProcess(),
+					&baseAddress, &regionSize, protection, &previous);
+			return Detail::Syscall_NtProtectVirtualMemory(GetCurrentProcess(),
+				&baseAddress, &regionSize, protection, &previous);
+		}
+
 		bool ProtectPatchMemory(void* context, uintptr_t address, size_t length,
 			uint32_t protection) noexcept {
-			const bool useSyscall = *static_cast<const bool*>(context);
-			if (useSyscall) {
-				PVOID baseAddress = reinterpret_cast<PVOID>(address);
-				SIZE_T regionSize = length;
-				ULONG previous = 0;
-				return NT_SUCCESS(Detail::Syscall_NtProtectVirtualMemory(GetCurrentProcess(),
-					&baseAddress, &regionSize, protection, &previous));
-			}
+			const Detail::ProtectionPath path = *static_cast<const Detail::ProtectionPath*>(context);
+			if (path != Detail::ProtectionPath::Documented)
+				return NT_SUCCESS(ProtectWithSyscall(path, address, length, protection));
+
 			DWORD previous = 0;
 			return VirtualProtect(reinterpret_cast<LPVOID>(address), length, protection, &previous) != FALSE;
 		}
@@ -1347,10 +1395,12 @@ namespace MemUtil {
 			return { context, ReadPatchMemory, WritePatchMemory, ProtectPatchMemory, FlushPatchMemory };
 		}
 
-		bool ResolveProtectionDispatch(bool& useSyscall) {
-			useSyscall = false;
-			if (MemoryHostPolicy().useWineApis)
-				return true;
+		Detail::ProtectionPath ResolveProtectionPath() {
+			if (MemoryHostPolicy().useWineApis) {
+				static const bool wineStub = Detail::ResolveWineProtectStub();
+				return wineStub ? Detail::ProtectionPath::WineStub : Detail::ProtectionPath::Documented;
+			}
+
 			static const bool resolved = [] {
 				const std::optional<uint32_t> number = Detail::GetSyscallNumber("NtProtectVirtualMemory");
 				if (!number)
@@ -1358,8 +1408,21 @@ namespace MemUtil {
 				Detail::ssnProtect = *number;
 				return true;
 			}();
-			useSyscall = resolved;
-			return true;
+			return resolved ? Detail::ProtectionPath::Syscall : Detail::ProtectionPath::Documented;
+		}
+
+		// The game's hook on Wine's NtProtectVirtualMemory sits under VirtualProtect too, so on Wine a
+		// gateway goes through the stub tail like a patch site. Windows keeps VirtualProtect here.
+		DWORD ProtectGateway(unsigned char* gateway, size_t length) {
+			const uintptr_t address = reinterpret_cast<uintptr_t>(gateway);
+			if (ResolveProtectionPath() == Detail::ProtectionPath::WineStub) {
+				const NTSTATUS status = ProtectWithSyscall(Detail::ProtectionPath::WineStub, address, length,
+					PAGE_EXECUTE_READ);
+				return NT_SUCCESS(status) ? ERROR_SUCCESS : ERROR_ACCESS_DENIED;
+			}
+
+			DWORD previous = 0;
+			return VirtualProtect(gateway, length, PAGE_EXECUTE_READ, &previous) ? ERROR_SUCCESS : GetLastError();
 		}
 
 		// Builds the native entry for a JMP over [source, source + span). With exactLength the span is
@@ -1443,10 +1506,10 @@ namespace MemUtil {
 				- (reinterpret_cast<uintptr_t>(allocated) + spanLength + 5));
 			memcpy(allocated + spanLength + 1, &backRelative, sizeof(backRelative));
 			gatewayLength = gatewayCapacity;
-			DWORD previousProtection = 0;
-			if (!VirtualProtect(allocated, gatewayLength, PAGE_EXECUTE_READ, &previousProtection)
-				|| !FlushInstructionCache(GetCurrentProcess(), allocated, gatewayLength)) {
+			error = ProtectGateway(allocated, gatewayLength);
+			if (error == ERROR_SUCCESS && !FlushInstructionCache(GetCurrentProcess(), allocated, gatewayLength))
 				error = GetLastError();
+			if (error != ERROR_SUCCESS) {
 				VirtualFree(allocated, 0, MEM_RELEASE);
 				return false;
 			}
@@ -1486,7 +1549,7 @@ namespace MemUtil {
 		prepared_ = false;
 		preparationFailed_ = false;
 		operationAttempted_ = false;
-		useSyscallProtection_ = false;
+		protectionPath_ = Detail::ProtectionPath::Documented;
 	}
 
 	bool PreparedPatchSet::Prepare(std::span<const PreparedPatchRequest> requests) {
@@ -1522,7 +1585,7 @@ namespace MemUtil {
 			preparationFailed_ = true;
 			return false;
 		}
-		ResolveProtectionDispatch(useSyscallProtection_);
+		protectionPath_ = ResolveProtectionPath();
 
 		Site site{};
 		auto fail = [&](Failure failure, uintptr_t address, DWORD error = ERROR_SUCCESS) {
@@ -1687,7 +1750,7 @@ namespace MemUtil {
 		auto transaction = [&]() noexcept {
 			outcome_ = Detail::RunPatchTransaction(
 				std::span<Detail::PatchTransactionSite>(transactionSites.data(), sites_.size()), regions_,
-				TransactionOperations(&useSyscallProtection_), rollback, PAGE_EXECUTE_READWRITE,
+				TransactionOperations(&protectionPath_), rollback, PAGE_EXECUTE_READWRITE,
 				&failureAddress_);
 			transactionError = GetLastError();
 			return true;

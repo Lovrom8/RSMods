@@ -52,6 +52,8 @@ namespace {
 	const char* g_override = "auto";
 	const char* g_savedHost = "";
 	bool g_unresolveSyscalls = false;
+	// Stands in for ntdll's NtProtectVirtualMemory when set.
+	BYTE* g_protectStub = nullptr;
 	void __cdecl TestHostVersion(const char** name, const char** release) {
 		*name = g_hostName;
 		*release = "test";
@@ -132,6 +134,8 @@ namespace {
 		if (g_unresolveSyscalls
 			&& (strcmp(name, "NtProtectVirtualMemory") == 0 || strcmp(name, "NtQueryVirtualMemory") == 0))
 			return nullptr;
+		if (g_protectStub && strcmp(name, "NtProtectVirtualMemory") == 0)
+			return reinterpret_cast<FARPROC>(g_protectStub);
 		if (strcmp(name, "wine_get_host_version") == 0 && strcmp(name, g_wineExport) == 0)
 			return reinterpret_cast<FARPROC>(&TestHostVersion);
 		if (strncmp(name, "wine_", 5) == 0)
@@ -252,6 +256,106 @@ extern "C" int __cdecl RunRealProtectionCases() {
 	return 1;
 }
 
+namespace {
+	unsigned int g_wineDispatcherCalls = 0;
+	unsigned int g_refusedProtectCalls = 0;
+	uintptr_t g_realDispatcher = 0;
+
+	// The game's handler on the stub head: refuses every request.
+	__declspec(naked) NTSTATUS NTAPI RefuseProtection(HANDLE, PVOID*, PSIZE_T, ULONG, PULONG) {
+		__asm {
+			inc dword ptr[g_refusedProtectCalls]
+			mov eax, 0C0000022h
+			ret 14h
+		}
+	}
+
+	// Counts the call, then enters the real WoW64 dispatcher the stub tail would have called.
+	__declspec(naked) void CountingDispatcher() {
+		__asm {
+			inc dword ptr[g_wineDispatcherCalls]
+			jmp dword ptr[g_realDispatcher]
+		}
+	}
+
+	// An executable copy of ntdll's NtProtectVirtualMemory. WoW64's stub has Wine's i386 layout:
+	// mov eax, <number>; mov edx, <dispatcher>; call edx; ret 14h.
+	BYTE* CopyProtectStub() {
+		const auto* real = reinterpret_cast<const BYTE*>(
+			GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtProtectVirtualMemory"));
+		const unsigned char tail[] = { 0xFF, 0xD2, 0xC2, 0x14, 0x00 };
+		const bool wineLayout = real && real[0] == 0xB8 && real[5] == 0xBA
+			&& memcmp(real + 10, tail, sizeof(tail)) == 0;
+		assert(wineLayout && "these cases need 64-bit Windows 10 or later");
+		memcpy(&g_realDispatcher, real + 6, sizeof(g_realDispatcher));
+
+		auto* stub = static_cast<BYTE*>(VirtualAlloc(nullptr, 4096,
+			MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+		assert(stub);
+		memcpy(stub, real, 15);
+		return stub;
+	}
+
+	// The head jumps to a refusing handler, as the game leaves it on Wine; the tail counts its calls.
+	BYTE* MakeHookedWineStub() {
+		BYTE* stub = CopyProtectStub();
+		const uint32_t toHandler = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&RefuseProtection)
+			- (reinterpret_cast<uintptr_t>(stub) + 5));
+		stub[0] = 0xE9;
+		memcpy(stub + 1, &toHandler, sizeof(toHandler));
+
+		const uintptr_t dispatcher = reinterpret_cast<uintptr_t>(&CountingDispatcher);
+		memcpy(stub + 6, &dispatcher, sizeof(dispatcher));
+		return stub;
+	}
+
+	// A stub whose tail is not Wine's, so a Wine host keeps the documented path.
+	BYTE* MakeUnrecognisedStub() {
+		BYTE* stub = CopyProtectStub();
+		stub[5] = 0x90;
+		return stub;
+	}
+}
+
+extern "C" int __cdecl RunWineStubProtectionCases() {
+	auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
+		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+	assert(page);
+	const unsigned char original = 0x31;
+	const unsigned char replacement = 0x72;
+
+	page[0] = original;
+	assert(MemUtil::WritePatch(page, &replacement, 1) == MemUtil::PatchResult::Installed);
+	assert(page[0] == replacement && ProtectionAt(page) == PAGE_READWRITE);
+
+	page[32] = original;
+	MemUtil::PreparedPatchRequest request{};
+	request.address = page + 32;
+	request.kind = MemUtil::PreparedPatchKind::Bytes;
+	request.replacementBytes = std::span<const unsigned char>(&replacement, 1);
+	MemUtil::PreparedPatchSet prepared;
+	assert(prepared.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+	assert(prepared.Commit() == MemUtil::PatchResult::Installed);
+	assert(page[32] == replacement && ProtectionAt(page + 32) == PAGE_READWRITE);
+	assert(VirtualFree(page, 0, MEM_RELEASE));
+
+	// A hook's gateway is made executable through the stub tail as well.
+	auto* code = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
+		MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+	assert(code);
+	const unsigned char prologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0xC3 };
+	memcpy(code, prologue, sizeof(prologue));
+	MemUtil::PatchResult result = MemUtil::PatchResult::Original;
+	PBYTE gateway = MemUtil::TrampHook(code, reinterpret_cast<PBYTE>(&Replacement), 5, &result);
+	assert(gateway && result == MemUtil::PatchResult::Installed);
+	assert(ProtectionAt(gateway) == PAGE_EXECUTE_READ);
+	assert(VirtualFree(code, 0, MEM_RELEASE));
+	return 1;
+}
+
+using ProtectionCase = int(__cdecl*)();
+ProtectionCase g_protectionCase = RunRealProtectionCases;
+
 extern "C" __declspec(naked) int __cdecl CheckProtectionAbi() {
 	__asm {
 		push ebp
@@ -266,7 +370,7 @@ extern "C" __declspec(naked) int __cdecl CheckProtectionAbi() {
 		mov esi, 2468ACE0h
 		mov edi, 0BADF00Dh
 	check_again:
-		call RunRealProtectionCases
+		call dword ptr [g_protectionCase]
 		cmp esp, dword ptr [ebp - 20]
 		jne check_failed
 		test eax, eax
@@ -826,6 +930,15 @@ int main(int argc, char** argv) {
 	const DWORD shortCodeRva = 0x11FE;
 	memcpy(truncatedCodePe.data() + 0x22E, &shortCodeRva, sizeof(shortCodeRva));
 	assert(!MemUtil::Detail::ExtractSyscallFromPE(truncatedCodePe, "NtProtectVirtualMemory"));
+	if (argc == 2 && strcmp(argv[1], "hooked_wine_stub") == 0) {
+		g_protectStub = MakeHookedWineStub();
+		assert(MemUtil::IsRunningOnWine() && MemoryHostPolicy().useWineApis);
+		g_protectionCase = RunWineStubProtectionCases;
+		assert(CheckProtectionAbi());
+		assert(g_wineDispatcherCalls > 0 && g_refusedProtectCalls == 0 && g_protectCalls == 0);
+		puts("Hooked Wine stub tail ABI PASS");
+		return 0;
+	}
 	if (argc > 1) {
 		g_wineExport = argv[1];
 		if (argc > 2) g_override = argv[2];
@@ -871,6 +984,8 @@ int main(int argc, char** argv) {
 		puts("Detection PASS");
 		return 0;
 	}
+	// The Wine-host cases below count VirtualProtect calls, so they run without a Wine stub tail.
+	g_protectStub = MakeUnrecognisedStub();
 	TestInputGainAbi();
 	assert(MemUtil::IsRunningOnWine());
 	MemUtil::LogMemoryProtectionPolicy();
