@@ -75,14 +75,17 @@
                     <StackPanel Spacing="10">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <Image Width="40" Height="40" Source="avares://RSMods/Assets/rsmods-logo.png" />
-                            <TextBlock VerticalAlignment="Center" FontSize="26" FontWeight="Bold" LetterSpacing="-0.6" Text="RSMods" />
+                            <TextBlock VerticalAlignment="Center" FontSize="26" FontWeight="Bold" LetterSpacing="-0.6">
+                                <Run Text="RS" /><Run Foreground="{DynamicResource AccentTextBrush}" Text="Mods" />
+                            </TextBlock>
                         </StackPanel>
                         <TextBlock Classes="muted" FontSize="15" Text="The Rocksmith mods nobody asked for." />
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                             <Button Classes="community discord" Command="{Binding OpenLinkCommand}" CommandParameter="https://rocksmith.rocks/discord"
                                     AutomationProperties.Name="Open the Rocksmith Discord RSMods channel" ToolTip.Tip="Rocksmith Discord, #rsmods">
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Width="18" Height="18" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}"
+                                    <!-- The two logos are sized to carry the same weight, and each is nudged to centre on the label's capitals. -->
+                                    <Path Width="18" Height="18" Margin="0,2,0,0" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}"
                                           Data="M19.7 5.2a18 18 0 0 0-4.5-1.4l-.6 1.2a17 17 0 0 0-5.2 0l-.6-1.2a18 18 0 0 0-4.5 1.4C1.5 9.3.8 13.3 1.2 17.2a18 18 0 0 0 5.6 2.9l1.2-2a10 10 0 0 1-1.8-.9l.5-.4a13 13 0 0 0 10.6 0l.5.4a10 10 0 0 1-1.8.9l1.2 2a18 18 0 0 0 5.6-2.9c.4-4.5-.8-8.4-3.1-12ZM8.5 14.6c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm7 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z" />
                                     <TextBlock VerticalAlignment="Center" Text="Discord" />
                                 </StackPanel>
@@ -90,7 +93,7 @@
                             <Button Grid.Column="1" Classes="community github" Command="{Binding OpenLinkCommand}" CommandParameter="https://github.com/Lovrom8/RSMods"
                                     AutomationProperties.Name="Open RSMods on GitHub" ToolTip.Tip="RSMods on GitHub">
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Width="18" Height="18" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}"
+                                    <Path Width="15" Height="15" Margin="0,0,0,3" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}"
                                           Data="M12 .8a11.2 11.2 0 0 0-3.5 21.8c.6.1.8-.2.8-.5v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.3-1.3-1.6-1.3-1.6-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.4-1.3-5.4-5.6 0-1.2.4-2.2 1.2-3-.1-.3-.5-1.5.1-3 0 0 1-.3 3.1 1.2a10.6 10.6 0 0 1 5.6 0C16.8 5 17.8 5.3 17.8 5.3c.6 1.5.2 2.7.1 3 .8.8 1.2 1.8 1.2 3 0 4.3-2.8 5.3-5.4 5.6.4.4.8 1.1.8 2.2v3c0 .3.2.6.8.5A11.2 11.2 0 0 0 12 .8Z" />
                                     <TextBlock VerticalAlignment="Center" Text="GitHub" />
                                 </StackPanel>
