@@ -50,6 +50,26 @@ namespace RSMods
         /// <inheritdoc cref="IniManager.Save"/>
         public static bool Save() => _ini.Save();
 
+        /// <summary>
+        /// Resets every mod setting to its default: RSMods.ini is replaced whole by a file with only the defaults.
+        /// Throws when it can't be saved; the old file is then left as it was, and is read back.
+        /// </summary>
+        public static void ResetToDefaults(IManifestService manifest)
+        {
+            _ini.Clear();
+            SeedDefaults(manifest);
+
+            try
+            {
+                _ini.Save();
+            }
+            catch
+            {
+                _ini.Load();
+                throw;
+            }
+        }
+
         public static List<string> SongListTitles { get; } = [];
 
         public static List<string> RefreshSongListTitles(int songListCount)
@@ -74,17 +94,7 @@ namespace RSMods
 
         private static void SeedDefaultsAndSave(IManifestService manifest)
         {
-            for (int i = 1; i <= 20; i++) GetSongListTitle(i);
-
-            foreach (Type nestedClass in typeof(RsModsSettings).GetNestedTypes(BindingFlags.Public | BindingFlags.Static))
-            {
-                foreach (PropertyInfo prop in nestedClass.GetProperties(BindingFlags.Public | BindingFlags.Static))
-                {
-                    prop.GetValue(null); // Triggers the 'get' and saves the default
-                }
-            }
-
-            SeedManifestDefaults(_ini, manifest);
+            SeedDefaults(manifest);
 
             // Rewriting a file that already had every default would only change its date on every launch.
             if (!_ini.FileOutOfDate)
@@ -100,6 +110,21 @@ namespace RSMods
             {
                 Debug.WriteLine($"Failed to save INI file: {ex.Message}");
             }
+        }
+
+        private static void SeedDefaults(IManifestService manifest)
+        {
+            for (int i = 1; i <= 20; i++) GetSongListTitle(i);
+
+            foreach (Type nestedClass in typeof(RsModsSettings).GetNestedTypes(BindingFlags.Public | BindingFlags.Static))
+            {
+                foreach (PropertyInfo prop in nestedClass.GetProperties(BindingFlags.Public | BindingFlags.Static))
+                {
+                    prop.GetValue(null); // Triggers the 'get' and saves the default
+                }
+            }
+
+            SeedManifestDefaults(_ini, manifest);
         }
 
         /// <summary>

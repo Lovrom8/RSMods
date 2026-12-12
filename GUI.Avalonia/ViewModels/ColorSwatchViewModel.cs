@@ -27,8 +27,14 @@ internal sealed partial class ColorSwatchViewModel(string label) : ObservableObj
     /// <summary>Re-baselines after a successful save so later saves only write further edits.</summary>
     public void Commit() => _originalHex = Hex;
 
+    /// <summary>An empty value is a choice here, the game's own color, rather than an unfinished one.</summary>
+    public bool AllowsBlank { get; init; }
+
     /// <summary>True for a complete color, so a half-typed value is held back until it's finished.</summary>
     public bool IsValid => Canonical(Hex) is { Length: 6 } hex && hex.All(Uri.IsHexDigit);
+
+    /// <summary>True when the value can be written: a complete color, or a blank where blank means the default.</summary>
+    public bool IsSavable => IsValid || (AllowsBlank && Canonical(Hex).Length == 0);
 
     /// <summary>True when the current value differs from the loaded/last-saved value (ignoring case and a leading #).</summary>
     public bool Changed => !string.Equals(Canonical(Hex), Canonical(_originalHex), StringComparison.OrdinalIgnoreCase);

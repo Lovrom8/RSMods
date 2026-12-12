@@ -1,12 +1,16 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RSMods.Core;
 using RSMods.Core.Settings;
+using RSMods.Data;
 using RSMods.Services;
 
 namespace RSMods.ViewModels;
@@ -20,17 +24,51 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
 {
     private const string OwnPagesTitle = "Set up on their own page";
 
+    private const string LoaderTitle = "Turn off all mods";
+    private const string ResetTitle = "Reset all settings";
+
     private readonly ModCardSource _source;
     private readonly INavigationService _navigation;
+    private readonly IDialogService _dialogs;
+    private readonly SettingsService _settings;
+    private readonly AutoSaveService _autoSave;
+    private readonly IManifestService _manifest;
     private List<ModCardViewModel> _cards = [];
     private ModSwitchGroup? _sceneCleanup;
     private IReadOnlySet<string>? _enabledSnapshot;
+    private bool _showingLoaderState;
 
-    public ModsPageViewModel(ModCardSource source, INavigationService navigation)
+    public ModsPageViewModel(ModCardSource source, INavigationService navigation, IDialogService dialogs,
+        SettingsService settings, AutoSaveService autoSave, IManifestService manifest)
     {
         _source = source;
         _navigation = navigation;
+        _dialogs = dialogs;
+        _settings = settings;
+        _autoSave = autoSave;
+        _manifest = manifest;
     }
+
+    /// <summary>Raised once RSMods.ini holds only the defaults, so every screen can reread it.</summary>
+    public event EventHandler? SettingsReset;
+
+    /// <summary>The game loads RSMods: xinput1_3.dll is in the game folder rather than renamed to .off.</summary>
+    [ObservableProperty]
+    private bool _modsLoaded;
+
+    /// <summary>Why the switch can't be used, or empty: no RSMods DLL in the game folder, or another program's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModLoaderNote), nameof(CanSwitchModLoader))]
+    private string _modLoaderNote = string.Empty;
+
+    /// <summary>A rename is under way; the switch waits for it, so a second flip can't race the first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSwitchModLoader))]
+    private bool _isSwitchingLoader;
+
+    public bool HasModLoaderNote => ModLoaderNote.Length > 0;
+
+    public bool CanSwitchModLoader => !HasModLoaderNote && !IsSwitchingLoader;
 
     public ObservableCollection<ModSectionViewModel> Sections { get; } = [];
 
@@ -80,6 +118,102 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
 
         UpdateSummary();
         Rebuild();
+        ShowLoaderState(ModLoaderSwitch.State(Constants.RSFolder));
+    }
+
+    private void ShowLoaderState(ModLoaderState state)
+    {
+        _showingLoaderState = true;
+        try
+        {
+            ModsLoaded = state == ModLoaderState.On;
+            ModLoaderNote = state switch
+            {
+                ModLoaderState.Missing => "xinput1_3.dll isn't in the Rocksmith folder. Reinstall RSMods to load the mods.",
+                ModLoaderState.OtherProgram => "The xinput1_3.dll in the Rocksmith folder belongs to another program, so it's left alone. Reinstall RSMods to use the mods.",
+                _ => string.Empty,
+            };
+        }
+        finally
+        {
+            _showingLoaderState = false;
+        }
+    }
+
+    partial void OnModsLoadedChanged(bool value)
+    {
+        if (!_showingLoaderState && !IsSwitchingLoader)
+            _ = SwitchModLoaderAsync(value);
+    }
+
+    // The switch shows what's on disk afterwards, so a rename that failed flips it back.
+    private async Task SwitchModLoaderAsync(bool on)
+    {
+        string folder = Constants.RSFolder;
+        IsSwitchingLoader = true;
+        string? error;
+        try
+        {
+            error = await Task.Run(() => SwitchModLoader(folder, on));
+        }
+        finally
+        {
+            ShowLoaderState(await Task.Run(() => ModLoaderSwitch.State(folder)));
+            IsSwitchingLoader = false;
+        }
+
+        if (error is not null)
+            await _dialogs.ShowErrorAsync(error, LoaderTitle);
+    }
+
+    // Null when the switch went through, else why it didn't.
+    private static string? SwitchModLoader(string folder, bool on)
+    {
+        if (ModLoaderSwitch.GameIsRunning())
+            return "Close Rocksmith 2014 first. The game has RSMods loaded while it runs.";
+
+        try
+        {
+            ModLoaderSwitch.Set(folder, on);
+            return null;
+        }
+        catch (ModLoaderSwitchException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>Puts every RSMods setting back to its default after asking.</summary>
+    [RelayCommand]
+    private async Task ResetAllSettingsAsync()
+    {
+        bool confirmed = await _dialogs.ShowConfirmAsync(
+            "Reset every mod setting, key bind, color and RSMods option to its default?\n\n" +
+            "RSMods.ini is replaced by a file with only the defaults. This can't be undone.",
+            ResetTitle);
+        if (!confirmed)
+            return;
+
+        // A change still waiting to save would write its old value back over the defaults.
+        if (!await _autoSave.FlushAllAsync())
+        {
+            await _dialogs.ShowErrorAsync("RSMods couldn't save a pending change, so nothing was reset.", ResetTitle);
+            return;
+        }
+
+        try
+        {
+            await _settings.ResetToDefaultsAsync(_manifest);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await _dialogs.ShowErrorAsync(
+                $"RSMods.ini couldn't be reset. Close anything that has it open, such as an editor, and try again.\n{ex.Message}",
+                ResetTitle);
+            return;
+        }
+
+        SettingsReset?.Invoke(this, EventArgs.Empty);
     }
 
     public Task<bool> CaptureKeybindAsync(KeybindRowViewModel row, string frameworkKeyName, KeyCapturePhase phase) =>

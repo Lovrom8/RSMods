@@ -89,6 +89,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The installer's check of whose xinput1_3.dll is in the game folder; the mod switch leaves another program's alone. -->
+    <Compile Include="..\Installer.Core\ExistingNativeMod.cs" Link="Rocksmith\ExistingNativeMod.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Resources\vsync-off.msdelta" LogicalName="RSMods.Core.Resources.VSyncOff.delta" />
     <!-- The stock voice-line pack restored by Soundpacks.Reset(). Core owns the packaged defaults. -->
     <EmbeddedResource Include="Resources\original.rs_soundpack" />

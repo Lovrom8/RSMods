@@ -179,6 +179,15 @@
                                 IsEnabled="{Binding CanEditHighwayColors}"
                                 ItemsSource="{Binding HighwaySwatches}"
                                 ItemTemplate="{StaticResource SingleRow}" />
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding CanEditHighwayColors}">
+                                <TextBlock Classes="hint" VerticalAlignment="Center" TextWrapping="Wrap" Text="A blank color is the game's own." />
+                                <Button
+                                    Grid.Column="1"
+                                    AutomationProperties.Name="Reset highway colors to the game's own"
+                                    Command="{Binding ResetHighwayColorsCommand}"
+                                    Content="Reset" />
+                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>

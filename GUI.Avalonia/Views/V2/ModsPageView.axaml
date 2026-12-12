@@ -72,6 +72,25 @@
                     Text="{Binding Query}" />
             </Grid>
 
+            <!-- Every mod at once: the game loads RSMods as xinput1_3.dll, and starts without it while it's renamed. -->
+            <Border Classes="modgroup">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="4,0,4,0">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="cardtitle" Text="RSMods loads in the game" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="Switch off to turn off all mods at once: the game starts without RSMods, and your settings are kept. Close the game first." />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasModLoaderNote}" Text="{Binding ModLoaderNote}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        Classes="v2"
+                        VerticalAlignment="Top"
+                        AutomationProperties.Name="RSMods loads in the game"
+                        IsEnabled="{Binding CanSwitchModLoader}"
+                        IsChecked="{Binding ModsLoaded}" />
+                </Grid>
+            </Border>
+
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="Sort" />
                 <Button Classes="sort" Classes.picked="{Binding IsSortedByCategory}" Content="By category" Command="{Binding SortByCategoryCommand}" />
@@ -102,6 +121,20 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,12,0,0">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="fieldlabel" Text="Reset all settings" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Puts every mod setting, key bind, color and RSMods option back to its default." />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Reset all settings to their defaults"
+                    Command="{Binding ResetAllSettingsCommand}"
+                    Content="Reset…" />
+            </Grid>
         </StackPanel>
         </v2:PageColumn>
     </ScrollViewer>

@@ -36,10 +36,11 @@ internal sealed partial class ColorsViewModel : ObservableObject
     public ColorPairRow[] StringColorRows { get; }
     public ColorPairRow[] NoteColorRows { get; }
 
-    public ColorSwatchViewModel HighwayNumbered { get; } = new("Numbered frets");
-    public ColorSwatchViewModel HighwayUnNumbered { get; } = new("Un-numbered frets");
-    public ColorSwatchViewModel HighwayGutter { get; } = new("Noteway sides");
-    public ColorSwatchViewModel HighwayFretNumbers { get; } = new("Fret numbers");
+    // A blank highway color is the game's own, which is how Reset leaves them.
+    public ColorSwatchViewModel HighwayNumbered { get; } = new("Numbered frets") { AllowsBlank = true };
+    public ColorSwatchViewModel HighwayUnNumbered { get; } = new("Un-numbered frets") { AllowsBlank = true };
+    public ColorSwatchViewModel HighwayGutter { get; } = new("Noteway sides") { AllowsBlank = true };
+    public ColorSwatchViewModel HighwayFretNumbers { get; } = new("Fret numbers") { AllowsBlank = true };
     public ColorSwatchViewModel[] HighwaySwatches { get; }
 
     // --- String colors ---
@@ -200,7 +201,7 @@ internal sealed partial class ColorsViewModel : ObservableObject
 
     private static void Write(ColorSwatchViewModel swatch, Action<string> store)
     {
-        if (!swatch.Changed || !swatch.IsValid)
+        if (!swatch.Changed || !swatch.IsSavable)
             return;
 
         store(Normalize(swatch.Hex));
@@ -212,8 +213,16 @@ internal sealed partial class ColorsViewModel : ObservableObject
         if (_loading)
             return;
 
-        if (e.PropertyName == nameof(ColorSwatchViewModel.Hex) && sender is ColorSwatchViewModel { IsValid: true })
+        if (e.PropertyName == nameof(ColorSwatchViewModel.Hex) && sender is ColorSwatchViewModel { IsSavable: true })
             _saver.Request();
+    }
+
+    /// <summary>Clears the four highway colors, so the game draws its own.</summary>
+    [RelayCommand]
+    private void ResetHighwayColors()
+    {
+        foreach (ColorSwatchViewModel swatch in HighwaySwatches)
+            swatch.Hex = string.Empty;
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)

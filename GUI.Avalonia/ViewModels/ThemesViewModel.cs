@@ -91,6 +91,13 @@ internal sealed partial class ThemesViewModel : ObservableObject
         return Task.CompletedTask;
     }
 
+    /// <summary>Rereads the store after it changed underneath the page; the rest of the page reloads when it's next shown.</summary>
+    public void Reload()
+    {
+        _initialized = false;
+        LoadAnimatedBackground();
+    }
+
     /// <summary>Reads the background switch alone; the window needs it at startup, before this page is first shown.</summary>
     public void LoadAnimatedBackground()
     {

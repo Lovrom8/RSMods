@@ -112,6 +112,14 @@ internal sealed partial class LibraryPageViewModel : ObservableObject, IKeybindO
         }
     }
 
+    /// <summary>Rereads the backup count after RSMods.ini changed underneath the page.</summary>
+    public void ReloadBackupCount()
+    {
+        _numberOfBackups = Clamp(RsModsSettings.GUISettings.NumberOfBackups);
+        OnPropertyChanged(nameof(NumberOfBackups));
+        OnPropertyChanged(nameof(KeepEveryBackup));
+    }
+
     private async Task SaveBackupCountAsync()
     {
         RsModsSettings.GUISettings.NumberOfBackups = _numberOfBackups;

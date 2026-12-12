@@ -1,3 +1,4 @@
+using RSMods.Core.Settings;
 using RSMods.Util;
 
 namespace RSMods.Services;
@@ -19,6 +20,13 @@ internal sealed class SettingsService
         // Only when a value changed: the game rereads the whole INI on every "update all".
         if (RsModsSettings.Save())
             WinMsgUtil.SendMsgToRS("update all");
+    });
+
+    /// <summary>Replaces RSMods.ini with the defaults, and has the game reread it.</summary>
+    public Task ResetToDefaultsAsync(IManifestService manifest) => Task.Run(() =>
+    {
+        RsModsSettings.ResetToDefaults(manifest);
+        WinMsgUtil.SendMsgToRS("update all");
     });
 
     /// <summary>Rereads RSMods.ini after another program wrote it, and has the game reread it too.</summary>

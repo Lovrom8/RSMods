@@ -144,6 +144,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             app.ActualThemeVariantChanged += (_, _) => OnPropertyChanged(nameof(IsLightTheme));
 
         _navigation.RegisterHandler(HandleNavigationAsync);
+        _mods.SettingsReset += (_, _) => ReloadSettings();
         _status.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StatusViewModel.SavePathAvailable))
@@ -151,6 +152,20 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             else if (e.PropertyName == nameof(StatusViewModel.SavePath) && SectionsEnabled)
                 OnSaveFolderChanged();
         };
+    }
+
+    /// <summary>
+    /// Rereads RSMods.ini on every screen that holds its values, after it was reset to the defaults. Custom Colors
+    /// rereads it each time it's shown.
+    /// </summary>
+    private void ReloadSettings()
+    {
+        _modSettings.Load();
+        _library.ReloadBackupCount();
+        _profiles.ReloadSongListTitles();
+
+        _theme.ApplyFromSettings();
+        _themes.Reload();
     }
 
     /// <summary>

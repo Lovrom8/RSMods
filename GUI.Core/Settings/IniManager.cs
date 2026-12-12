@@ -117,6 +117,20 @@ namespace RSMods
             }
         }
 
+        /// <summary>
+        /// Empties memory as if the file were blank. The file itself is untouched until the next <see cref="Save"/>,
+        /// which replaces it whole, so a save that fails leaves the old file as it was.
+        /// </summary>
+        public void Clear()
+        {
+            lock (_gate)
+            {
+                LoadLocked(null);
+                _loadError = null;
+                MarkChanged();
+            }
+        }
+
         // Null when there's no file.
         private string ReadWithRetry()
         {
