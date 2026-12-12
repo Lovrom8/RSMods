@@ -86,6 +86,10 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     [ObservableProperty]
     private bool _hasResults = true;
 
+    /// <summary>The page is split into categories, so it gets a row of links to them.</summary>
+    [ObservableProperty]
+    private bool _hasJumpLinks;
+
     /// <summary>"12 enabled", with the mods switched on that still need a key.</summary>
     [ObservableProperty]
     private string _summary = string.Empty;
@@ -240,6 +244,12 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     private void Rebuild()
     {
         Sections.Clear();
+        AddSections();
+        HasJumpLinks = Sections.Count > 1;
+    }
+
+    private void AddSections()
+    {
         string query = Query.Trim();
         List<ModCardViewModel> matches = _cards.Where(c => c.Card.Matches(query)).ToList();
         HasResults = matches.Count > 0;
