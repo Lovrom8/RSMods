@@ -36,7 +36,12 @@ jobs:
       - name: Build native DLL
         run: msbuild DLL/DLL.vcxproj /t:Build /p:Configuration=Release /p:Platform=Win32 "/p:SolutionDir=${{ github.workspace }}\" /v:minimal /nologo
 
+      # The DLL imports d3dx9_43.dll, which hosted runners lack; without it rundll32 waits on a load-error dialog.
+      - name: Install the DirectX 9 runtime
+        run: choco install directx -y --no-progress
+
       - name: Dump the manifest
+        timeout-minutes: 5
         run: |
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/manifest" | Out-Null
           ./DLL/Framework/Tests/BuildAndRun.ps1 -DumpManifest -ManifestPath "$env:RUNNER_TEMP/manifest/mods.manifest.json"
@@ -61,4 +66,5 @@ jobs:
 
       - name: Verify manifest currency
         if: ${{ !cancelled() }}
+        timeout-minutes: 5
         run: ./DLL/Framework/Tests/BuildAndRun.ps1 -VerifyManifest
