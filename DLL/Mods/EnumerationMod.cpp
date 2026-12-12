@@ -6,6 +6,7 @@
 
 namespace {
 	constexpr auto kGameLoadedWait = std::chrono::seconds{ 5 };
+	constexpr auto kFollowUpPollPeriod = EnumerationWatchPolicy::kFollowUpPollPeriod;
 	constexpr DWORD kDlcChangeFilter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME
 		| FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE;
 	constexpr uintptr_t kSeptember2022SongListTickSlot = 0x011B7308;
@@ -22,6 +23,9 @@ namespace {
 	using SongListTickFn = int(__fastcall*)(void*, void*);
 	std::atomic<bool> g_songListRefreshPending = false;
 	std::atomic<bool> g_clearFailedKeysPending = false;
+	std::mutex g_followUpMutex;
+	std::vector<std::string> g_followUpPaths;
+	HANDLE g_followUpWakeEvent = nullptr;
 	SongListTickFn g_originalSongListTick = nullptr;
 	MemUtil::PreparedPatchSet g_songListRefreshPatch;
 	bool g_songListRefreshInstallAttempted = false;
@@ -94,6 +98,84 @@ namespace {
 	};
 
 	using UniqueHandle = std::unique_ptr<void, HandleCloser>;
+
+	struct FollowUpWakeRegistration {
+		HANDLE handle;
+		~FollowUpWakeRegistration() {
+			std::lock_guard lock(g_followUpMutex);
+			if (g_followUpWakeEvent == handle)
+				g_followUpWakeEvent = nullptr;
+		}
+	};
+
+	bool SameFileVersion(const WIN32_FILE_ATTRIBUTE_DATA& attributes, const BY_HANDLE_FILE_INFORMATION& file) {
+		const auto attributeSize = (static_cast<unsigned long long>(attributes.nFileSizeHigh) << 32) | attributes.nFileSizeLow;
+		const auto fileSize = (static_cast<unsigned long long>(file.nFileSizeHigh) << 32) | file.nFileSizeLow;
+		const auto attributeTime = (static_cast<unsigned long long>(attributes.ftLastWriteTime.dwHighDateTime) << 32)
+			| attributes.ftLastWriteTime.dwLowDateTime;
+		const auto fileTime = (static_cast<unsigned long long>(file.ftLastWriteTime.dwHighDateTime) << 32)
+			| file.ftLastWriteTime.dwLowDateTime;
+		return attributeSize == fileSize && attributeTime == fileTime;
+	}
+
+	bool FollowUpPathIsReady(const std::string& path) {
+		wchar_t wide[MAX_PATH * 2]{};
+		const int converted = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1, wide, MAX_PATH * 2);
+		if (!converted)
+			return false;
+
+		WIN32_FILE_ATTRIBUTE_DATA before{};
+		if (!GetFileAttributesExW(wide, GetFileExInfoStandard, &before)) {
+			const DWORD error = GetLastError();
+			return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+		}
+
+		const HANDLE rawFile = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+			FILE_FLAG_RANDOM_ACCESS, nullptr);
+		if (rawFile == INVALID_HANDLE_VALUE)
+			return false;
+		UniqueHandle file(rawFile);
+
+		BY_HANDLE_FILE_INFORMATION opened{};
+		WIN32_FILE_ATTRIBUTE_DATA after{};
+		const bool readHandle = GetFileInformationByHandle(file.get(), &opened) != FALSE;
+		const bool statAfter = GetFileAttributesExW(wide, GetFileExInfoStandard, &after) != FALSE;
+		return readHandle && statAfter && SameFileVersion(before, opened) && SameFileVersion(after, opened);
+	}
+
+	bool HasFollowUpPaths() {
+		std::lock_guard lock(g_followUpMutex);
+		return !g_followUpPaths.empty();
+	}
+
+	void SignalFollowUpWatcher() {
+		std::lock_guard lock(g_followUpMutex);
+		if (g_followUpWakeEvent)
+			SetEvent(g_followUpWakeEvent);
+	}
+
+	bool TryCompleteFollowUp() {
+		std::vector<std::string> paths;
+		{
+			std::lock_guard lock(g_followUpMutex);
+			paths = g_followUpPaths;
+		}
+		if (paths.empty())
+			return false;
+
+		unsigned int ready = 0;
+		for (const auto& path : paths)
+			if (FollowUpPathIsReady(path))
+				++ready;
+		if (!EnumerationWatchPolicy::ShouldRequestFollowUp(static_cast<unsigned int>(paths.size()), ready))
+			return false;
+
+		std::lock_guard lock(g_followUpMutex);
+		if (g_followUpPaths != paths)
+			return false;
+		g_followUpPaths.clear();
+		return true;
+	}
 
 	UniqueHandle OpenDlcDirectory(const std::filesystem::path& folder) {
 		const HANDLE handle = CreateFileW(folder.c_str(), FILE_LIST_DIRECTORY,
@@ -345,7 +427,10 @@ void EnumerationMod::OnShutdown(ModContext&) {
 }
 
 void EnumerationMod::UpdateSettings(const ModContext& c) {
-	automatic.store(c.When(Setting::ForceReEnumerationEnabled) == When::Automatic);
+	const bool enabled = c.When(Setting::ForceReEnumerationEnabled) == When::Automatic;
+	automatic.store(enabled);
+	if (enabled && HasFollowUpPaths())
+		SignalFollowUpWatcher();
 
 	intervalMs.store(c.Int(Setting::CheckForNewSongsInterval));
 }
@@ -354,6 +439,21 @@ void EnumerationMod::RequestSongListRefresh(bool clearFailedKeys) {
 	if (clearFailedKeys)
 		g_clearFailedKeysPending.store(true, std::memory_order_release);
 	g_songListRefreshPending.store(true, std::memory_order_release);
+}
+
+void EnumerationMod::RequestFollowUpScan(std::vector<std::string> paths) {
+	if (paths.empty())
+		return;
+
+	{
+		std::lock_guard lock(g_followUpMutex);
+		for (auto& path : paths) {
+			if (std::find(g_followUpPaths.begin(), g_followUpPaths.end(), path) == g_followUpPaths.end())
+				g_followUpPaths.push_back(std::move(path));
+		}
+		if (g_followUpWakeEvent)
+			SetEvent(g_followUpWakeEvent);
+	}
 }
 
 void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
@@ -367,6 +467,14 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 
 	UniqueHandle stopEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));
 	UniqueHandle changeEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+	UniqueHandle followUpEvent(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+	{
+		std::lock_guard lock(g_followUpMutex);
+		g_followUpWakeEvent = static_cast<HANDLE>(followUpEvent.get());
+		if (g_followUpWakeEvent && !g_followUpPaths.empty())
+			SetEvent(g_followUpWakeEvent);
+	}
+	FollowUpWakeRegistration followUpRegistration{ static_cast<HANDLE>(followUpEvent.get()) };
 	const HANDLE stopHandle = stopEvent.get();
 	std::stop_callback stopCallback(st, [stopHandle] {
 		if (stopHandle)
@@ -381,6 +489,7 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 	UniqueHandle directory;
 	std::array<DWORD, 16 * 1024> buffer{};
 	std::optional<Clock::time_point> lastChange;
+	std::optional<Clock::time_point> nextFollowUpPoll;
 	std::size_t records = 0;
 	std::optional<int> fallbackCount;
 
@@ -394,23 +503,52 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 		read.hEvent = changeEvent.get();
 		if (directory && ReadDirectoryChangesW(directory.get(), buffer.data(),
 			static_cast<DWORD>(sizeof(buffer)), TRUE, kDlcChangeFilter, nullptr, &read, nullptr)) {
-			HANDLE waits[] = { stopEvent.get(), changeEvent.get() };
+			HANDLE waits[] = { stopEvent.get(), changeEvent.get(), followUpEvent.get() };
+			const DWORD waitCount = followUpEvent ? 3 : 2;
 			DWORD result;
 			do {
-				const auto remaining = lastChange
+				const auto now = Clock::now();
+				const bool retryPending = automatic.load() && HasFollowUpPaths();
+				if (retryPending && !nextFollowUpPoll)
+					nextFollowUpPoll = now;
+				if (!retryPending)
+					nextFollowUpPoll.reset();
+
+				auto remaining = lastChange
 					? ceil<milliseconds>(*lastChange + EnumerationWatchPolicy::kSettlePeriod - Clock::now())
 					: milliseconds{ INFINITE };
+				if (nextFollowUpPoll)
+					remaining = (std::min)(remaining, ceil<milliseconds>(*nextFollowUpPoll - now));
+				else if (!followUpEvent)
+					remaining = (std::min)(remaining, duration_cast<milliseconds>(kFollowUpPollPeriod));
 				const DWORD timeout = static_cast<DWORD>((std::max)(remaining, milliseconds::zero()).count());
-				result = WaitForMultipleObjects(2, waits, FALSE, timeout);
+				result = WaitForMultipleObjects(waitCount, waits, FALSE, timeout);
 				if (result == WAIT_TIMEOUT) {
-					if (automatic.load()) {
-						enumerationRequested.store(true, std::memory_order_release);
-						LOG_INFO("(ENUMERATION) DLC change settled: records=" << records << std::endl);
+					const auto timedOutAt = Clock::now();
+					if (lastChange && EnumerationWatchPolicy::IsSettled(*lastChange, timedOutAt)) {
+						if (automatic.load()) {
+							enumerationRequested.store(true, std::memory_order_release);
+							LOG_INFO("(ENUMERATION) DLC change settled: records=" << records << std::endl);
+						}
+						lastChange.reset();
+						records = 0;
 					}
-					lastChange.reset();
-					records = 0;
+					if (nextFollowUpPoll && timedOutAt >= *nextFollowUpPoll) {
+						if (automatic.load() && TryCompleteFollowUp()) {
+							enumerationRequested.store(true, std::memory_order_release);
+							LOG_INFO("(ENUMERATION) Deferred DLC packages are readable; follow-up scan queued" << std::endl);
+							nextFollowUpPoll.reset();
+						}
+						else {
+							nextFollowUpPoll = HasFollowUpPaths() && automatic.load()
+								? std::optional<Clock::time_point>(timedOutAt + kFollowUpPollPeriod) : std::nullopt;
+						}
+					}
 				}
-			} while (result == WAIT_TIMEOUT);
+				else if (waitCount == 3 && result == WAIT_OBJECT_0 + 2) {
+					nextFollowUpPoll = Clock::now();
+				}
+			} while (result == WAIT_TIMEOUT || (waitCount == 3 && result == WAIT_OBJECT_0 + 2));
 
 			DWORD bytes = 0;
 			if (result != WAIT_OBJECT_0 + 1) {
@@ -446,8 +584,48 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 		auto delay = milliseconds{ intervalMs.load() };
 		if (lastChange)
 			delay = (std::min)(delay, ceil<milliseconds>(*lastChange + EnumerationWatchPolicy::kSettlePeriod - Clock::now()));
-		if (WaitFor(st, delay))
+		const bool retryPending = automatic.load() && HasFollowUpPaths();
+		if (retryPending && !nextFollowUpPoll)
+			nextFollowUpPoll = Clock::now();
+		if (retryPending)
+			delay = (std::min)(delay, ceil<milliseconds>(*nextFollowUpPoll - Clock::now()));
+		else if (!followUpEvent)
+			delay = (std::min)(delay, duration_cast<milliseconds>(kFollowUpPollPeriod));
+
+		HANDLE fallbackWaits[] = { stopEvent.get(), followUpEvent.get() };
+		const DWORD fallbackWaitCount = followUpEvent ? 2 : 1;
+		const DWORD fallbackTimeout = static_cast<DWORD>((std::max)(delay, milliseconds::zero()).count());
+		const DWORD fallbackResult = WaitForMultipleObjects(fallbackWaitCount, fallbackWaits, FALSE, fallbackTimeout);
+		if (fallbackResult == WAIT_OBJECT_0 || st.stop_requested())
 			return;
+		if (fallbackWaitCount == 2 && fallbackResult == WAIT_OBJECT_0 + 1) {
+			nextFollowUpPoll = Clock::now();
+			if (automatic.load() && TryCompleteFollowUp()) {
+				enumerationRequested.store(true, std::memory_order_release);
+				LOG_INFO("(ENUMERATION) Deferred DLC packages are readable; follow-up scan queued" << std::endl);
+				nextFollowUpPoll.reset();
+			}
+			else {
+				nextFollowUpPoll = HasFollowUpPaths() && automatic.load()
+					? std::optional<Clock::time_point>(Clock::now() + kFollowUpPollPeriod) : std::nullopt;
+			}
+			continue;
+		}
+		if (fallbackResult != WAIT_TIMEOUT)
+			continue;
+
+		const auto timedOutAt = Clock::now();
+		if (nextFollowUpPoll && timedOutAt >= *nextFollowUpPoll) {
+			if (automatic.load() && TryCompleteFollowUp()) {
+				enumerationRequested.store(true, std::memory_order_release);
+				LOG_INFO("(ENUMERATION) Deferred DLC packages are readable; follow-up scan queued" << std::endl);
+				nextFollowUpPoll.reset();
+			}
+			else {
+				nextFollowUpPoll = HasFollowUpPaths() && automatic.load()
+					? std::optional<Clock::time_point>(timedOutAt + kFollowUpPollPeriod) : std::nullopt;
+			}
+		}
 
 		const int before = *fallbackCount;
 		fallbackCount = folder.empty() ? 0 : Enumeration::GetFileCount(folder);

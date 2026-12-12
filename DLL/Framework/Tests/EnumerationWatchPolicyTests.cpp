@@ -42,9 +42,23 @@ int main() {
 	Check(!IsRelevantChange(L"SongPack", true, ChangeAction::Unknown), "unknown action ignored");
 
 	const Clock::time_point lastRelevant{};
-	Check(!IsSettled(lastRelevant, lastRelevant + 1999ms), "settle waits for two quiet seconds");
-	Check(IsSettled(lastRelevant, lastRelevant + 2s), "settle at two quiet seconds");
-	Check(!IsSettled(lastRelevant + 1500ms, lastRelevant + 2500ms), "later event resets settle time");
+	Check(!IsSettled(lastRelevant, lastRelevant + 999ms), "settle waits for one quiet second");
+	Check(IsSettled(lastRelevant, lastRelevant + 1s), "settle at one quiet second");
+	Check(!IsSettled(lastRelevant + 750ms, lastRelevant + 1500ms), "later event resets settle time");
+
+	using EnumerationWatchPolicy::ClassifyRescanProbe;
+	using EnumerationWatchPolicy::ShouldDeferRescanPackage;
+	Check(ShouldDeferRescanPackage(ClassifyRescanProbe(false, true, true)),
+		"sharing violations defer the package");
+	Check(ShouldDeferRescanPackage(ClassifyRescanProbe(true, false, false)),
+		"metadata changes during a probe defer the package");
+	Check(!ShouldDeferRescanPackage(ClassifyRescanProbe(true, false, true)),
+		"stable readable packages install in the current scan");
+	Check(!ShouldDeferRescanPackage(ClassifyRescanProbe(false, false, true)),
+		"non-sharing failures keep native fallback behavior");
+	Check(!EnumerationWatchPolicy::ShouldRequestFollowUp(0, 0), "no skipped packages need a follow-up");
+	Check(!EnumerationWatchPolicy::ShouldRequestFollowUp(2, 1), "follow-up waits until every skipped package is ready");
+	Check(EnumerationWatchPolicy::ShouldRequestFollowUp(2, 2), "follow-up starts when every skipped package is ready");
 	Check(ShouldRefreshSongList(true, 0x12), "pending refresh runs on an idle song list");
 	Check(!ShouldRefreshSongList(false, 0x12), "idle song list needs a pending refresh");
 	Check(!ShouldRefreshSongList(true, 0x11), "pending refresh waits for the idle state");
@@ -79,6 +93,8 @@ int main() {
 	const std::vector<std::string> after = { "a.psarc|1|9", "c.psarc|5|6" };
 	const auto gone = VanishedPaths(before, after);
 	Check(gone.size() == 1 && gone[0] == "b.psarc", "only the absent path vanished");
+	const std::vector<std::string> deferred = { "b.psarc" };
+	Check(VanishedPaths(before, after, deferred).empty(), "deferred paths are not recorded as vanished");
 	Check(VanishedPaths(before, before).empty(), "identical snapshots lose nothing");
 	Check(VanishedPaths(before, {}).size() == 3, "an empty snapshot loses every path");
 	Check(IsReturnedUnregistered(true, false), "returned duplicate asks for a refresh");

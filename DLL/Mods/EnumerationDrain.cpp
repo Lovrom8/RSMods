@@ -470,6 +470,7 @@ namespace {
 
 	std::vector<std::string> knownEntries;
 	std::vector<std::string> currentSnapshot;
+	std::vector<std::string> rescanDeferredPaths;
 	bool lastSnapshotComplete = false;
 	unsigned int unchangedSkipped = 0;
 	// Paths that left the dlc folder; one that comes back unregistered is a duplicate of a package
@@ -524,7 +525,6 @@ namespace {
 		++unchangedSkipped;
 		return true;
 	}
-
 
 	long long drainStartTicks = 0;
 	unsigned int queueAtStart = 0;
@@ -613,8 +613,13 @@ namespace {
 	struct PrefetchJob {
 		std::vector<std::string> paths;
 		std::vector<std::unique_ptr<EnumerationPreparation::Prepared>> prepared;
+		std::vector<std::string> snapshots;
+		std::vector<std::string> knownEntries;
+		std::vector<EnumerationPackage::File> probeFiles;
 		// Per-file QPC readiness: 0 pending, -1 open/read failed.
 		std::unique_ptr<std::atomic<long long>[]> readTicks;
+		std::unique_ptr<std::atomic<bool>[]> retryable;
+		bool rescanProbeOnly = false;
 		std::atomic<bool> stop = false;
 		std::atomic<bool> backedOff = false;
 		std::atomic<unsigned int> files = 0;
@@ -643,6 +648,60 @@ namespace {
 	uint64_t scanCacheGeneration = 0;
 	std::vector<HANDLE> prefetchHandles;
 
+	void ProbeRescanFile(PrefetchJob* job, unsigned int index) {
+		const std::string before = SnapshotLine(job->paths[index]);
+		job->snapshots[index] = before;
+		if (std::binary_search(job->knownEntries.begin(), job->knownEntries.end(), before)) {
+			job->readTicks[index].store(Now(), std::memory_order_release);
+			return;
+		}
+
+		wchar_t wide[MAX_PATH * 2]{};
+		const int converted = MultiByteToWideChar(CP_UTF8, 0, job->paths[index].c_str(), -1, wide, MAX_PATH * 2);
+		if (!converted) {
+			job->readTicks[index].store(Now(), std::memory_order_release);
+			return;
+		}
+		const std::wstring_view widePath(wide);
+		const size_t separator = widePath.find_last_of(L"\\/");
+		const auto fileName = widePath.substr(separator == std::wstring_view::npos ? 0 : separator + 1);
+		if (!EnumerationWatchPolicy::EndsWithPsarc(fileName)) {
+			job->readTicks[index].store(Now(), std::memory_order_release);
+			return;
+		}
+
+		EnumerationPackage::Package package;
+		const bool opened = EnumerationPackage::Open(wide, package);
+		const DWORD error = opened ? ERROR_SUCCESS : GetLastError();
+		const std::string after = SnapshotLine(job->paths[index]);
+		const bool sharingViolation = error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION;
+		const bool stable = before == after;
+		const auto result = EnumerationWatchPolicy::ClassifyRescanProbe(opened, sharingViolation, stable);
+		if (EnumerationWatchPolicy::ShouldDeferRescanPackage(result)) {
+			job->retryable[index].store(true, std::memory_order_relaxed);
+		}
+		else if (opened) {
+			job->probeFiles[index] = std::move(package.file);
+		}
+		job->snapshots[index] = after;
+		job->readTicks[index].store(Now(), std::memory_order_release);
+	}
+
+	bool SkipIfRetryable(unsigned char* service) {
+		PrefetchJob* job = prefetchJob;
+		if (!job || !job->rescanProbeOnly)
+			return false;
+
+		const unsigned int index = NextInstallIndex(service);
+		if (index >= job->paths.size() || !job->retryable[index].load(std::memory_order_acquire))
+			return false;
+
+		rescanDeferredPaths.push_back(job->paths[index]);
+		job->probeFiles[index].reset();
+		CallRemoveLast(service + off_queueBegin);
+		return true;
+	}
+
 	EnumerationPreparation::Prepared* NextPrepared(const unsigned char* service) {
 		if (!EnumerationPreparation::IsInstalled() || !prefetchJob) return nullptr;
 		const unsigned int index = NextInstallIndex(service);
@@ -653,6 +712,11 @@ namespace {
 	}
 
 	std::string PreparedSnapshot(const unsigned char* service) {
+		if (prefetchJob && prefetchJob->rescanProbeOnly) {
+			const unsigned int index = NextInstallIndex(service);
+			if (index < prefetchJob->snapshots.size())
+				return prefetchJob->snapshots[index];
+		}
 		if (const auto* prepared = NextPrepared(service)) return prepared->snapshot;
 		return SnapshotLine(NextQueuedPath(service));
 	}
@@ -699,9 +763,16 @@ namespace {
 		std::vector<char> buffer(static_cast<size_t>(prefetchKb) * 1024);
 		unsigned int index = 0;
 		// The first worker loads the cache; other workers wait here.
-		if (EnumerationPreparation::IsInstalled())
+		if (EnumerationPreparation::IsInstalled() && !job->rescanProbeOnly)
 			EnumerationCache::Load();
 		while (ClaimNextFile(job, total, index)) {
+			if (job->rescanProbeOnly) {
+				++job->inFlight;
+				ProbeRescanFile(job, index);
+				++job->files;
+				--job->inFlight;
+				continue;
+			}
 			if (EnumerationPreparation::IsInstalled()) {
 				++job->inFlight;
 				bool ready = false;
@@ -786,10 +857,12 @@ namespace {
 		}
 		if (job->running.fetch_sub(1, std::memory_order_acq_rel) == 1) {
 			job->endTicks.store(Now(), std::memory_order_release);
-			LOG_INFO("(ENUMERATION) " << (EnumerationPreparation::IsInstalled() ? "Preparation workers" : "Prefetch threads")
+			LOG_INFO("(ENUMERATION) " << (job->rescanProbeOnly ? "Rescan probe workers"
+				: EnumerationPreparation::IsInstalled() ? "Preparation workers" : "Prefetch threads")
 				<< " finished" << (job->stop.load() ? " (stopped)" : "") << " after " << MsSince(job->startTicks) << " ms" << std::endl);
 			// Save only after the full queue was claimed; partial jobs cannot replace the cache.
-			if (EnumerationPreparation::IsInstalled() && job->next.load(std::memory_order_acquire) >= total)
+			if (EnumerationPreparation::IsInstalled() && !job->rescanProbeOnly
+				&& job->next.load(std::memory_order_acquire) >= total)
 				EnumerationCache::Complete(job->paths, job->cacheGeneration);
 		}
 		job->Release();
@@ -821,17 +894,17 @@ namespace {
 	}
 
 
-	void StartPrefetch(const unsigned char* service) {
+	void StartPrefetch(const unsigned char* service, bool rescanProbeOnly = false) {
 		if (prefetchJob)
 			return;
-		if (prefetchKb == 0 && !EnumerationPreparation::IsInstalled()) {
+		if (!rescanProbeOnly && prefetchKb == 0 && !EnumerationPreparation::IsInstalled()) {
 			LOG_INFO("(ENUMERATION) Prefetch off (FastEnumerationPrefetchKB=0)" << std::endl);
 			return;
 		}
 		const unsigned int count = QueueLength(service);
 		if (count == 0)
 			return;
-		if (!prefetchForced && !EnumerationPreparation::IsInstalled()) {
+		if (!rescanProbeOnly && !prefetchForced && !EnumerationPreparation::IsInstalled()) {
 			static int seekPenalty = -1;
 			if (seekPenalty < 0)
 				seekPenalty = LibraryHasSeekPenalty(service, count) ? 1 : 0;
@@ -842,13 +915,23 @@ namespace {
 		}
 		PrefetchJob* job = new PrefetchJob;
 		job->cacheGeneration = scanCacheGeneration;
+		job->rescanProbeOnly = rescanProbeOnly;
 		job->prepared.resize(count);
 		job->paths.reserve(count);
 		for (unsigned int i = count; i > 0; --i)
 			job->paths.emplace_back(QueuedPath(service, i - 1));
 		job->readTicks.reset(new std::atomic<long long>[count]);
-		for (unsigned int i = 0; i < count; ++i)
+		if (rescanProbeOnly) {
+			job->snapshots.resize(count);
+			job->knownEntries = knownEntries;
+			job->probeFiles.resize(count);
+			job->retryable.reset(new std::atomic<bool>[count]);
+		}
+		for (unsigned int i = 0; i < count; ++i) {
 			job->readTicks[i].store(0, std::memory_order_relaxed);
+			if (rescanProbeOnly)
+				job->retryable[i].store(false, std::memory_order_relaxed);
+		}
 		job->startTicks = Now();
 		// Count workers before starting them to prevent premature last-worker cleanup.
 		job->running.store(prefetchThreads, std::memory_order_release);
@@ -870,6 +953,11 @@ namespace {
 			return;
 		}
 		prefetchJob = job;
+		if (job->rescanProbeOnly) {
+			LOG_INFO("(ENUMERATION) Rescan file checks started: " << count << " entries, "
+				<< prefetchHandles.size() << " workers, unchanged packages are stat-only" << std::endl);
+			return;
+		}
 		if (EnumerationPreparation::IsInstalled()) {
 			LOG_INFO("(ENUMERATION) Preparation started: " << count << " files, "
 				<< prefetchHandles.size() << " workers, at most " << prefetchLead
@@ -894,6 +982,13 @@ namespace {
 		const long long endTicks = job->endTicks.load(std::memory_order_acquire);
 		const long long end = endTicks ? endTicks : Now();
 		const unsigned int files = job->files.load();
+		if (job->rescanProbeOnly) {
+			LOG_INFO("(ENUMERATION) Rescan file checks: " << files << " of " << job->paths.size() << " completed, "
+				<< (end - job->startTicks) / ticksPerMs << " ms"
+				<< (wait == WAIT_TIMEOUT ? " (workers retain remaining checks)" : "") << std::endl);
+			job->Release();
+			return;
+		}
 		if (EnumerationPreparation::IsInstalled()) {
 			LOG_INFO("(ENUMERATION) Preparation done: " << job->preparedFiles.load() << " prepared of "
 				<< job->paths.size() << " queued, " << EnumerationPreparation::CacheOnlyHits() << " without opening the archive, "
@@ -916,7 +1011,8 @@ namespace {
 
 	void BackOffPrefetchIfSlow(unsigned int warmInstalls, double warmInstallMs) {
 		PrefetchJob* job = prefetchJob;
-		if (EnumerationPreparation::IsInstalled() || !job || job->stop.load(std::memory_order_acquire) || job->endTicks.load(std::memory_order_acquire) || warmInstalls == 0)
+		if (EnumerationPreparation::IsInstalled() || !job || job->rescanProbeOnly
+			|| job->stop.load(std::memory_order_acquire) || job->endTicks.load(std::memory_order_acquire) || warmInstalls == 0)
 			return;
 		const double msPerInstall = warmInstallMs / warmInstalls;
 		slowPrefetchWindows = msPerInstall >= prefetchBackoffMsPerInstall ? slowPrefetchWindows + 1 : 0;
@@ -970,9 +1066,11 @@ namespace {
 		if (job->backedOff.load(std::memory_order_acquire))
 			return "prefetch stopped (backed off)";
 		if (job->endTicks.load(std::memory_order_acquire))
-			return EnumerationPreparation::IsInstalled() ? "preparation done" : "prefetch done";
+			return job->rescanProbeOnly ? "rescan checks done"
+				: EnumerationPreparation::IsInstalled() ? "preparation done" : "prefetch done";
 		const long long ahead = static_cast<long long>(job->next.load(std::memory_order_acquire)) - consumed;
-		return std::string(EnumerationPreparation::IsInstalled() ? "preparation " : "prefetch ")
+		return std::string(job->rescanProbeOnly ? "rescan checks "
+			: EnumerationPreparation::IsInstalled() ? "preparation " : "prefetch ")
 			+ std::to_string(ahead) + " ahead, " + std::to_string(job->inFlight.load(std::memory_order_acquire)) + " working";
 	}
 
@@ -1519,6 +1617,8 @@ namespace {
 		timingInstall = existsHooked;
 		auto* prepared = NextPrepared(service);
 		const long long mainIoTicks = InstallPrepared(service, prepared);
+		if (prefetchJob && prefetchJob->rescanProbeOnly && preparedIndex < prefetchJob->probeFiles.size())
+			prefetchJob->probeFiles[preparedIndex].reset();
 		timingInstall = false;
 		const long long end = Now();
 		const unsigned long long cycles = ThreadCycles() - cyclesStart;
@@ -1652,6 +1752,7 @@ namespace {
 		// Keep this current for the prefetch thread even while display updates are deferred.
 		progressRemaining.store(queueAtStart, std::memory_order_release);
 		progressDeferred = rescanSkip && lastSnapshotComplete;
+		rescanDeferredPaths.clear();
 		if (!progressDeferred)
 			PublishProgressStart();
 
@@ -1664,9 +1765,12 @@ namespace {
 			EnumerationEnvironment::LogAsync(SamplePaths(service, queueAtStart, 32));
 		}
 
-		// Skip worker preparation on snapshot rescans; unchanged entries need only a stat check.
+		// Probe only changed rescan paths so a copy never stalls ready packages.
+		const bool rescanProbeOnly = rescanSkip && lastSnapshotComplete && stockInstallHooked && maxPerTick;
 		if (!(rescanSkip && lastSnapshotComplete))
 			StartPrefetch(service);
+		else if (rescanProbeOnly)
+			StartPrefetch(service, true);
 		else
 			LOG_INFO("(ENUMERATION) Prefetch skipped: rescan, unchanged entries are popped without being opened" << std::endl);
 		HandOffBootWarmup();
@@ -1793,7 +1897,7 @@ namespace {
 		if (rescanSkip) {
 			std::sort(currentSnapshot.begin(), currentSnapshot.end());
 			if (lastSnapshotComplete) {
-				for (auto& path : EnumerationWatchPolicy::VanishedPaths(knownEntries, currentSnapshot))
+				for (auto& path : EnumerationWatchPolicy::VanishedPaths(knownEntries, currentSnapshot, rescanDeferredPaths))
 					vanishedPaths.insert(std::move(path));
 			}
 			knownEntries = std::move(currentSnapshot);
@@ -1808,7 +1912,7 @@ namespace {
 		const unsigned int newDlc = dlc >= dlcAtStart ? dlc - dlcAtStart : 0;
 
 		// Keep empty boot rescans silent; show UP TO DATE for later requests.
-		const bool nothingNew = registered == 0 && unchangedSkipped > 0;
+		const bool nothingNew = registered == 0 && unchangedSkipped > 0 && rescanDeferredPaths.empty();
 		const bool silentScan = nothingNew && !mainMenuSeen.load(std::memory_order_relaxed);
 
 		progressRemaining.store(0, std::memory_order_release);
@@ -1821,6 +1925,12 @@ namespace {
 			PublishProgressEnd(registered, dlc, newDlc, nothingNew, silentScan);
 		}
 		LogScanDone(total, dlc, newDlc);
+		if (!rescanDeferredPaths.empty()) {
+			LOG_INFO("(ENUMERATION) Deferred " << rescanDeferredPaths.size()
+				<< " locked or changing packages until they are readable" << std::endl);
+			EnumerationMod::RequestFollowUpScan(std::move(rescanDeferredPaths));
+			rescanDeferredPaths.clear();
+		}
 		if (scanCount > 1 && (registered > 0 || extraInstalls > unregisteredInstalls))
 			songListRefreshArmed = true;
 		if (scanCount > 1 && returnedUnregistered > 0) {
@@ -1956,6 +2066,8 @@ namespace {
 					prefetchJob->prepared[index].reset();
 				continue;
 			}
+			if (SkipIfRetryable(service))
+				continue;
 			EndProgressDeferral();
 			const long long installStart = Now();
 			InstallNext(service, true);
@@ -2113,8 +2225,11 @@ namespace {
 
 	extern "C" void __cdecl EnumDecideStockInstall(unsigned char* service) {
 		// Charge the stock prepared install to the same frame budget as drained installs.
-		holdStockNow = (service && ((EnumerationPreparation::IsInstalled() && maxPerTick
-			&& service[off_installing] && QueueLength(service)) || !IsNextWarm(service))) ? 1 : 0;
+		const bool queueHasPackage = service && service[off_installing] && QueueLength(service);
+		const bool drainOwnsInstalls = maxPerTick && queueHasPackage
+			&& (EnumerationPreparation::IsInstalled() || (rescanSkip && lastSnapshotComplete));
+		const bool waitingForWarmFile = service && !IsNextWarm(service);
+		holdStockNow = drainOwnsInstalls || waitingForWarmFile ? 1 : 0;
 		if (holdStockNow) {
 			++stockHolds;
 			++window.stockHolds;
@@ -2151,6 +2266,7 @@ namespace {
 		lastInstallRegistered = false;
 		inInstallRegister = 0;
 		if ((EnumerationPreparation::IsInstalled() && maxPerTick)
+			|| (rescanSkip && lastSnapshotComplete && stockInstallHooked && maxPerTick)
 			|| !rescanSkip || !service[off_installing] || QueueLength(service) == 0)
 			return {};
 		std::string line = SnapshotLine(NextQueuedPath(service));

@@ -9,8 +9,33 @@
 #include <vector>
 
 namespace EnumerationWatchPolicy {
-	inline constexpr auto kSettlePeriod = std::chrono::seconds{ 2 };
+	inline constexpr auto kSettlePeriod = std::chrono::seconds{ 1 };
+	inline constexpr auto kFollowUpPollPeriod = std::chrono::seconds{ 1 };
 	using Clock = std::chrono::steady_clock;
+
+	enum class RescanProbeResult {
+		Ready,
+		SharingViolation,
+		ChangedDuringProbe,
+		OtherFailure,
+	};
+
+	constexpr RescanProbeResult ClassifyRescanProbe(bool opened, bool sharingViolation, bool stable) noexcept {
+		if (!stable)
+			return RescanProbeResult::ChangedDuringProbe;
+		if (opened)
+			return RescanProbeResult::Ready;
+		return sharingViolation ? RescanProbeResult::SharingViolation : RescanProbeResult::OtherFailure;
+	}
+
+	constexpr bool ShouldDeferRescanPackage(RescanProbeResult result) noexcept {
+		return result == RescanProbeResult::SharingViolation
+			|| result == RescanProbeResult::ChangedDuringProbe;
+	}
+
+	constexpr bool ShouldRequestFollowUp(unsigned int pending, unsigned int ready) noexcept {
+		return pending != 0 && ready >= pending;
+	}
 
 	enum class ChangeAction {
 		Added,
@@ -94,10 +119,12 @@ namespace EnumerationWatchPolicy {
 
 	// Paths in the previous snapshot that the new one no longer lists.
 	inline std::vector<std::string> VanishedPaths(const std::vector<std::string>& before,
-		const std::vector<std::string>& after) {
+		const std::vector<std::string>& after, const std::vector<std::string>& deferred = {}) {
 		std::set<std::string, std::less<>> present;
 		for (const auto& line : after)
 			present.emplace(SnapshotLinePath(line));
+		for (const auto& path : deferred)
+			present.emplace(path);
 		std::vector<std::string> vanished;
 		for (const auto& line : before) {
 			const auto path = SnapshotLinePath(line);
