@@ -200,18 +200,6 @@
                                     Command="{Binding DownloadWwiseCommand}"
                                     Content="Download" />
                             </Grid>
-                            <Border Classes="divider" />
-
-                            <Grid Classes="action" ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="2">
-                                    <TextBlock Classes="actionname" Text="Found a problem?" />
-                                    <TextBlock Classes="hint" Text="Report it on GitHub." />
-                                </StackPanel>
-                                <Button
-                                    AutomationProperties.Name="Report a bug"
-                                    Command="{Binding ReportBugCommand}"
-                                    Content="Report" />
-                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>

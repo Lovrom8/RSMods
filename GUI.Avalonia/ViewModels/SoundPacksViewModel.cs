@@ -341,8 +341,6 @@ internal sealed partial class SoundPacksViewModel(SoundPackService service, IDia
             "After you download and install Wwise, make sure to open it at least once to ensure the EULA is agreed to!", "Wwise EULA");
     }
 
-    [RelayCommand]
-    private void ReportBug() => OpenUrl("https://github.com/Lovrom8/RSMods/issues/new");
 
     private static void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 }

@@ -30,6 +30,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly TwitchViewModel _twitch;
     private readonly NavigationService _navigation;
     private readonly IDialogService _dialogs;
+    private readonly IssueReportService _issueReport;
     private readonly AutoSaveService _autoSave;
     private readonly ModCardSource _cards;
     private bool _initialized;
@@ -116,8 +117,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         IDialogService dialogs,
         AutoSaveService autoSave,
         ModCardSource cards,
-        SetupAppRunner setupApp)
+        SetupAppRunner setupApp,
+        IssueReportService issueReport)
     {
+        _issueReport = issueReport;
         _startup = startup;
         _warnings = warnings;
         _theme = theme;

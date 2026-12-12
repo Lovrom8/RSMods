@@ -285,6 +285,11 @@ internal sealed partial class MainWindowViewModel
     [RelayCommand]
     private static void OpenLink(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
+    // A new GitHub issue with a template to fill in and this machine's setup below it; nothing is posted until the user
+    // submits it on GitHub.
+    [RelayCommand]
+    private void ReportIssue() => OpenLink(_issueReport.Url());
+
     // The Appearance page keeps the saved variant and writes it, so the switch goes through it.
     [RelayCommand]
     private async Task ToggleThemeAsync()

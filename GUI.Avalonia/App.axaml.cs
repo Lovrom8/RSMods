@@ -41,6 +41,7 @@ public sealed class App : Application
             services.AddSingleton<SetupAppRunner>();
             services.AddSingleton<RocksmithSettingsService>();
             services.AddSingleton<AsioSettingsService>();
+            services.AddSingleton<IssueReportService>();
             services.AddSingleton<SoundPackService>();
             services.AddSingleton<SongCatalogService>();
             services.AddSingleton<CachePsarcService>();
