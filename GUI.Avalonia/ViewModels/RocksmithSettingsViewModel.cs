@@ -205,7 +205,8 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
 
         foreach (WasapiOutputDevice device in OutputDevices.ActiveDevices())
         {
-            PlaybackDevices.Add(new PlaybackDeviceChoice(device.FriendlyName, device.Id));
+            // The game matches the output device by its exact Windows sound name, not its endpoint ID.
+            PlaybackDevices.Add(new PlaybackDeviceChoice(device.FriendlyName, device.FriendlyName));
         }
 
         bool savedValueIsListed = PlaybackDevices.Any(device =>

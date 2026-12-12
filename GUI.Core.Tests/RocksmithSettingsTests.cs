@@ -74,7 +74,7 @@ public sealed class RocksmithSettingsTests
     {
         using var dir = new TemporaryDirectory();
         string path = dir.File(RocksmithSettings.DefaultFileName);
-        const string endpointId = "{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}";
+        const string endpointId = "Speakers (Realtek(R) Audio)";
 
         var settings = new RocksmithSettings(path);
         settings.Audio.ForceDefaultPlaybackDevice = endpointId;
