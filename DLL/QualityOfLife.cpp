@@ -269,6 +269,34 @@ namespace {
 			SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
 		borderlessApplied = false;
 	}
+
+	// Rocksmith.ini's MonoToStereoChannel as the game loaded it. Set once before the conversions are
+	// replaced, then read on the audio thread on every call, since the game may load the ini later.
+	uintptr_t monoToStereoChannelAddress = 0;
+
+	// 1 takes the right channel; anything else keeps the game's left channel.
+	bool UseRightInputChannel() {
+		return monoToStereoChannelAddress
+			&& *reinterpret_cast<volatile const uint32_t*>(monoToStereoChannelAddress) == 1;
+	}
+
+	// Keeps one channel of interleaved stereo frames. Samples are copied as raw bits, so floats go through uint32_t.
+	template <typename T>
+	void __cdecl StereoToMono(void* to, void* from, UINT32 frames) {
+		T* out = static_cast<T*>(to);
+		const T* in = static_cast<const T*>(from) + (UseRightInputChannel() ? 1 : 0);
+		for (UINT32 frame = 0; frame < frames; ++frame, in += 2)
+			out[frame] = *in;
+	}
+
+	// Each conversion starts with push ebp; mov ebp, esp; mov eax, [ebp+8], and is replaced whole.
+	SiteDescriptor<6> StereoToMonoSite(const char* name, std::uintptr_t address, std::uintptr_t replacementFunction) {
+		std::array<std::uint8_t, 6> jump{};
+		if (!BuildRelativeJump(address, replacementFunction, jump))
+			address = 0;
+		const auto prologue = ExactPattern(MakeBytes(0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08));
+		return MakeSite(name, address, VersionedPattern<6>{ prologue, prologue }, jump);
+	}
 }
 
 namespace QualityOfLife {
@@ -404,5 +432,30 @@ namespace QualityOfLife {
 			MakeWindowBorderless(hWnd);
 		else if (mode == DisplayMode::Windowed && borderlessApplied)
 			RestoreWindowFrame(hWnd);
+	}
+
+	/// <summary>
+	/// Rocksmith.ini's MonoToStereoChannel only works on Mac. On Windows the game opens a stereo guitar input
+	/// as mono and always keeps the left channel, so a guitar in an interface's second input is silent. The
+	/// four stereo-to-mono conversions are replaced with ones that keep the channel the setting asks for:
+	/// 1 is right, anything else left. Has to be in before the guitar input starts.
+	/// </summary>
+	void SupportMonoToStereoChannel() {
+		const std::uintptr_t iniSettings = Offsets::ptr_iniSettings.GetValue();
+		if (!iniSettings) {
+			SitePatch::LogUnavailable("QOL", "MonoToStereoChannel", "Rocksmith.ini settings");
+			return;
+		}
+		monoToStereoChannelAddress = iniSettings + Offsets::iniSettingsMonoToStereoChannelOffset;
+
+		const auto bits8 = StereoToMonoSite("8-bit stereo to mono", Offsets::func_stereoToMono8.GetValue(),
+			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint8_t>));
+		const auto bits16 = StereoToMonoSite("16-bit stereo to mono", Offsets::func_stereoToMono16.GetValue(),
+			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint16_t>));
+		const auto bits32 = StereoToMonoSite("32-bit stereo to mono", Offsets::func_stereoToMono32.GetValue(),
+			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint32_t>));
+		const auto floats = StereoToMonoSite("float stereo to mono", Offsets::func_stereoToMonoFloat.GetValue(),
+			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint32_t>));
+		InstallSites("MonoToStereoChannel", CaptureSites(ReadSite, bits8, bits16, bits32, floats));
 	}
 }

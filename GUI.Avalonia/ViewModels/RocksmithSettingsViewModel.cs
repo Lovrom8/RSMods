@@ -34,6 +34,7 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _dumpAudioLog;
     [ObservableProperty] private decimal _maxOutputBufferSize;
     [ObservableProperty] private bool _realToneCableOnly;
+    [ObservableProperty] private bool _rightInputChannel;
     [ObservableProperty] private bool _win32UltraLowLatencyMode;
 
     public static decimal LatencyBufferMin => RocksmithSettings.AudioSettings.MinLatencyBuffer;
@@ -125,6 +126,7 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
             DumpAudioLog = s.Audio.DumpAudioLog;
             MaxOutputBufferSize = s.Audio.MaxOutputBufferSize;
             RealToneCableOnly = s.Audio.RealToneCableOnly;
+            RightInputChannel = s.Audio.MonoToStereoChannel;
             Win32UltraLowLatencyMode = s.Audio.Win32UltraLowLatencyMode;
 
             ShowGamepadUi = s.RendererWin32.ShowGamepadUI;
@@ -161,6 +163,7 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
         [nameof(DumpAudioLog)] = (vm, s) => s.Audio.DumpAudioLog = vm.DumpAudioLog,
         [nameof(MaxOutputBufferSize)] = (vm, s) => s.Audio.MaxOutputBufferSize = (int)vm.MaxOutputBufferSize,
         [nameof(RealToneCableOnly)] = (vm, s) => s.Audio.RealToneCableOnly = vm.RealToneCableOnly,
+        [nameof(RightInputChannel)] = (vm, s) => s.Audio.MonoToStereoChannel = vm.RightInputChannel,
         [nameof(Win32UltraLowLatencyMode)] = (vm, s) => s.Audio.Win32UltraLowLatencyMode = vm.Win32UltraLowLatencyMode,
 
         [nameof(ShowGamepadUi)] = (vm, s) => s.RendererWin32.ShowGamepadUI = vm.ShowGamepadUi,

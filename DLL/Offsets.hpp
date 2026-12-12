@@ -305,6 +305,14 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_renderer;
 	inline constexpr unsigned int rendererDisplayFlagsOffset = 0x910;
 
+	// MonoToStereoChannel: the audio input's stereo-to-mono conversions, and the loaded Rocksmith.ini settings.
+	inline VersioningStruct<uintptr_t> func_stereoToMono8;
+	inline VersioningStruct<uintptr_t> func_stereoToMono16;
+	inline VersioningStruct<uintptr_t> func_stereoToMono32;
+	inline VersioningStruct<uintptr_t> func_stereoToMonoFloat;
+	inline VersioningStruct<uintptr_t> ptr_iniSettings;
+	inline constexpr unsigned int iniSettingsMonoToStereoChannelOffset = 0x10;
+
 	inline VersioningStruct<uintptr_t> enumAnchorAppsRead;
 	inline VersioningStruct<uintptr_t> enumAnchorContentRead;
 	inline VersioningStruct<uintptr_t> enumBannerStringDestroy;

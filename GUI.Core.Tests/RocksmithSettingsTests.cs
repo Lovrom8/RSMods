@@ -34,6 +34,25 @@ public sealed class RocksmithSettingsTests
         Assert.Equal<string[]>(["[Renderer.Win32]", "MsaaSamples=8", "Fullscreen=0", "[Audio]", "ExclusiveMode=1"], File.ReadAllLines(path));
     }
 
+    // The DLL reads MonoToStereoChannel as the game loaded it: 1 takes the right channel, 0 the left.
+    [Fact]
+    public void MonoToStereoChannelIsWrittenAsZeroOrOne()
+    {
+        using var dir = new TemporaryDirectory();
+        string path = dir.File(RocksmithSettings.DefaultFileName);
+        File.WriteAllLines(path, ["[Audio]", "RealToneCableOnly=0"]);
+
+        var settings = new RocksmithSettings(path);
+        Assert.False(settings.Audio.MonoToStereoChannel);
+
+        settings.Audio.MonoToStereoChannel = true;
+        Assert.Contains("MonoToStereoChannel=1", File.ReadAllLines(path));
+        Assert.True(new RocksmithSettings(path).Audio.MonoToStereoChannel);
+
+        settings.Audio.MonoToStereoChannel = false;
+        Assert.Contains("MonoToStereoChannel=0", File.ReadAllLines(path));
+    }
+
     [Fact]
     public void AMissingFileIsCreatedWhole()
     {

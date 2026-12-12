@@ -190,6 +190,8 @@ namespace ModManager {
 		QualityOfLife::LowerNoteDetectionFloor(); // Before note detection starts
 		CalibrationMod::InstallSustainHold();
 		QualityOfLife::RetryFastLoadUponSoftLock(); // Before the first menu loads
+		// Before the guitar input starts
+		QualityOfLife::SupportMonoToStereoChannel();
 		Settings::Initialize();
 		UpdateSettings();
 		ERMode::Initialize();

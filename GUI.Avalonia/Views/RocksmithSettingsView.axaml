@@ -88,6 +88,12 @@
                                     <TextBlock Classes="hint" Text="Only official cables work, so Rocksmith can't take over your microphone." />
                                 </StackPanel>
                             </CheckBox>
+                            <CheckBox AutomationProperties.Name="Right input channel" IsChecked="{Binding RightInputChannel}">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="Right input channel" />
+                                    <TextBlock Classes="hint" Text="For a guitar in the second (right) input of a stereo audio interface. Rocksmith normally listens to the first." />
+                                </StackPanel>
+                            </CheckBox>
                             <CheckBox AutomationProperties.Name="Dump audio log" IsChecked="{Binding DumpAudioLog}">
                                 <StackPanel Spacing="1">
                                     <TextBlock Text="Dump audio log" />

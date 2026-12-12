@@ -70,6 +70,8 @@ namespace RSMods.Rocksmith
             public bool DumpAudioLog { get => _section.GetBool(); set { _section.SetBool(value); _section.Save(); } }
             public int MaxOutputBufferSize { get => _section.GetInt(0); set { _section.SetInt(value); _section.Save(); } }
             public bool RealToneCableOnly { get => _section.GetBool(); set { _section.SetBool(value); _section.Save(); } }
+            // 1 takes a stereo input's right channel. The game only honours it on Mac; RSMods makes it work on Windows.
+            public bool MonoToStereoChannel { get => _section.GetBool(); set { _section.SetBool(value); _section.Save(); } }
             public bool Win32UltraLowLatencyMode { get => _section.GetBool(true); set { _section.SetBool(value); _section.Save(); } }
         }
 
