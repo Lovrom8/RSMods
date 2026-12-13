@@ -431,6 +431,9 @@
         <Setter Property="FontSize" Value="11.5" />
         <Setter Property="Foreground" Value="{DynamicResource NavCaptionBrush}" />
     </Style>
+    <Style Selector="Button.nav.active TextBlock.navsub">
+        <Setter Property="Foreground" Value="{DynamicResource NavActiveCaptionBrush}" />
+    </Style>
     <!-- Until startup finishes the pages are locked; their names stay flat rather than turning into grey buttons. -->
     <Style Selector="Button.nav:disabled /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />

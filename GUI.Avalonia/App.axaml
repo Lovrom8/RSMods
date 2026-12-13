@@ -59,6 +59,7 @@
                     <SolidColorBrush x:Key="EntryHoverBrush" Color="#323439" />
                     <SolidColorBrush x:Key="EntryRestBrush" Color="#00323439" />
                     <SolidColorBrush x:Key="NavCaptionBrush" Color="#949BA4" />
+                    <SolidColorBrush x:Key="NavActiveCaptionBrush" Color="#D8DCE3" />
                     <SolidColorBrush x:Key="MutedTextBrush" Color="#C0C5CE" />
                     <SolidColorBrush x:Key="LineBrush" Color="#858B96" />
                     <SolidColorBrush x:Key="NeedsKeyBrush" Color="#F5CA83" />
@@ -104,6 +105,7 @@
                     <SolidColorBrush x:Key="EntryHoverBrush" Color="#F3F5F8" />
                     <SolidColorBrush x:Key="EntryRestBrush" Color="#00F3F5F8" />
                     <SolidColorBrush x:Key="NavCaptionBrush" Color="#4B515C" />
+                    <SolidColorBrush x:Key="NavActiveCaptionBrush" Color="#303640" />
                     <SolidColorBrush x:Key="MutedTextBrush" Color="#4B515C" />
                     <SolidColorBrush x:Key="LineBrush" Color="#7A828F" />
                     <SolidColorBrush x:Key="NeedsKeyBrush" Color="#7A4A00" />
