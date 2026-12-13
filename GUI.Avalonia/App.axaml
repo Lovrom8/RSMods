@@ -34,6 +34,7 @@
             <!-- Shared page-shell metrics so every tab lines up. PageMaxWidth caps content on wide
                  windows (cards reflow within it); PageProseMaxWidth keeps help text at a readable
                  line length. Change here, not per view. -->
+            <CornerRadius x:Key="CardRadius">6</CornerRadius>
             <x:Double x:Key="PageHeadingSize">30</x:Double>
             <FontWeight x:Key="PageHeadingWeight">SemiBold</FontWeight>
             <x:Double x:Key="SupportingTextSize">14</x:Double>
@@ -93,7 +94,7 @@
                     <!-- With their fill gone, inactive buttons keep a soft outline so they still read as buttons. -->
                     <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#5A5D65" />
                     <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="#5A5D65" />
-                    <BoxShadows x:Key="CardShadow">0 1 2 0 #40000000, 0 4 14 0 #26000000</BoxShadows>
+                    <BoxShadows x:Key="CardShadow">0 2 6 0 #26000000</BoxShadows>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="ShellHeaderBrush" Color="#E1E4E9" />
@@ -135,7 +136,7 @@
                     <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#AEB7C4" />
                     <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#AEB7C4" />
                     <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="#AEB7C4" />
-                    <BoxShadows x:Key="CardShadow">0 1 2 0 #14000000, 0 4 14 0 #12000000</BoxShadows>
+                    <BoxShadows x:Key="CardShadow">0 2 6 0 #12000000</BoxShadows>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -188,9 +189,9 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
             <Setter Property="Padding" Value="20" />
-            <Setter Property="BoxShadow" Value="0 2 10 0 #22000000" />
+            <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
         </Style>
 
         <!-- A page-level warning: something outside the app needs fixing before the page's settings work. -->
