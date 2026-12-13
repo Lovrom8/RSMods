@@ -66,6 +66,7 @@
                     <TextBlock Classes="muted" Text="Every mod on one page. The switch is the mod's state; changes save as you make them." />
                 </StackPanel>
                 <TextBox
+                    x:Name="ModSearch"
                     Grid.Column="1"
                     Width="260"
                     VerticalAlignment="Top"

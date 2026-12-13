@@ -81,6 +81,7 @@ internal sealed partial class ModsPageView : UserControl
 
     private void OnBackToTop(object? sender, RoutedEventArgs e)
     {
+        ModSearch.Focus(NavigationMethod.Tab);
         Scroller.Offset = new Vector(Scroller.Offset.X, 0);
     }
 }
