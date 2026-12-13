@@ -35,7 +35,6 @@
   <!-- Outfit is the interface font (SIL Open Font License; the license ships beside RSMods.exe). -->
   <ItemGroup>
     <AvaloniaResource Include="Assets\Fonts\*.ttf" />
-    <AvaloniaResource Include="Assets\rsmods-logo.png" />
     <None Include="Assets\Fonts\Outfit-OFL.txt" Link="Outfit-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

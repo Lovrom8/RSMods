@@ -77,8 +77,9 @@
                 <!-- The brand: logo, name and slogan, with the community links under them. -->
                 <Border Classes="brand">
                     <StackPanel Spacing="10">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Image Width="40" Height="40" Source="avares://RSMods/Assets/rsmods-logo.png" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <!-- Set a little crooked on purpose, like a sticker slapped on. -->
+                            <Image Width="44" Height="44" Source="{StaticResource BrandLogo}" RenderTransform="rotate(-8deg)" />
                             <TextBlock VerticalAlignment="Center" FontSize="26" FontWeight="Bold" LetterSpacing="-0.6">
                                 <Run Text="RS" /><Run FontWeight="Medium" Text="Mods" />
                             </TextBlock>

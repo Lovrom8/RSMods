@@ -14,6 +14,100 @@
             <GradientStop Offset="1" Color="#20342E" />
         </LinearGradientBrush>
 
+        <!-- The RSMods logo on a 48 x 48 grid: a faceted pick, a gear sheet and a syringe, with a sticker's white edge.
+             Its colours stay the same in both themes. -->
+        <DrawingImage x:Key="BrandLogo">
+            <DrawingGroup>
+                <GeometryDrawing Brush="#F7F8FA" Geometry="M24 44C16 37 7 26 7 17 7 9 14.5 5.5 24 5.5S41 9 41 17C41 26 32 37 24 44Z M24.17 17.17 41.14 0.2 46.8 5.86 29.83 22.83Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#F7F8FA" Thickness="7" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#C9D1DD" Geometry="M24 44C16 37 7 26 7 17 7 9 14.5 5.5 24 5.5S41 9 41 17C41 26 32 37 24 44Z" />
+                <GeometryDrawing Brush="#E3E8EF" Geometry="M24 5.5 14 12 7 17Z M24 5.5 34 12 41 17Z" />
+                <GeometryDrawing Brush="#AEB8C7" Geometry="M7 17 14 12 17 28 24 44C16 37 7 26 7 17Z" />
+                <GeometryDrawing Geometry="M14 12H34 M14 12 17 28 24 44 M34 12 31 28 24 44 M17 28H31 M24 5.5 14 12 M24 5.5 34 12">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#59101114" Thickness="0.9" LineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M24 44C16 37 7 26 7 17 7 9 14.5 5.5 24 5.5S41 9 41 17C41 26 32 37 24 44Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#101114" Thickness="1.8" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+
+                <GeometryDrawing Brush="#FFFFFF" Geometry="M14.5 13.5h12l4.5 4.5v18h-16.5Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#101114" Thickness="1.5" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M26.5 13.5v4.5h4.5">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#101114" Thickness="1.6" LineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- Each gear is a dashed ring (the teeth) round a hub; dash lengths are in pen widths. -->
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="20.5,22.5" RadiusX="3.6" RadiusY="3.6" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#101114" Thickness="2.2">
+                            <Pen.DashStyle>
+                                <DashStyle Dashes="0.73,0.56" />
+                            </Pen.DashStyle>
+                        </Pen>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFFFFF">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="20.5,22.5" RadiusX="2.4" RadiusY="2.4" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#101114" Thickness="1.4" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="25.5,29.5" RadiusX="2.8" RadiusY="2.8" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#101114" Thickness="2">
+                            <Pen.DashStyle>
+                                <DashStyle Dashes="0.65,0.55" />
+                            </Pen.DashStyle>
+                        </Pen>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFFFFF">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="25.5,29.5" RadiusX="1.8" RadiusY="1.8" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#101114" Thickness="1.2" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+
+                <!-- The syringe, drawn along +x from the needle tip, then turned 45 degrees up to the right. -->
+                <DrawingGroup>
+                    <DrawingGroup.Transform>
+                        <MatrixTransform Matrix="0.7071,-0.7071,0.7071,0.7071,27,20" />
+                    </DrawingGroup.Transform>
+                    <GeometryDrawing Brush="#101114" Geometry="M6 -3.4h12v6.8h-12Z M0 0h6 M18 -5.5v11 M18 0h5 M23 -3.4v6.8">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#101114" Thickness="1.7" LineCap="Round" LineJoin="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M9.5 -3.4v2.2 M12.5 -3.4v2.2 M15.5 -3.4v2.2">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#F7F8FA" Thickness="1.2" LineCap="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage>
+
         <!-- Sidebar icons: strokes on a 24 x 24 grid, drawn by Path.navicon. -->
         <StreamGeometry x:Key="NavIconHome">M3 10.5 12 3l9 7.5 M5 9v11h5v-6h4v6h5V9</StreamGeometry>
         <StreamGeometry x:Key="NavIconMods">M10 4a2 2 0 0 1 4 0v1h4v4h1a2 2 0 0 1 0 4h-1v5h-5v-1a2 2 0 0 0 -4 0v1H5v-5h1a2 2 0 0 0 0-4H5V5h5Z</StreamGeometry>
