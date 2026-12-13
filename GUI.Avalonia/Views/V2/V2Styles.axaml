@@ -513,6 +513,23 @@
         <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
     </Style>
 
+    <Style Selector="TextBox.globalsearch:pointerover">
+        <Setter Property="Background" Value="{DynamicResource EntryHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="TextBox.globalsearch:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource EntryHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="TextBox.globalsearch:focus">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="TextBox.globalsearch:focus-within /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
     <!-- Report an issue: drawn like the search box beside it, so it reads as part of the bar rather than a page button. -->
     <Style Selector="Button.reportissue">
         <Setter Property="Height" Value="36" />

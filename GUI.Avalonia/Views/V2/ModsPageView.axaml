@@ -67,6 +67,7 @@
                 </StackPanel>
                 <TextBox
                     x:Name="ModSearch"
+                    Classes="globalsearch"
                     Grid.Column="1"
                     Width="260"
                     VerticalAlignment="Top"
