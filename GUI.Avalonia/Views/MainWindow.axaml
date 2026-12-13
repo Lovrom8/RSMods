@@ -285,7 +285,7 @@
                         AutomationProperties.Name="Report an issue"
                         ToolTip.Tip="Open a GitHub issue filled in with your setup">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource MutedTextBrush}"
+                            <Path Width="16" Height="16" Stretch="Uniform"
                                   StrokeThickness="1.8" StrokeLineCap="Round"
                                   Data="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18 M12 7.5v6 M12 16.5v0.01" />
                             <TextBlock VerticalAlignment="Center" Text="Report an issue" />

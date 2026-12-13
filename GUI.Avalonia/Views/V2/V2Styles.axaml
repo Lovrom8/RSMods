@@ -491,7 +491,7 @@
         <Setter Property="Opacity" Value="0.9" />
     </Style>
 
-    <!-- The top bar: the global search and the theme switch. -->
+    <!-- The top bar: the global search, reporting an issue, and the theme switch. -->
     <Style Selector="Border.topbar">
         <Setter Property="Background" Value="{DynamicResource ShellHeaderBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
@@ -505,6 +505,29 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+
+    <!-- Report an issue: drawn like the search box beside it, so it reads as part of the bar rather than a page button. -->
+    <Style Selector="Button.reportissue">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+    </Style>
+    <Style Selector="Button.reportissue:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+    </Style>
+    <Style Selector="Button.reportissue:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
+    </Style>
+    <Style Selector="Button.reportissue Path">
+        <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
     </Style>
 
     <!-- The results list under the search box: a kind tag, the name and where it lives. The picked line is what Enter opens. -->
