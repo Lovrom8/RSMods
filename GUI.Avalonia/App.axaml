@@ -298,10 +298,11 @@
         </Style>
 
         <!-- A nav item's content: the selection mark, the icon and the name (ColumnDefinitions="Auto,Auto,*"). -->
-        <Style Selector="Grid.navrow">
-            <Setter Property="ColumnSpacing" Value="10" />
+        <Style Selector="Window.hideicons Path.navicon, Window.hideicons Path.pageicon, Window.hideicons Path.kblock, Window.hideicons Panel.modcheck, Panel.modcheck.off">
+            <Setter Property="IsVisible" Value="False" />
         </Style>
         <Style Selector="Border.navmark">
+            <Setter Property="Margin" Value="0,0,10,0" />
             <Setter Property="Width" Value="3" />
             <Setter Property="Height" Value="18" />
             <Setter Property="CornerRadius" Value="2" />
@@ -320,6 +321,7 @@
             <Setter Property="Opacity" Value="1" />
         </Style>
         <Style Selector="Path.navicon">
+            <Setter Property="Margin" Value="0,0,10,0" />
             <Setter Property="Grid.Column" Value="1" />
             <Setter Property="Width" Value="18" />
             <Setter Property="Height" Value="18" />

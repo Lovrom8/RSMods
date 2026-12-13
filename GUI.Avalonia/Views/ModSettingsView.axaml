@@ -69,17 +69,17 @@
                             </DataTemplate>
                             <!-- The switch is in the mod's pane, beside its description; the list only shows whether it's on. -->
                             <DataTemplate DataType="vm:ModItemViewModel">
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
                                     <TextBlock x:Name="Title" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Entry.Title}" />
                                     <!-- One of the mod's keys is bound elsewhere too; its pane says where. -->
                                     <TextBlock
-                                        Grid.Column="1" VerticalAlignment="Center"
+                                        Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"
                                         FontWeight="Bold"
                                         Foreground="{DynamicResource WarningBorderBrush}"
                                         Text="!"
                                         ToolTip.Tip="A key bind is shared with another mod"
                                         IsVisible="{Binding HasKeyConflict}" />
-                                    <Panel Grid.Column="2" Margin="0,0,4,0" VerticalAlignment="Center" IsVisible="{Binding Entry.IsOn}">
+                                    <Panel Grid.Column="2" Classes="modcheck" Margin="8,0,4,0" VerticalAlignment="Center" Classes.off="{Binding !Entry.IsOn}">
                                         <!-- CheckMark from the Windows icon font, in the row's text color. -->
                                         <TextBlock
                                             VerticalAlignment="Center"
