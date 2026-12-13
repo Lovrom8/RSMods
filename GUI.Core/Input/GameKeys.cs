@@ -54,9 +54,9 @@ namespace RSMods.Util
 
             // Keys the game uses on some screens; a hotkey on one still works.
             Game("uses it to change sorting and path in menus", false, "VK_TAB");
-            Game("uses it to go back and to skip the tuner", false, "VK_BACK");
-            Game("uses it to move around menus and to zoom in Riff Repeater", false, "VK_UP", "VK_DOWN");
-            Game("uses it to move around menus and to skip in Riff Repeater", false, "VK_LEFT", "VK_RIGHT");
+            Game("uses it to go back and to skip the tuner", true, "VK_BACK");
+            Game("uses it to move around menus and to zoom in Riff Repeater", true, "VK_UP", "VK_DOWN");
+            Game("uses it to move around menus and to skip in Riff Repeater", true, "VK_LEFT", "VK_RIGHT");
             Game("uses it to jump to the top of lists and to open Missions", false, "VK_HOME");
             Game("uses it to jump to the bottom of lists", false, "VK_END");
             Game("uses it to open Missions", false, "VK_LCONTROL", "VK_RCONTROL");
