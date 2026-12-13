@@ -42,6 +42,16 @@ public sealed class ModCardCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ACardWithSeveralEntriesDescribesItselfNotItsFirstEntry()
+    {
+        var repeating = _cards
+            .Where(c => c.Entries.Count > 1 && c.Entries.Any(e => e.Description == c.Description))
+            .Select(c => c.ModId);
+
+        Assert.Empty(repeating);
+    }
+
+    [Fact]
     public void EveryManifestSettingIsOnOneCardOnce()
     {
         // Left out on purpose: values a bespoke editor owns, buttons that only said where to go, support-only values.
