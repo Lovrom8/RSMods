@@ -33,8 +33,9 @@ namespace EnumerationWatchPolicy {
 			|| result == RescanProbeResult::ChangedDuringProbe;
 	}
 
+	// Rescan as soon as one skipped package is ready; the rescan defers the still-locked ones again.
 	constexpr bool ShouldRequestFollowUp(unsigned int pending, unsigned int ready) noexcept {
-		return pending != 0 && ready >= pending;
+		return pending != 0 && ready != 0;
 	}
 
 	enum class ChangeAction {

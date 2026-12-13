@@ -57,7 +57,8 @@ int main() {
 	Check(!ShouldDeferRescanPackage(ClassifyRescanProbe(false, false, true)),
 		"non-sharing failures keep native fallback behavior");
 	Check(!EnumerationWatchPolicy::ShouldRequestFollowUp(0, 0), "no skipped packages need a follow-up");
-	Check(!EnumerationWatchPolicy::ShouldRequestFollowUp(2, 1), "follow-up waits until every skipped package is ready");
+	Check(!EnumerationWatchPolicy::ShouldRequestFollowUp(2, 0), "follow-up waits while every skipped package is locked");
+	Check(EnumerationWatchPolicy::ShouldRequestFollowUp(2, 1), "one ready package starts the follow-up without waiting for a locked one");
 	Check(EnumerationWatchPolicy::ShouldRequestFollowUp(2, 2), "follow-up starts when every skipped package is ready");
 	Check(ShouldRefreshSongList(true, 0x12), "pending refresh runs on an idle song list");
 	Check(!ShouldRefreshSongList(false, 0x12), "idle song list needs a pending refresh");
