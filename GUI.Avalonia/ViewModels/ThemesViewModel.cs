@@ -118,7 +118,6 @@ internal sealed partial class ThemesViewModel : ObservableObject
             ReduceMotion = RsModsSettings.GUISettings.ReduceMotion;
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
             UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
-            UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
         }
         finally
         {
