@@ -22,6 +22,12 @@ internal sealed partial class MainWindow : Window, ISearchViewport
     private bool _closeConfirmed;
     private bool _confirmingClose;
 
+    // Koko's pick: this many clicks on the logo, each within the gap of the one before, swap it in or out.
+    private const int LogoClicksToSwap = 5;
+    private static readonly TimeSpan LogoClickGap = TimeSpan.FromSeconds(1);
+    private int _logoClicks;
+    private DateTime _lastLogoClick;
+
     public MainWindow(MainWindowViewModel viewModel)
     {
         InitializeComponent();
@@ -36,6 +42,23 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         SearchBox.AddHandler(KeyDownEvent, OnSearchKeyDown, RoutingStrategies.Tunnel);
         SearchBox.GotFocus += (_, _) => _viewModel.ReopenSearchResults();
         Activated += OnActivated;
+    }
+
+    // Counts presses rather than taps: Avalonia reports every second quick click as a double tap instead.
+    private void OnLogoPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+
+        DateTime now = DateTime.UtcNow;
+        bool continuesRun = now - _lastLogoClick <= LogoClickGap;
+        _logoClicks = continuesRun ? _logoClicks + 1 : 1;
+        _lastLogoClick = now;
+        if (_logoClicks < LogoClicksToSwap)
+            return;
+
+        _logoClicks = 0;
+        _viewModel.Appearance.KokoIcon = !_viewModel.Appearance.KokoIcon;
     }
 
     // Coming back from the game may bring its first save or profile with it.

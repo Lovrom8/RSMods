@@ -34,6 +34,10 @@
 
   <!-- Outfit is the interface font (SIL Open Font License; the license ships beside RSMods.exe). -->
   <ItemGroup>
+    <AvaloniaResource Include="Assets\koko-pick.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="Assets\Fonts\*.ttf" />
     <None Include="Assets\Fonts\Outfit-OFL.txt" Link="Outfit-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

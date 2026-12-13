@@ -74,6 +74,9 @@ internal sealed partial class ThemesViewModel : ObservableObject
     private bool _showIcons = true;
 
     [ObservableProperty]
+    private bool _kokoIcon;
+
+    [ObservableProperty]
     private bool _uprightBackgroundGlyphs;
 
     [ObservableProperty]
@@ -115,6 +118,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
         try
         {
             ShowIcons = RsModsSettings.GUISettings.ShowIcons;
+            KokoIcon = RsModsSettings.GUISettings.KokoIcon;
             ReduceMotion = RsModsSettings.GUISettings.ReduceMotion;
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
             UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
@@ -132,6 +136,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
         try
         {
             ShowIcons = RsModsSettings.GUISettings.ShowIcons;
+            KokoIcon = RsModsSettings.GUISettings.KokoIcon;
             ReduceMotion = RsModsSettings.GUISettings.ReduceMotion;
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
             UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
@@ -165,6 +170,12 @@ internal sealed partial class ThemesViewModel : ObservableObject
     partial void OnSelectedThemeVariantChanged(string value) => OnAppearanceChanged();
 
     partial void OnShowIconsChanged(bool value)
+    {
+        if (!_loading)
+            _saver.Request();
+    }
+
+    partial void OnKokoIconChanged(bool value)
     {
         if (!_loading)
             _saver.Request();
@@ -228,6 +239,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
         RsModsSettings.GUISettings.AppThemeVariant = SelectedThemeVariant;
         RsModsSettings.GUISettings.AppAccentColor = AccentHex;
         RsModsSettings.GUISettings.ShowIcons = ShowIcons;
+        RsModsSettings.GUISettings.KokoIcon = KokoIcon;
         RsModsSettings.GUISettings.ReduceMotion = ReduceMotion;
         RsModsSettings.GUISettings.AnimatedBackground = AnimatedBackground;
         RsModsSettings.GUISettings.UprightBackgroundGlyphs = UprightBackgroundGlyphs;
