@@ -298,7 +298,8 @@
         </Style>
 
         <!-- A nav item's content: the selection mark, the icon and the name (ColumnDefinitions="Auto,Auto,*"). -->
-        <Style Selector="Window.hideicons Path.navicon, Window.hideicons Path.pageicon, Window.hideicons Path.kblock, Window.hideicons Panel.modcheck, Panel.modcheck.off">
+        <!-- Show icons hides decoration only: the on check and the reserved-key lock carry state and always show. -->
+        <Style Selector="Window.hideicons Path.navicon, Window.hideicons Path.pageicon, Panel.modcheck.off">
             <Setter Property="IsVisible" Value="False" />
         </Style>
         <Style Selector="Border.navmark">
