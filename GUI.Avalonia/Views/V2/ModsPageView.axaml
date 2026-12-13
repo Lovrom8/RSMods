@@ -102,7 +102,7 @@
             </StackPanel>
 
             <!-- Links to the categories below, for a page too long to scroll through. -->
-            <DockPanel IsVisible="{Binding HasJumpLinks}">
+            <DockPanel x:Name="JumpLinks" IsVisible="{Binding HasJumpLinks}">
                 <TextBlock DockPanel.Dock="Left" Classes="muted" VerticalAlignment="Top" Margin="0,6,10,0" Text="Jump to" />
                 <ItemsControl ItemsSource="{Binding Sections}">
                     <ItemsControl.ItemsPanel>
@@ -161,7 +161,7 @@
 
     <!-- Shown once the top of the page, with its category links, has scrolled out of sight: the category being read,
          and a way back up. -->
-    <Border x:Name="CategoryBar" Classes="categorybar" IsVisible="False">
+    <Border x:Name="CategoryBar" Classes="categorybar" Opacity="0" IsEnabled="False" IsHitTestVisible="False">
         <v2:PageColumn ContentMaxWidth="1004">
             <Grid ColumnDefinitions="*,Auto" Margin="32,0">
                 <TextBlock x:Name="CurrentCategory" Classes="categorybartitle" />

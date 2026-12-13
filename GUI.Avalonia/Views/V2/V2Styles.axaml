@@ -184,7 +184,7 @@
          keeps the page's own 32 px gutter. -->
     <Style Selector="Border.categorybar">
         <Setter Property="VerticalAlignment" Value="Top" />
-        <Setter Property="Height" Value="44" />
+        <Setter Property="MinHeight" Value="44" />
         <Setter Property="Margin" Value="0,0,14,0" />
         <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />

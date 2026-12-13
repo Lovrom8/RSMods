@@ -12,11 +12,7 @@ internal sealed partial class ModsPageView : UserControl
     // Room left above a heading the page jumps to, so it doesn't sit flush against the category bar.
     private const double JumpHeadroom = 16;
 
-    // About where the category links leave the screen.
-    private const double ScrolledPastTopAfter = 300;
-
-    // Matches Border.categorybar's height in V2Styles.
-    private const double CategoryBarHeight = 44;
+    private double HeadingInset => CategoryBar.Bounds.Height + JumpHeadroom;
 
     public ModsPageView()
     {
@@ -27,7 +23,7 @@ internal sealed partial class ModsPageView : UserControl
     // A control scrolled into view, such as the next one Tab reaches, lands below the category bar instead of under it.
     private void OnRequestBringIntoView(object? sender, RequestBringIntoViewEventArgs e)
     {
-        e.TargetRect = e.TargetRect.Inflate(new Thickness(0, CategoryBarHeight + JumpHeadroom, 0, 0));
+        e.TargetRect = e.TargetRect.Inflate(new Thickness(0, HeadingInset, 0, 0));
     }
 
     // A category link scrolls that category's heading to just under the category bar, and hands the keyboard focus
@@ -47,17 +43,23 @@ internal sealed partial class ModsPageView : UserControl
             .FirstOrDefault(e => e.Focusable && e.IsTabStop && e.IsEffectivelyEnabled && e.IsEffectivelyVisible)
             ?.Focus(NavigationMethod.Tab);
 
-        double offset = top.Value.Y - CategoryBarHeight - JumpHeadroom;
+        double offset = top.Value.Y - HeadingInset;
         Scroller.Offset = new Vector(Scroller.Offset.X, Math.Max(0, offset));
     }
 
     private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        bool scrolledPastTop = Scroller.Offset.Y > ScrolledPastTopAfter;
+        Point? bottom = JumpLinks.TranslatePoint(new Point(0, JumpLinks.Bounds.Height), Scroller);
+        bool scrolledPastTop = JumpLinks.IsVisible && bottom?.Y <= 0;
         string? category = scrolledPastTop ? CategoryUnderBar() : null;
 
         CurrentCategory.Text = category;
-        CategoryBar.IsVisible = category is not null;
+
+        // Keep the bar measured so even the first jump can reserve its height.
+        bool show = category is not null;
+        CategoryBar.Opacity = show ? 1 : 0;
+        CategoryBar.IsEnabled = show;
+        CategoryBar.IsHitTestVisible = show;
     }
 
     // The last category whose heading has scrolled up under the category bar.
@@ -70,7 +72,7 @@ internal sealed partial class ModsPageView : UserControl
                 continue;
 
             Point? top = SectionList.ContainerFromItem(section)?.TranslatePoint(new Point(0, 0), Scroller);
-            if (top is null || top.Value.Y > CategoryBarHeight + JumpHeadroom)
+            if (top is null || top.Value.Y > HeadingInset)
                 break;
 
             current = section.Title;
