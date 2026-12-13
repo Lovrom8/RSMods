@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using RSMods.Core.Settings;
 using RSMods.Util;
 using System;
 using System.Collections.Generic;
@@ -30,6 +31,23 @@ namespace RSMods
 
         public JObject ActiveProfile => _active?.Profile;
         public int SongListCount => _active is { } active ? GetSongLists(active.Profile).Count : 6;
+
+        public string ChooseInitialProfile(SettingsCoordinator settings, IReadOnlyCollection<string> names, string previous = null)
+        {
+            if (names.Count == 0)
+                return null;
+            if (previous is not null && names.Contains(previous))
+                return previous;
+
+            bool autoLoad = settings.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")?.Value ?? false;
+            string wanted = settings.Find<StringSettingFieldViewModel>("ProfileToLoad")?.Value;
+            string lastId = settings.Find<StringSettingFieldViewModel>("AutoProfile")?.Value;
+            string pick = ChooseDefaultProfile(autoLoad, wanted, lastId);
+            if (pick is not null && names.Contains(pick))
+                return pick;
+
+            return names.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).First();
+        }
 
         public Dictionary<string, string> GetAvailableProfiles() => GetAvailableProfiles(_getSaveDirectory());
 

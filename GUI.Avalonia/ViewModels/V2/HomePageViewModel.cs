@@ -185,22 +185,11 @@ internal sealed partial class HomePageViewModel : ObservableObject
             return;
         }
 
-        string pick = SelectedProfile is { } picked && names.Contains(picked) ? picked : DefaultProfile(names);
+        string pick = _profiles.ChooseInitialProfile(_source.ModSettings.Coordinator, names, SelectedProfile);
         if (pick == SelectedProfile)
             await LoadStatisticsAsync(pick, showLoading: true);
         else
             SelectedProfile = pick;
-    }
-
-    // The profile the game boots into next, else the first.
-    private string DefaultProfile(IReadOnlyList<string> names)
-    {
-        SettingsCoordinator coordinator = _source.ModSettings.Coordinator;
-        bool autoLoad = coordinator.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")?.Value ?? false;
-        string wanted = coordinator.Find<StringSettingFieldViewModel>("ProfileToLoad")?.Value ?? string.Empty;
-        string lastId = coordinator.Find<StringSettingFieldViewModel>("AutoProfile")?.Value ?? string.Empty;
-        string? pick = _profiles.ChooseDefaultProfile(autoLoad, wanted, lastId);
-        return pick is not null && names.Contains(pick) ? pick : names[0];
     }
 
     private async Task LoadStatisticsAsync(string profile, bool showLoading)

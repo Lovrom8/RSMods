@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
+using RSMods.Core.Settings;
 using RSMods.Services;
 using RSMods.Util;
 
@@ -21,6 +22,7 @@ namespace RSMods.ViewModels;
 internal sealed partial class ProfilesViewModel(
     IDialogService dialogs,
     ProfileService profiles,
+    SettingsCoordinator coordinator,
     ProfileToneImportService toneImports,
     SongCatalogService songCatalog,
     SettingsService settings) : ObservableObject
@@ -156,7 +158,7 @@ internal sealed partial class ProfilesViewModel(
         return Task.CompletedTask;
     }
 
-    private void LoadAvailableProfiles()
+    private void LoadAvailableProfiles(string? previous = null)
     {
         AvailableProfiles.Clear();
         try
@@ -168,6 +170,8 @@ internal sealed partial class ProfilesViewModel(
         {
             // A corrupt/missing profile list is presented as empty, matching the shared service's behavior.
         }
+
+        SelectedProfile = profiles.ChooseInitialProfile(coordinator, AvailableProfiles, previous);
     }
 
     private void LoadBackups()
@@ -418,9 +422,7 @@ internal sealed partial class ProfilesViewModel(
         }, "Failed to restore the backup");
 
         // The backup may hold other profiles than before; reload from the restored files either way.
-        LoadAvailableProfiles();
-        if (reselect is not null && AvailableProfiles.Contains(reselect))
-            SelectedProfile = reselect;
+        LoadAvailableProfiles(reselect);
     }
 
     [RelayCommand(CanExecute = nameof(CanEditProfile))]
