@@ -12,7 +12,8 @@ internal sealed partial class ModsPageView : UserControl
     // Room left above a heading the page jumps to, so it doesn't sit flush against the category bar.
     private const double JumpHeadroom = 16;
 
-    private double HeadingInset => CategoryBar.Bounds.Height + JumpHeadroom;
+    // A hidden bar measures 0, so the first jump reserves the bar's minimum height instead.
+    private double HeadingInset => Math.Max(CategoryBar.Bounds.Height, CategoryBar.MinHeight) + JumpHeadroom;
 
     public ModsPageView()
     {
@@ -54,12 +55,7 @@ internal sealed partial class ModsPageView : UserControl
         string? category = scrolledPastTop ? CategoryUnderBar() : null;
 
         CurrentCategory.Text = category;
-
-        // Keep the bar measured so even the first jump can reserve its height.
-        bool show = category is not null;
-        CategoryBar.Opacity = show ? 1 : 0;
-        CategoryBar.IsEnabled = show;
-        CategoryBar.IsHitTestVisible = show;
+        CategoryBar.IsVisible = category is not null;
     }
 
     // The last category whose heading has scrolled up under the category bar.
