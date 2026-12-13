@@ -173,12 +173,11 @@ internal sealed partial class ProfileChoiceViewModel : ObservableObject
         choices.AddRange(_profilesByName.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).Select(n => new ProfileChoice(n, n)));
         string current = _profileToLoad?.Value ?? string.Empty;
         if (current.Length > 0 && !choices.Any(c => c.Value == current))
-            choices.Add(new ProfileChoice(current, current + " (not found in this save folder)"));
+            choices.Add(new ProfileChoice(current, current + " (not found)", "No profile with this name in this save folder."));
         Choices = choices;
 
-        // Opening the page must not pin the remembered profile in the INI.
-        string initial = profiles.ChooseInitialProfile(coordinator, _profilesByName.Keys) ?? current;
-        _selected = choices.FirstOrDefault(c => c.Value == initial) ?? choices[0];
+        // The box edits the setting, so it opens on the saved value; the backing field keeps opening from writing it.
+        _selected = choices.FirstOrDefault(c => c.Value == current) ?? choices[0];
 
         if (_autoProfile is not null)
         {
@@ -230,7 +229,7 @@ internal sealed partial class ProfileChoiceViewModel : ObservableObject
     private bool CanClearPickedLast() => !string.IsNullOrEmpty(_autoProfile?.Value);
 }
 
-internal sealed record ProfileChoice(string Value, string Label)
+internal sealed record ProfileChoice(string Value, string Label, string? Note = null)
 {
     public override string ToString() => Label;
 }

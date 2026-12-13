@@ -28,7 +28,7 @@
                         SelectedItem="{Binding Selected}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:ProfileChoice">
-                                <TextBlock Text="{Binding Label}" />
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Note}" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
