@@ -270,7 +270,7 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="FontSize" Value="13" />
         </Style>
-        <Style Selector="Button.nav /template/ ContentPresenter">
+        <Style Selector="Window.motion Button.nav /template/ ContentPresenter">
             <Setter Property="Transitions">
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.12" />
@@ -302,6 +302,8 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
             <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Window.motion Border.navmark">
             <Setter Property="Transitions">
                 <Transitions>
                     <DoubleTransition Property="Opacity" Duration="0:0:0.15" />

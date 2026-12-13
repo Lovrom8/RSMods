@@ -130,7 +130,7 @@ internal sealed class GlyphRainBackground : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == EnabledProperty)
+        if (change.Property == EnabledProperty || change.Property == IsEnabledProperty)
             Reevaluate();
     }
 
@@ -152,7 +152,7 @@ internal sealed class GlyphRainBackground : Control
     }
 
     private bool ShouldRun =>
-        Enabled && _window is { IsActive: true, WindowState: not WindowState.Minimized };
+        Enabled && IsEnabled && _window is { IsActive: true, WindowState: not WindowState.Minimized };
 
     // One place decides whether the timer runs: the window is active and shown, the switch is on.
     private void Reevaluate()

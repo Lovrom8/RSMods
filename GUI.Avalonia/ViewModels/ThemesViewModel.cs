@@ -68,6 +68,9 @@ internal sealed partial class ThemesViewModel : ObservableObject
     private bool _animatedBackground = true;
 
     [ObservableProperty]
+    private bool _reduceMotion;
+
+    [ObservableProperty]
     private bool _uprightBackgroundGlyphs;
 
     [ObservableProperty]
@@ -108,6 +111,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
         _loading = true;
         try
         {
+            ReduceMotion = RsModsSettings.GUISettings.ReduceMotion;
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
             UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
             UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
@@ -124,6 +128,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
 
         try
         {
+            ReduceMotion = RsModsSettings.GUISettings.ReduceMotion;
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
             UprightBackgroundGlyphs = RsModsSettings.GUISettings.UprightBackgroundGlyphs;
 
@@ -154,6 +159,12 @@ internal sealed partial class ThemesViewModel : ObservableObject
     }
 
     partial void OnSelectedThemeVariantChanged(string value) => OnAppearanceChanged();
+
+    partial void OnReduceMotionChanged(bool value)
+    {
+        if (!_loading)
+            _saver.Request();
+    }
 
     partial void OnAnimatedBackgroundChanged(bool value)
     {
@@ -206,6 +217,7 @@ internal sealed partial class ThemesViewModel : ObservableObject
     {
         RsModsSettings.GUISettings.AppThemeVariant = SelectedThemeVariant;
         RsModsSettings.GUISettings.AppAccentColor = AccentHex;
+        RsModsSettings.GUISettings.ReduceMotion = ReduceMotion;
         RsModsSettings.GUISettings.AnimatedBackground = AnimatedBackground;
         RsModsSettings.GUISettings.UprightBackgroundGlyphs = UprightBackgroundGlyphs;
 

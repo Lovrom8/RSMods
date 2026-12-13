@@ -8,6 +8,7 @@
     xmlns:conv="clr-namespace:RSMods.Converters"
     x:DataType="vm:MainWindowViewModel"
     Title="{Binding VersionText}"
+    Classes.motion="{Binding !Appearance.ReduceMotion}"
     Width="1360"
     Height="860"
     FontFamily="{StaticResource OutfitFont}"
@@ -67,7 +68,7 @@
         <Border Background="{DynamicResource ShellNavBrush}" />
         <Border Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}" />
         <Border Grid.Column="1" Classes="accentglow" />
-        <views:GlyphRainBackground Grid.Column="1" VerticalAlignment="Bottom" Enabled="{Binding Appearance.AnimatedBackground}" Upright="{Binding Appearance.UprightBackgroundGlyphs}" />
+        <views:GlyphRainBackground Grid.Column="1" VerticalAlignment="Bottom" IsEnabled="{Binding !Appearance.ReduceMotion}" Enabled="{Binding Appearance.AnimatedBackground}" Upright="{Binding Appearance.UprightBackgroundGlyphs}" />
     </Grid>
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !SetupApp.IsRunning}">
         <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
