@@ -123,8 +123,8 @@
     </Style>
 
     <Style Selector="TextBlock.pagetitle">
-        <Setter Property="FontSize" Value="32" />
-        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="{StaticResource PageHeadingSize}" />
+        <Setter Property="FontWeight" Value="{StaticResource PageHeadingWeight}" />
         <Setter Property="LetterSpacing" Value="-0.5" />
     </Style>
     <!-- The short accent bar above a page title. -->
@@ -197,8 +197,7 @@
     </Style>
     <!-- Above a switched-off entry's greyed settings: why they can't be changed. -->
     <Style Selector="TextBlock.offnote">
-        <Setter Property="FontSize" Value="12.5" />
-        <Setter Property="FontStyle" Value="Italic" />
+        <Setter Property="FontSize" Value="{StaticResource SupportingTextSize}" />
         <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>

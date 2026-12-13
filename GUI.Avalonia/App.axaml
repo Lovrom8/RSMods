@@ -34,6 +34,9 @@
             <!-- Shared page-shell metrics so every tab lines up. PageMaxWidth caps content on wide
                  windows (cards reflow within it); PageProseMaxWidth keeps help text at a readable
                  line length. Change here, not per view. -->
+            <x:Double x:Key="PageHeadingSize">30</x:Double>
+            <FontWeight x:Key="PageHeadingWeight">SemiBold</FontWeight>
+            <x:Double x:Key="SupportingTextSize">14</x:Double>
             <x:Double x:Key="PageMaxWidth">1200</x:Double>
             <!-- PageMaxWidth plus the page's 32 px side margins: caps a full-width page wrapper at the same edge. -->
             <x:Double x:Key="PageOuterMaxWidth">1264</x:Double>
