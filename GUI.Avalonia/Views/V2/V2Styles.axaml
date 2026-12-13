@@ -27,7 +27,7 @@
         <StreamGeometry x:Key="NavIconGameAssets">M12 3l8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9</StreamGeometry>
         <StreamGeometry x:Key="NavIconSoundPacks">M9 18a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0 M20 16a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0 M9 18V6l11-2v12</StreamGeometry>
         <StreamGeometry x:Key="NavIconTwitch">M8.5 15.5a5 5 0 0 1 0-7 M15.5 8.5a5 5 0 0 1 0 7 M5.6 18.4a9 9 0 0 1 0-12.8 M18.4 5.6a9 9 0 0 1 0 12.8 M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
-        <StreamGeometry x:Key="NavIconIniFile">M6 3h8l4 4v14H6Z M14 3v4h4 M9 12h6 M9 16h6</StreamGeometry>
+        <StreamGeometry x:Key="NavIconIniFile">M6 3h8l4 4v14H6Z M14 3v4h4 M14 15a2 2 0 1 0 -4 0a2 2 0 1 0 4 0 M12 11.2v1.3 M12 17.5v1.3 M8.2 15h1.3 M14.5 15h1.3 M9.3 12.3l0.9 0.9 M13.8 16.8l0.9 0.9 M9.3 17.7l0.9 -0.9 M13.8 13.2l0.9 -0.9</StreamGeometry>
         <StreamGeometry x:Key="NavIconSettings">M4 6h9 M17 6h3 M15 4v4 M4 12h3 M11 12h9 M9 10v4 M4 18h11 M19 18h1 M17 16v4</StreamGeometry>
 
         <!-- A soft accent light from the top of the page area. -->
