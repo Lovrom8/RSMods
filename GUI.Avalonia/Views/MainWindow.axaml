@@ -339,6 +339,17 @@
                 <Grid>
                     <ContentControl x:Name="OtherPages" Classes="pagehost" />
                     <ContentControl x:Name="ModsHost" IsVisible="False" Classes.pagehost="{Binding IsVisible, RelativeSource={RelativeSource Self}}" />
+                    <Button
+                        x:Name="BackToTopButton"
+                        Classes="backtotop"
+                        ZIndex="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,24,24"
+                        IsVisible="False"
+                        AutomationProperties.Name="Back to top"
+                        Content="Back to top"
+                        Click="OnBackToTop" />
                 </Grid>
             </Border>
 

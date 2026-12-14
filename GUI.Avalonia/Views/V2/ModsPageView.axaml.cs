@@ -86,16 +86,4 @@ internal sealed partial class ModsPageView : UserControl
         UpdateLayout();
     }
 
-    private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
-    {
-        Point? bottom = JumpLinks.TranslatePoint(new Point(0, JumpLinks.Bounds.Height), Scroller);
-        bool scrolledPastTop = JumpLinks.IsVisible && bottom?.Y <= 0;
-        BackToTopButton.IsVisible = scrolledPastTop;
-    }
-
-    private void OnBackToTop(object? sender, RoutedEventArgs e)
-    {
-        ModSearch.Focus(NavigationMethod.Tab);
-        Scroller.Offset = new Vector(Scroller.Offset.X, 0);
-    }
 }

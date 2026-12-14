@@ -38,11 +38,16 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         DataContext = viewModel;
         ShowCurrentPage();
         viewModel.PropertyChanged += OnPageChanged;
-        Closed += (_, _) => viewModel.PropertyChanged -= OnPageChanged;
+        Closed += (_, _) =>
+        {
+            viewModel.PropertyChanged -= OnPageChanged;
+        };
         viewModel.Viewport = this;
 
         _landingTimer.Tick += (_, _) => ClearLanding();
         AddHandler(PointerPressedEvent, OnPointerPressedAnywhere, RoutingStrategies.Tunnel);
+        AddHandler(ScrollViewer.ScrollChangedEvent, OnActivePageScrollChanged, RoutingStrategies.Bubble, true);
+        AddHandler(PointerWheelChangedEvent, OnPointerWheelChanged, RoutingStrategies.Bubble, true);
         SearchBox.AddHandler(KeyDownEvent, OnSearchKeyDown, RoutingStrategies.Tunnel);
         SearchBox.GotFocus += (_, _) => _viewModel.ReopenSearchResults();
         Activated += OnActivated;
@@ -58,6 +63,8 @@ internal sealed partial class MainWindow : Window, ISearchViewport
 
     private void ShowCurrentPage()
     {
+        BackToTopButton.IsVisible = false;
+
         // Keep the editors attached so a return visit skips template and binding setup.
         if (_viewModel.CurrentPage is ModsPageViewModel mods)
         {
@@ -155,7 +162,39 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         _viewModel.IsSearchOpen = false;
     }
 
-    private ScrollViewer? PageScrollViewer => PageHost.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+    private ScrollViewer? PageScrollViewer
+    {
+        get
+        {
+            List<ScrollViewer> scrolls = PageHost.GetVisualDescendants().OfType<ScrollViewer>().ToList();
+            return scrolls.Where(scroll => scroll.Offset.Y > 0)
+                .OrderByDescending(scroll => scroll.Offset.Y)
+                .FirstOrDefault()
+                ?? scrolls.OrderByDescending(scroll => scroll.Extent.Height - scroll.Viewport.Height)
+                    .FirstOrDefault();
+        }
+    }
+
+    private void OnActivePageScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (sender is ScrollViewer scroll && scroll.Offset.Y > 120)
+            BackToTopButton.IsVisible = true;
+    }
+
+    private void OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (!PageHost.GetVisualDescendants().OfType<ScrollViewer>().Any())
+            return;
+
+        Dispatcher.UIThread.Post(() => BackToTopButton.IsVisible = true, DispatcherPriority.Background);
+    }
+
+    private void OnBackToTop(object? sender, RoutedEventArgs e)
+    {
+        foreach (ScrollViewer scroll in PageHost.GetVisualDescendants().OfType<ScrollViewer>())
+            scroll.Offset = new Vector(scroll.Offset.X, 0);
+        BackToTopButton.IsVisible = false;
+    }
 
     public double PageScroll => PageScrollViewer?.Offset.Y ?? 0;
 
