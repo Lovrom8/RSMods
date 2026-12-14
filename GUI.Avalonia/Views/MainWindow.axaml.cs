@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -35,6 +36,9 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         MinHeight = WindowLimits.MinHeight;
         _viewModel = viewModel;
         DataContext = viewModel;
+        ShowCurrentPage();
+        viewModel.PropertyChanged += OnPageChanged;
+        Closed += (_, _) => viewModel.PropertyChanged -= OnPageChanged;
         viewModel.Viewport = this;
 
         _landingTimer.Tick += (_, _) => ClearLanding();
@@ -42,6 +46,31 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         SearchBox.AddHandler(KeyDownEvent, OnSearchKeyDown, RoutingStrategies.Tunnel);
         SearchBox.GotFocus += (_, _) => _viewModel.ReopenSearchResults();
         Activated += OnActivated;
+    }
+
+    private ContentControl PageHost => ModsHost.IsVisible ? ModsHost : OtherPages;
+
+    private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainWindowViewModel.CurrentPage))
+            ShowCurrentPage();
+    }
+
+    private void ShowCurrentPage()
+    {
+        // Keep the editors attached so a return visit skips template and binding setup.
+        if (_viewModel.CurrentPage is ModsPageViewModel mods)
+        {
+            OtherPages.Content = null;
+            OtherPages.IsVisible = false;
+            ModsHost.Content ??= new V2.ModsPageView { DataContext = mods };
+            ModsHost.IsVisible = true;
+            return;
+        }
+
+        ModsHost.IsVisible = false;
+        OtherPages.Content = _viewModel.CurrentPage;
+        OtherPages.IsVisible = true;
     }
 
     // Counts presses rather than taps: Avalonia reports every second quick click as a double tap instead.

@@ -22,9 +22,6 @@
         <DataTemplate DataType="vm:HomePageViewModel">
             <v2:HomePageView />
         </DataTemplate>
-        <DataTemplate DataType="vm:ModsPageViewModel">
-            <v2:ModsPageView />
-        </DataTemplate>
         <DataTemplate DataType="vm:LibraryPageViewModel">
             <v2:LibraryPageView />
         </DataTemplate>
@@ -280,7 +277,7 @@
                         MinWidth="180"
                         MaxWidth="420"
                         HorizontalAlignment="Stretch"
-                        Watermark="Search mods and settings · Ctrl+F"
+                        Watermark="Search mods and settings Ã‚Â· Ctrl+F"
                         AutomationProperties.Name="Find a mod or setting"
                         IsEnabled="{Binding SectionsEnabled}"
                         Text="{Binding SearchText}">
@@ -339,7 +336,10 @@
             </Border>
 
             <Border Grid.Row="1">
-                <ContentControl x:Name="PageHost" Classes="pagehost" Content="{Binding CurrentPage}" />
+                <Grid>
+                    <ContentControl x:Name="OtherPages" Classes="pagehost" />
+                    <ContentControl x:Name="ModsHost" IsVisible="False" Classes.pagehost="{Binding IsVisible, RelativeSource={RelativeSource Self}}" />
+                </Grid>
             </Border>
 
             <!-- The search results, under the search box. -->
