@@ -131,8 +131,19 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ModSectionViewModel">
                         <StackPanel Spacing="10">
-                            <TextBlock Classes="sectiontitle" IsVisible="{Binding HasTitle}" Text="{Binding Title}" />
-                            <ItemsControl ItemsSource="{Binding Items}">
+                            <Button
+                                Classes="sectiontoggle"
+                                IsVisible="{Binding HasTitle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                AutomationProperties.Name="{Binding ToggleAutomationName}"
+                                Command="{Binding ToggleExpandedCommand}">
+                                <Grid ColumnDefinitions="20,*" ColumnSpacing="8">
+                                    <TextBlock Classes="sectiontogglemark" Text="{Binding ExpandGlyph}" />
+                                    <TextBlock Grid.Column="1" Classes="sectiontitle" Margin="0" Text="{Binding Title}" />
+                                </Grid>
+                            </Button>
+                            <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding IsExpanded}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <StackPanel Spacing="10" />

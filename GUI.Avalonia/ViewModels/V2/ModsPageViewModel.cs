@@ -34,6 +34,7 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     private readonly AutoSaveService _autoSave;
     private readonly IManifestService _manifest;
     private readonly ChangeSessionViewModel _changeSession;
+    private readonly HashSet<string> _collapsedSections = new(StringComparer.Ordinal);
     private List<ModCardViewModel> _cards = [];
     private ModSwitchGroup? _sceneCleanup;
     private IReadOnlySet<string>? _enabledSnapshot;
@@ -265,7 +266,7 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
         if (Sort != ModCardSort.Category && query.Length == 0)
         {
             IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(matches.Select(c => c.Card), Sort, _enabledSnapshot);
-            Sections.Add(new ModSectionViewModel(null, sorted.Select(c => (object)matches.First(m => m.Card == c)).ToList()));
+            Sections.Add(CreateSection(null, sorted.Select(c => (object)matches.First(m => m.Card == c)).ToList()));
             return;
         }
 
@@ -290,13 +291,16 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
                 }
             }
             items.AddRange(cards.Select(Vm));
-            Sections.Add(new ModSectionViewModel(ModPresentation.CategoryName(category.Key), items));
+            Sections.Add(CreateSection(ModPresentation.CategoryName(category.Key), items));
         }
 
         var ownPage = byCategory.Where(c => c.HasOwnPage).Select(c => (object)Vm(c)).ToList();
         if (ownPage.Count > 0)
-            Sections.Add(new ModSectionViewModel(OwnPagesTitle, ownPage));
+            Sections.Add(CreateSection(OwnPagesTitle, ownPage));
     }
+
+    private ModSectionViewModel CreateSection(string? title, IReadOnlyList<object> items) =>
+        new(title, items, _collapsedSections);
 
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -322,12 +326,44 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     }
 }
 
-/// <summary>A heading and the cards (or card groups) under it; no heading for the flat sorts.</summary>
-internal sealed class ModSectionViewModel(string? title, IReadOnlyList<object> items)
+/// <summary>A collapsible heading and the cards (or card groups) under it.</summary>
+internal sealed partial class ModSectionViewModel : ObservableObject
 {
-    public string? Title { get; } = title;
+    private readonly HashSet<string> _collapsedSections;
+
+    public ModSectionViewModel(string? title, IReadOnlyList<object> items, HashSet<string> collapsedSections)
+    {
+        Title = title;
+        Items = items;
+        _collapsedSections = collapsedSections;
+        _isExpanded = title is null || !collapsedSections.Contains(title);
+    }
+
+    public string? Title { get; }
     public bool HasTitle => Title is not null;
-    public IReadOnlyList<object> Items { get; } = items;
+    public IReadOnlyList<object> Items { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToggleAutomationName), nameof(ExpandGlyph))]
+    private bool _isExpanded;
+
+    public string ToggleAutomationName => IsExpanded ? $"Collapse {Title} category" : $"Expand {Title} category";
+
+    public string ExpandGlyph => IsExpanded ? "▾" : "▸";
+
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (Title is null)
+            return;
+
+        if (value)
+            _collapsedSections.Remove(Title);
+        else
+            _collapsedSections.Add(Title);
+    }
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
 }
 
 /// <summary>Cards under one group switch that is on while any of them is on (Scene &amp; highway cleanup).</summary>
