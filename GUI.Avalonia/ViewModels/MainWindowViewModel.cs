@@ -136,12 +136,12 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _status = status;
         _home = home;
         _mods = mods;
-        _audio = new AudioPageViewModel(cards, navigation);
+        _audio = new AudioPageViewModel(cards, navigation, mods.ChangeSession);
         _library = library;
         _hotkeys = hotkeys;
         _hotkeys.ModRequested += OpenModFromHotkeys;
         _modSettings = modSettings;
-        _midi = new MidiPageViewModel(cards, navigation, modSettings);
+        _midi = new MidiPageViewModel(cards, navigation, modSettings, mods.ChangeSession);
         _colors = colors;
         _rocksmith = rocksmith;
         _asio = asio;
