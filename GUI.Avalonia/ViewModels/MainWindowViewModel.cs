@@ -182,7 +182,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             app.ActualThemeVariantChanged += (_, _) => OnPropertyChanged(nameof(IsLightTheme));
 
         _navigation.RegisterHandler(HandleNavigationAsync);
-        _mods.SettingsReset += (_, _) => ReloadSettings();
+        _themes.SettingsReset += (_, _) => ReloadSettings();
         _mods.PropertyChanged += OnModLoaderChanged;
         _status.PropertyChanged += (_, e) =>
         {

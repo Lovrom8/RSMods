@@ -206,19 +206,6 @@
                 </Grid>
             </Grid>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,12,0,0">
-                <StackPanel Spacing="2">
-                    <TextBlock Classes="fieldlabel" Text="Reset all settings" />
-                    <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="Puts every mod setting, key bind, color and RSMods option back to its default." />
-                </StackPanel>
-                <Button
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Reset all settings to their defaults"
-                    Command="{Binding ResetAllSettingsCommand}"
-                    Content="Reset…" />
-            </Grid>
         </StackPanel>
         </v2:PageColumn>
     </ScrollViewer>

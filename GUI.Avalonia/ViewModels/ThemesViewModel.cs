@@ -1,11 +1,13 @@
 using System;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
+using RSMods.Core.Settings;
 using RSMods.Services;
 using RSMods.Util;
 
@@ -29,9 +31,16 @@ internal sealed partial class ThemesViewModel : ObservableObject
 
     private readonly SettingsService settings;
     private readonly ThemeService theme;
+    private readonly AutoSaveService _autoSave;
+    private readonly IDialogService _dialogs;
+    private readonly IManifestService _manifest;
     private readonly DebouncedSaver _saver;
     private bool _loading;
     private bool _initialized;
+
+    private const string ResetTitle = "Reset all settings";
+
+    public event EventHandler? SettingsReset;
 
     public string[] ThemeVariants { get; } = ["System", "Light", "Dark"];
 
@@ -82,10 +91,14 @@ internal sealed partial class ThemesViewModel : ObservableObject
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
-    public ThemesViewModel(SettingsService settings, ThemeService theme, AutoSaveService autoSave)
+    public ThemesViewModel(SettingsService settings, ThemeService theme, AutoSaveService autoSave,
+        IDialogService dialogs, IManifestService manifest)
     {
         this.settings = settings;
         this.theme = theme;
+        _autoSave = autoSave;
+        _dialogs = dialogs;
+        _manifest = manifest;
         _saver = autoSave.Create(SaveAsync, ex => StatusMessage = $"Couldn't save: {ex.Message}");
         _selectedAccent = AccentPresets[0];
     }
@@ -246,6 +259,38 @@ internal sealed partial class ThemesViewModel : ObservableObject
 
         await settings.SaveAsync();
         StatusMessage = $"Saved at {DateTime.Now:HH:mm:ss}";
+    }
+
+    [RelayCommand]
+    private async Task ResetAllSettingsAsync()
+    {
+        bool confirmed = await _dialogs.ShowConfirmAsync(
+            "Reset every mod setting, key bind, color and RSMods option to its default?\n\n" +
+            "RSMods.ini is replaced by a file with only the defaults. This can't be undone.",
+            ResetTitle);
+        if (!confirmed)
+            return;
+
+        // Pending edits must be saved before replacing RSMods.ini.
+        if (!await _autoSave.FlushAllAsync())
+        {
+            await _dialogs.ShowErrorAsync("RSMods couldn't save a pending change, so nothing was reset.", ResetTitle);
+            return;
+        }
+
+        try
+        {
+            await settings.ResetToDefaultsAsync(_manifest);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await _dialogs.ShowErrorAsync(
+                $"RSMods.ini couldn't be reset. Close anything that has it open, such as an editor, and try again.\n{ex.Message}",
+                ResetTitle);
+            return;
+        }
+
+        SettingsReset?.Invoke(this, EventArgs.Empty);
     }
 
     private static bool IsValidHex(string? hex) =>

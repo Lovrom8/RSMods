@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,14 +24,10 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     private const string OwnPagesTitle = "Set up on their own page";
 
     private const string LoaderTitle = "RSMods loader";
-    private const string ResetTitle = "Reset all settings";
 
     private readonly ModCardSource _source;
     private readonly INavigationService _navigation;
     private readonly IDialogService _dialogs;
-    private readonly SettingsService _settings;
-    private readonly AutoSaveService _autoSave;
-    private readonly IManifestService _manifest;
     private readonly ChangeSessionViewModel _changeSession;
     private readonly HashSet<string> _collapsedSections = new(StringComparer.Ordinal);
     private List<ModCardViewModel> _cards = [];
@@ -42,20 +37,13 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     private ModCategoryModViewModel? _selectedCategoryMod;
 
     public ModsPageViewModel(ModCardSource source, INavigationService navigation, IDialogService dialogs,
-        SettingsService settings, AutoSaveService autoSave, IManifestService manifest,
         ChangeSessionViewModel changeSession)
     {
         _source = source;
         _navigation = navigation;
         _dialogs = dialogs;
-        _settings = settings;
-        _autoSave = autoSave;
-        _manifest = manifest;
         _changeSession = changeSession;
     }
-
-    /// <summary>Raised once RSMods.ini holds only the defaults, so every screen can reread it.</summary>
-    public event EventHandler? SettingsReset;
 
     /// <summary>The game loads RSMods: xinput1_3.dll is in the game folder rather than renamed to .off.</summary>
     [ObservableProperty]
@@ -210,39 +198,6 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
         {
             return ex.Message;
         }
-    }
-
-    /// <summary>Puts every RSMods setting back to its default after asking.</summary>
-    [RelayCommand]
-    private async Task ResetAllSettingsAsync()
-    {
-        bool confirmed = await _dialogs.ShowConfirmAsync(
-            "Reset every mod setting, key bind, color and RSMods option to its default?\n\n" +
-            "RSMods.ini is replaced by a file with only the defaults. This can't be undone.",
-            ResetTitle);
-        if (!confirmed)
-            return;
-
-        // A change still waiting to save would write its old value back over the defaults.
-        if (!await _autoSave.FlushAllAsync())
-        {
-            await _dialogs.ShowErrorAsync("RSMods couldn't save a pending change, so nothing was reset.", ResetTitle);
-            return;
-        }
-
-        try
-        {
-            await _settings.ResetToDefaultsAsync(_manifest);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            await _dialogs.ShowErrorAsync(
-                $"RSMods.ini couldn't be reset. Close anything that has it open, such as an editor, and try again.\n{ex.Message}",
-                ResetTitle);
-            return;
-        }
-
-        SettingsReset?.Invoke(this, EventArgs.Empty);
     }
 
     public Task<bool> CaptureKeybindAsync(KeybindRowViewModel row, string frameworkKeyName, KeyCapturePhase phase) =>
