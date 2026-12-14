@@ -169,12 +169,12 @@
                                 <TextBlock Grid.Column="2" Text="MIDI" />
                             </Grid>
                         </Button>
-                        <Button Classes="nav" Command="{Binding ShowLibraryCommand}" AutomationProperties.Name="Library &amp; profile"
+                        <Button Classes="nav" Command="{Binding ShowLibraryCommand}" AutomationProperties.Name="Library &amp; Profile"
                                 Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Library}">
                             <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
                                 <Border Classes="navmark" />
                                 <Path Classes="navicon" Data="{StaticResource NavIconLibrary}" />
-                                <TextBlock Grid.Column="2" Text="Library &amp; profile" />
+                                <TextBlock Grid.Column="2" Text="Library &amp; Profile" />
                             </Grid>
                         </Button>
                         <Button Classes="nav sub" Command="{Binding ShowProfilesCommand}" AutomationProperties.Name="Profile editor"

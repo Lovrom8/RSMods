@@ -74,7 +74,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     public string? ProfilesLockedReason =>
         !SectionsEnabled ? null
         : !_status.SavePathAvailable ? "Choose your save folder under Setup on the Home page to edit profiles."
-        : _backupProfile is { Value: false } ? "Turn on Backup Player Profiles on Library & profile to edit profiles. Edits need a backup to fall back on."
+        : _backupProfile is { Value: false } ? "Turn on Backup Player Profiles on Library & Profile to edit profiles. Edits need a backup to fall back on."
         : _backingUpProfiles ? "Backing up your profiles before they can be edited…"
         : !_profilesBackedUp ? "Your profiles couldn't be backed up, so editing them stays locked. Turn Backup Profile off and on again to retry."
         : null;
