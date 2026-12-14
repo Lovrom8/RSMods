@@ -511,6 +511,9 @@
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="Padding" Value="0,7" />
     </Style>
+    <Style Selector="TextBlock.enabledmodheading">
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+    </Style>
     <Style Selector="Border.skeleton">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
         <Setter Property="CornerRadius" Value="5" />

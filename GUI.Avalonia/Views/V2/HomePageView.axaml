@@ -195,7 +195,7 @@
                     <StackPanel>
                         <Border Classes="hometabdivider" />
                         <StackPanel Margin="0,14,0,0" Spacing="0">
-                            <TextBlock Classes="sectiontitle" Margin="0" Text="Enabled mods" />
+                            <TextBlock Classes="sectiontitle enabledmodheading" Margin="0" Text="Enabled mods" />
                             <TextBlock Classes="muted" Margin="0,4,0,0" Text="{Binding ModsSummary}" />
                             <TextBlock Classes="muted" FontSize="13" Margin="0,6,0,0" Text="The game has not reported which mods it applied; this lists your settings." />
 
@@ -204,7 +204,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:HomeModGroupViewModel">
                                         <StackPanel Margin="0,16,0,0" Spacing="8">
-                                            <TextBlock Classes="sectiontitle" Margin="0" FontSize="20" Text="{Binding Title}" />
+                                            <TextBlock Classes="sectiontitle enabledmodheading" Margin="0" FontSize="20" Text="{Binding Title}" />
                                             <ItemsControl ItemsSource="{Binding Chips}">
                                                 <ItemsControl.ItemsPanel>
                                                     <ItemsPanelTemplate>
@@ -218,7 +218,7 @@
                             </ItemsControl>
 
                             <StackPanel Margin="0,16,0,0" Spacing="8" IsVisible="{Binding HasNeedKeyMods}">
-                                <TextBlock Classes="sectiontitle" Margin="0" FontSize="20" Text="Switched on, need a key" />
+                                <TextBlock Classes="sectiontitle enabledmodheading" Margin="0" FontSize="20" Text="Switched on, need a key" />
                                 <TextBlock Classes="muted" FontSize="13" Text="Not counted above: these do nothing until a key is set." />
                                 <ItemsControl ItemsSource="{Binding NeedKeyMods}">
                                     <ItemsControl.ItemsPanel>
