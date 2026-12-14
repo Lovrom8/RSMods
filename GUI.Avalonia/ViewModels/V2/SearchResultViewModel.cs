@@ -45,7 +45,7 @@ internal sealed record SearchPage(string Title, string Hint, string Keywords, Na
         new("Home", "Statistics, mods applied and setup", "profile statistics playing activity streaks guitarcade score attack mods applied setup folders updates release notes", NavigationTarget.Home),
         new("Mods", "Every mod on one page", "riff repeater visuals on-screen display game", NavigationTarget.Mods),
         new("Appearance", "Custom colors for strings, notes and the highway", "colours custom colors strings notes", NavigationTarget.Colors),
-        new("Audio", "Audio mods, in Mod Settings", "volume sound microphone sample rate background", NavigationTarget.ModSettings, new ModSettingsLocation("VolumeControlEnabled", "Audio")),
+        new("Audio", "Audio mod settings", "volume sound microphone sample rate background", NavigationTarget.Audio),
         new("MIDI", "MIDI device and pedal settings", "midi auto tuning pedal", NavigationTarget.Midi),
         new("Library & Profile", "Profile loading, backups and your song library", "profile backups songs scan release dates screenshots uplay", NavigationTarget.Library),
         new("Profile editor", "Song lists, rewards, tones and backups of a profile", "profiles song lists rewards tones import backups restore", NavigationTarget.Profiles),

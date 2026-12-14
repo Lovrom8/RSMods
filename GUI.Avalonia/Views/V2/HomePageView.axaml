@@ -23,17 +23,6 @@
                     AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}" />
         </DataTemplate>
 
-        <DataTemplate DataType="vm:HomeModOverviewItemViewModel">
-            <Button Classes="home-mod-row" Command="{Binding OpenCommand}"
-                    AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}"
-                    AutomationProperties.ItemStatus="{Binding Status}">
-                <Grid ColumnDefinitions="20,*" ColumnSpacing="8">
-                    <TextBlock Classes="home-mod-check" IsVisible="{Binding IsEnabled}" Text="✓" />
-                    <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
-                </Grid>
-            </Button>
-        </DataTemplate>
-
         <DataTemplate DataType="vm:ReadinessRowViewModel">
             <Border Classes="statrow">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -228,23 +217,6 @@
                                     </ItemsControl.ItemsPanel>
                                 </ItemsControl>
                             </StackPanel>
-                        </StackPanel>
-                    </StackPanel>
-                </TabItem>
-
-                <TabItem Header="All mods">
-                    <StackPanel>
-                        <Border Classes="hometabdivider" />
-                        <StackPanel Margin="0,14,0,0" Spacing="10">
-                            <TextBlock Classes="sectiontitle" Margin="0" Text="All mods" />
-                            <TextBlock Classes="muted" Text="Sorted A-Z. A check marks a mod that is enabled." />
-                            <ItemsControl ItemsSource="{Binding AllMods}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="3" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
                         </StackPanel>
                     </StackPanel>
                 </TabItem>

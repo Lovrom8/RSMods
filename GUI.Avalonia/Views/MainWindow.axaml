@@ -31,6 +31,9 @@
         <DataTemplate DataType="vm:HotkeysPageViewModel">
             <v2:HotkeysPageView />
         </DataTemplate>
+        <DataTemplate DataType="vm:AudioPageViewModel">
+            <v2:AudioPageView />
+        </DataTemplate>
         <DataTemplate DataType="vm:MidiPageViewModel">
             <v2:MidiPageView />
         </DataTemplate>

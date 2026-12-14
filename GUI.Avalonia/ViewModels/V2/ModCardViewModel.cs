@@ -151,7 +151,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
 
     private static bool OpensModSettingsFor(ModCard card) => card.Placement.Page switch
     {
-        ModPage.Audio or ModPage.GuitarSpeak => true,
+        ModPage.GuitarSpeak => true,
         ModPage.Appearance => card.ModId == "RainbowNotesMod",
         _ => false,
     };
@@ -175,6 +175,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
         return card.Placement.Page switch
         {
             ModPage.Mods => navigation.NavigateToAsync(NavigationTarget.Mods),
+            ModPage.Audio => navigation.NavigateToAsync(NavigationTarget.Audio),
             ModPage.Midi => navigation.NavigateToAsync(NavigationTarget.Midi),
             ModPage.Twitch => navigation.NavigateToAsync(NavigationTarget.Twitch),
             ModPage.Library => navigation.NavigateToAsync(NavigationTarget.Library),

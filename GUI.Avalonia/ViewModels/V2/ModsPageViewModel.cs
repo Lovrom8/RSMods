@@ -39,6 +39,7 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     private ModSwitchGroup? _sceneCleanup;
     private IReadOnlySet<string>? _enabledSnapshot;
     private bool _showingLoaderState;
+    private ModCategoryModViewModel? _selectedCategoryMod;
 
     public ModsPageViewModel(ModCardSource source, INavigationService navigation, IDialogService dialogs,
         SettingsService settings, AutoSaveService autoSave, IManifestService manifest,
@@ -78,6 +79,10 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
 
     public ObservableCollection<ModSectionViewModel> Sections { get; } = [];
 
+    public ObservableCollection<ModCategoryViewModel> Categories { get; } = [];
+
+    public ObservableCollection<object> SelectedCategoryItems { get; } = [];
+
     [ObservableProperty]
     private string _query = string.Empty;
 
@@ -88,6 +93,24 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     public bool IsSortedByCategory => Sort == ModCardSort.Category;
     public bool IsSortedByEnabled => Sort == ModCardSort.Enabled;
     public bool IsSortedByName => Sort == ModCardSort.Name;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCardsView))]
+    private bool _isByCategoryView;
+
+    public bool IsCardsView => !IsByCategoryView;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedCategory), nameof(SelectedCategoryTitle), nameof(SelectedCategoryCount))]
+    private string? _selectedCategoryKey;
+
+    public bool HasSelectedCategory => SelectedCategoryKey is not null;
+
+    public string SelectedCategoryTitle =>
+        Categories.FirstOrDefault(category => category.Key == SelectedCategoryKey)?.Title ?? string.Empty;
+
+    public int SelectedCategoryCount =>
+        Categories.FirstOrDefault(category => category.Key == SelectedCategoryKey)?.ModCount ?? 0;
 
     [ObservableProperty]
     private bool _hasResults = true;
@@ -238,6 +261,12 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     [RelayCommand]
     private void SortByName() => Sort = ModCardSort.Name;
 
+    [RelayCommand]
+    private void ShowCards() => IsByCategoryView = false;
+
+    [RelayCommand]
+    private void ShowByCategory() => IsByCategoryView = true;
+
     partial void OnQueryChanged(string value) => Rebuild();
 
     partial void OnSortChanged(ModCardSort value)
@@ -251,7 +280,93 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     {
         Sections.Clear();
         AddSections();
+        RebuildCategories();
         HasJumpLinks = Sections.Count > 1;
+    }
+
+    private void RebuildCategories()
+    {
+        string? previousCategory = SelectedCategoryKey;
+        string? previousModId = _selectedCategoryMod?.Card.Card.ModId;
+        string query = Query.Trim();
+        List<ModCardViewModel> matches = _cards.Where(card => card.Card.Matches(query)).ToList();
+        IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(matches.Select(card => card.Card), ModCardSort.Category);
+
+        _selectedCategoryMod = null;
+        Categories.Clear();
+        AddCategories(sorted, matches);
+        RestoreCategorySelection(previousCategory, previousModId);
+    }
+
+    private void AddCategories(IReadOnlyList<ModCard> sorted, IReadOnlyList<ModCardViewModel> matches)
+    {
+        foreach (IGrouping<string, ModCard> group in sorted.GroupBy(card => card.Category))
+        {
+            List<ModCardViewModel> cards = group
+                .Select(card => matches.First(match => match.Card == card))
+                .ToList();
+            List<ModCategoryModViewModel> mods = cards
+                .OrderBy(card => card.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(card => new ModCategoryModViewModel(card, group.Key, SelectCategoryMod))
+                .ToList();
+
+            Categories.Add(new ModCategoryViewModel(
+                group.Key,
+                ModPresentation.CategoryName(group.Key),
+                cards,
+                mods,
+                SelectCategory));
+        }
+    }
+
+    private void RestoreCategorySelection(string? previousCategory, string? previousModId)
+    {
+        string? nextCategory = Categories.FirstOrDefault(category => category.Key == previousCategory)?.Key
+            ?? Categories.FirstOrDefault()?.Key;
+        SelectedCategoryKey = nextCategory;
+
+        if (nextCategory is not null && previousModId is not null)
+        {
+            _selectedCategoryMod = Categories.First(category => category.Key == nextCategory).Mods
+                .FirstOrDefault(mod => mod.Card.Card.ModId == previousModId);
+        }
+
+        UpdateSelectedCategory();
+    }
+
+    private void SelectCategory(string categoryKey)
+    {
+        _selectedCategoryMod = null;
+        SelectedCategoryKey = categoryKey;
+        UpdateSelectedCategory();
+    }
+
+    private void SelectCategoryMod(ModCategoryModViewModel mod)
+    {
+        _selectedCategoryMod = mod;
+        SelectedCategoryKey = mod.CategoryKey;
+        UpdateSelectedCategory();
+    }
+
+    private void UpdateSelectedCategory()
+    {
+        ModCategoryViewModel? selected = Categories.FirstOrDefault(category => category.Key == SelectedCategoryKey);
+        foreach (ModCategoryViewModel category in Categories)
+        {
+            category.IsSelected = category == selected;
+            foreach (ModCategoryModViewModel mod in category.Mods)
+                mod.IsSelected = mod == _selectedCategoryMod;
+        }
+
+        OnPropertyChanged(nameof(HasSelectedCategory));
+        OnPropertyChanged(nameof(SelectedCategoryTitle));
+        OnPropertyChanged(nameof(SelectedCategoryCount));
+        SelectedCategoryItems.Clear();
+        if (selected is null)
+            return;
+
+        foreach (object item in CategoryItems(selected.Cards, Query.Trim()))
+            SelectedCategoryItems.Add(item);
     }
 
     private void AddSections()
@@ -275,23 +390,8 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
 
         foreach (var category in byCategory.Where(c => !c.HasOwnPage).GroupBy(c => c.Category))
         {
-            var items = new List<object>();
-            var cards = category.ToList();
-            if (_sceneCleanup is not null && query.Length == 0)
-            {
-                var grouped = cards.Where(c => ModPresentation.SceneCleanupMods.Contains(c.ModId)).ToList();
-                if (grouped.Count > 0)
-                {
-                    items.Add(new ModGroupBlockViewModel(
-                        "Scene & highway cleanup",
-                        "Hide venue and instrument decorations. Lyrics stays separate.",
-                        _sceneCleanup,
-                        grouped.OrderBy(c => IndexIn(ModPresentation.SceneCleanupMods, c.ModId)).Select(Vm).ToList()));
-                    cards = cards.Except(grouped).ToList();
-                }
-            }
-            items.AddRange(cards.Select(Vm));
-            Sections.Add(CreateSection(ModPresentation.CategoryName(category.Key), items));
+            List<ModCardViewModel> cards = category.Select(Vm).ToList();
+            Sections.Add(CreateSection(ModPresentation.CategoryName(category.Key), CategoryItems(cards, query)));
         }
 
         var ownPage = byCategory.Where(c => c.HasOwnPage).Select(c => (object)Vm(c)).ToList();
@@ -299,13 +399,54 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
             Sections.Add(CreateSection(OwnPagesTitle, ownPage));
     }
 
+    private IReadOnlyList<object> CategoryItems(IReadOnlyList<ModCardViewModel> cards, string query)
+    {
+        var items = new List<object>();
+        List<ModCard> cardModels = cards.Select(card => card.Card).ToList();
+        if (_sceneCleanup is not null && query.Length == 0)
+        {
+            List<ModCard> grouped = cardModels.Where(card => ModPresentation.SceneCleanupMods.Contains(card.ModId)).ToList();
+            if (grouped.Count > 0)
+            {
+                items.Add(new ModGroupBlockViewModel(
+                    "Scene & highway cleanup",
+                    "Hide venue and instrument decorations. Lyrics stays separate.",
+                    _sceneCleanup,
+                    grouped.OrderBy(card => IndexIn(ModPresentation.SceneCleanupMods, card.ModId))
+                        .Select(card => cards.First(viewModel => viewModel.Card == card))
+                        .ToList()));
+                cardModels = cardModels.Except(grouped).ToList();
+            }
+        }
+
+        items.AddRange(cardModels.Select(card => cards.First(viewModel => viewModel.Card == card)));
+        return items;
+    }
+
     private ModSectionViewModel CreateSection(string? title, IReadOnlyList<object> items) =>
         new(title, items, _collapsedSections);
 
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ModCard.IsApplied) or nameof(ModCard.IsOn) or nameof(ModCard.NeedsKey))
+        bool summaryChanged = e.PropertyName is nameof(ModCard.IsApplied) or nameof(ModCard.IsOn) or nameof(ModCard.NeedsKey);
+        bool categoryStatusChanged = e.PropertyName is nameof(ModCard.IsOn) or nameof(ModCard.NeedsKey);
+        if (summaryChanged)
             UpdateSummary();
+
+        if (!categoryStatusChanged)
+            return;
+
+        if (sender is ModCard card)
+            UpdateCategoryModStatus(card);
+    }
+
+    private void UpdateCategoryModStatus(ModCard card)
+    {
+        foreach (ModCategoryModViewModel mod in Categories.SelectMany(category => category.Mods))
+        {
+            if (mod.Card.Card == card)
+                mod.RefreshStatus();
+        }
     }
 
     private void UpdateSummary()
@@ -364,6 +505,59 @@ internal sealed partial class ModSectionViewModel : ObservableObject
 
     [RelayCommand]
     private void ToggleExpanded() => IsExpanded = !IsExpanded;
+}
+
+/// <summary>A category and its compact mod rows on the left side of the Mods page's category view.</summary>
+internal sealed partial class ModCategoryViewModel : ObservableObject
+{
+    private readonly Action<string> _select;
+
+    public ModCategoryViewModel(string key, string title, IReadOnlyList<ModCardViewModel> cards,
+        IReadOnlyList<ModCategoryModViewModel> mods, Action<string> select)
+    {
+        Key = key;
+        Title = title;
+        Cards = cards;
+        Mods = mods;
+        _select = select;
+    }
+
+    public string Key { get; }
+    public string Title { get; }
+    public int ModCount => Cards.Count;
+    public IReadOnlyList<ModCardViewModel> Cards { get; }
+    public IReadOnlyList<ModCategoryModViewModel> Mods { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [RelayCommand]
+    private void Select() => _select(Key);
+}
+
+/// <summary>A compact mod row that selects its category and keeps its enabled state visible.</summary>
+internal sealed partial class ModCategoryModViewModel : ObservableObject
+{
+    private readonly Action<ModCategoryModViewModel> _select;
+
+    public ModCategoryModViewModel(ModCardViewModel card, string categoryKey, Action<ModCategoryModViewModel> select)
+    {
+        Card = card;
+        CategoryKey = categoryKey;
+        _select = select;
+    }
+
+    public ModCardViewModel Card { get; }
+    public string CategoryKey { get; }
+    public string Status => !Card.Card.IsOn ? "Off" : Card.Card.NeedsKey ? "Enabled, needs a key" : "Enabled";
+
+    public void RefreshStatus() => OnPropertyChanged(nameof(Status));
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [RelayCommand]
+    private void Select() => _select(this);
 }
 
 /// <summary>Cards under one group switch that is on while any of them is on (Scene &amp; highway cleanup).</summary>

@@ -18,6 +18,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly StatusViewModel _status;
     private readonly HomePageViewModel _home;
     private readonly ModsPageViewModel _mods;
+    private readonly AudioPageViewModel _audio;
     private readonly MidiPageViewModel _midi;
     private readonly LibraryPageViewModel _library;
     private readonly HotkeysPageViewModel _hotkeys;
@@ -135,6 +136,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _status = status;
         _home = home;
         _mods = mods;
+        _audio = new AudioPageViewModel(cards, navigation);
         _library = library;
         _hotkeys = hotkeys;
         _hotkeys.ModRequested += OpenModFromHotkeys;
@@ -291,6 +293,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
                 {
                     ShowMods();
                 }
+                break;
+            case NavigationTarget.Audio:
+                ShowAudio();
                 break;
             case NavigationTarget.Library:
                 ShowLibrary();
@@ -478,9 +483,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         ShowPage(_modSettings, "ModSettings");
     }
 
-    // Audio and Guitar Speak still use the classic Mod Settings view.
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
-    private void ShowAudio() => ShowModSettingsAt("VolumeControlEnabled", "Audio");
+    private void ShowAudio() => ShowPage(_audio, "Audio");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowMidi()

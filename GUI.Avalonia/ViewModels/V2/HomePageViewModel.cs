@@ -37,9 +37,6 @@ internal sealed record ReadinessRowViewModel(string State, string Label, string 
 /// <summary>A switched-on mod as a chip that opens its page.</summary>
 internal sealed record HomeModChipViewModel(string Name, IRelayCommand OpenCommand);
 
-/// <summary>A mod in the alphabetical overview, with its enabled state and destination.</summary>
-internal sealed record HomeModOverviewItemViewModel(string Name, bool IsEnabled, string Status, IRelayCommand OpenCommand);
-
 /// <summary>The enabled mods of one category (or own page), as chips.</summary>
 internal sealed record HomeModGroupViewModel(string Title, IReadOnlyList<HomeModChipViewModel> Chips);
 
@@ -79,14 +76,14 @@ internal sealed partial class HomePageViewModel : ObservableObject
 
     // ---- Tabs
 
-    /// <summary>0 Statistics, 1 Mods applied, 2 All mods, 3 Setup.</summary>
+    /// <summary>0 Statistics, 1 Mods applied, 2 Setup.</summary>
     [ObservableProperty]
     private int _selectedTabIndex;
 
     partial void OnSelectedTabIndexChanged(int value)
     {
         // The folders and files can change while another page is open.
-        if (value == 3)
+        if (value == 2)
             _ = RefreshSetupAsync();
     }
 
@@ -390,9 +387,6 @@ internal sealed partial class HomePageViewModel : ObservableObject
     private IReadOnlyList<HomeModChipViewModel> _needKeyMods = [];
 
     [ObservableProperty]
-    private IReadOnlyList<HomeModOverviewItemViewModel> _allMods = [];
-
-    [ObservableProperty]
     private string _modsSummary = string.Empty;
 
     public bool HasNeedKeyMods => NeedKeyMods.Count > 0;
@@ -409,15 +403,6 @@ internal sealed partial class HomePageViewModel : ObservableObject
         IReadOnlyList<ModCard> ordered = ModCardCatalog.Sort(_source.Cards, ModCardSort.Category);
         HomeModChipViewModel Chip(ModCard card) =>
             new(card.Name, new AsyncRelayCommand(() => ModCardViewModel.OpenPageAsync(card, _navigation)));
-
-        AllMods = ModCardCatalog.Sort(_source.Cards, ModCardSort.Name)
-            .Select(card =>
-            {
-                string status = !card.IsOn ? "Off" : card.NeedsKey ? "Enabled, needs a key" : "Enabled";
-                IRelayCommand open = new AsyncRelayCommand(() => ModCardViewModel.OpenPageAsync(card, _navigation));
-                return new HomeModOverviewItemViewModel(card.Name, card.IsOn, status, open);
-            })
-            .ToList();
 
         List<ModCard> applied = ordered.Where(c => c.IsApplied).ToList();
         ModGroups = applied

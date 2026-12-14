@@ -10,6 +10,7 @@ public enum NavigationTarget
     // The folders and updates page: Rocksmith and save folders, debug log, latest release.
     Status,
     Mods,
+    Audio,
     Library,
     Hotkeys,
     Midi,

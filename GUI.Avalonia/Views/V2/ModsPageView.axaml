@@ -25,6 +25,33 @@
                     CommandParameter="{Binding $parent[Window]}" />
             </Grid>
         </DataTemplate>
+        <DataTemplate x:DataType="vm:ModCategoryViewModel">
+            <StackPanel Spacing="2" Margin="0,0,0,8">
+                <Button Classes="categorypick" Classes.picked="{Binding IsSelected}" Command="{Binding SelectCommand}"
+                        AutomationProperties.Name="{Binding Title}"
+                        AutomationProperties.ItemStatus="{Binding ModCount, StringFormat='{}{0} mods'}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Title}" />
+                        <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding ModCount}" />
+                    </Grid>
+                </Button>
+                <ItemsControl ItemsSource="{Binding Mods}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ModCategoryModViewModel">
+                            <Button Classes="categorymod" Classes.picked="{Binding IsSelected}"
+                                    Command="{Binding SelectCommand}"
+                                    AutomationProperties.Name="{Binding Card.Name}"
+                                    AutomationProperties.ItemStatus="{Binding Status}">
+                                <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                                    <TextBlock Classes="categorycheck" IsVisible="{Binding Card.Card.IsOn}" Text="✓" />
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Card.Name}" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
         <!-- Cards under one group switch, on while any of them is on. -->
         <DataTemplate DataType="vm:ModGroupBlockViewModel">
             <Border Classes="modgroup" Classes.on="{Binding Group.IsOn}">
@@ -63,7 +90,7 @@
                         <TextBlock Classes="pagetitle" Text="Mods" />
                         <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
                     </StackPanel>
-                    <TextBlock Classes="muted" Text="Every mod on one page. The switch is the mod's state." />
+                    <TextBlock Classes="muted" Text="Every mod is available here. The switch is the mod's state, and changes save as you make them." />
                 </StackPanel>
                 <TextBox
                     x:Name="ModSearch"
@@ -96,33 +123,42 @@
             </Border>
             <v2:ChangeSessionView DataContext="{Binding ChangeSession}" />
 
-            <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="Sort" />
-                <Button Classes="sort" Classes.picked="{Binding IsSortedByCategory}" Content="By category" Command="{Binding SortByCategoryCommand}" />
-                <Button Classes="sort" Classes.picked="{Binding IsSortedByEnabled}" Content="Enabled" Command="{Binding SortByEnabledCommand}" />
-                <Button Classes="sort" Classes.picked="{Binding IsSortedByName}" Content="A-Z" Command="{Binding SortByNameCommand}" />
-                <ComboBox
-                    x:Name="JumpLinks"
-                    Classes="jumpcategory"
-                    Width="190"
-                    MinHeight="34"
-                    Margin="8,0,0,0"
-                    PlaceholderText="Jump to category"
-                    AutomationProperties.Name="Jump to category"
-                    IsVisible="{Binding HasJumpLinks}"
-                    ItemsSource="{Binding Sections}"
-                    SelectionChanged="OnJumpCategorySelected">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ModSectionViewModel">
-                            <TextBlock Text="{Binding Title}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsCardsView}">
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="Sort by" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Classes="sort" Classes.picked="{Binding IsSortedByCategory}" Content="By category" Command="{Binding SortByCategoryCommand}" />
+                        <Button Classes="sort" Classes.picked="{Binding IsSortedByEnabled}" Content="Enabled" Command="{Binding SortByEnabledCommand}" />
+                        <Button Classes="sort" Classes.picked="{Binding IsSortedByName}" Content="A-Z" Command="{Binding SortByNameCommand}" />
+                        <ComboBox
+                            x:Name="JumpLinks"
+                            Classes="jumpcategory"
+                            Width="190"
+                            MinHeight="34"
+                            Margin="8,0,0,0"
+                            PlaceholderText="Jump to category"
+                            AutomationProperties.Name="Jump to category"
+                            IsVisible="{Binding HasJumpLinks}"
+                            ItemsSource="{Binding Sections}"
+                            SelectionChanged="OnJumpCategorySelected">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ModSectionViewModel">
+                                    <TextBlock Text="{Binding Title}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="View" />
+                    <Button Classes="sort" Classes.picked="{Binding IsCardsView}" Content="Cards" Command="{Binding ShowCardsCommand}" />
+                    <Button Classes="sort" Classes.picked="{Binding IsByCategoryView}" Content="By category" Command="{Binding ShowByCategoryCommand}" />
+                </StackPanel>
+            </Grid>
 
             <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No mods match this search." />
 
-            <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}">
+            <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}" IsVisible="{Binding IsCardsView}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Spacing="18" />
@@ -154,6 +190,41 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <Grid ColumnDefinitions="250,*" ColumnSpacing="16" Height="560" IsVisible="{Binding IsByCategoryView}">
+                <Border Classes="categorylist">
+                    <Grid RowDefinitions="Auto,*">
+                        <StackPanel Margin="8,4,8,12" Spacing="2">
+                            <TextBlock Classes="eyebrow" Text="CATEGORIES" />
+                            <TextBlock Classes="muted" FontSize="12" Text="Select a category or mod." />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Categories}" />
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+                <Grid Grid.Column="1" RowDefinitions="Auto,*">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="2,0,2,12">
+                        <StackPanel Spacing="2" IsVisible="{Binding HasSelectedCategory}">
+                            <TextBlock Classes="sectiontitle" Margin="0" Text="{Binding SelectedCategoryTitle}" />
+                            <TextBlock Classes="muted" FontSize="12" Text="Mod settings and key bindings" />
+                        </StackPanel>
+                        <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !HasSelectedCategory}"
+                                   Text="No mods match this search." />
+                        <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasSelectedCategory}"
+                                   Text="{Binding SelectedCategoryCount, StringFormat='{}{0} mods'}" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding SelectedCategoryItems}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="14" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,12,0,0">
                 <StackPanel Spacing="2">
