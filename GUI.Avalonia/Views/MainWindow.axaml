@@ -278,7 +278,7 @@
                         MinWidth="180"
                         MaxWidth="420"
                         HorizontalAlignment="Center"
-                        Watermark="Search mods and settings Ã‚Â· Ctrl+F"
+                        Watermark="Search mods and settings (Ctrl+F)"
                         AutomationProperties.Name="Find a mod or setting"
                         IsEnabled="{Binding SectionsEnabled}"
                         Text="{Binding SearchText}">
