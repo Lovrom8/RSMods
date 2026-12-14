@@ -172,15 +172,16 @@
         </v2:PageColumn>
     </ScrollViewer>
 
-    <!-- Shown once the top of the page, with its category links, has scrolled out of sight: the category being read,
-         and a way back up. -->
-    <Border x:Name="CategoryBar" Classes="categorybar" IsVisible="False">
-        <v2:PageColumn ContentMaxWidth="1004">
-            <Grid ColumnDefinitions="*,Auto" Margin="32,0">
-                <TextBlock x:Name="CurrentCategory" Classes="categorybartitle" />
-                <Button Grid.Column="1" Classes="link" VerticalAlignment="Center" Content="Back to top" Click="OnBackToTop" />
-            </Grid>
-        </v2:PageColumn>
-    </Border>
+    <Button
+        x:Name="BackToTopButton"
+        Classes="backtotop"
+        ZIndex="2"
+        HorizontalAlignment="Right"
+        VerticalAlignment="Bottom"
+        Margin="0,0,24,24"
+        IsVisible="False"
+        AutomationProperties.Name="Back to top"
+        Content="Back to top"
+        Click="OnBackToTop" />
     </Grid>
 </UserControl>

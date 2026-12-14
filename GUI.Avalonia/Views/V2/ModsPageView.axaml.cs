@@ -9,11 +9,10 @@ namespace RSMods.Views.V2;
 
 internal sealed partial class ModsPageView : UserControl
 {
-    // Room left above a heading the page jumps to, so it doesn't sit flush against the category bar.
+    // Keep jumped-to headings away from the top edge.
     private const double JumpHeadroom = 16;
 
-    // A hidden bar measures 0, so the first jump reserves the bar's minimum height instead.
-    private double HeadingInset => Math.Max(CategoryBar.Bounds.Height, CategoryBar.MinHeight) + JumpHeadroom;
+    private double HeadingInset => JumpHeadroom;
 
     public ModsPageView()
     {
@@ -21,7 +20,7 @@ internal sealed partial class ModsPageView : UserControl
         PageContent.AddHandler(RequestBringIntoViewEvent, OnRequestBringIntoView);
     }
 
-    // A control scrolled into view, such as the next one Tab reaches, lands below the category bar instead of under it.
+    // A control reached with Tab starts below the top edge.
     private void OnRequestBringIntoView(object? sender, RequestBringIntoViewEventArgs e)
     {
         e.TargetRect = e.TargetRect.Inflate(new Thickness(0, HeadingInset, 0, 0));
@@ -36,7 +35,7 @@ internal sealed partial class ModsPageView : UserControl
         JumpToSection(section);
     }
 
-    // A category jump lands under the pinned bar and continues keyboard navigation in the section.
+    // A category jump moves focus into the section and places its heading near the top.
     private void JumpToSection(ModSectionViewModel section)
     {
         Control? heading = SectionList.ContainerFromItem(section);
@@ -57,29 +56,7 @@ internal sealed partial class ModsPageView : UserControl
     {
         Point? bottom = JumpLinks.TranslatePoint(new Point(0, JumpLinks.Bounds.Height), Scroller);
         bool scrolledPastTop = JumpLinks.IsVisible && bottom?.Y <= 0;
-        string? category = scrolledPastTop ? CategoryUnderBar() : null;
-
-        CurrentCategory.Text = category;
-        CategoryBar.IsVisible = category is not null;
-    }
-
-    // The last category whose heading has scrolled up under the category bar.
-    private string? CategoryUnderBar()
-    {
-        string? current = null;
-        foreach (ModSectionViewModel section in SectionList.Items.OfType<ModSectionViewModel>())
-        {
-            if (!section.HasTitle)
-                continue;
-
-            Point? top = SectionList.ContainerFromItem(section)?.TranslatePoint(new Point(0, 0), Scroller);
-            if (top is null || top.Value.Y > HeadingInset)
-                break;
-
-            current = section.Title;
-        }
-
-        return current;
+        BackToTopButton.IsVisible = scrolledPastTop;
     }
 
     private void OnBackToTop(object? sender, RoutedEventArgs e)
