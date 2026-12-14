@@ -467,7 +467,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private void ShowHotkeys() => ShowPage(_hotkeys, "Hotkeys");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
-    private void ShowModSettings() => ShowPage(_modSettings, "ModSettings");
+    private void ShowModSettings()
+    {
+        _modSettings.ShowModList = true;
+        ShowPage(_modSettings, "ModSettings");
+    }
 
     // Audio, MIDI and Guitar Speak aren't redesigned yet: each opens the classic Mod Settings list at the
     // mod it covers, highlighted under its own name.
@@ -482,6 +486,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     private void ShowModSettingsAt(string? entryKey, string section)
     {
+        _modSettings.ShowModList = section != "Audio";
         if (entryKey is not null)
             _modSettings.Select(entryKey);
         ShowPage(_modSettings, section);

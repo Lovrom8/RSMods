@@ -44,9 +44,13 @@
                 Text="{Binding StatusMessage}" />
         </Grid>
 
-        <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="18">
+        <Grid x:Name="SettingsLayout" Grid.Row="1" ColumnSpacing="18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <!-- Mods -->
-            <Border Classes="card" Padding="0,12,0,6">
+            <Border x:Name="ModListPane" Classes="card" Padding="0,12,0,6">
                 <Grid RowDefinitions="Auto,*" RowSpacing="8">
                     <TextBox
                         Margin="12,0"

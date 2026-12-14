@@ -23,7 +23,10 @@ internal sealed partial class ModSettingsView : UserControl
         _viewModel = DataContext as ModSettingsViewModel;
 
         if (_viewModel is not null)
+        {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            UpdateModListLayout();
+        }
     }
 
     // A newly picked mod starts at the top of its pane, not wherever the last one was scrolled to.
@@ -31,5 +34,17 @@ internal sealed partial class ModSettingsView : UserControl
     {
         if (e.PropertyName == nameof(ModSettingsViewModel.SelectedMod))
             DetailScroller.ScrollToHome();
+        else if (e.PropertyName == nameof(ModSettingsViewModel.ShowModList))
+            UpdateModListLayout();
+    }
+
+    private void UpdateModListLayout()
+    {
+        if (_viewModel is null)
+            return;
+
+        ModListPane.IsVisible = _viewModel.ShowModList;
+        SettingsLayout.ColumnDefinitions[0].Width = _viewModel.ShowModList ? new GridLength(300) : new GridLength(0);
+        SettingsLayout.ColumnSpacing = _viewModel.ShowModList ? 18 : 0;
     }
 }

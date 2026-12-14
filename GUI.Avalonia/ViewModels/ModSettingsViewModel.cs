@@ -51,6 +51,9 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
     /// <summary>The mods matching <see cref="Filter"/>, under their category headings.</summary>
     public ObservableCollection<ModListRow> Rows { get; } = [];
 
+    [ObservableProperty]
+    private bool _showModList = true;
+
     /// <summary>The list's selection; headings can't be selected, so this is a mod or nothing.</summary>
     [ObservableProperty]
     private ModListRow? _selectedRow;
