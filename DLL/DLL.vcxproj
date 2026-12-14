@@ -615,6 +615,7 @@
     <ClInclude Include="Mods\SettingsMenuMod.hpp" />
     <ClInclude Include="Mods\RiffRepeater.hpp" />
     <ClInclude Include="Mods\RiffRepeaterMod.hpp" />
+    <ClInclude Include="Mods\ScoreAttackSpeedPolicy.hpp" />
     <ClInclude Include="Mods\ScreenShotScoresMod.hpp" />
     <ClInclude Include="Mods\ShowCurrentNoteMod.hpp" />
     <ClInclude Include="Mods\ShowSongTimerMod.hpp" />

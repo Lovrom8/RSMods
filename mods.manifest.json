@@ -1277,6 +1277,30 @@
     "entryTitle": "Riff Repeater Speed Above 100%"
   },
   {
+    "key": "RiffRepeaterScoreAttackSpeedIntegrity",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "ScoreAttackSpeedIntegrity"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Score Attack Speed Integrity",
+    "hint": "Score Attack runs where you changed the song speed don't save a high score or post to the leaderboard. Badges and some stats may still update.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "RiffRepeaterMod",
+    "entry": "RRSpeedAboveOneHundred",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "RRSpeedInterval",
     "ini": {
       "section": "Mod Settings",

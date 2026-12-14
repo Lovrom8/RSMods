@@ -128,6 +128,7 @@ $Tests = @(
     @{ Name = 'LnpSitesTests';          Sources = @() },
     @{ Name = 'IniPatchTests';          Sources = @() },  # header-only DLL/IniPatch.hpp
     @{ Name = 'SongKeyPolicyTests';     Sources = @() },  # header-only DLL/SongKeyPolicy.hpp
+    @{ Name = 'ScoreAttackSpeedPolicyTests'; Sources = @() },
     @{ Name = 'GameFolderPathTests';    Sources = @() },  # scans DLL sources for .ini names
     @{ Name = 'InputGainPolicyTests';   Sources = @() },  # header-only DLL/InputGainPolicy.hpp
     @{ Name = 'AudioOutputPolicyTests'; Sources = @() },  # header-only DLL/AudioOutputPolicy.hpp

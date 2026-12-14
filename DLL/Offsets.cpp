@@ -122,6 +122,9 @@ void Offsets::Initialize() {
 	ptr_previewName = { {0x00F5F514, 0x00F60514} };							// Memory | Look for "Play_", add all results, then go scrolling through songs till you find an entry changing. Then pointer map with ptr_previewNameOffsets.
 	ptr_timeStretchCalculations = { {0x00409406, baseHandle + 0x009366 } };				// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (we want first byte)
 	ptr_timeStretchCalculationsJmpBck = { {0x00409441, baseHandle + 0x000093A1 } };		// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (0x3B bytes after first byte in mask)
+	// Score Attack finish eligibility is mapped only for the September 2022 build.
+	ptr_scoreAttackEligibilityCall = { {0x00458360, 0} };
+	ptr_scoreAttackOnPlayFinished = { {0x00459C50, 0} };
 	ptr_selectedProfileName = { {0x00F5F62C, 0x00F6062C} };					// Memory | Copied from Tuning.
 	ptr_twoRTCBypass = { {0x007C0C5F, baseHandle + 0x003C1A2F} };			// Code | dc a3 90 01 00 00 dc ? ? ? ? ? df e0 f6 c4 41 (0x28 bytes after first byte in mask)
 	ptr_NonStopPlayPreSongTimer = { {0x1224410, baseHandle + 0x00E25CA8} };				// Static memory | 00 00 00 40 e1 fa 25 40

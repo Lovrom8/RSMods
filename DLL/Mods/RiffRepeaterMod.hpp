@@ -21,7 +21,9 @@ public:
 	void OnTick(Framework::ModContext& c) override;     // Linear-speed patch sync (all phases, incl. startup/loading).
 	void OnMenuTick(Framework::ModContext& c) override; // Drop >100% time stretch outside the score menus.
 	void OnSongTick(Framework::ModContext& c) override; // Log the song id + apply >100% time stretch.
+	void OnSongEnter(Framework::ModContext& c) override;
 	void OnSongExit(Framework::ModContext& c) override;
+	void OnSettingsChanged(Framework::ModContext& c) override;
 	void OnDisabled(Framework::ModContext& c) override;
 
 	Framework::SettingDefs Settings() const override;

@@ -1,7 +1,12 @@
 #include "../stdafx.h"
 #include "RiffRepeaterMod.hpp"
 #include "../SongTimer.hpp"
+#include "../SitePatchGroup.hpp"
+#include "../VersioningStruct.h"
 
+#include <array>
+#include <atomic>
+#include <cstdint>
 #include <stdexcept>
 
 using Framework::ModContext;
@@ -15,6 +20,71 @@ using Framework::SettingDefs;
 using Framework::Toggle;
 using Framework::Numeric;
 namespace Setting = Settings::Setting;
+
+namespace {
+	using namespace Framework::InstructionPatch;
+	using namespace SitePatch;
+
+	constexpr char kScoreAttackSpeedIntegrity[] = "RiffRepeaterScoreAttackSpeedIntegrity";
+	constexpr std::uintptr_t kScoreAttackEligibilityOffset = 0x18B;
+	constexpr auto kScoreAttackFinishBytes = MakeBytes(0x53, 0xE8, 0xEA, 0x18, 0x00, 0x00, 0x8B, 0x53, 0x10);
+
+	std::atomic<bool> scoreAttackSpeedIntegrityEnabled{ true };
+	std::atomic<bool> scoreAttackInvalidationLogPending{};
+	PatchedSiteGroup scoreAttackFinishPatch("RIFF REPEATER");
+
+	void __cdecl InvalidateScoreAttackRun(std::uintptr_t scoringComponent) noexcept {
+		const bool enabled = scoreAttackSpeedIntegrityEnabled.load(std::memory_order_relaxed);
+		const bool speedChanged = RiffRepeater::HasScoreAttackSpeedChange();
+		if (!enabled || !speedChanged)
+			return;
+
+		auto* eligible = reinterpret_cast<volatile std::uint8_t*>(scoringComponent + kScoreAttackEligibilityOffset);
+		*eligible = 0;
+		scoreAttackInvalidationLogPending.store(true, std::memory_order_relaxed);
+	}
+
+	void __declspec(naked) ScoreAttackFinishHook() {
+		__asm {
+			pushfd
+			pushad
+			push ebx
+			call InvalidateScoreAttackRun
+			add esp, 4
+			popad
+			popfd
+			push offset Offsets::ptr_scoreAttackOnPlayFinished
+			jmp MemUtil::JumpToVersioned
+		}
+	}
+
+	std::array<std::uint8_t, 9> ScoreAttackFinishReplacement(std::uintptr_t address) {
+		auto replacement = kScoreAttackFinishBytes;
+		const auto hookAddress = reinterpret_cast<std::uintptr_t>(&ScoreAttackFinishHook);
+		const auto displacement = static_cast<std::uint32_t>(hookAddress - (address + 6));
+		for (std::size_t index = 0; index < sizeof(displacement); ++index)
+			replacement[index + 2] = static_cast<std::uint8_t>(displacement >> (index * 8));
+
+		return replacement;
+	}
+
+	// Installed during mod startup, before the game can enter a Score Attack run.
+	void InstallScoreAttackFinishHook() {
+		const std::uintptr_t address = Offsets::ptr_scoreAttackEligibilityCall.GetValue();
+		if (!GameVersion::IsSeptember2022() || !address) {
+			LOG_WARNING("(RIFF REPEATER) Score Attack speed protection is available only on the verified 2022 executable" << std::endl);
+			return;
+		}
+
+		const VersionedPattern<9> expected{
+			ExactPattern(kScoreAttackFinishBytes),
+			UnavailablePattern<9>()
+		};
+		const auto site = MakeSite("Score Attack eligibility call", address, expected,
+			ScoreAttackFinishReplacement(address));
+		scoreAttackFinishPatch.Install("Score Attack speed protection", ReadSite, site);
+	}
+}
 
 SettingDefs RiffRepeaterMod::Settings() const {
 	return {
@@ -51,6 +121,11 @@ SettingDefs RiffRepeaterMod::Settings() const {
 		Toggle(Setting::RRSpeedAboveOneHundred, "RRSpeedAboveOneHundred", "Riff Repeater Speed Above 100%")
 			.Hint("Allow you to play a song faster than 100% speed in Riff Repeater.")
 			.Heading(Framework::SettingHeading::Practice),
+		Toggle(kScoreAttackSpeedIntegrity, "ScoreAttackSpeedIntegrity", "Score Attack Speed Integrity")
+			.Default("on")
+			.Hint("Score Attack runs where you changed the song speed don't save a high score or post to the leaderboard. Badges and some stats may still update.")
+			.Heading(Framework::SettingHeading::Practice)
+			.ListedUnder(Setting::RRSpeedAboveOneHundred),
 		Numeric(Setting::RRSpeedInterval, "RR Speed Interval")
 			.Hint("Note this interval is what the internal value is set to.\nFor the most control, set the interval to 2.")
 			.Ini("Mod Settings", "RRSpeedInterval")
@@ -67,6 +142,8 @@ SettingDefs RiffRepeaterMod::Settings() const {
 void RiffRepeaterMod::OnInitialize(ModContext& c) {
 	if (linearPatchFaulted_ || linearPatchUnavailable_)
 		throw std::runtime_error("linear-speed patch is unavailable or indeterminate");
+
+	scoreAttackSpeedIntegrityEnabled.store(c.IsOn(kScoreAttackSpeedIntegrity), std::memory_order_relaxed);
 
 	c.Commands().BindSetting(
 		Setting::Key::Rewind,
@@ -107,6 +184,12 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 				GameState::Menus::IsInModesWithAllowedFastRiffRepeater() &&
 				RiffRepeater::loggedCurrentSongID;
 		});
+
+	InstallScoreAttackFinishHook();
+}
+
+void RiffRepeaterMod::OnSettingsChanged(ModContext& c) {
+	scoreAttackSpeedIntegrityEnabled.store(c.IsOn(kScoreAttackSpeedIntegrity), std::memory_order_relaxed);
 }
 
 void RiffRepeaterMod::Rewind(const ModContext& c) {
@@ -141,11 +224,21 @@ void RiffRepeaterMod::SetLoopEnd(const KeyEvent& event) {
 }
 
 void RiffRepeaterMod::OnSongExit(ModContext&) {
+	RiffRepeater::EndScoreAttackRun();
 	ResetSongLookup();
 	loopStart = 0.f;
 	roughLoopStart = 0.f;
 	loopEnd = 0.f;
 	loopSeekAt.reset();
+}
+
+void RiffRepeaterMod::OnSongEnter(ModContext&) {
+	if (GameState::Menus::IsInScoreAttackModes()) {
+		RiffRepeater::BeginScoreAttackRun();
+	}
+	else {
+		RiffRepeater::EndScoreAttackRun();
+	}
 }
 
 void RiffRepeaterMod::OnDisabled(ModContext&) {
@@ -178,6 +271,17 @@ void RiffRepeaterMod::ChangeSpeed(const ModContext& c, const KeyEvent& event) {
 }
 
 void RiffRepeaterMod::OnTick(ModContext& c) {
+	const bool scoreAttackRunActive = RiffRepeater::IsScoreAttackRunActive();
+	if (scoreAttackRunActive) {
+		// Poll native speed changes even while no notes are being played.
+		c.RequestFastTick();
+		RiffRepeater::ObserveScoreAttackSpeed();
+	}
+
+	if (scoreAttackInvalidationLogPending.exchange(false, std::memory_order_relaxed)) {
+		LOG_INFO("(RIFF REPEATER) Score Attack high score and leaderboard were skipped after a speed change; badges and some stats may still update." << std::endl);
+	}
+
 	SyncLinearSpeeds(c);
 	if (!GameState::GameLoaded || c.phase == GamePhase::Loading)
 		return;

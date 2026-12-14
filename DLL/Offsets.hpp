@@ -162,6 +162,8 @@ namespace Offsets {
 	extern std::vector<unsigned int> ptr_previewNameOffsets;
 	inline VersioningStruct<uintptr_t> ptr_timeStretchCalculations;
 	inline VersioningStruct<uintptr_t> ptr_timeStretchCalculationsJmpBck;
+	inline VersioningStruct<uintptr_t> ptr_scoreAttackEligibilityCall;
+	inline VersioningStruct<uintptr_t> ptr_scoreAttackOnPlayFinished;
 
 	// Selected Profile Name
 	inline VersioningStruct<uintptr_t> ptr_selectedProfileName;

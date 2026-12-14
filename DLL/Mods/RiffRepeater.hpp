@@ -10,6 +10,11 @@ namespace RiffRepeater {
 	float GetSpeed(bool realSpeed = false);
 	void SetSpeed(float newSpeed, bool isRealSpeed = false);
 	float ConvertSpeed(float speed);
+	void BeginScoreAttackRun();
+	void EndScoreAttackRun();
+	void ObserveScoreAttackSpeed();
+	bool IsScoreAttackRunActive();
+	bool HasScoreAttackSpeedChange();
 	void EnableTimeStretch();
 	void RemoveTimeStretch();
 	void DisableTimeStretch();

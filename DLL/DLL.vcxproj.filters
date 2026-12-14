@@ -936,6 +936,9 @@
     <ClInclude Include="Mods\RiffRepeaterMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\ScoreAttackSpeedPolicy.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\ScreenShotScoresMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
