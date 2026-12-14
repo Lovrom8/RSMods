@@ -12,6 +12,7 @@ public enum NavigationTarget
     Mods,
     Library,
     Hotkeys,
+    Midi,
     // Parameter: the root setting key of the mod to show, or a ModSettingsLocation.
     ModSettings,
     Colors,

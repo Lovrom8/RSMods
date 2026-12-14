@@ -46,7 +46,7 @@ internal sealed record SearchPage(string Title, string Hint, string Keywords, Na
         new("Mods", "Every mod on one page", "riff repeater visuals on-screen display game", NavigationTarget.Mods),
         new("Appearance", "Custom colors for strings, notes and the highway", "colours custom colors strings notes", NavigationTarget.Colors),
         new("Audio", "Audio mods, in Mod Settings", "volume sound microphone sample rate background", NavigationTarget.ModSettings, new ModSettingsLocation("VolumeControlEnabled", "Audio")),
-        new("MIDI", "MIDI mods, in Mod Settings", "midi", NavigationTarget.ModSettings, new ModSettingsLocation("AutoTuneForSong", "Midi")),
+        new("MIDI", "MIDI device and pedal settings", "midi auto tuning pedal", NavigationTarget.Midi),
         new("Library & profile", "Profile loading, backups and your song library", "profile backups songs scan release dates screenshots uplay", NavigationTarget.Library),
         new("Profile editor", "Song lists, rewards, tones and backups of a profile", "profiles song lists rewards tones import backups restore", NavigationTarget.Profiles),
         new("Hotkeys", "Keyboard keys for every mod action", "keys keybinds shortcuts bindings", NavigationTarget.Hotkeys),

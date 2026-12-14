@@ -18,6 +18,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly StatusViewModel _status;
     private readonly HomePageViewModel _home;
     private readonly ModsPageViewModel _mods;
+    private readonly MidiPageViewModel _midi;
     private readonly LibraryPageViewModel _library;
     private readonly HotkeysPageViewModel _hotkeys;
     private readonly ModSettingsViewModel _modSettings;
@@ -138,6 +139,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _hotkeys = hotkeys;
         _hotkeys.ModRequested += OpenModFromHotkeys;
         _modSettings = modSettings;
+        _midi = new MidiPageViewModel(cards, navigation, modSettings);
         _colors = colors;
         _rocksmith = rocksmith;
         _asio = asio;
@@ -303,6 +305,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
                     ShowModSettingsAt(location.EntryKey, location.Section);
                 else
                     ShowModSettingsAt(parameter as string, "ModSettings");
+                break;
+            case NavigationTarget.Midi:
+                ShowMidi();
                 break;
             case NavigationTarget.Colors:
                 await ShowColorsAsync();
@@ -473,13 +478,16 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         ShowPage(_modSettings, "ModSettings");
     }
 
-    // Audio, MIDI and Guitar Speak aren't redesigned yet: each opens the classic Mod Settings list at the
-    // mod it covers, highlighted under its own name.
+    // Audio and Guitar Speak still use the classic Mod Settings view.
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowAudio() => ShowModSettingsAt("VolumeControlEnabled", "Audio");
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
-    private void ShowMidi() => ShowModSettingsAt("AutoTuneForSong", "Midi");
+    private void ShowMidi()
+    {
+        _modSettings.Select("AutoTuneForSong");
+        ShowPage(_midi, "Midi");
+    }
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowGuitarSpeak() => ShowModSettingsAt("GuitarSpeak", "GuitarSpeak");

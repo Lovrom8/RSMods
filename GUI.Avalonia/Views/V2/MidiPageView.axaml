@@ -1,0 +1,41 @@
+<UserControl
+    x:Class="RSMods.Views.V2.MidiPageView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    xmlns:v2="clr-namespace:RSMods.Views.V2"
+    xmlns:views="clr-namespace:RSMods.Views"
+    x:DataType="vm:MidiPageViewModel">
+
+    <UserControl.DataTemplates>
+        <DataTemplate DataType="vm:ModCardViewModel">
+            <v2:ModCardView />
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <v2:PageColumn ContentMaxWidth="1004">
+            <StackPanel Classes="v2page">
+                <StackPanel Spacing="4">
+                    <Border Classes="pagemark" />
+                    <TextBlock Classes="pagetitle" Text="MIDI" />
+                    <TextBlock Classes="muted" Text="MIDI device and pedal settings for automatic tuning." />
+                </StackPanel>
+
+                <TextBlock Classes="muted" IsVisible="{Binding !HasCards}" Text="No MIDI settings are available." />
+
+                <ItemsControl ItemsSource="{Binding Cards}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="14" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <Border Classes="modcard" IsVisible="{Binding ShowSoftwarePedal}">
+                    <views:SoftwarePedalControl DataContext="{Binding SoftwarePedal}" />
+                </Border>
+            </StackPanel>
+        </v2:PageColumn>
+    </ScrollViewer>
+</UserControl>
