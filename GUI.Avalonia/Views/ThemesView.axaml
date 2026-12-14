@@ -96,7 +96,7 @@
                     <Grid Classes="action" ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock Classes="actionname" Text="Animated background" />
-                            <TextBlock Classes="hint" Text="Matrix-style rain of fret numbers, note names and tab marks along the bottom of the window while it is in front. With Windows animations off they hold still." />
+                            <TextBlock Classes="hint" Text="Matrix-style rain of fret numbers, note names and tab marks along the bottom of the window while it is in front." />
                         </StackPanel>
                         <ToggleSwitch
                             Grid.Column="1"
@@ -104,6 +104,32 @@
                             VerticalAlignment="Center"
                             AutomationProperties.Name="Animated background"
                             IsChecked="{Binding AnimatedBackground}" />
+                    </Grid>
+
+                    <Grid Classes="action" ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Classes="actionname" Text="Reduce motion" />
+                            <TextBlock Classes="hint" Text="Skip page animations and fades, and keep background glyphs still." />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            Classes="v2"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Reduce motion"
+                            IsChecked="{Binding ReduceMotion}" />
+                    </Grid>
+
+                    <Grid Classes="action" ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Classes="actionname" Text="Show icons" />
+                            <TextBlock Classes="hint" Text="Show icons in the sidebar and on settings pages." />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            Classes="v2"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Show icons"
+                            IsChecked="{Binding ShowIcons}" />
                     </Grid>
 
                     <Grid Classes="action" ColumnDefinitions="*,Auto" IsEnabled="{Binding AnimatedBackground}">

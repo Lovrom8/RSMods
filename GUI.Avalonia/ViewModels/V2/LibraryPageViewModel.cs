@@ -68,10 +68,7 @@ internal sealed partial class LibraryPageViewModel : ObservableObject, IKeybindO
 
             if (card.ModId == "ProfileAutoLoadMod")
             {
-                vm.Extra = new ProfileChoiceViewModel(
-                    coordinator.Find<StringSettingFieldViewModel>("ProfileToLoad"),
-                    coordinator.Find<StringSettingFieldViewModel>("AutoProfile"),
-                    _profiles);
+                vm.Extra = new ProfileChoiceViewModel(coordinator, _profiles);
             }
             else if (card.ModId == "ProfileBackupsMod")
             {
@@ -169,10 +166,10 @@ internal sealed partial class ProfileChoiceViewModel : ObservableObject
     private readonly StringSettingFieldViewModel? _autoProfile;
     private readonly Dictionary<string, string> _profilesByName;
 
-    public ProfileChoiceViewModel(StringSettingFieldViewModel? profileToLoad, StringSettingFieldViewModel? autoProfile, ProfileService profiles)
+    public ProfileChoiceViewModel(SettingsCoordinator coordinator, ProfileService profiles)
     {
-        _profileToLoad = profileToLoad;
-        _autoProfile = autoProfile;
+        _profileToLoad = coordinator.Find<StringSettingFieldViewModel>("ProfileToLoad");
+        _autoProfile = coordinator.Find<StringSettingFieldViewModel>("AutoProfile");
 
         // Names come from LocalProfiles.json in the save folder; empty when it isn't known yet.
         try
@@ -186,10 +183,12 @@ internal sealed partial class ProfileChoiceViewModel : ObservableObject
 
         var choices = new List<ProfileChoice> { new(string.Empty, PickedLastLabel) };
         choices.AddRange(_profilesByName.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).Select(n => new ProfileChoice(n, n)));
-        string current = profileToLoad?.Value ?? string.Empty;
+        string current = _profileToLoad?.Value ?? string.Empty;
         if (current.Length > 0 && !choices.Any(c => c.Value == current))
-            choices.Add(new ProfileChoice(current, current + " (not found in this save folder)"));
+            choices.Add(new ProfileChoice(current, current + " (not found)", "No profile with this name in this save folder."));
         Choices = choices;
+
+        // The box edits the setting, so it opens on the saved value; the backing field keeps opening from writing it.
         _selected = choices.FirstOrDefault(c => c.Value == current) ?? choices[0];
 
         if (_autoProfile is not null)
@@ -242,7 +241,7 @@ internal sealed partial class ProfileChoiceViewModel : ObservableObject
     private bool CanClearPickedLast() => !string.IsNullOrEmpty(_autoProfile?.Value);
 }
 
-internal sealed record ProfileChoice(string Value, string Label)
+internal sealed record ProfileChoice(string Value, string Label, string? Note = null)
 {
     public override string ToString() => Label;
 }

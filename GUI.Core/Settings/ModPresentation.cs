@@ -190,6 +190,7 @@ public static class ModPresentation
         ["LaunchOnExternalMonitorMod"] = "Launches Rocksmith on a secondary monitor.",
         ["GuitarSpeakMod"] = "Maps guitar notes to in-game menu controls.",
         ["GreenScreenWallMod"] = "Replaces the venue wall while keeping the amplifiers visible. Works with the game's Venue Mode off.",
+        ["GameFixesMod"] = "Fixes Rocksmith crashes and bugs, each switched on separately.",
         ["FretlessMod"] = "Removes fret wires from the guitar neck.",
         ["ExtendedRangeMod"] = "Sets the color of each string and its notes.",
         ["EnumerationMod"] = "Finds new songs without restarting Rocksmith.",

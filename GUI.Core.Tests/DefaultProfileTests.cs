@@ -1,3 +1,5 @@
+using RSMods.Core.Settings;
+
 namespace RSMods.Core.Tests;
 
 public sealed class DefaultProfileTests
@@ -15,6 +17,27 @@ public sealed class DefaultProfileTests
         using var temporary = new TemporaryDirectory();
         ProfileCodec.Encode(json, temporary.File("LocalProfiles.json"), [1, 2, 3, 4]);
         return new ProfileService(() => temporary.Path).ChooseDefaultProfile(autoLoad, toLoad, remembered);
+    }
+
+    [Theory]
+    [InlineData(true, "alpha", null, "Alpha")]
+    [InlineData(true, "", null, "Charlie")]
+    [InlineData(false, "Alpha", null, "Bravo")]
+    [InlineData(true, "Alpha", "Bravo", "Bravo")]
+    [InlineData(true, "Alpha", "Removed", "Alpha")]
+    public void InitialSelectionUsesLiveSettingsUnlessThePageHasAValidPick(
+        bool enabled, string wanted, string? previous, string expected)
+    {
+        using var temporary = new TemporaryDirectory();
+        ProfileCodec.Encode(Json, temporary.File("LocalProfiles.json"), [1, 2, 3, 4]);
+        var profiles = new ProfileService(() => temporary.Path);
+        var settings = new SettingsCoordinator(new ManifestService());
+        settings.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")!.Value = enabled;
+        settings.Find<StringSettingFieldViewModel>("ProfileToLoad")!.Value = wanted;
+        settings.Find<StringSettingFieldViewModel>("AutoProfile")!.Value = "CC33";
+
+        Assert.Equal(expected, profiles.ChooseInitialProfile(settings, profiles.GetAvailableProfiles().Keys, previous));
+        Assert.Equal(wanted, settings.Find<StringSettingFieldViewModel>("ProfileToLoad")!.Value);
     }
 
     [Fact]

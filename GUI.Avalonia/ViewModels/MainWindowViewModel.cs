@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
 using RSMods.Core.Settings;
+using RSMods.Core.Util;
 using RSMods.Services;
 
 namespace RSMods.ViewModels;
@@ -31,6 +32,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly NavigationService _navigation;
     private readonly IDialogService _dialogs;
     private readonly IssueReportService _issueReport;
+    private readonly BugReportLogCollector _logCollector;
+    private readonly ProfileService _profileService;
     private readonly AutoSaveService _autoSave;
     private readonly ModCardSource _cards;
     private bool _initialized;
@@ -118,9 +121,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         AutoSaveService autoSave,
         ModCardSource cards,
         SetupAppRunner setupApp,
-        IssueReportService issueReport)
+        IssueReportService issueReport,
+        BugReportLogCollector logCollector,
+        ProfileService profileService)
     {
         _issueReport = issueReport;
+        _logCollector = logCollector;
+        _profileService = profileService;
         _startup = startup;
         _warnings = warnings;
         _theme = theme;

@@ -13,6 +13,9 @@ namespace RSMods.Core
         /// <summary>Informational message with an OK button.</summary>
         Task ShowInfoAsync(string message, string title = "");
 
+        /// <summary>Informational message with an additional action button. Returns true when the action is chosen.</summary>
+        Task<bool> ShowInfoWithActionAsync(string message, string title, string actionText);
+
         /// <summary>Error message with an OK button.</summary>
         Task ShowErrorAsync(string message, string title = "Error");
 

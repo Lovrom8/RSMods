@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -10,6 +12,7 @@ using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core.Settings;
+using RSMods.Core.Util;
 using RSMods.Services;
 
 namespace RSMods.ViewModels;
@@ -289,6 +292,75 @@ internal sealed partial class MainWindowViewModel
     // submits it on GitHub.
     [RelayCommand]
     private void ReportIssue() => OpenLink(_issueReport.Url());
+
+    [RelayCommand]
+    private async Task CollectLogsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_status.RocksmithFolder))
+        {
+            await _dialogs.ShowErrorAsync("Choose the Rocksmith game folder before collecting logs.", "Collect logs");
+            return;
+        }
+
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        string? startPath = Directory.Exists(desktop) ? desktop : null;
+        string fileName = $"RSMods-logs-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.zip";
+        string? zipPath = await _dialogs.PickSaveFileAsync("Save bug report logs", fileName, "ZIP archive", "*.zip", startPath);
+        if (string.IsNullOrWhiteSpace(zipPath))
+            return;
+        if (!zipPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            zipPath += ".zip";
+
+        BugReportLogCollectionResult result;
+        try
+        {
+            string[] profileNames;
+            bool profileNamesUnavailable;
+            try
+            {
+                profileNames = _profileService.GetAvailableProfiles().Keys.ToArray();
+                profileNamesUnavailable = false;
+            }
+            catch
+            {
+                profileNames = [];
+                profileNamesUnavailable = true;
+            }
+
+            var request = new BugReportLogCollectionRequest(
+                _status.RocksmithFolder,
+                zipPath,
+                AppVersion.Display,
+                Environment.MachineName,
+                profileNames,
+                CrashReporter.ExistingLogPath,
+                ProfileNamesUnavailable: profileNamesUnavailable);
+            result = await Task.Run(() => _logCollector.Collect(request));
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowErrorAsync($"Could not collect logs: {ex.Message}", "Collect logs");
+            return;
+        }
+
+        string successMessage = $"Saved to:\n{result.ZipPath}\n\n{result.RedactionSummary}";
+        if (result.NotesIncluded)
+            successMessage += "\n\nSee collector-notes.txt in the archive for files that could not be read or were missing.";
+        if (!await _dialogs.ShowInfoWithActionAsync(successMessage, "Logs collected", "Open folder"))
+            return;
+
+        try
+        {
+            OpenFolder(Path.GetDirectoryName(result.ZipPath) ?? result.ZipPath);
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowErrorAsync($"Could not open the folder: {ex.Message}", "Open folder");
+        }
+    }
+
+    private static void OpenFolder(string path) =>
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
     // The Appearance page keeps the saved variant and writes it, so the switch goes through it.
     [RelayCommand]

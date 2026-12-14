@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RSMods.Core;
 using RSMods.Core.Settings;
 using RSMods.Core.Update;
+using RSMods.Core.Util;
 using RSMods.Services;
 using RSMods.Util;
 using RSMods.Data;
@@ -44,6 +45,7 @@ public sealed class App : Application
             services.AddSingleton<RocksmithSettingsService>();
             services.AddSingleton<AsioSettingsService>();
             services.AddSingleton<IssueReportService>();
+            services.AddSingleton<BugReportLogCollector>();
             services.AddSingleton<SoundPackService>();
             services.AddSingleton<SongCatalogService>();
             services.AddSingleton<CachePsarcService>();

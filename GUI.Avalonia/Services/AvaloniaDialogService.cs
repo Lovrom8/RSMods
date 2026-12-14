@@ -14,6 +14,9 @@ internal sealed class AvaloniaDialogService : IDialogService
     public Task ShowInfoAsync(string message, string title = "") =>
         MessageDialog.ShowAsync(GetOwner(), message, title, confirmation: false);
 
+    public Task<bool> ShowInfoWithActionAsync(string message, string title, string actionText) =>
+        MessageDialog.ShowInfoWithActionAsync(GetOwner(), message, title, actionText);
+
     public Task ShowErrorAsync(string message, string title = "Error") =>
         MessageDialog.ShowAsync(GetOwner(), message, title, confirmation: false);
 

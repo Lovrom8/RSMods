@@ -26,7 +26,8 @@ internal sealed partial class HotkeysPageView : UserControl
         Grid.SetRow(ListScroller, sideBySide ? 1 : 2);
         Grid.SetRowSpan(ListScroller, sideBySide ? 2 : 1);
         Grid.SetColumnSpan(ListScroller, sideBySide ? 1 : 2);
-        ListScroller.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+        ListScroller.Width = sideBySide ? ListWidth : double.NaN;
+        ListScroller.HorizontalAlignment = sideBySide ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
         KeyboardPanel.Margin = sideBySide ? new Avalonia.Thickness(0, 0, 0, 28) : new Avalonia.Thickness(0, 0, 0, 18);
     }
 }
