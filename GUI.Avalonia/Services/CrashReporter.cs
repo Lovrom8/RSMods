@@ -13,6 +13,10 @@ internal static class CrashReporter
     private const string LogFileName = "RSMods_crash.log";
     private const uint MB_ICONERROR = 0x10;
 
+    public static string? ExistingLogPath => new[] { AppContext.BaseDirectory, Path.GetTempPath() }
+        .Select(folder => Path.Combine(folder, LogFileName))
+        .FirstOrDefault(File.Exists);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 

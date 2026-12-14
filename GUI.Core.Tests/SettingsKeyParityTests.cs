@@ -291,15 +291,25 @@ public sealed class SettingsKeyParityTests
 
     private static string FindRepositoryRoot()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "RSMods.sln")))
-            directory = directory.Parent;
+        string? repositoryRoot = typeof(SettingsKeyParityTests).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == "RepositoryRoot")?.Value;
+        DirectoryInfo? directory = repositoryRoot is null ? null : FindRepositoryRootFrom(repositoryRoot);
+        directory ??= FindRepositoryRootFrom(AppContext.BaseDirectory)
+            ?? FindRepositoryRootFrom(Environment.CurrentDirectory);
 
         Assert.True(directory is not null,
             $"Could not find RSMods.sln walking up from {AppContext.BaseDirectory}; this test needs the " +
             "DLL sources to compare against.");
 
         return directory!.FullName;
+    }
+
+    private static DirectoryInfo? FindRepositoryRootFrom(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "RSMods.sln")))
+            directory = directory.Parent;
+        return directory;
     }
 }
