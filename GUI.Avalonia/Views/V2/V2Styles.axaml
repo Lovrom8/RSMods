@@ -492,6 +492,10 @@
         <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="Border.hometabdivider">
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
     <Style Selector="TabControl.home TabItem /template/ Border#PART_SelectedPipe">
         <Setter Property="Width" Value="NaN" />
         <Setter Property="Height" Value="3" />
