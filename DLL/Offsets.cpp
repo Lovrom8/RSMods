@@ -125,6 +125,10 @@ void Offsets::Initialize() {
 	// Score Attack finish eligibility is mapped only for the September 2022 build.
 	ptr_scoreAttackEligibilityCall = { {0x00458360, 0} };
 	ptr_scoreAttackOnPlayFinished = { {0x00459C50, 0} };
+	// Learn a Song mastery serialization is mapped only for the September 2022 build.
+	ptr_learnASongMasteryCall = { {0x0044E6EA, 0} };
+	ptr_learnASongMasteryWriter = { {0x0044EB90, 0} };
+	ptr_learnASongMasteryResume = { {0x0044E6F0, 0} };
 	ptr_selectedProfileName = { {0x00F5F62C, 0x00F6062C} };					// Memory | Copied from Tuning.
 	ptr_twoRTCBypass = { {0x007C0C5F, baseHandle + 0x003C1A2F} };			// Code | dc a3 90 01 00 00 dc ? ? ? ? ? df e0 f6 c4 41 (0x28 bytes after first byte in mask)
 	ptr_NonStopPlayPreSongTimer = { {0x1224410, baseHandle + 0x00E25CA8} };				// Static memory | 00 00 00 40 e1 fa 25 40

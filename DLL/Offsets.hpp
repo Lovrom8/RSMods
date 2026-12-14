@@ -164,6 +164,9 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_timeStretchCalculationsJmpBck;
 	inline VersioningStruct<uintptr_t> ptr_scoreAttackEligibilityCall;
 	inline VersioningStruct<uintptr_t> ptr_scoreAttackOnPlayFinished;
+	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryCall;
+	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryWriter;
+	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryResume;
 
 	// Selected Profile Name
 	inline VersioningStruct<uintptr_t> ptr_selectedProfileName;

@@ -44,6 +44,13 @@ int main() {
 
 	latch.BeginRun(true);
 	Expect(latch.IsModified(), "a run that starts at modified speed is latched");
+	latch.Reset();
+	Expect(!latch.IsActive() && !latch.IsModified(), "reset clears the run and prior result");
+
+	Expect(ScoreAttackSpeedPolicy::IsLearnASongRunMenu("LearnASong_Game"), "Learn a Song gameplay starts an integrity run");
+	Expect(ScoreAttackSpeedPolicy::IsLearnASongRunMenu("LearnASong_Pause"), "a paused Learn a Song run remains in scope");
+	Expect(!ScoreAttackSpeedPolicy::IsLearnASongRunMenu("NonStopPlay_Game"), "Non-Stop Play is outside the Learn a Song boundary");
+	Expect(!ScoreAttackSpeedPolicy::IsLearnASongRunMenu("LearnASong_RiffRepeater"), "Learn a Song Riff Repeater menu is not a run start");
 
 	if (failures != 0)
 		return 1;

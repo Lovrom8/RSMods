@@ -1285,7 +1285,7 @@
     "type": "Bool",
     "default": "on",
     "label": "Score Attack Speed Integrity",
-    "hint": "Score Attack runs where you changed the song speed don't save a high score or post to the leaderboard. Badges and some stats may still update.",
+    "hint": "Score Attack runs where you changed the song speed don't save a high score or post to the leaderboard. Learn a Song mastery is not saved after a speed change. Badges and some stats may still update.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,

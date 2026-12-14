@@ -3,6 +3,7 @@
 #include "../SongTimer.hpp"
 #include "../SitePatchGroup.hpp"
 #include "../VersioningStruct.h"
+#include "ScoreAttackSpeedPolicy.hpp"
 
 #include <array>
 #include <atomic>
@@ -28,20 +29,32 @@ namespace {
 	constexpr char kScoreAttackSpeedIntegrity[] = "RiffRepeaterScoreAttackSpeedIntegrity";
 	constexpr std::uintptr_t kScoreAttackEligibilityOffset = 0x18B;
 	constexpr auto kScoreAttackFinishBytes = MakeBytes(0x53, 0xE8, 0xEA, 0x18, 0x00, 0x00, 0x8B, 0x53, 0x10);
+	constexpr auto kLearnASongMasteryBytes = MakeBytes(0x56, 0xE8, 0xA0, 0x04, 0x00, 0x00, 0x8B, 0xC6);
 
 	std::atomic<bool> scoreAttackSpeedIntegrityEnabled{ true };
-	std::atomic<bool> scoreAttackInvalidationLogPending{};
+	std::atomic<bool> speedIntegrityLogPending{};
 	PatchedSiteGroup scoreAttackFinishPatch("RIFF REPEATER");
+	PatchedSiteGroup learnASongMasteryPatch("RIFF REPEATER");
 
 	void __cdecl InvalidateScoreAttackRun(std::uintptr_t scoringComponent) noexcept {
 		const bool enabled = scoreAttackSpeedIntegrityEnabled.load(std::memory_order_relaxed);
-		const bool speedChanged = RiffRepeater::HasScoreAttackSpeedChange();
+		const bool speedChanged = RiffRepeater::HasSpeedIntegritySpeedChange();
 		if (!enabled || !speedChanged)
 			return;
 
 		auto* eligible = reinterpret_cast<volatile std::uint8_t*>(scoringComponent + kScoreAttackEligibilityOffset);
 		*eligible = 0;
-		scoreAttackInvalidationLogPending.store(true, std::memory_order_relaxed);
+		speedIntegrityLogPending.store(true, std::memory_order_relaxed);
+	}
+
+	bool __cdecl ShouldSkipLearnASongMastery() noexcept {
+		const bool enabled = scoreAttackSpeedIntegrityEnabled.load(std::memory_order_relaxed);
+		const bool speedChanged = RiffRepeater::HasSpeedIntegritySpeedChange();
+		if (!enabled || !speedChanged)
+			return false;
+
+		speedIntegrityLogPending.store(true, std::memory_order_relaxed);
+		return true;
 	}
 
 	void __declspec(naked) ScoreAttackFinishHook() {
@@ -58,12 +71,47 @@ namespace {
 		}
 	}
 
+	void __declspec(naked) LearnASongMasteryHook() {
+		__asm {
+			pushfd
+			pushad
+			call ShouldSkipLearnASongMastery
+			test al, al
+			jnz skipMastery
+			popad
+			popfd
+			push esi
+			mov ecx, offset Offsets::ptr_learnASongMasteryWriter
+			call VersioningStruct<uintptr_t>::GetValue
+			call eax
+			push offset Offsets::ptr_learnASongMasteryResume
+			jmp MemUtil::JumpToVersioned
+		skipMastery:
+			popad
+			popfd
+			push offset Offsets::ptr_learnASongMasteryResume
+			jmp MemUtil::JumpToVersioned
+		}
+	}
+
 	std::array<std::uint8_t, 9> ScoreAttackFinishReplacement(std::uintptr_t address) {
 		auto replacement = kScoreAttackFinishBytes;
 		const auto hookAddress = reinterpret_cast<std::uintptr_t>(&ScoreAttackFinishHook);
 		const auto displacement = static_cast<std::uint32_t>(hookAddress - (address + 6));
 		for (std::size_t index = 0; index < sizeof(displacement); ++index)
 			replacement[index + 2] = static_cast<std::uint8_t>(displacement >> (index * 8));
+
+		return replacement;
+	}
+
+	std::array<std::uint8_t, 8> LearnASongMasteryReplacement(std::uintptr_t address) {
+		auto replacement = kLearnASongMasteryBytes;
+		const auto hookAddress = reinterpret_cast<std::uintptr_t>(&LearnASongMasteryHook);
+		const auto displacement = static_cast<std::uint32_t>(hookAddress - (address + 5));
+		replacement[0] = 0xE9;
+		for (std::size_t index = 0; index < sizeof(displacement); ++index)
+			replacement[index + 1] = static_cast<std::uint8_t>(displacement >> (index * 8));
+		replacement[5] = 0x90;
 
 		return replacement;
 	}
@@ -83,6 +131,23 @@ namespace {
 		const auto site = MakeSite("Score Attack eligibility call", address, expected,
 			ScoreAttackFinishReplacement(address));
 		scoreAttackFinishPatch.Install("Score Attack speed protection", ReadSite, site);
+	}
+
+	// The original mov at +6 stays intact for both hook paths.
+	void InstallLearnASongMasteryHook() {
+		const std::uintptr_t address = Offsets::ptr_learnASongMasteryCall.GetValue();
+		if (!GameVersion::IsSeptember2022() || !address) {
+			LOG_WARNING("(RIFF REPEATER) Learn a Song mastery protection is available only on the verified 2022 executable" << std::endl);
+			return;
+		}
+
+		const VersionedPattern<8> expected{
+			ExactPattern(kLearnASongMasteryBytes),
+			UnavailablePattern<8>()
+		};
+		const auto site = MakeSite("Learn a Song mastery writer", address, expected,
+			LearnASongMasteryReplacement(address));
+		learnASongMasteryPatch.Install("Learn a Song mastery protection", ReadSite, site);
 	}
 }
 
@@ -123,7 +188,7 @@ SettingDefs RiffRepeaterMod::Settings() const {
 			.Heading(Framework::SettingHeading::Practice),
 		Toggle(kScoreAttackSpeedIntegrity, "ScoreAttackSpeedIntegrity", "Score Attack Speed Integrity")
 			.Default("on")
-			.Hint("Score Attack runs where you changed the song speed don't save a high score or post to the leaderboard. Badges and some stats may still update.")
+			.Hint("Score Attack runs where you changed the song speed don't save a high score or post to the leaderboard. Learn a Song mastery is not saved after a speed change. Badges and some stats may still update.")
 			.Heading(Framework::SettingHeading::Practice)
 			.ListedUnder(Setting::RRSpeedAboveOneHundred),
 		Numeric(Setting::RRSpeedInterval, "RR Speed Interval")
@@ -186,6 +251,7 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 		});
 
 	InstallScoreAttackFinishHook();
+	InstallLearnASongMasteryHook();
 }
 
 void RiffRepeaterMod::OnSettingsChanged(ModContext& c) {
@@ -224,7 +290,7 @@ void RiffRepeaterMod::SetLoopEnd(const KeyEvent& event) {
 }
 
 void RiffRepeaterMod::OnSongExit(ModContext&) {
-	RiffRepeater::EndScoreAttackRun();
+	RiffRepeater::EndSpeedIntegrityRun();
 	ResetSongLookup();
 	loopStart = 0.f;
 	roughLoopStart = 0.f;
@@ -233,11 +299,13 @@ void RiffRepeaterMod::OnSongExit(ModContext&) {
 }
 
 void RiffRepeaterMod::OnSongEnter(ModContext&) {
-	if (GameState::Menus::IsInScoreAttackModes()) {
-		RiffRepeater::BeginScoreAttackRun();
+	const bool scoreAttackRun = GameState::Menus::IsInScoreAttackModes();
+	const bool learnASongRun = ScoreAttackSpeedPolicy::IsLearnASongRunMenu(GameState::currentMenu);
+	if (scoreAttackRun || learnASongRun) {
+		RiffRepeater::BeginSpeedIntegrityRun();
 	}
 	else {
-		RiffRepeater::EndScoreAttackRun();
+		RiffRepeater::ResetSpeedIntegrityRun();
 	}
 }
 
@@ -271,15 +339,15 @@ void RiffRepeaterMod::ChangeSpeed(const ModContext& c, const KeyEvent& event) {
 }
 
 void RiffRepeaterMod::OnTick(ModContext& c) {
-	const bool scoreAttackRunActive = RiffRepeater::IsScoreAttackRunActive();
-	if (scoreAttackRunActive) {
+	const bool speedIntegrityRunActive = RiffRepeater::IsSpeedIntegrityRunActive();
+	if (speedIntegrityRunActive) {
 		// Poll native speed changes even while no notes are being played.
 		c.RequestFastTick();
-		RiffRepeater::ObserveScoreAttackSpeed();
+		RiffRepeater::ObserveSpeedIntegritySpeed();
 	}
 
-	if (scoreAttackInvalidationLogPending.exchange(false, std::memory_order_relaxed)) {
-		LOG_INFO("(RIFF REPEATER) Score Attack high score and leaderboard were skipped after a speed change; badges and some stats may still update." << std::endl);
+	if (speedIntegrityLogPending.exchange(false, std::memory_order_relaxed)) {
+		LOG_INFO("(RIFF REPEATER) Score Attack high scores and Learn a Song mastery were skipped after a speed change; badges and some stats may still update." << std::endl);
 	}
 
 	SyncLinearSpeeds(c);

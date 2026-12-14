@@ -11,7 +11,7 @@ namespace {
 	using RiffInstruction = std::array<std::uint8_t, 6>;
 	// The mod registry calls both patch actions from MainThread.
 	PatchedSiteGroup riffPatch("RIFF REPEATER");
-	ScoreAttackSpeedPolicy::RunLatch scoreAttackRunSpeed;
+	ScoreAttackSpeedPolicy::RunLatch speedIntegrityRun;
 
 	SiteDescriptor<6> RiffSite(const RiffInstruction& replacement) {
 		return MakeSite("linear-speed instruction", Offsets::ptr_timeStretchCalculations.GetValue(), VersionedPattern<6>{
@@ -58,35 +58,39 @@ void RiffRepeater::SetSpeed(float newSpeed, bool isRealSpeed) {
 		"Time_Stretch", newSpeed, 0x1234, 0, AkCurveInterpolation_Linear);
 	Wwise::SoundEngine::SetRTPCValue("Time_Stretch", newSpeed, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
 	const bool applied = gameObjectResult == AK_Success || gameObjectResult == AK_PartialSuccess;
-	scoreAttackRunSpeed.ObserveTimeStretch(applied, newSpeed);
+	speedIntegrityRun.ObserveTimeStretch(applied, newSpeed);
 
 	// Update realSongSpeed with the current speed.
 	realSongSpeed = ConvertSpeed(newSpeed);
 }
 
-void RiffRepeater::BeginScoreAttackRun() {
-	scoreAttackRunSpeed.BeginRun(false);
-	ObserveScoreAttackSpeed();
+void RiffRepeater::BeginSpeedIntegrityRun() {
+	speedIntegrityRun.BeginRun(false);
+	ObserveSpeedIntegritySpeed();
 }
 
-void RiffRepeater::EndScoreAttackRun() {
-	scoreAttackRunSpeed.EndRun();
+void RiffRepeater::EndSpeedIntegrityRun() {
+	speedIntegrityRun.EndRun();
 }
 
-void RiffRepeater::ObserveScoreAttackSpeed() {
+void RiffRepeater::ResetSpeedIntegrityRun() {
+	speedIntegrityRun.Reset();
+}
+
+void RiffRepeater::ObserveSpeedIntegritySpeed() {
 	float currentTimeStretch = 0.f;
 	RTPCValue_type type = RTPCValue_GameObject;
 	const AKRESULT result = Wwise::SoundEngine::Query::GetRTPCValue("Time_Stretch", 0x1234, &currentTimeStretch, &type);
 	const bool available = result == AK_Success || result == AK_PartialSuccess;
-	scoreAttackRunSpeed.ObserveTimeStretch(available, currentTimeStretch);
+	speedIntegrityRun.ObserveTimeStretch(available, currentTimeStretch);
 }
 
-bool RiffRepeater::IsScoreAttackRunActive() {
-	return scoreAttackRunSpeed.IsActive();
+bool RiffRepeater::IsSpeedIntegrityRunActive() {
+	return speedIntegrityRun.IsActive();
 }
 
-bool RiffRepeater::HasScoreAttackSpeedChange() {
-	return scoreAttackRunSpeed.IsModified();
+bool RiffRepeater::HasSpeedIntegritySpeedChange() {
+	return speedIntegrityRun.IsModified();
 }
 
 /// <summary>

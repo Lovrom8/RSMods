@@ -3,8 +3,13 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 
 namespace ScoreAttackSpeedPolicy {
+	inline bool IsLearnASongRunMenu(std::string_view menu) noexcept {
+		return menu == "LearnASong_Game" || menu == "LearnASong_Pause";
+	}
+
 	// Wwise can report small float drift at the default speed.
 	inline bool IsModifiedTimeStretch(float value) noexcept {
 		return std::isfinite(value) && (value <= 99.5f || value >= 100.5f);
@@ -19,6 +24,10 @@ namespace ScoreAttackSpeedPolicy {
 
 		void EndRun() noexcept {
 			state_.fetch_and(kSpeedModified, std::memory_order_relaxed);
+		}
+
+		void Reset() noexcept {
+			state_.store(0, std::memory_order_relaxed);
 		}
 
 		void ObserveTimeStretch(bool available, float value) noexcept {
