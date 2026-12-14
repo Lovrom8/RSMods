@@ -3,7 +3,6 @@
 
 #include <array>
 #include <atomic>
-#include <condition_variable>
 #include <mutex>
 #include <stop_token>
 #include <thread>
@@ -14,6 +13,7 @@
 #include "CCEffectList.hpp"
 #include "CCEnums.hpp"
 #include "ControlServerStartupPolicy.hpp"
+#include "ControlServerWait.hpp"
 
 #include "../D3D/D3DHooks.hpp"
 #include "../SitePatchGroup.hpp"
@@ -46,22 +46,19 @@ namespace CrowdControl {
 			}, MakeBytes(0xD9, 0xE8, 0x90));
 		}
 
-		// Keep these alive until process exit. The worker threads are terminated while parked in wake.wait_for, which leaves the condition
-		// variable's internal mutex owned. The Debug CRT aborts from the static destructor, then the abort dialog can call WndProc after Settings is gone.
-		std::mutex& waitMutex = *new std::mutex;
-		std::condition_variable_any& wake = *new std::condition_variable_any;
+		struct WorkerWaits {
+			Waits::StopAwareWait connection;
+			Waits::StopAwareWait effect;
+			Waits::StopAwareWait objectUpdate;
+			Waits::ReconnectSignal reconnect;
+		};
+
+		// Keep worker waits alive through process teardown while threads may still be parked.
+		WorkerWaits& workerWaits = *new WorkerWaits;
 		std::mutex& effectsMutex = *new std::mutex;
 
 		std::mutex socketMutex;  // Held to close the socket, so another thread never shuts down a closed (reused) handle
 		std::atomic<SOCKET> activeSocket{ INVALID_SOCKET };
-		bool reconnectRequested = false; // Under waitMutex.
-
-		bool WaitFor(std::stop_token stop, std::chrono::milliseconds duration) {
-			std::unique_lock lock(waitMutex);
-			wake.wait_for(lock, stop, duration, [] { return false; });
-			return stop.stop_requested();
-		}
-
 		void CloseActiveSocket() {
 			std::lock_guard lock(socketMutex);
 			const SOCKET socket = activeSocket.exchange(INVALID_SOCKET);
@@ -235,7 +232,7 @@ namespace CrowdControl {
 		using namespace std::chrono_literals;
 
 		while (!GameState::GameLoaded.load()) {
-			if (WaitFor(stop, 5s)) return;
+			if (workerWaits.connection.WaitFor(stop, 5s)) return;
 		}
 
 		LOG_INFO("Crowd control server starting" << std::endl);
@@ -253,15 +250,9 @@ namespace CrowdControl {
 		}
 
 		while (!stop.stop_requested()) {
-			{
-				std::lock_guard lock(waitMutex);
-				reconnectRequested = false; // This attempt answers every request made so far.
-			}
-
+			const auto attempt = workerWaits.reconnect.Current();
 			ConnectAndServe(stop, server_address);
-
-			std::unique_lock lock(waitMutex);
-			wake.wait(lock, stop, [] { return reconnectRequested; });
+			workerWaits.reconnect.Wait(stop, attempt);
 		}
 
 		LOG_INFO("Crowd control stopping" << std::endl);
@@ -276,7 +267,7 @@ namespace CrowdControl {
 		using namespace std::chrono_literals;
 
 		while (!GameState::GameLoaded.load()) {
-			if (WaitFor(stop, 5s)) return;
+			if (workerWaits.effect.WaitFor(stop, 5s)) return;
 		}
 
 		while (!stop.stop_requested()) {
@@ -288,7 +279,7 @@ namespace CrowdControl {
 				}
 			}
 
-			if (WaitFor(stop, 10ms)) return;
+			if (workerWaits.effect.WaitFor(stop, 10ms)) return;
 		}
 	}
 
@@ -300,14 +291,14 @@ namespace CrowdControl {
 		using namespace std::chrono_literals;
 
 		while (!GameState::GameLoaded.load()) {
-			if (WaitFor(stop, 5s)) return;
+			if (workerWaits.objectUpdate.WaitFor(stop, 5s)) return;
 		}
 
 		while (!stop.stop_requested()) {
 			if (GameState::IsInSong()) // Guitarcade games crash if UpdateScales is run. So we will just sleep.
 				ObjectUtil::UpdateScales();
 
-			if (WaitFor(stop, 1s)) return;
+			if (workerWaits.objectUpdate.WaitFor(stop, 1s)) return;
 		}
 	}
 
@@ -334,13 +325,8 @@ namespace CrowdControl {
 	/// asks, so it only flags the connection thread instead of restarting it.
 	/// </summary>
 	void RequestReconnect() {
-		{
-			std::lock_guard lock(waitMutex);
-			reconnectRequested = true;
-		}
-
 		ShutdownActiveSocket(); // Ends a live connection's recv, so the thread comes round to connect again.
-		wake.notify_all();
+		workerWaits.reconnect.Signal();
 	}
 
 	/// <summary>
@@ -369,7 +355,6 @@ namespace CrowdControl {
 
 		// request_stop() cannot interrupt a blocking recv(), so close the socket as well.
 		CloseActiveSocket();
-		wake.notify_all();
 
 		if (connectionThread.joinable())
 			connectionThread.join();

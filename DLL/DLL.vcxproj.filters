@@ -1038,6 +1038,9 @@
     <ClInclude Include="CC\ControlServerStartupPolicy.hpp">
       <Filter>CrowdControl\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="CC\ControlServerWait.hpp">
+      <Filter>CrowdControl\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Lib\Midi\RtMidi.h">
       <Filter>Main Headers\Midi</Filter>
     </ClInclude>

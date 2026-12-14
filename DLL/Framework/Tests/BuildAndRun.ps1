@@ -102,6 +102,7 @@ $Tests = @(
     @{ Name = 'InputCaptureTests';      Sources = @() },  # header-only mouse filters
     @{ Name = 'CompositeGamepadPolicyTests'; Sources = @() },
     @{ Name = 'CrowdControlStartupTests'; Sources = @() },
+    @{ Name = 'ControlServerWaitTests'; Sources = @() },
     @{ Name = 'CommandRouterTests';     Sources = @('CommandRouter.cpp', 'CommandCollisionDiagnostics.cpp', 'StallMonitor.cpp') },
     @{ Name = 'MainThreadInboxTests';   Sources = @('MainThreadInbox.cpp') },
     @{ Name = 'HudRegistryTests';       Sources = @('HudRegistry.cpp') },
