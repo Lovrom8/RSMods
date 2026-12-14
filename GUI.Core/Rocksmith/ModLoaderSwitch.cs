@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using System.Diagnostics;
 using System.IO;
 using RS2014_Mod_Installer.Core;
 
@@ -42,8 +41,8 @@ namespace RSMods
         }
 
         /// <summary>
-        /// Renames the DLL so the game does or doesn't load it, and returns the state that results. Another program's
-        /// DLL is never renamed. Throws <see cref="ModLoaderSwitchException"/> when the file can't be renamed.
+        /// Renames the DLL so the next game launch does or doesn't load it. Settings are not changed. Another
+        /// program's DLL is never renamed. Throws <see cref="ModLoaderSwitchException"/> when the file can't be renamed.
         /// </summary>
         public static ModLoaderState Set(string rocksmithFolder, bool on)
         {
@@ -74,21 +73,6 @@ namespace RSMods
             }
 
             return State(rocksmithFolder);
-        }
-
-        /// <summary>
-        /// True while Rocksmith 2014 runs. Windows lets a loaded DLL be renamed, so the switch is refused meanwhile
-        /// rather than appearing to work and only taking effect at the next launch.
-        /// </summary>
-        public static bool GameIsRunning()
-        {
-            Process[] processes = Process.GetProcessesByName("Rocksmith2014");
-            bool running = processes.Length != 0;
-
-            foreach (Process process in processes)
-                process.Dispose();
-
-            return running;
         }
 
         private static void TurnOn(string dllPath, string offPath)

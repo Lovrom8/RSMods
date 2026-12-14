@@ -24,7 +24,7 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
 {
     private const string OwnPagesTitle = "Set up on their own page";
 
-    private const string LoaderTitle = "Turn off all mods";
+    private const string LoaderTitle = "RSMods loader";
     private const string ResetTitle = "Reset all settings";
 
     private readonly ModCardSource _source;
@@ -207,9 +207,6 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     // Null when the switch went through, else why it didn't.
     private static string? SwitchModLoader(string folder, bool on)
     {
-        if (ModLoaderSwitch.GameIsRunning())
-            return "Close Rocksmith 2014 first. The game has RSMods loaded while it runs.";
-
         try
         {
             ModLoaderSwitch.Set(folder, on);

@@ -289,31 +289,36 @@
                         </TextBox.InnerLeftContent>
                     </TextBox>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <TextBlock FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Text="RSMods loads" />
+                            <ToggleSwitch
+                                Classes="v2"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="RSMods loads in the game"
+                                IsEnabled="{Binding CanSwitchModLoader}"
+                                IsChecked="{Binding ModsLoaded, Mode=TwoWay}"
+                                ToolTip.Tip="{Binding ModLoaderToolTip}" />
+                        </StackPanel>
+
                         <Button
-                            Classes="reportissue"
+                            Classes="reportissue compact"
                             Command="{Binding ReportIssueCommand}"
                             AutomationProperties.Name="Report an issue"
                             ToolTip.Tip="Open a GitHub issue filled in with your setup">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
-                                      StrokeThickness="1.8" StrokeLineCap="Round"
-                                      Data="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0 -18 M12 7.5v6 M12 16.5v0.01" />
-                                <TextBlock VerticalAlignment="Center" Text="Report an issue" />
-                            </StackPanel>
+                            <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
+                                  StrokeThickness="1.8" StrokeLineCap="Round"
+                                  Data="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0 -18 M12 7.5v6 M12 16.5v0.01" />
                         </Button>
 
                         <Button
-                            Classes="reportissue"
+                            Classes="reportissue compact"
                             Command="{Binding CollectLogsCommand}"
                             AutomationProperties.Name="Collect logs"
                             ToolTip.Tip="Create a redacted log archive for a bug report. Nothing is uploaded.">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
-                                      StrokeThickness="1.8" StrokeLineCap="Round"
-                                      Data="M12 3v11 M8 10l4 4 4-4 M4 17v3h16v-3" />
-                                <TextBlock VerticalAlignment="Center" Text="Collect logs" />
-                            </StackPanel>
+                            <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
+                                  StrokeThickness="1.8" StrokeLineCap="Round"
+                                  Data="M12 3v11 M8 10l4 4 4-4 M4 17v3h16v-3" />
                         </Button>
 
                         <!-- Dark on the left, light on the right; the knob sits under the theme in use. -->

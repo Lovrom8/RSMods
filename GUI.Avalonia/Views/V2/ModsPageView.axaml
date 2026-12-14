@@ -103,24 +103,6 @@
                     Text="{Binding Query}" />
             </Grid>
 
-            <!-- Every mod at once: the game loads RSMods as xinput1_3.dll, and starts without it while it's renamed. -->
-            <Border Classes="modgroup">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="4,0,4,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="cardtitle" Text="RSMods loads in the game" />
-                        <TextBlock Classes="muted" TextWrapping="Wrap"
-                                   Text="Switch off to turn off all mods at once: the game starts without RSMods, and your settings are kept. Close the game first." />
-                        <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasModLoaderNote}" Text="{Binding ModLoaderNote}" />
-                    </StackPanel>
-                    <ToggleSwitch
-                        Grid.Column="1"
-                        Classes="v2"
-                        VerticalAlignment="Top"
-                        AutomationProperties.Name="RSMods loads in the game"
-                        IsEnabled="{Binding CanSwitchModLoader}"
-                        IsChecked="{Binding ModsLoaded}" />
-                </Grid>
-            </Border>
             <v2:ChangeSessionView DataContext="{Binding ChangeSession}" />
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">

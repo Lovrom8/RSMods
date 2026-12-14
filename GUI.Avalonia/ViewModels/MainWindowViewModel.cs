@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -63,7 +64,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         nameof(ShowModSettingsCommand), nameof(ShowColorsCommand), nameof(ShowRocksmithCommand),
         nameof(ShowAsioCommand), nameof(ShowThemesCommand), nameof(ShowProfilesCommand),
         nameof(ShowSoundPacksCommand), nameof(ShowSetAndForgetCommand), nameof(ShowTwitchCommand))]
-    [NotifyPropertyChangedFor(nameof(ProfilesLockedReason))]
+    [NotifyPropertyChangedFor(nameof(ProfilesLockedReason), nameof(CanSwitchModLoader))]
     private bool _sectionsEnabled;
 
     private BoolSettingFieldViewModel? _backupProfile;
@@ -85,6 +86,25 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>The Appearance page's state; the window reads the animated background switch from it.</summary>
     public ThemesViewModel Appearance => _themes;
+
+    public bool ModsLoaded
+    {
+        get => _mods.ModsLoaded;
+        set => _mods.ModsLoaded = value;
+    }
+
+    public bool CanSwitchModLoader => SectionsEnabled && _mods.CanSwitchModLoader;
+
+    public string ModLoaderToolTip
+    {
+        get
+        {
+            const string explanation = "On: the game loads RSMods. Off: the next game launch skips RSMods, and its settings stay saved.";
+            return _mods.ModLoaderNote.Length == 0
+                ? explanation
+                : $"{_mods.ModLoaderNote}\n\n{explanation}";
+        }
+    }
 
     /// <summary>The plaque: Folders and updates, scrolled to its updates list and marked like a search result.</summary>
     [RelayCommand]
@@ -163,6 +183,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
         _navigation.RegisterHandler(HandleNavigationAsync);
         _mods.SettingsReset += (_, _) => ReloadSettings();
+        _mods.PropertyChanged += OnModLoaderChanged;
         _status.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(StatusViewModel.SavePathAvailable))
@@ -170,6 +191,18 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             else if (e.PropertyName == nameof(StatusViewModel.SavePath) && SectionsEnabled)
                 OnSaveFolderChanged();
         };
+    }
+
+    private void OnModLoaderChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ModsPageViewModel.ModsLoaded))
+            OnPropertyChanged(nameof(ModsLoaded));
+
+        if (e.PropertyName is nameof(ModsPageViewModel.CanSwitchModLoader) or nameof(ModsPageViewModel.ModLoaderNote))
+        {
+            OnPropertyChanged(nameof(CanSwitchModLoader));
+            OnPropertyChanged(nameof(ModLoaderToolTip));
+        }
     }
 
     /// <summary>
