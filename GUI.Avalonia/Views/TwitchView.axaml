@@ -150,9 +150,46 @@
                             Grid.Row="1"
                             MinHeight="120"
                             AutoGenerateColumns="False"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}"
                             GridLinesVisibility="All"
+                            HorizontalGridLinesBrush="{DynamicResource CardBorderBrush}"
                             ItemsSource="{Binding RewardRules}"
-                            SelectedItem="{Binding SelectedRule}">
+                            RowBackground="{DynamicResource SurfaceBrush}"
+                            SelectedItem="{Binding SelectedRule}"
+                            VerticalGridLinesBrush="{DynamicResource CardBorderBrush}">
+                            <DataGrid.Styles>
+                                <Style Selector="DataGridColumnHeader">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                                </Style>
+                                <Style Selector="DataGridColumnHeader:pointerover">
+                                    <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
+                                </Style>
+                                <Style Selector="DataGridRow">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                                </Style>
+                                <Style Selector="DataGridRow:pointerover">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                                </Style>
+                                <Style Selector="DataGridRow:selected">
+                                    <Setter Property="Background" Value="{DynamicResource NavActiveBrush}" />
+                                </Style>
+                                <Style Selector="DataGridRow:selected:pointerover">
+                                    <Setter Property="Background" Value="{DynamicResource NavActiveHoverBrush}" />
+                                </Style>
+                                <Style Selector="DataGridCell">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+                                </Style>
+                                <Style Selector="DataGridCell TextBox">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+                                </Style>
+                            </DataGrid.Styles>
                             <DataGrid.Columns>
                                 <!-- A real checkbox in every row: the grid's checkbox column only makes the selected row's live,
                                      drawing the rest greyed out and needing a click to select the row before one to toggle. -->
