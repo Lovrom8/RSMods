@@ -175,6 +175,9 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         // The page is built on the next layout pass.
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
 
+        if (targets.OfType<ModCard>().FirstOrDefault() is { } card)
+            PageHost.GetVisualDescendants().OfType<V2.ModsPageView>().FirstOrDefault()?.Reveal(card);
+
         var found = targets
             .Select(t => (Target: t, Control: PageHost.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => IsTarget(c.DataContext, t))))
             .Where(f => f.Control is not null)

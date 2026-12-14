@@ -95,10 +95,15 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     public bool IsSortedByName => Sort == ModCardSort.Name;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCardsView))]
+    [NotifyPropertyChangedFor(nameof(IsCardsView), nameof(VisibleSections), nameof(VisibleCategories), nameof(VisibleDetails))]
     private bool _isByCategoryView;
 
     public bool IsCardsView => !IsByCategoryView;
+
+    // Only the active presentation needs editor controls.
+    public IEnumerable<ModSectionViewModel>? VisibleSections => IsCardsView ? Sections : null;
+    public IEnumerable<ModCategoryViewModel>? VisibleCategories => IsByCategoryView ? Categories : null;
+    public IEnumerable<object>? VisibleDetails => IsByCategoryView ? SelectedCategoryItems : null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedCategory), nameof(SelectedCategoryTitle), nameof(SelectedCategoryCount))]

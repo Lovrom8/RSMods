@@ -158,12 +158,17 @@
 
             <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No mods match this search." />
 
-            <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}" IsVisible="{Binding IsCardsView}">
+            <ItemsControl x:Name="SectionList" ItemsSource="{Binding VisibleSections}" IsVisible="{Binding IsCardsView}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <StackPanel Spacing="18" />
+                        <VirtualizingStackPanel />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
+                <ItemsControl.Styles>
+                    <Style Selector="ItemsControl#SectionList > ContentPresenter:not(:nth-last-child(1))">
+                        <Setter Property="Margin" Value="0,0,0,18" />
+                    </Style>
+                </ItemsControl.Styles>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ModSectionViewModel">
                         <StackPanel Spacing="10">
@@ -199,7 +204,13 @@
                             <TextBlock Classes="muted" FontSize="12" Text="Select a category or mod." />
                         </StackPanel>
                         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding Categories}" />
+                            <ItemsControl ItemsSource="{Binding VisibleCategories}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
                         </ScrollViewer>
                     </Grid>
                 </Border>
@@ -215,7 +226,7 @@
                                    Text="{Binding SelectedCategoryCount, StringFormat='{}{0} mods'}" />
                     </Grid>
                     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding SelectedCategoryItems}">
+                        <ItemsControl ItemsSource="{Binding VisibleDetails}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Spacing="14" />
