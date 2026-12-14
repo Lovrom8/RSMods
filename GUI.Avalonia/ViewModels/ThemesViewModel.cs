@@ -80,9 +80,6 @@ internal sealed partial class ThemesViewModel : ObservableObject
     private bool _reduceMotion;
 
     [ObservableProperty]
-    private bool _showIcons = true;
-
-    [ObservableProperty]
     private bool _kokoIcon;
 
     [ObservableProperty]
@@ -130,7 +127,6 @@ internal sealed partial class ThemesViewModel : ObservableObject
         _loading = true;
         try
         {
-            ShowIcons = RsModsSettings.GUISettings.ShowIcons;
             KokoIcon = RsModsSettings.GUISettings.KokoIcon;
             ReduceMotion = RsModsSettings.GUISettings.ReduceMotion;
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
@@ -148,7 +144,6 @@ internal sealed partial class ThemesViewModel : ObservableObject
 
         try
         {
-            ShowIcons = RsModsSettings.GUISettings.ShowIcons;
             KokoIcon = RsModsSettings.GUISettings.KokoIcon;
             ReduceMotion = RsModsSettings.GUISettings.ReduceMotion;
             AnimatedBackground = RsModsSettings.GUISettings.AnimatedBackground;
@@ -181,12 +176,6 @@ internal sealed partial class ThemesViewModel : ObservableObject
     }
 
     partial void OnSelectedThemeVariantChanged(string value) => OnAppearanceChanged();
-
-    partial void OnShowIconsChanged(bool value)
-    {
-        if (!_loading)
-            _saver.Request();
-    }
 
     partial void OnKokoIconChanged(bool value)
     {
@@ -251,7 +240,6 @@ internal sealed partial class ThemesViewModel : ObservableObject
     {
         RsModsSettings.GUISettings.AppThemeVariant = SelectedThemeVariant;
         RsModsSettings.GUISettings.AppAccentColor = AccentHex;
-        RsModsSettings.GUISettings.ShowIcons = ShowIcons;
         RsModsSettings.GUISettings.KokoIcon = KokoIcon;
         RsModsSettings.GUISettings.ReduceMotion = ReduceMotion;
         RsModsSettings.GUISettings.AnimatedBackground = AnimatedBackground;

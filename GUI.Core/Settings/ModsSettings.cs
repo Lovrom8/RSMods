@@ -209,7 +209,6 @@ namespace RSMods
             public static string AppThemeVariant { get => _guiSettings.GetString("System"); set => _guiSettings.SetString(value); }
             public static string AppAccentColor { get => _guiSettings.GetString(""); set => _guiSettings.SetString(value); }
             public static bool ReduceMotion { get => _guiSettings.GetBool(false); set => _guiSettings.SetBool(value); }
-            public static bool ShowIcons { get => _guiSettings.GetBool(true); set => _guiSettings.SetBool(value); }
             // Hidden: five clicks on the sidebar logo swap it for Koko's hand-drawn pick.
             public static bool KokoIcon { get => _guiSettings.GetBool(false); set => _guiSettings.SetBool(value); }
             public static bool AnimatedBackground { get => _guiSettings.GetBool(true); set => _guiSettings.SetBool(value); } // Default is "on"

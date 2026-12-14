@@ -119,19 +119,6 @@
                             IsChecked="{Binding ReduceMotion}" />
                     </Grid>
 
-                    <Grid Classes="action" ColumnDefinitions="*,Auto">
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="actionname" Text="Show icons" />
-                            <TextBlock Classes="hint" Text="Show icons in the sidebar and on settings pages." />
-                        </StackPanel>
-                        <ToggleSwitch
-                            Grid.Column="1"
-                            Classes="v2"
-                            VerticalAlignment="Center"
-                            AutomationProperties.Name="Show icons"
-                            IsChecked="{Binding ShowIcons}" />
-                    </Grid>
-
                     <Grid Classes="action" ColumnDefinitions="*,Auto" IsEnabled="{Binding AnimatedBackground}">
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock Classes="actionname" Text="Readable background glyphs" />
