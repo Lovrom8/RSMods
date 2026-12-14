@@ -138,7 +138,7 @@
     <!-- A page that opens fades in and settles up a few pixels; the outgoing page is gone at once. -->
     <Style Selector="Window.motion ContentControl.pagehost /template/ ContentPresenter > UserControl">
         <Style.Animations>
-            <Animation Duration="0:0:0.22" Easing="CubicEaseOut" FillMode="Backward">
+            <Animation Duration="0:0:0.10" Easing="CubicEaseOut" FillMode="Backward">
                 <KeyFrame Cue="0%">
                     <Setter Property="Opacity" Value="0" />
                     <Setter Property="TranslateTransform.Y" Value="10" />
