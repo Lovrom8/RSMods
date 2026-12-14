@@ -164,7 +164,7 @@
     <Style Selector="Window.motion Border.modcard">
         <Setter Property="Transitions">
             <Transitions>
-                <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.06" />
             </Transitions>
         </Setter>
     </Style>
@@ -295,7 +295,7 @@
     <Style Selector="Window.motion Border.entrybody">
         <Setter Property="Transitions">
             <Transitions>
-                <BrushTransition Property="Background" Duration="0:0:0.12" />
+                <BrushTransition Property="Background" Duration="0:0:0.06" />
             </Transitions>
         </Setter>
     </Style>
