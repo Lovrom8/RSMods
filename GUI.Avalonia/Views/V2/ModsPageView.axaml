@@ -101,24 +101,24 @@
                 <Button Classes="sort" Classes.picked="{Binding IsSortedByCategory}" Content="By category" Command="{Binding SortByCategoryCommand}" />
                 <Button Classes="sort" Classes.picked="{Binding IsSortedByEnabled}" Content="Enabled" Command="{Binding SortByEnabledCommand}" />
                 <Button Classes="sort" Classes.picked="{Binding IsSortedByName}" Content="A-Z" Command="{Binding SortByNameCommand}" />
-            </StackPanel>
-
-            <!-- Links to the categories below, for a page too long to scroll through. -->
-            <DockPanel x:Name="JumpLinks" IsVisible="{Binding HasJumpLinks}">
-                <TextBlock DockPanel.Dock="Left" Classes="muted" VerticalAlignment="Top" Margin="0,6,10,0" Text="Jump to" />
-                <ItemsControl ItemsSource="{Binding Sections}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel ItemSpacing="6" LineSpacing="6" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
+                <ComboBox
+                    x:Name="JumpLinks"
+                    Classes="jumpcategory"
+                    Width="190"
+                    MinHeight="34"
+                    Margin="8,0,0,0"
+                    PlaceholderText="Jump to category"
+                    AutomationProperties.Name="Jump to category"
+                    IsVisible="{Binding HasJumpLinks}"
+                    ItemsSource="{Binding Sections}"
+                    SelectionChanged="OnJumpCategorySelected">
+                    <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ModSectionViewModel">
-                            <Button Classes="link" IsVisible="{Binding HasTitle}" Content="{Binding Title}" Click="OnJumpToSection" />
+                            <TextBlock Text="{Binding Title}" />
                         </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </DockPanel>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
 
             <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No mods match this search." />
 

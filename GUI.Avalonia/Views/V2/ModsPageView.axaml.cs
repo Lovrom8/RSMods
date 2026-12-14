@@ -27,13 +27,18 @@ internal sealed partial class ModsPageView : UserControl
         e.TargetRect = e.TargetRect.Inflate(new Thickness(0, HeadingInset, 0, 0));
     }
 
-    // A category link scrolls that category's heading to just under the category bar, and hands the keyboard focus
-    // to its first control so the next Tab carries on from there instead of back at the links.
-    private void OnJumpToSection(object? sender, RoutedEventArgs e)
+    private void OnJumpCategorySelected(object? sender, SelectionChangedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is not ModSectionViewModel section)
+        if (sender is not ComboBox comboBox || comboBox.SelectedItem is not ModSectionViewModel section)
             return;
 
+        comboBox.SelectedIndex = -1;
+        JumpToSection(section);
+    }
+
+    // A category jump lands under the pinned bar and continues keyboard navigation in the section.
+    private void JumpToSection(ModSectionViewModel section)
+    {
         Control? heading = SectionList.ContainerFromItem(section);
         Point? top = heading?.TranslatePoint(new Point(0, 0), PageContent);
         if (top is null)
