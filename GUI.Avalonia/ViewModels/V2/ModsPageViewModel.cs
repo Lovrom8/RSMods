@@ -84,9 +84,6 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     public ObservableCollection<object> SelectedCategoryItems { get; } = [];
 
     [ObservableProperty]
-    private string _query = string.Empty;
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSortedByCategory), nameof(IsSortedByEnabled), nameof(IsSortedByName))]
     private ModCardSort _sort = ModCardSort.Category;
 
@@ -116,9 +113,6 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
 
     public int SelectedCategoryCount =>
         Categories.FirstOrDefault(category => category.Key == SelectedCategoryKey)?.ModCount ?? 0;
-
-    [ObservableProperty]
-    private bool _hasResults = true;
 
     /// <summary>The page is split into categories, so it gets a row of links to them.</summary>
     [ObservableProperty]
@@ -269,8 +263,6 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     [RelayCommand]
     private void ShowByCategory() => IsByCategoryView = true;
 
-    partial void OnQueryChanged(string value) => Rebuild();
-
     partial void OnSortChanged(ModCardSort value)
     {
         // Taken once, so a card doesn't jump away while it's being switched.
@@ -290,22 +282,21 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     {
         string? previousCategory = SelectedCategoryKey;
         string? previousModId = _selectedCategoryMod?.Card.Card.ModId;
-        string query = Query.Trim();
-        List<ModCardViewModel> matches = _cards.Where(card => card.Card.Matches(query)).ToList();
-        IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(matches.Select(card => card.Card), ModCardSort.Category);
+        IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(
+            _cards.Select(card => card.Card), ModCardSort.Category);
 
         _selectedCategoryMod = null;
         Categories.Clear();
-        AddCategories(sorted, matches);
+        AddCategories(sorted, _cards);
         RestoreCategorySelection(previousCategory, previousModId);
     }
 
-    private void AddCategories(IReadOnlyList<ModCard> sorted, IReadOnlyList<ModCardViewModel> matches)
+    private void AddCategories(IReadOnlyList<ModCard> sorted, IReadOnlyList<ModCardViewModel> viewModels)
     {
         foreach (IGrouping<string, ModCard> group in sorted.GroupBy(card => card.Category))
         {
             List<ModCardViewModel> cards = group
-                .Select(card => matches.First(match => match.Card == card))
+                .Select(card => viewModels.First(viewModel => viewModel.Card == card))
                 .ToList();
             List<ModCategoryModViewModel> mods = cards
                 .OrderBy(card => card.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -367,45 +358,42 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
         if (selected is null)
             return;
 
-        foreach (object item in CategoryItems(selected.Cards, Query.Trim()))
+        foreach (object item in CategoryItems(selected.Cards))
             SelectedCategoryItems.Add(item);
     }
 
     private void AddSections()
     {
-        string query = Query.Trim();
-        List<ModCardViewModel> matches = _cards.Where(c => c.Card.Matches(query)).ToList();
-        HasResults = matches.Count > 0;
-        if (matches.Count == 0)
-            return;
+        ModCardViewModel ViewModelFor(ModCard card) =>
+            _cards.First(viewModel => viewModel.Card == card);
 
-        // A flat list for the other sorts; a search keeps the categories so a hit shows where it lives.
-        if (Sort != ModCardSort.Category && query.Length == 0)
+        if (Sort != ModCardSort.Category)
         {
-            IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(matches.Select(c => c.Card), Sort, _enabledSnapshot);
-            Sections.Add(CreateSection(null, sorted.Select(c => (object)matches.First(m => m.Card == c)).ToList()));
+            IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(
+                _cards.Select(card => card.Card), Sort, _enabledSnapshot);
+            Sections.Add(CreateSection(null, sorted.Select(card => (object)ViewModelFor(card)).ToList()));
             return;
         }
 
-        IReadOnlyList<ModCard> byCategory = ModCardCatalog.Sort(matches.Select(c => c.Card), ModCardSort.Category);
-        ModCardViewModel Vm(ModCard card) => matches.First(m => m.Card == card);
+        IReadOnlyList<ModCard> byCategory = ModCardCatalog.Sort(
+            _cards.Select(card => card.Card), ModCardSort.Category);
 
         foreach (var category in byCategory.Where(c => !c.HasOwnPage).GroupBy(c => c.Category))
         {
-            List<ModCardViewModel> cards = category.Select(Vm).ToList();
-            Sections.Add(CreateSection(ModPresentation.CategoryName(category.Key), CategoryItems(cards, query)));
+            List<ModCardViewModel> cards = category.Select(ViewModelFor).ToList();
+            Sections.Add(CreateSection(ModPresentation.CategoryName(category.Key), CategoryItems(cards)));
         }
 
-        var ownPage = byCategory.Where(c => c.HasOwnPage).Select(c => (object)Vm(c)).ToList();
+        var ownPage = byCategory.Where(c => c.HasOwnPage).Select(c => (object)ViewModelFor(c)).ToList();
         if (ownPage.Count > 0)
             Sections.Add(CreateSection(OwnPagesTitle, ownPage));
     }
 
-    private IReadOnlyList<object> CategoryItems(IReadOnlyList<ModCardViewModel> cards, string query)
+    private IReadOnlyList<object> CategoryItems(IReadOnlyList<ModCardViewModel> cards)
     {
         var items = new List<object>();
         List<ModCard> cardModels = cards.Select(card => card.Card).ToList();
-        if (_sceneCleanup is not null && query.Length == 0)
+        if (_sceneCleanup is not null)
         {
             List<ModCard> grouped = cardModels.Where(card => ModPresentation.SceneCleanupMods.Contains(card.ModId)).ToList();
             if (grouped.Count > 0)

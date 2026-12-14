@@ -317,7 +317,6 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             case NavigationTarget.Mods:
                 if (parameter is ModCard card)
                 {
-                    _mods.Query = string.Empty;
                     ShowMods();
                     if (Viewport is not null)
                         await Viewport.LandAsync([card]);

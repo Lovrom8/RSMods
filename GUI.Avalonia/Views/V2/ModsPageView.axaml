@@ -83,25 +83,14 @@
     <Grid>
     <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled">
         <v2:PageColumn x:Name="PageContent" ContentMaxWidth="1004"><StackPanel Classes="v2page">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                <StackPanel Spacing="4">
-                    <Border Classes="pagemark" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock Classes="pagetitle" Text="Mods" />
-                        <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
-                    </StackPanel>
-                    <TextBlock Classes="muted" Text="Every mod is available here. The switch is the mod's state, and changes save as you make them." />
+            <StackPanel Spacing="4">
+                <Border Classes="pagemark" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Classes="pagetitle" Text="Mods" />
+                    <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
                 </StackPanel>
-                <TextBox
-                    x:Name="ModSearch"
-                    Classes="globalsearch"
-                    Grid.Column="1"
-                    Width="260"
-                    VerticalAlignment="Top"
-                    Watermark="Search mods"
-                    AutomationProperties.Name="Search mods"
-                    Text="{Binding Query}" />
-            </Grid>
+                <TextBlock Classes="muted" Text="Every mod is available here. The switch is the mod's state, and changes save as you make them." />
+            </StackPanel>
 
             <v2:ChangeSessionView DataContext="{Binding ChangeSession}" />
 
@@ -137,8 +126,6 @@
                     <Button Classes="sort" Classes.picked="{Binding IsByCategoryView}" Content="By category" Command="{Binding ShowByCategoryCommand}" />
                 </StackPanel>
             </Grid>
-
-            <TextBlock Classes="muted" IsVisible="{Binding !HasResults}" Text="No mods match this search." />
 
             <ItemsControl x:Name="SectionList" ItemsSource="{Binding VisibleSections}" IsVisible="{Binding IsCardsView}">
                 <ItemsControl.ItemsPanel>

@@ -44,7 +44,6 @@ internal sealed partial class MainWindowViewModel
     private sealed record SearchOrigin(ObservableObject Page, string Section, double Scroll, ModListRow? ModSettingsRow);
 
     private SearchOrigin? _searchOrigin;
-    private string? _clearedModsFilter;
     private string? _clearedHotkeysFilter;
     private bool _searchNavigating;
     private bool _clearingSearch;
@@ -167,11 +166,6 @@ internal sealed partial class MainWindowViewModel
         switch (card.Placement.Page)
         {
             case ModPage.Mods:
-                if (_mods.Query.Length > 0)
-                {
-                    _clearedModsFilter ??= _mods.Query;
-                    _mods.Query = string.Empty;
-                }
                 return _navigation.NavigateToAsync(NavigationTarget.Mods);
             case ModPage.Library:
                 return _navigation.NavigateToAsync(NavigationTarget.Library);
@@ -269,15 +263,12 @@ internal sealed partial class MainWindowViewModel
                 ShowPage(origin.Page, origin.Section);
             if (origin.ModSettingsRow is not null && origin.Page == _modSettings)
                 _modSettings.SelectedRow = origin.ModSettingsRow;
-            if (_clearedModsFilter is not null)
-                _mods.Query = _clearedModsFilter;
             if (_clearedHotkeysFilter is not null)
                 _hotkeys.Query = _clearedHotkeysFilter;
         }
         finally
         {
             _searchNavigating = false;
-            _clearedModsFilter = null;
             _clearedHotkeysFilter = null;
         }
 
