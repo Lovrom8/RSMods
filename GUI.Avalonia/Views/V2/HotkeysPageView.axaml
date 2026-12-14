@@ -103,7 +103,6 @@
             ColumnSpacing="32">
             <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,18">
                 <StackPanel Spacing="4">
-                    <Border Classes="pagemark" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Classes="pagetitle" Text="Hotkeys" />
                         <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />

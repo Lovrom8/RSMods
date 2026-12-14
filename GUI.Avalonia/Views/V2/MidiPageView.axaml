@@ -17,7 +17,6 @@
         <v2:PageColumn ContentMaxWidth="1004">
             <StackPanel Classes="v2page">
                 <StackPanel Spacing="4">
-                    <Border Classes="pagemark" />
                     <TextBlock Classes="pagetitle" Text="MIDI" />
                     <TextBlock Classes="muted" Text="MIDI device and pedal settings for automatic tuning." />
                 </StackPanel>

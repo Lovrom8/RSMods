@@ -16,7 +16,6 @@
         <v2:PageColumn ContentMaxWidth="1004">
             <StackPanel Classes="v2page">
                 <StackPanel Spacing="4">
-                    <Border Classes="pagemark" />
                     <TextBlock Classes="pagetitle" Text="Audio" />
                     <TextBlock Classes="muted" Text="Audio mods and their settings." />
                 </StackPanel>

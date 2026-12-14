@@ -84,7 +84,6 @@
     <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled">
         <v2:PageColumn x:Name="PageContent" ContentMaxWidth="1004"><StackPanel Classes="v2page">
             <StackPanel Spacing="4">
-                <Border Classes="pagemark" />
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <TextBlock Classes="pagetitle" Text="Mods" />
                     <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />

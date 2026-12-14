@@ -221,15 +221,6 @@
         <Setter Property="FontWeight" Value="{StaticResource PageHeadingWeight}" />
         <Setter Property="LetterSpacing" Value="-0.5" />
     </Style>
-    <!-- The short accent bar above a page title. -->
-    <Style Selector="Border.pagemark">
-        <Setter Property="Width" Value="36" />
-        <Setter Property="Height" Value="4" />
-        <Setter Property="CornerRadius" Value="2" />
-        <Setter Property="HorizontalAlignment" Value="Left" />
-        <Setter Property="Margin" Value="0,0,0,6" />
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-    </Style>
     <Style Selector="TextBlock.sectiontitle">
         <Setter Property="FontSize" Value="21" />
         <Setter Property="FontWeight" Value="SemiBold" />
