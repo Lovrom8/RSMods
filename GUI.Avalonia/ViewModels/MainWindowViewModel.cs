@@ -474,7 +474,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowModSettings()
     {
-        _modSettings.ShowModList = true;
+        _modSettings.ShowModList = false;
         ShowPage(_modSettings, "ModSettings");
     }
 
@@ -494,7 +494,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     private void ShowModSettingsAt(string? entryKey, string section)
     {
-        _modSettings.ShowModList = section is not ("Audio" or "GuitarSpeak");
+        _modSettings.ShowModList = false;
         if (entryKey is not null)
             _modSettings.Select(entryKey);
         ShowPage(_modSettings, section);
