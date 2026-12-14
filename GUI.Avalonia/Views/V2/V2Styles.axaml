@@ -721,9 +721,9 @@
 
     <!-- The results list under the search box: a kind tag, the name and where it lives. The picked line is what Enter opens. -->
     <Style Selector="Border.searchresults">
-        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Top" />
-        <Setter Property="Margin" Value="0,54,78,0" />
+        <Setter Property="Margin" Value="0,54,0,0" />
         <Setter Property="Width" Value="420" />
         <Setter Property="ZIndex" Value="5" />
         <Setter Property="Padding" Value="4" />

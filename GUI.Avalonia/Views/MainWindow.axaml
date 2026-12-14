@@ -269,14 +269,15 @@
         <Grid Grid.Column="1" RowDefinitions="Auto,*">
             <!-- The top bar: global search, report actions, and the theme switch. -->
             <Border Classes="topbar" ZIndex="1">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="10">
                     <TextBox
                         x:Name="SearchBox"
                         Grid.Column="1"
                         Classes="globalsearch"
+                        Width="420"
                         MinWidth="180"
                         MaxWidth="420"
-                        HorizontalAlignment="Stretch"
+                        HorizontalAlignment="Center"
                         Watermark="Search mods and settings Ã‚Â· Ctrl+F"
                         AutomationProperties.Name="Find a mod or setting"
                         IsEnabled="{Binding SectionsEnabled}"
@@ -288,50 +289,49 @@
                         </TextBox.InnerLeftContent>
                     </TextBox>
 
-                    <Button
-                        Grid.Column="2"
-                        Classes="reportissue"
-                        Command="{Binding ReportIssueCommand}"
-                        AutomationProperties.Name="Report an issue"
-                        ToolTip.Tip="Open a GitHub issue filled in with your setup">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
-                                  StrokeThickness="1.8" StrokeLineCap="Round"
-                                  Data="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18 M12 7.5v6 M12 16.5v0.01" />
-                            <TextBlock VerticalAlignment="Center" Text="Report an issue" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button
+                            Classes="reportissue"
+                            Command="{Binding ReportIssueCommand}"
+                            AutomationProperties.Name="Report an issue"
+                            ToolTip.Tip="Open a GitHub issue filled in with your setup">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
+                                      StrokeThickness="1.8" StrokeLineCap="Round"
+                                      Data="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0 -18 M12 7.5v6 M12 16.5v0.01" />
+                                <TextBlock VerticalAlignment="Center" Text="Report an issue" />
+                            </StackPanel>
+                        </Button>
 
-                    <Button
-                        Grid.Column="3"
-                        Classes="reportissue"
-                        Command="{Binding CollectLogsCommand}"
-                        AutomationProperties.Name="Collect logs"
-                        ToolTip.Tip="Create a redacted log archive for a bug report. Nothing is uploaded.">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
-                                  StrokeThickness="1.8" StrokeLineCap="Round"
-                                  Data="M12 3v11 M8 10l4 4 4-4 M4 17v3h16v-3" />
-                            <TextBlock VerticalAlignment="Center" Text="Collect logs" />
-                        </StackPanel>
-                    </Button>
+                        <Button
+                            Classes="reportissue"
+                            Command="{Binding CollectLogsCommand}"
+                            AutomationProperties.Name="Collect logs"
+                            ToolTip.Tip="Create a redacted log archive for a bug report. Nothing is uploaded.">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
+                                      StrokeThickness="1.8" StrokeLineCap="Round"
+                                      Data="M12 3v11 M8 10l4 4 4-4 M4 17v3h16v-3" />
+                                <TextBlock VerticalAlignment="Center" Text="Collect logs" />
+                            </StackPanel>
+                        </Button>
 
-                    <!-- Dark on the left, light on the right; the knob sits under the theme in use. -->
-                    <Button
-                        Grid.Column="4"
-                        Classes="themetoggle"
-                        Classes.light="{Binding IsLightTheme}"
-                        Command="{Binding ToggleThemeCommand}"
-                        IsEnabled="{Binding SectionsEnabled}"
-                        AutomationProperties.Name="Light theme"
-                        ToolTip.Tip="Switch between the dark and light theme">
-                        <Grid Width="52" Height="28">
-                            <Border Classes="track" />
-                            <Path Classes="sun" Data="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4" />
-                            <Path Classes="moon" Data="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-                            <Ellipse Classes="knob" />
-                        </Grid>
-                    </Button>
+                        <!-- Dark on the left, light on the right; the knob sits under the theme in use. -->
+                        <Button
+                            Classes="themetoggle"
+                            Classes.light="{Binding IsLightTheme}"
+                            Command="{Binding ToggleThemeCommand}"
+                            IsEnabled="{Binding SectionsEnabled}"
+                            AutomationProperties.Name="Light theme"
+                            ToolTip.Tip="Switch between the dark and light theme">
+                            <Grid Width="52" Height="28">
+                                <Border Classes="track" />
+                                <Path Classes="sun" Data="M8 12a4 4 0 1 0 8 0a4 4 0 0 0 -8 0 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4" />
+                                <Path Classes="moon" Data="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+                                <Ellipse Classes="knob" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
 
