@@ -23,6 +23,19 @@
             <Setter Property="FontSize" Value="15" />
             <Setter Property="MinHeight" Value="36" />
         </Style>
+        <Style Selector="ListBox.runtime-log > ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#E2E6EC" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+        <Style Selector="ListBox.runtime-log > ListBoxItem:pointerover">
+            <Setter Property="Background" Value="#303741" />
+        </Style>
+        <Style Selector="ListBox.runtime-log > ListBoxItem:selected">
+            <Setter Property="Background" Value="#3A424D" />
+            <Setter Property="Foreground" Value="#F2F4F7" />
+        </Style>
     </UserControl.Styles>
 
     <!-- The page doesn't scroll. The rules and the log are tabs that fill the rest of the height, each its own
@@ -225,21 +238,24 @@
             </TabItem>
 
             <TabItem Header="Runtime log">
-            <Border Classes="card">
+            <Border Classes="card" Background="#25282F" BorderBrush="#454D57">
                 <Grid RowDefinitions="Auto,*" RowSpacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <TextBlock VerticalAlignment="Center" Classes="hint" Text="What the listener and the Rocksmith connection did, newest last." />
+                        <TextBlock VerticalAlignment="Center" Classes="hint" Foreground="#A5AEB9" Text="What the listener and the Rocksmith connection did, newest last." />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <Button Command="{Binding ClearLogCommand}" Content="Clear" AutomationProperties.Name="Clear log" />
-                            <Button Command="{Binding SaveLogCommand}" Content="Save log…" />
+                            <Button Command="{Binding ClearLogCommand}" Content="Clear" AutomationProperties.Name="Clear log"
+                                    Background="#343A43" BorderBrush="#5B6470" BorderThickness="1" CornerRadius="6" Foreground="#E2E6EC" />
+                            <Button Command="{Binding SaveLogCommand}" Content="Save log…"
+                                    Background="#343A43" BorderBrush="#5B6470" BorderThickness="1" CornerRadius="6" Foreground="#E2E6EC" />
                         </StackPanel>
                     </Grid>
-                    <ListBox Grid.Row="1" ItemsSource="{Binding LogEntries}" SelectedItem="{Binding SelectedLogEntry}">
+                    <ListBox Grid.Row="1" Classes="runtime-log" Background="Transparent" BorderThickness="0" Padding="6"
+                             ItemsSource="{Binding LogEntries}" SelectedItem="{Binding SelectedLogEntry}">
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="twitch:TwitchLogEntry">
                                 <Grid ColumnDefinitions="80,*" Margin="0,2">
-                                    <TextBlock Opacity="0.65" Text="{Binding LocalTimestamp, StringFormat='{}{0:HH:mm:ss}'}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" />
+                                    <TextBlock Foreground="#A5AEB9" Text="{Binding LocalTimestamp, StringFormat='{}{0:HH:mm:ss}'}" />
+                                    <TextBlock Grid.Column="1" Foreground="#E2E6EC" Text="{Binding Message}" TextWrapping="Wrap" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
