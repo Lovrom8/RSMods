@@ -27,10 +27,12 @@ public sealed class ModLoaderSwitchTests : IDisposable
         File.WriteAllText(Dll, "mods");
 
         Assert.Equal(ModLoaderState.Off, ModLoaderSwitch.Set(_rsFolder.Path, on: false));
+        Assert.Equal(ModLoaderState.Off, ModLoaderSwitch.State(_rsFolder.Path));
         Assert.False(File.Exists(Dll));
         Assert.Equal("mods", File.ReadAllText(Off));
 
         Assert.Equal(ModLoaderState.On, ModLoaderSwitch.Set(_rsFolder.Path, on: true));
+        Assert.Equal(ModLoaderState.On, ModLoaderSwitch.State(_rsFolder.Path));
         Assert.False(File.Exists(Off));
         Assert.Equal("mods", File.ReadAllText(Dll));
     }

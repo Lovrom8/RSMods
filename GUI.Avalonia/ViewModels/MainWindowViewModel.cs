@@ -64,7 +64,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         nameof(ShowModSettingsCommand), nameof(ShowColorsCommand), nameof(ShowRocksmithCommand),
         nameof(ShowAsioCommand), nameof(ShowThemesCommand), nameof(ShowProfilesCommand),
         nameof(ShowSoundPacksCommand), nameof(ShowSetAndForgetCommand), nameof(ShowTwitchCommand))]
-    [NotifyPropertyChangedFor(nameof(ProfilesLockedReason), nameof(CanSwitchModLoader))]
+    [NotifyPropertyChangedFor(nameof(ProfilesLockedReason), nameof(CanSwitchModLoader), nameof(ModLoaderToolTip), nameof(CanShowModsDisabledNote))]
     private bool _sectionsEnabled;
 
     private BoolSettingFieldViewModel? _backupProfile;
@@ -100,18 +100,32 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         set => ModsLoaded = !value;
     }
 
-    public bool CanSwitchModLoader => SectionsEnabled && _mods.CanSwitchModLoader;
+    public bool CanShowModsDisabledNote => CanSwitchModLoader && ModsDisabled && _mods.ModLoaderNote.Length == 0 && !_mods.IsSwitchingLoader;
+
+    public bool CanSwitchModLoader => !SetupApp.IsRunning && SectionsEnabled && _mods.CanSwitchModLoader;
 
     public string ModLoaderToolTip
     {
         get
         {
             const string explanation = "On: the next game launch skips RSMods, and its settings stay saved. Off: the game loads RSMods.";
+            if (SetupApp.IsRunning)
+                return "Close the setup program before changing whether RSMods loads.";
+
+            if (!SectionsEnabled)
+                return "Finish setup before changing whether RSMods loads.";
+
+            if (_mods.IsSwitchingLoader)
+                return "Wait for the RSMods loader file change to finish.";
+
             return _mods.ModLoaderNote.Length == 0
                 ? explanation
                 : $"{_mods.ModLoaderNote}\n\n{explanation}";
         }
     }
+
+    [RelayCommand]
+    private void TurnModsOn() => ModsDisabled = false;
 
     /// <summary>The plaque: Folders and updates, scrolled to its updates list and marked like a search result.</summary>
     [RelayCommand]
@@ -184,6 +198,16 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         SetupApp = setupApp;
         _currentPage = status;
 
+        SetupApp.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SetupAppRunner.IsRunning))
+            {
+                OnPropertyChanged(nameof(CanSwitchModLoader));
+                OnPropertyChanged(nameof(ModLoaderToolTip));
+                OnPropertyChanged(nameof(CanShowModsDisabledNote));
+            }
+        };
+
         // The window follows the theme however it changes: the top bar switch or the Appearance page.
         if (Application.Current is { } app)
             app.ActualThemeVariantChanged += (_, _) => OnPropertyChanged(nameof(IsLightTheme));
@@ -206,12 +230,14 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(ModsLoaded));
             OnPropertyChanged(nameof(ModsDisabled));
+            OnPropertyChanged(nameof(CanShowModsDisabledNote));
         }
 
         if (e.PropertyName is nameof(ModsPageViewModel.CanSwitchModLoader) or nameof(ModsPageViewModel.ModLoaderNote))
         {
             OnPropertyChanged(nameof(CanSwitchModLoader));
             OnPropertyChanged(nameof(ModLoaderToolTip));
+            OnPropertyChanged(nameof(CanShowModsDisabledNote));
         }
     }
 
