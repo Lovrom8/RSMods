@@ -1,6 +1,6 @@
 #include "SettingsSchema.hpp"
 #include "IMod.hpp"
-#include "../Lib/Json/json.hpp"
+#include "SettingJson.hpp"
 #include <unordered_set>
 
 using ordered_json = nlohmann::ordered_json;
@@ -110,48 +110,6 @@ namespace Framework {
 		}
 
 		return result;
-	}
-
-	namespace {
-		ordered_json StringOrNull(const std::string& s) {
-			return s.empty() ? ordered_json(nullptr) : ordered_json(s);
-		}
-
-		ordered_json VisibleWhenToJson(const SettingDef::VisibleWhen& v) {
-			return ordered_json{
-				{ "key", v.key },
-				{ "equals", v.equals }
-			};
-		}
-	}
-
-	void to_json(ordered_json& j, const SettingDef& d) {
-		j = ordered_json{
-			{ "key", d.key },
-			{ "ini", { { "section", d.ini.section }, { "name", d.ini.name } } },
-			{ "type", SettingTypeName(d.type) },
-			{ "default", d.def },
-			{ "label", d.label },
-			{ "hint", d.hint },
-			{ "category", d.category },
-			{ "min", d.min ? ordered_json(*d.min) : nullptr },
-			{ "max", d.max ? ordered_json(*d.max) : nullptr },
-			{ "scale", d.scale ? ordered_json(*d.scale) : nullptr },
-			{ "choices", d.choices },
-			{ "choicesSource", StringOrNull(d.choicesSource) },
-			{ "visibleWhen", d.visibleWhen ? VisibleWhenToJson(*d.visibleWhen) : nullptr },
-			{ "editor", StringOrNull(d.editor) },
-			{ "editedBy", StringOrNull(d.editedBy) }
-		};
-		if (d.migratesFrom)
-			j["migratesFrom"] = { { "section", d.migratesFrom->section }, { "name", d.migratesFrom->name } };
-
-		if (!d.valueLabels.empty()) {
-			ordered_json labels = ordered_json::array();
-			for (const auto& [value, label] : d.valueLabels)
-				labels.push_back({ { "value", value }, { "label", label } });
-			j["valueLabels"] = std::move(labels);
-		}
 	}
 
 	std::string SettingsSchemaRegistry::DumpManifestJson() const {

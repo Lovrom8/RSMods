@@ -1344,6 +1344,9 @@
     <ClInclude Include="NoteData.h">
       <Filter>Main Headers\Structs</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\SettingJson.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\SettingsSchema.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>

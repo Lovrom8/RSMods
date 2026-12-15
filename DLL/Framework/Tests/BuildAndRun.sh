@@ -46,6 +46,22 @@ if ! compile "$gtest/src/gtest-all.cc" "$framework"/*.cpp \
     exit 1
 fi
 
+# The plugin headers have to build as C, and a Win32 compile checks every struct offset plugins rely on.
+layout="$dll/Plugin/Tests/AbiLayoutTests.c"
+echo "=== Building the plugin ABI layout check as C ==="
+if ! ${CC:-cc} -std=c11 -Wall -Wextra -Werror -fsyntax-only "$layout"; then
+    echo "FRAMEWORK TESTS FAILED: plugin ABI layout (C)"
+    exit 1
+fi
+if command -v clang >/dev/null 2>&1; then
+    if ! clang -target i686-pc-windows-msvc -ffreestanding -std=c11 -fsyntax-only "$layout"; then
+        echo "FRAMEWORK TESTS FAILED: plugin ABI layout (Win32)"
+        exit 1
+    fi
+else
+    echo "  Win32 offsets not checked: no clang"
+fi
+
 if ! $CXX $CXXFLAGS "$out"/obj/*.o -o "$out/UnitTests"; then
     echo "FRAMEWORK TESTS FAILED: link"
     exit 1

@@ -1,0 +1,154 @@
+/* Pins the layout of every v1 struct. A plugin built against these headers relies on each offset, so a change here
+ * is a break even when everything still compiles. Valid C and C++, so the host can include it as well.
+ *
+ * The offsets are Win32's, the only ABI a plugin is built for, and are checked only by a 32-bit compile. Other
+ * builds still check what every ABI shares: each struct starts with its size, each table with its header. */
+#ifndef RSMODS_ABI_LAYOUT_H
+#define RSMODS_ABI_LAYOUT_H
+
+#include "../include/RSModsPlugin.h"
+#include "../include/RSModsMods.h"
+#include "../include/RSModsSettings.h"
+#include "../include/RSModsCommands.h"
+#include "../include/RSModsHud.h"
+#include "../include/RSModsAudio.h"
+#include "../include/RSModsImGui.h"
+
+#ifdef __cplusplus
+#define RS_LAYOUT(cond) static_assert(cond, #cond)
+#else
+#define RS_LAYOUT(cond) _Static_assert(cond, #cond)
+#endif
+
+RS_LAYOUT(offsetof(RSHost, structSize) == 0);
+RS_LAYOUT(offsetof(RSModDesc, structSize) == 0);
+RS_LAYOUT(offsetof(RSKeyEvent, structSize) == 0);
+RS_LAYOUT(offsetof(RSKeyBinding, structSize) == 0);
+RS_LAYOUT(offsetof(RSHudText, structSize) == 0);
+RS_LAYOUT(offsetof(RSCaptureFormat, structSize) == 0);
+RS_LAYOUT(offsetof(RSInputProcessor, structSize) == 0);
+RS_LAYOUT(offsetof(RSMenuDesc, structSize) == 0);
+
+RS_LAYOUT(offsetof(RSModsV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSSettingsV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSCommandsV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSHudV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSAudioV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSImGuiV1, hdr) == 0);
+
+/* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
+RS_LAYOUT(sizeof(RSResult) == 4);
+RS_LAYOUT(sizeof(RSGamePhase) == 4);
+RS_LAYOUT(sizeof(RSKeyEdge) == 4);
+RS_LAYOUT(sizeof(RSAvailability) == 4);
+RS_LAYOUT(sizeof(RSHudAnchor) == 4);
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+
+RS_LAYOUT(sizeof(RSStr) == 8);
+RS_LAYOUT(offsetof(RSStr, len) == 4);
+
+RS_LAYOUT(sizeof(RSInterfaceHeader) == 8);
+RS_LAYOUT(offsetof(RSInterfaceHeader, version) == 4);
+
+RS_LAYOUT(sizeof(RSHost) == 16);
+RS_LAYOUT(offsetof(RSHost, hostVersion) == 4);
+RS_LAYOUT(offsetof(RSHost, getInterface) == 12);
+
+RS_LAYOUT(sizeof(RSModDesc) == 76);
+RS_LAYOUT(offsetof(RSModDesc, id) == 4);
+RS_LAYOUT(offsetof(RSModDesc, priority) == 12);
+RS_LAYOUT(offsetof(RSModDesc, claims) == 16);
+RS_LAYOUT(offsetof(RSModDesc, claimCount) == 20);
+RS_LAYOUT(offsetof(RSModDesc, settingsJson) == 24);
+RS_LAYOUT(offsetof(RSModDesc, isEnabled) == 32);
+RS_LAYOUT(offsetof(RSModDesc, onInitialize) == 36);
+RS_LAYOUT(offsetof(RSModDesc, onShutdown) == 40);
+RS_LAYOUT(offsetof(RSModDesc, onSettingsChanged) == 44);
+RS_LAYOUT(offsetof(RSModDesc, onEnabled) == 48);
+RS_LAYOUT(offsetof(RSModDesc, onDisabled) == 52);
+RS_LAYOUT(offsetof(RSModDesc, onTick) == 56);
+RS_LAYOUT(offsetof(RSModDesc, onMenuTick) == 60);
+RS_LAYOUT(offsetof(RSModDesc, onSongEnter) == 64);
+RS_LAYOUT(offsetof(RSModDesc, onSongTick) == 68);
+RS_LAYOUT(offsetof(RSModDesc, onSongExit) == 72);
+
+RS_LAYOUT(sizeof(RSModsV1) == 24);
+RS_LAYOUT(offsetof(RSModsV1, registerMod) == 8);
+RS_LAYOUT(offsetof(RSModsV1, log) == 12);
+RS_LAYOUT(offsetof(RSModsV1, phase) == 16);
+RS_LAYOUT(offsetof(RSModsV1, requestFastTick) == 20);
+
+RS_LAYOUT(sizeof(RSSettingsV1) == 20);
+RS_LAYOUT(offsetof(RSSettingsV1, isOn) == 8);
+RS_LAYOUT(offsetof(RSSettingsV1, getInt) == 12);
+RS_LAYOUT(offsetof(RSSettingsV1, getString) == 16);
+
+RS_LAYOUT(sizeof(RSKeyEvent) == 16);
+RS_LAYOUT(offsetof(RSKeyEvent, virtualKey) == 4);
+RS_LAYOUT(offsetof(RSKeyEvent, edge) == 8);
+RS_LAYOUT(offsetof(RSKeyEvent, control) == 12);
+RS_LAYOUT(offsetof(RSKeyEvent, shift) == 13);
+RS_LAYOUT(offsetof(RSKeyEvent, alt) == 14);
+RS_LAYOUT(offsetof(RSKeyEvent, repeat) == 15);
+
+RS_LAYOUT(sizeof(RSKeyBinding) == 52);
+RS_LAYOUT(offsetof(RSKeyBinding, keySetting) == 4);
+RS_LAYOUT(offsetof(RSKeyBinding, name) == 12);
+RS_LAYOUT(offsetof(RSKeyBinding, virtualKey) == 20);
+RS_LAYOUT(offsetof(RSKeyBinding, edge) == 24);
+RS_LAYOUT(offsetof(RSKeyBinding, availability) == 28);
+RS_LAYOUT(offsetof(RSKeyBinding, action) == 32);
+RS_LAYOUT(offsetof(RSKeyBinding, predicate) == 36);
+RS_LAYOUT(offsetof(RSKeyBinding, user) == 40);
+RS_LAYOUT(offsetof(RSKeyBinding, logMessage) == 44);
+
+RS_LAYOUT(sizeof(RSCommandsV1) == 16);
+RS_LAYOUT(offsetof(RSCommandsV1, bindSetting) == 8);
+RS_LAYOUT(offsetof(RSCommandsV1, bindKey) == 12);
+
+RS_LAYOUT(sizeof(RSHudText) == 32);
+RS_LAYOUT(offsetof(RSHudText, anchor) == 4);
+RS_LAYOUT(offsetof(RSHudText, order) == 8);
+RS_LAYOUT(offsetof(RSHudText, visible) == 12);
+RS_LAYOUT(offsetof(RSHudText, text) == 16);
+RS_LAYOUT(offsetof(RSHudText, colorArgb) == 24);
+RS_LAYOUT(offsetof(RSHudText, fontHeight) == 28);
+
+RS_LAYOUT(sizeof(RSHudV1) == 12);
+RS_LAYOUT(offsetof(RSHudV1, set) == 8);
+
+RS_LAYOUT(sizeof(RSCaptureFormat) == 16);
+RS_LAYOUT(offsetof(RSCaptureFormat, sampleRate) == 4);
+RS_LAYOUT(offsetof(RSCaptureFormat, channelCount) == 8);
+RS_LAYOUT(offsetof(RSCaptureFormat, maxFrames) == 12);
+
+RS_LAYOUT(sizeof(RSInputProcessor) == 16);
+RS_LAYOUT(offsetof(RSInputProcessor, prepare) == 4);
+RS_LAYOUT(offsetof(RSInputProcessor, process) == 8);
+RS_LAYOUT(offsetof(RSInputProcessor, latencyFrames) == 12);
+
+RS_LAYOUT(sizeof(RSAudioV1) == 16);
+RS_LAYOUT(offsetof(RSAudioV1, addProcessor) == 8);
+RS_LAYOUT(offsetof(RSAudioV1, tapLive) == 12);
+
+RS_LAYOUT(sizeof(RSMenuDesc) == 40);
+RS_LAYOUT(offsetof(RSMenuDesc, id) == 4);
+RS_LAYOUT(offsetof(RSMenuDesc, title) == 12);
+RS_LAYOUT(offsetof(RSMenuDesc, order) == 20);
+RS_LAYOUT(offsetof(RSMenuDesc, draw) == 24);
+RS_LAYOUT(offsetof(RSMenuDesc, user) == 28);
+RS_LAYOUT(offsetof(RSMenuDesc, availability) == 32);
+RS_LAYOUT(offsetof(RSMenuDesc, flags) == 36);
+
+RS_LAYOUT(sizeof(RSImGuiV1) == 32);
+RS_LAYOUT(offsetof(RSImGuiV1, imguiVersionNum) == 8);
+RS_LAYOUT(offsetof(RSImGuiV1, context) == 12);
+RS_LAYOUT(offsetof(RSImGuiV1, allocators) == 16);
+RS_LAYOUT(offsetof(RSImGuiV1, registerMenu) == 20);
+RS_LAYOUT(offsetof(RSImGuiV1, registerOverlay) == 24);
+RS_LAYOUT(offsetof(RSImGuiV1, registerFonts) == 28);
+
+#endif
+
+#endif

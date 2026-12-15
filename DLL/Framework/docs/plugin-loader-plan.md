@@ -1,0 +1,183 @@
+# Plugin loader: plan (2026-12-15)
+
+> **Status: plan, not started.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
+> steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
+> note covers what has to be built around them and in which order.
+
+## Goal
+
+A player installs RSMods and, separately, a plugin such as Cheesewizard's Drop Pedal. Both run in the same game,
+and either can be updated without rebuilding the other.
+
+Today that takes one combined build: an external mod compiles into RSMods' own `xinput1_3.dll`
+(`DLL/ExternalMods/README.md`), so the Rocksmith Audio Bridge ships its own copy of RSMods and lags our releases.
+Its current release (v4.3.0, 2026-12-05) predates 2.0, so players pick one or the other.
+
+Not in v1:
+
+- **Unloading or reloading a plugin.** A plugin loads once per game run, like in-tree mods (sketch, "Problems",
+  #2).
+- **Draw interceptors (`Draw()`).** They hand out reverse-engineered game structs; they stay in-tree.
+- **Plugin settings with custom editors** (`editor`, `editedBy`). A plugin's own setup program is still possible,
+  as for external mods.
+- **Any sandbox.** A native plugin can do anything the game can (`plugin-distribution.md` #3). The answer is
+  consent and a visible trust signal, not enforcement.
+
+## Where things stand
+
+- **The ABI is designed, not built.** Per-subsystem C interfaces (`rsmods.mods`, `settings`, `commands`, `hud`,
+  `audio`, optional `imgui`), settings as JSON, and a committed conformance plugin.
+- **The source route is built** (2026-10-09). Drop Pedal and the Audio Bridge's audio side were to move to it,
+  and the audio input chain and the `tuning-controller` claim were added for them.
+- **The freeze bar is close.** `plugin-distribution.md` asks for about two months without a breaking change to
+  the mod-facing headers. Since the audio chain rework on 2026-10-18, changes there have been additions only: a
+  HUD anchor, menu window flags, a mod's setup program, legacy-setting fallbacks.
+- **The second bar isn't met yet.** It asks for at least two outside authors who want to ship binaries.
+  Cheesewizard is one. The other recent outside contributions (Metronome, ultrawide, Missed Note Dots) merged
+  in-tree.
+
+## Decisions to take first
+
+1. **Go or wait.** Start now with Drop Pedal as the only consumer, or wait for a second author. Starting now means
+   freezing `mods`, `settings`, `commands`, `hud` and `audio` v1 on one consumer's needs.
+2. **Where plugins live.** Proposed: `RSMods/Plugins/<Id>/` beside the game executable, one folder per plugin
+   holding its DLL, its manifest fragment and its own files. Resolved relative to the game executable, never the
+   current directory.
+3. **Consent.** Proposed: a plugin loads only when the player has switched it on in the configurator
+   (`[Plugins] <Id> = on` in `RSMods.ini`). Copying a DLL into the folder isn't enough, so nothing loads that the
+   player didn't choose in a screen that shows whether it is verified.
+4. **What "verified" means.** Proposed: each RSMods release carries the SHA-256 of every plugin build the team has
+   reviewed, in the configurator and the DLL. Verified then means "this exact binary was reviewed". The
+   alternative is code-signing certificates, which cost plugin authors money and still say nothing about the code.
+5. **Supported toolchains.** Any compiler that produces Win32 `__cdecl` code. The conformance step proves it for
+   MSVC and clang-cl.
+
+## Steps
+
+Each step lands on its own and changes nothing for players until step 6.
+
+### 1. Headers and the C++ SDK
+
+- The headers from the sketch go into `DLL/Plugin/include/`: `RSModsPlugin.h` plus one header per interface.
+- A header-only C++ SDK on top:
+  - an `IMod`-like base class;
+  - the same setting builders as in-tree mods, serialized to JSON with the code `DumpManifestJson` uses (moved into
+    a portable header);
+  - `RS_HAS` for fields added in a later minor version;
+  - `catch (...)` at every hook boundary, mapped to `RSErr`.
+- Tests in the portable set (`BuildAndRun.sh`): the headers compile as C and C++, and `static_assert`s pin every
+  struct's size and field offsets for Win32.
+
+**Done (2026-12-15).**
+- **Headers and SDK:** in `DLL/Plugin/include/`.
+- **JSON writer:** `Framework/SettingJson.hpp` holds it; `DeclarationJson` adds the listing hints.
+- **Tests:**
+  - `Framework/Tests/UnitTests/Cases/PluginSdkTests.cpp` runs the SDK against a fake host.
+  - `Plugin/Tests/AbiLayout.h` pins the Win32 offsets. The portable script checks them through clang's Win32
+    target, and `BuildAndRun.ps1` with the 32-bit `cl`.
+
+Where the headers differ from the sketch:
+- `RSHudBottomRight`, added to the framework since.
+- `RS_HAS_FIELD(Type, table, field)` for C. C can't name a type from an expression, so only C++ gets `RS_HAS`.
+- `log` takes a NULL mod for messages about the plugin as a whole.
+- No prototype for `RSModsPluginMain`: MSVC rejects a `dllexport` definition after a plain declaration. The header
+  gives `RS_PLUGIN_EXPORT`, `RS_PLUGIN_MAIN_NAME` and the `RSPluginMainFn` type instead.
+
+### 2. The host adapter
+
+- In the DLL, `PluginMod : IMod` wraps one `RSModDesc`. Each hook calls through its function pointer, and `RSErr`
+  becomes a throw inside the host, so the registry's existing `Faulted` handling applies unchanged.
+- The `getInterface` tables are thin wrappers over the existing binders (`Commands()`, `Hud()`, `Audio()`,
+  `Menu()`).
+- Settings: the adapter parses `settingsJson` into `SettingDefs` and registers them through
+  `ModRegistry::Register`, the path in-tree mods use. It rejects `editor` and `editedBy`, and warns when keys sit
+  outside the plugin's own `Plugin.<Id>` section.
+- Portable tests drive a fake plugin compiled into the test, without `LoadLibrary`: hook order, `RSErr` to
+  `Faulted`, settings round trip, ownership in the HUD, command and audio registries.
+
+### 3. The loader
+
+- **Where it runs:** on `MainThread`, between `Registry().InstantiatePending()` and `ModManager::InitializeMods`
+  (`dllmain.cpp`). That is after the in-tree mods register their settings and before `Settings::Initialize` reads
+  the ini, so plugin settings are read like any other mod's. Never in `DllMain`, which holds the loader lock.
+- **What it does:**
+  - loads each enabled plugin with `LoadLibraryExW` and `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`, so a plugin's own
+    dependencies resolve from its folder;
+  - calls `RSModsPluginMain`;
+  - logs the plugin's id, version, file hash and verified state to `RSMods_debug.txt`.
+- **When something goes wrong:** a missing export, a refusal, a duplicate id or rejected settings JSON skips that
+  plugin and logs why; RSMods keeps running.
+- **Lifetime:** a loaded module is pinned and never freed. Hooks, audio processors and inbox items may still point
+  into it.
+- **Test:** a Win32 test that loads a small test plugin DLL through the real loader.
+
+### 4. Plugin settings in the configurator
+
+- The configurator runs without the game, so it gets a plugin's settings from a manifest fragment shipped beside
+  the plugin.
+- Proposed: a `DumpPluginManifest` export in the RSMods DLL loads a plugin with a stub host and writes its
+  `<Id>.manifest.json`. That avoids building and shipping a separate dump tool. Plugin authors run it after each
+  build.
+- `ManifestService` merges the fragments of enabled plugins with its own manifest and rejects duplicate keys
+  across them, so plugin settings appear on the Mods page, in search, in the in-game window and on the Hotkeys
+  page, like external mods' do today.
+- At load, the host compares a plugin's JSON with its fragment and warns on a mismatch, since a stale fragment
+  means the configurator shows the wrong settings.
+- `GUI.Core` tests cover the merge and the duplicate check.
+
+### 5. The conformance plugin
+
+As in the sketch:
+
+- `DLL/Framework/Tests/PluginConformance/` builds a plugin against a frozen copy of the v1 headers, and **the
+  built binary is committed**.
+- A second binary, built against an invented `hud` v2, checks that the host returns NULL for a major it doesn't
+  know and that the plugin skips fields it doesn't have.
+- Both run in the `DLL (Windows)` workflow and in AppVeyor's framework step.
+- Build the committed binary with clang-cl as well as MSVC, to show the ABI doesn't depend on our compiler.
+
+### 6. Configurator and installer
+
+- **Plugins page:** lists what is in `RSMods/Plugins` with id, version, author and the verified badge or the
+  unverified warning, plus the switch from decision 3.
+- **Updates:** a plugin may name its release repository and version, like `RSModsRelease.props` does for external
+  mods, so the Updates list and the in-game notice cover it.
+- **Installer:** keeps `RSMods/Plugins` on upgrade, and asks before removing it on uninstall.
+- **Support:** Collect logs and Report an issue list the loaded plugins with their versions and hashes, so a crash
+  report shows what else was running in the game.
+
+### 7. Drop Pedal as the first plugin
+
+Done with Cheesewizard, who maintains it.
+
+- **What he changes:** his external-mod source moves to the SDK. The sketch's "What maps" table says that part is
+  mechanical. His cable-engine detours stay his own hooks.
+- **What we add:** his ASIO tap feeds the audio chain, and v1 has no tap side. The sketch's planned minor version
+  of `rsmods.audio` (`prepareTap`, `processTap`, `releaseTap`) adds it.
+- **When it's done:**
+  - With RSMods and the Drop Pedal plugin installed, the game boots on the Steam and Learn & Play builds.
+  - `RSMods_debug.txt` shows the plugin loaded and its patches committed, with no mismatch lines.
+  - The pedal works through RS_ASIO and through the cable.
+  - Installing a newer RSMods build over it keeps the plugin working without rebuilding it.
+
+### 8. Documentation
+
+- `DLL/Framework/README.md` and `DLL/ExternalMods/README.md` describe the binary route next to the source route
+  and say when to pick which.
+- The two design notes this plan builds on get their status updated.
+
+## Risks
+
+- **Two mods patching the same game code.** An in-tree mod's patches go through `MemUtil::PreparedPatchSet`,
+  with byte checks and thread exclusion. A plugin's own detours don't, and the host can't see them. `ClaimsExclusive`
+  arbitrates only what plugins declare. A later `rsmods.patch` interface over `PreparedPatchSet` would give plugins
+  the same byte checks; v1 relies on declared claims and the patch-site byte checks in-tree mods already have.
+- **Memory across the boundary.** Nothing allocated on one side is freed on the other. Strings are borrowed for
+  one call, and ImGui gets the host's allocators through its interface.
+- **Thread rules.** Every function's thread is part of its contract (sketch, "Rules"). The audio callback must
+  not allocate, lock or fail, for plugins as for in-tree code.
+- **Learn & Play and Wine.** The interfaces don't depend on the game build, so a plugin's own game addresses are
+  its own concern, as they are for external mods. `LoadLibraryExW` behaves the same under Wine.
+- **Reputation.** "An RSMods plugin was malware" damages the project as a whole. The consent switch, the
+  unverified warning and the hash list in each release are the mitigation.

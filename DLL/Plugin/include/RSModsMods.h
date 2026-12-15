@@ -1,0 +1,64 @@
+/* rsmods.mods v1: registering mods and logging. Mirrors Framework::IMod. */
+#ifndef RSMODS_MODS_H
+#define RSMODS_MODS_H
+
+#include "RSModsPlugin.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define RS_MODS_INTERFACE "rsmods.mods"
+#define RS_MODS_VERSION 1
+
+typedef enum {
+	RSPhaseLoading = 0, /* Still booting toward the main menu: game memory isn't safe to read freely */
+	RSPhaseMenu = 1,
+	RSPhaseSong = 2
+} RSGamePhase;
+
+/* RSErr marks the mod Faulted, under the same rules as in-tree mods. */
+typedef RSResult (RSCALL *RSHookFn)(void* self, RSCtx ctx);
+
+typedef struct {
+	uint32_t structSize;
+	RSStr id;                  /* Unique: logs, duplicate detection and the conflict tie-break */
+	int32_t priority;          /* Higher wins a claimed resource; ties go to the smaller id */
+	const RSStr* claims;       /* ClaimsExclusive: losing any of these suppresses the mod */
+	uint32_t claimCount;
+	RSStr settingsJson;        /* JSON array of setting declarations; empty for none */
+
+	/* Cheap and side-effect free; NULL = always enabled. */
+	int32_t (RSCALL *isEnabled)(void* self, RSCtx ctx);
+
+	/* Any may be NULL. All on MainThread. */
+	RSHookFn onInitialize;
+	RSHookFn onShutdown;
+	RSHookFn onSettingsChanged;
+	RSHookFn onEnabled;
+	RSHookFn onDisabled;
+	RSHookFn onTick;
+	RSHookFn onMenuTick;
+	RSHookFn onSongEnter;
+	RSHookFn onSongTick;
+	RSHookFn onSongExit;
+} RSModDesc;
+
+typedef struct {
+	RSInterfaceHeader hdr;
+	/* From RSModsPluginMain only. Copies `desc` and what it points to; `self` goes back to every hook.
+	 * NULL when the id is taken or the settings JSON is rejected; the host logs why. */
+	RSMod (RSCALL *registerMod)(const RSModDesc* desc, void* self);
+	/* Any thread. A NULL mod logs for the plugin as a whole. */
+	void (RSCALL *log)(RSMod mod, RSStr message);
+	/* MainThread. */
+	RSGamePhase (RSCALL *phase)(RSCtx ctx);
+	/* MainThread: asks for a shorter wait before the next tick. */
+	void (RSCALL *requestFastTick)(RSCtx ctx);
+} RSModsV1;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

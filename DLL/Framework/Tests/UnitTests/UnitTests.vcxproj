@@ -85,6 +85,7 @@
     <ClCompile Include="Cases\MemoryProtectionTests.cpp" />
     <ClCompile Include="Cases\MenuRegistryTests.cpp" />
     <ClCompile Include="Cases\MetronomeTests.cpp" />
+    <ClCompile Include="Cases\PluginSdkTests.cpp" />
     <ClCompile Include="Cases\ProfilePatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ProxyLazyLoadTests.cpp" />
     <ClCompile Include="Cases\RenderThreadLogTests.cpp" />
@@ -104,6 +105,14 @@
     <ClCompile Include="Cases\TuningLabelPolicyTests.cpp" />
     <ClCompile Include="Cases\TuningPromptPolicyTests.cpp" />
     <ClCompile Include="Cases\UpdateNoticeTests.cpp" />
+
+    <!-- The plugin headers have to build as C; this 32-bit compile also checks every struct offset plugins rely on. -->
+    <ClCompile Include="$(RepoDll)Plugin\Tests\AbiLayoutTests.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="GTest.vcxproj">
