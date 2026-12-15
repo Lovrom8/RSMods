@@ -26,7 +26,7 @@
   {
     "key": "FixBrokenTones",
     "ini": {
-      "section": "Toggle Switches",
+      "section": "Mod Settings",
       "name": "FixBrokenTones"
     },
     "type": "Bool",
@@ -50,7 +50,7 @@
   {
     "key": "PreventMidSongPause",
     "ini": {
-      "section": "Toggle Switches",
+      "section": "Mod Settings",
       "name": "PreventMidSongPause"
     },
     "type": "Bool",
