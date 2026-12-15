@@ -8,9 +8,9 @@ public sealed class SettingsMigrationFallbackTests
 {
     private const string Manifest = """
         [
-          { "key": "ProfileAutoLoad", "ini": { "section": "Mod Settings", "name": "ProfileAutoLoad" }, "type": "Bool",
+          { "key": "NewBool", "ini": { "section": "New", "name": "Bool" }, "type": "Bool",
             "default": "on", "label": "Boolean", "category": "Settings",
-            "migratesFrom": { "section": "Toggle Switches", "name": "ForceProfileLoad" } },
+            "migratesFrom": { "section": "Old", "name": "Bool" } },
           { "key": "NewInt", "ini": { "section": "New", "name": "Int" }, "type": "Int",
             "default": "7", "label": "Integer", "category": "Settings",
             "migratesFrom": { "section": "Old", "name": "Int" } },
@@ -37,8 +37,7 @@ public sealed class SettingsMigrationFallbackTests
         using var directory = new TemporaryDirectory();
         string path = directory.File("RSMods.ini");
         File.WriteAllText(path,
-            "[Toggle Switches]\nForceProfileLoad=off\n" +
-            "[Old]\nInt=23\nEnum=song\nString=old\nColor=abc123\nKey=VK_F5\n");
+            "[Old]\nBool=off\nInt=23\nEnum=song\nString=old\nColor=abc123\nKey=VK_F5\n");
 
         var manifest = new ManifestService(Manifest);
         var ini = new IniManager(path);
@@ -49,7 +48,7 @@ public sealed class SettingsMigrationFallbackTests
         var coordinator = new SettingsCoordinator(manifest);
         coordinator.Load(ini);
 
-        Assert.False(coordinator.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")!.Value);
+        Assert.False(coordinator.Find<BoolSettingFieldViewModel>("NewBool")!.Value);
         Assert.Equal(23m, coordinator.Find<NumericSettingFieldViewModel>("NewInt")!.Value);
         Assert.Equal("song", coordinator.Find<EnumSettingFieldViewModel>("NewEnum")!.SelectedValue);
         Assert.Equal("old", coordinator.Find<StringSettingFieldViewModel>("NewString")!.Value);
@@ -66,14 +65,14 @@ public sealed class SettingsMigrationFallbackTests
 
         AssertOldValuesRemain(ini);
         AssertNewValuesAbsent(ini);
-        Assert.Contains("ForceProfileLoad=off", File.ReadAllText(path));
+        Assert.Contains("Bool=off", File.ReadAllText(path));
 
-        coordinator.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")!.Value = true;
+        coordinator.Find<BoolSettingFieldViewModel>("NewBool")!.Value = true;
         coordinator.Save(ini);
         ini.Save();
 
-        Assert.Equal("on", ini.GetString("[Mod Settings]", "ProfileAutoLoad"));
-        Assert.Equal("off", ini.GetString("[Toggle Switches]", "ForceProfileLoad"));
+        Assert.Equal("on", ini.GetString("[New]", "Bool"));
+        Assert.Equal("off", ini.GetString("[Old]", "Bool"));
     }
 
     [Fact]
@@ -82,10 +81,8 @@ public sealed class SettingsMigrationFallbackTests
         using var directory = new TemporaryDirectory();
         string path = directory.File("RSMods.ini");
         File.WriteAllText(path,
-            "[Toggle Switches]\nForceProfileLoad=off\n" +
-            "[Old]\nInt=23\nEnum=song\nString=old\nColor=abc123\nKey=VK_F5\n" +
-            "[New]\nInt=31\nEnum=manual\nString=current\nColor=fedcba\n" +
-            "[Mod Settings]\nProfileAutoLoad=on\n" +
+            "[Old]\nBool=off\nInt=23\nEnum=song\nString=old\nColor=abc123\nKey=VK_F5\n" +
+            "[New]\nBool=on\nInt=31\nEnum=manual\nString=current\nColor=fedcba\n" +
             "[Keybinds]\nNewKey=VK_F6\n");
 
         var manifest = new ManifestService(Manifest);
@@ -95,7 +92,7 @@ public sealed class SettingsMigrationFallbackTests
         var coordinator = new SettingsCoordinator(manifest);
         coordinator.Load(ini);
 
-        Assert.True(coordinator.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")!.Value);
+        Assert.True(coordinator.Find<BoolSettingFieldViewModel>("NewBool")!.Value);
         Assert.Equal(31m, coordinator.Find<NumericSettingFieldViewModel>("NewInt")!.Value);
         Assert.Equal("manual", coordinator.Find<EnumSettingFieldViewModel>("NewEnum")!.SelectedValue);
         Assert.Equal("current", coordinator.Find<StringSettingFieldViewModel>("NewString")!.Value);
@@ -117,7 +114,7 @@ public sealed class SettingsMigrationFallbackTests
         var coordinator = new SettingsCoordinator(manifest);
         coordinator.Load(ini);
 
-        Assert.True(coordinator.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")!.Value);
+        Assert.True(coordinator.Find<BoolSettingFieldViewModel>("NewBool")!.Value);
         Assert.Equal(7m, coordinator.Find<NumericSettingFieldViewModel>("NewInt")!.Value);
         Assert.Equal("manual", coordinator.Find<EnumSettingFieldViewModel>("NewEnum")!.SelectedValue);
         Assert.Equal("default", coordinator.Find<StringSettingFieldViewModel>("NewString")!.Value);
@@ -133,7 +130,7 @@ public sealed class SettingsMigrationFallbackTests
 
     private static void AssertOldValuesRemain(IniManager ini)
     {
-        Assert.Equal("off", ini.GetString("[Toggle Switches]", "ForceProfileLoad"));
+        Assert.Equal("off", ini.GetString("[Old]", "Bool"));
         Assert.Equal("23", ini.GetString("[Old]", "Int"));
         Assert.Equal("song", ini.GetString("[Old]", "Enum"));
         Assert.Equal("old", ini.GetString("[Old]", "String"));
@@ -143,7 +140,7 @@ public sealed class SettingsMigrationFallbackTests
 
     private static void AssertNewValuesAbsent(IniManager ini)
     {
-        Assert.False(ini.TryGetString("[Mod Settings]", "ProfileAutoLoad", out _));
+        Assert.False(ini.TryGetString("[New]", "Bool", out _));
         Assert.False(ini.TryGetString("[New]", "Int", out _));
         Assert.False(ini.TryGetString("[New]", "Enum", out _));
         Assert.False(ini.TryGetString("[New]", "String", out _));
@@ -153,7 +150,7 @@ public sealed class SettingsMigrationFallbackTests
 
     private static void AssertOldValuesAbsent(IniManager ini)
     {
-        Assert.False(ini.TryGetString("[Toggle Switches]", "ForceProfileLoad", out _));
+        Assert.False(ini.TryGetString("[Old]", "Bool", out _));
         Assert.False(ini.TryGetString("[Old]", "Int", out _));
         Assert.False(ini.TryGetString("[Old]", "Enum", out _));
         Assert.False(ini.TryGetString("[Old]", "String", out _));
