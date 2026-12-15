@@ -185,13 +185,15 @@
         <!-- ============================ Cards ============================ -->
         <!-- A raised surface panel. Replaces the flat hairline-bordered borders so panels
              lift off the page instead of stacking as identical rectangles. -->
-        <Style Selector="Border.card">
+        <Style Selector="Border.card, Border.modcard">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
-            <Setter Property="Padding" Value="20" />
             <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Padding" Value="20" />
         </Style>
 
         <!-- A page-level warning: something outside the app needs fixing before the page's settings work. -->

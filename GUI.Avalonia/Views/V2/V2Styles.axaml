@@ -154,12 +154,7 @@
     <!-- v2 pages: flat cards with a solid border; a card that is on gets an accent-tinted border. Off is not drawn
          like disabled (no dashes, no fade), so a switched-off mod still reads as something you can turn on. -->
     <Style Selector="Border.modcard">
-        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
         <Setter Property="Padding" Value="18,14" />
-        <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
     </Style>
     <Style Selector="Window.motion Border.modcard">
         <Setter Property="Transitions">
