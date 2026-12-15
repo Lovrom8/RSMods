@@ -42,8 +42,7 @@ public sealed class FrameRateCacheService
             bool stock = hash == definition.StockHash;
             bool uncapped = hash == definition.UncappedHash;
             if (!stock && !uncapped)
-                return new(false, false, false,
-                    "This cache is already modified or belongs to another build or region. Only the verified stock cache is supported.");
+                return InspectModifiedCache(cache);
             bool hasBackup = File.Exists(backup);
             bool backupValid = hasBackup && HashFile(backup) == definition.StockHash;
             if (hasBackup && !backupValid)
@@ -56,6 +55,29 @@ public sealed class FrameRateCacheService
                     : "VSync is off, but the verified stock backup is missing. Restore is unavailable.")
                 : new(false, true, false, "VSync is on. The verified stock cache is ready to update.");
         }
+    }
+
+    // Another cache mod changed the cache, so its hash is unknown: read VSync from pkgconfig.ini itself. The prebuilt
+    // switch only fits the verified stock cache, so here it reports the state without offering to change it.
+    private static FrameRateCacheStatus InspectModifiedCache(string cache)
+    {
+        bool? vsync;
+        try
+        {
+            vsync = PkgConfig.VSync(PkgConfig.Decrypt(PkgConfig.ExtractFromCache(cache)));
+        }
+        catch (Exception)
+        {
+            // Unreadable for any reason: report the state as unknown rather than guess.
+            return new(false, false, false, "This cache's pkgconfig.ini could not be read, so the VSync state is unknown.");
+        }
+
+        return vsync switch
+        {
+            true => new(false, false, false, "VSync is on. This cache has other changes, so RSMods can't switch VSync in it yet."),
+            false => new(true, false, false, "VSync is off. This cache has other changes, so RSMods can't switch VSync in it yet."),
+            null => new(false, false, false, "This cache's pkgconfig.ini has no VSync setting, so the game uses its default."),
+        };
     }
 
     public void Apply(string gameFolder) => Change(gameFolder, restore: false);
