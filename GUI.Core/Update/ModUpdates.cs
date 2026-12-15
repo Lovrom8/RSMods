@@ -24,8 +24,10 @@ namespace RSMods.Core.Update
     /// <summary>
     /// A mod whose releases are tracked. <see cref="Repo"/> is null where no release repo is established;
     /// <see cref="InstalledFile"/> is the file in the game folder that shows it is installed, null where none identifies it.
+    /// <see cref="ProductName"/>, when set, must match the file's product name before its version is trusted: the file
+    /// name alone may belong to another mod.
     /// </summary>
-    public sealed record TrackedMod(string Name, string? Repo, string? InstalledFile, bool FileCarriesVersion);
+    public sealed record TrackedMod(string Name, string? Repo, string? InstalledFile, bool FileCarriesVersion, string? ProductName = null);
 
     /// <summary>One line of the updates list.</summary>
     public sealed record ModUpdateRow(
@@ -47,12 +49,13 @@ namespace RSMods.Core.Update
         public const string AudioBridgeRepo = "Cheesewizard/RocksmithAudioBridge";
 
         // The peers of RSMods. RS_ASIO and the CDLC patch (D3DX9_42.dll) are named by the DLL and the roadmap; RSXR
-        // installs dinput8.dll, a name other mods use too, so its version is never read from it. The audio bridge
+        // installs dinput8.dll, a name other mods use too, so its version is read only when the file says it is RSXR
+        // (version resource since 1.0.0-beta.8). The audio bridge
         // shares xinput1_3.dll with RSMods, so no file tells it apart. The CDLC patch has no release repo on record.
         public static readonly IReadOnlyList<TrackedMod> Peers =
         [
             new("RS_ASIO", RsAsioRepo, "RS_ASIO.dll", true),
-            new("Extended Range", ExtendedRangeRepo, "dinput8.dll", false),
+            new("Extended Range", ExtendedRangeRepo, "dinput8.dll", true, "RS Extended Range"),
             new("CDLC patch", null, "D3DX9_42.dll", false),
             new("Audio bridge", AudioBridgeRepo, null, false),
         ];
@@ -148,7 +151,12 @@ namespace RSMods.Core.Update
                 try
                 {
                     FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
-                    if (ReleaseVersioning.TryExtractVersion(info.FileVersion ?? info.ProductVersion ?? string.Empty, out Version version))
+                    if (mod.ProductName is not null && !string.Equals(info.ProductName, mod.ProductName, StringComparison.Ordinal))
+                        return (InstalledKind.FoundUnreadable, null);
+
+                    // ProductVersion carries the full release name (1.0.0-beta.8); FileVersion may hold only numbers.
+                    string text = mod.ProductName is not null ? info.ProductVersion ?? string.Empty : info.FileVersion ?? info.ProductVersion ?? string.Empty;
+                    if (ReleaseVersioning.TryExtractVersion(text, out Version version))
                         return (InstalledKind.Version, version);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

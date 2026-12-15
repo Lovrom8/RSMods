@@ -97,6 +97,7 @@ public class ModUpdatesTests
         {
             File.WriteAllText(Path.Combine(f, "D3DX9_42.dll"), "x");
             File.WriteAllText(Path.Combine(f, "RS_ASIO.dll"), "x");
+            File.WriteAllText(Path.Combine(f, "dinput8.dll"), "x");
         });
         try
         {
@@ -117,7 +118,9 @@ public class ModUpdatesTests
             Assert.False(rows[1].UpdateAvailable);
             Assert.Equal(new Version(0, 7, 6), rows[1].LatestVersion);
 
-            Assert.Equal(InstalledKind.NotInstalled, rows[2].Installed);
+            // dinput8.dll is shared by other mods: without RSXR's product name it is found but never read as RSXR.
+            Assert.Equal(InstalledKind.FoundUnreadable, rows[2].Installed);
+            Assert.False(rows[2].UpdateAvailable);
 
             // No release repo on record: the row exists, nothing is asked.
             Assert.Null(rows[3].Repo);
