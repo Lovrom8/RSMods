@@ -51,8 +51,10 @@ internal sealed partial class ChangeSessionViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasChanges))]
     private void Undo() => Tracker.Undo();
 
-    [RelayCommand(CanExecute = nameof(HasChanges))]
-    private void Revert() => Tracker.Revert();
+    public bool CanRedo => Tracker.CanRedo;
+
+    [RelayCommand(CanExecute = nameof(CanRedo))]
+    private void Redo() => Tracker.Redo();
 
     [RelayCommand(CanExecute = nameof(HasChanges))]
     private async Task SaveAsync()
@@ -76,7 +78,8 @@ internal sealed partial class ChangeSessionViewModel : ObservableObject
         OnPropertyChanged(nameof(HasChanges));
         OnPropertyChanged(nameof(CountText));
         UndoCommand.NotifyCanExecuteChanged();
-        RevertCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanRedo));
+        RedoCommand.NotifyCanExecuteChanged();
         SaveCommand.NotifyCanExecuteChanged();
     }
 }
