@@ -3,6 +3,8 @@
   branches:
     only:
     - develop
+  # A release deploy pushes a tag; building that tag would build and deploy the same commit again.
+  skip_tags: true
   image: Visual Studio 2022
   configuration: Release
   # pwsh, not Windows PowerShell: under Stop, 5.1 turns any stderr line from dotnet into a terminating error.
@@ -28,6 +30,14 @@
         if ($releaseVersion -notmatch '^\d+(\.\d+){1,3}$') { throw "Unexpected version '$releaseVersion' from Directory.Build.props." }
         # The deploy step reads $(releaseVersion), so it has to be a build variable.
         Set-AppveyorBuildVariable -Name releaseVersion -Value $releaseVersion
+
+        # Deploying to a release that already exists would replace its installer, so only a new version deploys.
+        $releaseTag = "RSModsInstaller-v$($releaseVersion)_OnCommit"
+        $existingTag = git ls-remote --tags "https://github.com/$env:APPVEYOR_REPO_NAME.git" "refs/tags/$releaseTag"
+        if ($LASTEXITCODE -ne 0) { throw "Could not check whether $releaseTag exists." }
+        $deployRelease = if ($existingTag) { 'false' } else { 'true' }
+        Write-Host "Release tag $releaseTag exists: $([bool]$existingTag). Deploying: $deployRelease."
+        Set-AppveyorBuildVariable -Name deployRelease -Value $deployRelease
 
         $gitCommitHashFull = $env:APPVEYOR_REPO_COMMIT
         $gitCommitHash = $gitCommitHashFull.Substring(0, 8)
@@ -74,3 +84,5 @@
        secure: FpxYbQBC7Erwggi1wn7ZiakyNrxl1gxyWIdhOmdKIguXEVX/n7bxDFPWxPs4QoCGwT16RbJLt6ywHDGQjt6i3LRqwyYGl/zwgWCeFZ7DDM+58Od0o1jt17pkf/nQ3CLt
     artifact: Installer
     prerelease: true
+    on:
+      deployRelease: true
