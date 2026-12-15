@@ -38,6 +38,8 @@ jobs:
             cxxflags: -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
           - os: macos-15
             cxx: clang++
+            # This Xcode's libc++ still ships std::stop_token as experimental.
+            cxxflags: -fexperimental-library
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
