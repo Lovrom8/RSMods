@@ -93,13 +93,20 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         set => _mods.ModsLoaded = value;
     }
 
+    // The top bar switch reads "Disable all Mods", so it is on when the loader is off.
+    public bool ModsDisabled
+    {
+        get => !ModsLoaded;
+        set => ModsLoaded = !value;
+    }
+
     public bool CanSwitchModLoader => SectionsEnabled && _mods.CanSwitchModLoader;
 
     public string ModLoaderToolTip
     {
         get
         {
-            const string explanation = "On: the game loads RSMods. Off: the next game launch skips RSMods, and its settings stay saved.";
+            const string explanation = "On: the next game launch skips RSMods, and its settings stay saved. Off: the game loads RSMods.";
             return _mods.ModLoaderNote.Length == 0
                 ? explanation
                 : $"{_mods.ModLoaderNote}\n\n{explanation}";
@@ -196,7 +203,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private void OnModLoaderChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ModsPageViewModel.ModsLoaded))
+        {
             OnPropertyChanged(nameof(ModsLoaded));
+            OnPropertyChanged(nameof(ModsDisabled));
+        }
 
         if (e.PropertyName is nameof(ModsPageViewModel.CanSwitchModLoader) or nameof(ModsPageViewModel.ModLoaderNote))
         {
