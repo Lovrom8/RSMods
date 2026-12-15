@@ -2,42 +2,122 @@
 
 [![Build status](https://ci.appveyor.com/api/projects/status/github/Lovrom8/rsmods?svg=true)](https://ci.appveyor.com/project/Lovrom8/rsmods)
 
-## IMPORTANT NOTE:
-If you are trying to play on a Learn & Play build from Steam that was released on December 19th, 2024, you cannot use the 1.2.7.4 version of the mods without additional work. Please see the instructions on this github issue on how to get the mods to work: https://github.com/Lovrom8/RSMods/issues/196#issuecomment-2564077160.
+## RSMods 2.0
+2.0 is the biggest update we've ever made: a brand new configurator, a pile of new mods, and a rewrite of nearly everything under the hood. See [the changelog](CHANGELOG.md) for the whole list.
 
-Feel free to try the 1.2.8.0 version if you are on the Learn & Play version.
+RSMods works on both the regular Steam build of Rocksmith 2014 Remastered and the Learn & Play edition. If it doesn't recognise your game's executable, it stays out of the way instead of patching the wrong thing.
 
 ## Features:
 
-* **Extended Range Mode**
-  * Rocksmith by default doesn't officialy support 7 (or more) string guitars or 5 string bass, even though a few low-tuned songs have been released as official DLC. 
-    Hence with the power of DX9, GDI+ and some smart reverse engineering, when it detects that a song is in a tuning lower than the set threshold, the color scheme    will change accordingly. What that means is that no more will your brain be confused because the lowest string is colored red (usually indicating the low E string), while you actually need to play the low B! So effectively all the strings will be shifted one place down.
-   * **Options**
-   1. ZZ's color set - this mode will replicate the default color of high B string (the teal / green used in colorblind mode) and make it match the color of the low B string (7-th string) - [See the ER mode in action](https://www.youtube.com/watch?v=FPjFwt-Dpdo). Note this video is from an older mod method, but the way it displays in game is the same, the enabling of it is now just all done automatically based on tuning, rather than enabling "Colorblind" mode.
-   2. Custom color set - defined by you as the colorblind color set in the settings, it will be used only in extended range mode songs, while regular songs will use the normal colors
-   ** Known bugs: Some highlights for accented open strings or HO / PO notations, flicker between the default colors and the modified ER mode colors.
-                  The string pegs shown in the tuner are not changed correctly. The colors change when the song starts, not in the tuner, meaning on first ER use, default colors will be shown in the tuner. It also means that if you last played an ER song, then go back to a standard tuned song - the pegs in the tuner will still show in ER colors.
-      
-* **Custom Song List Titles**
-  * Normally those are not customizable in-game and simply listed as SONG LIST 1 to SONG LIST 6. Now you can customize those, making for example, a song list for only B Standard songs, only Exercise songs, etc.
-  * Extra song lists (up to 20, added in the GUI under Profile Edits) can be filled with the in-game Song List Editor, used as a filter in Learn a Song and Song Arcade, and picked in Non-Stop Play. Without RSMods, Non-Stop Play only offers the first 6.
-  
-* **Add/Decrease Song Volume**
-  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now modify volume of the music on the fly, without going in to the mixer. 
-  
-* **Toggle Loft**
-  * If you are a streamer, this one may especially come in handy. The background behind the noteway (be it a crowd in the venue or just a plain wall), can now be removed on the fly and replaced with a dark background. It is suggested that you also turn off "Venue Mode" in the game settings as this will help with performance a little as well as make sure you don't have the colored showlights being displayed. The all black background can then be "keyed out" in OBS using a Luma key set for black (luma key works better than chroma key for this), effectively giving you the ability to make the note highway "float" over whatever background you use. To you while playing, or recording game footage locally, it will just appear as an all black background.
-  * **Options** - loft can be automatically toggled off as soon as the game is started or only when in a song, or by pressing the hotkey that you define.
-  
-* **Greenscreen Wall**
-  * Similar to Toggle Loft, but only applied to the background wall. This keeps the amps visible and a few of the other UI elements that are removed with Toggle Loft.
-  
+Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMods` folder inside your game folder). While you're playing, press **F9** to change most settings without leaving the game.
+
+### Startup and profiles
+
+* **Ultrafast Load** - **On by default**
+  * Starts the game and adds your songs much faster, most of all with a big song library. The intro is skipped, our song scan overlaps the game's own loading, and new songs are picked up without rescanning everything. If you see problems at startup or with your song list, switch it off.
+
+* **Load Profile Automatically** - **On by default**
+  * Skips the Uplay sign-in (which doesn't work anymore anyway) and the profile screen, and drops you straight into your profile. Pick which one in the configurator, or leave it empty to load the profile you picked last. This replaces the old Fork-in-the-toaster mod, which got you there by spamming Enter. If signing in gives you trouble, set Uplay Login to Ask to get the game's own login back.
+
+* **Fast Profile Load/Save** - **On by default**
+  * Big profiles can freeze Rocksmith for minutes when it loads them, and crash it when it saves them. This mod loads and saves them in pieces instead, so the game keeps running. Because it changes how your profile is saved, it needs Backup Profile on, and only runs once your profiles have been backed up.
+
+* **Backup Profile** - **On by default**
+  * Every time you play Rocksmith there is an extremely small chance your save gets corrupted, and most of the time there's no way back. RSMods backs up your profiles every time you open the configurator, and every 10 minutes while the game runs (only when your save changed). Backups go in the `Profile_AutoBackups` folder next to the game: the last hour, 6 hourly, 4 quarter-daily and 30 daily backups are kept.
+
 * **Force ReEnumeration**
   * Normally after adding a new song to your collection, you would have had to either restart the game, or enter the in-game Shop in order for the game to recognize the new songs.
   * **Options**
-  1. Automatic - check if any new songs have been added every X seconds (even while a song is playing!)
-  2. By going into Enumerate menu - SHOP in the menu has now been replaced with **Enumerate** and conveniently moved to the second place **(GUI only)**
-  3. By hotkey - press a hotkey to force the game to enumerate your songs.
+  1. Automatic - watches your dlc folder and adds new songs as they arrive (even while a song is playing!). Songs you remove are noticed too, a song that's still being copied waits until it's finished, and the song list you have open refreshes on its own.
+  2. By hotkey - press a hotkey to force the game to enumerate your songs.
+
+* **Custom Song List Titles**
+  * Normally those are not customizable in-game and simply listed as SONG LIST 1 to SONG LIST 6. Now you can customize those, making for example, a song list for only B Standard songs, only Exercise songs, etc.
+  * Extra song lists (up to 20, added in the configurator under Profiles) can be filled with the in-game Song List Editor, used as a filter in Learn a Song and Song Arcade, and picked in Non-Stop Play. Without RSMods, Non-Stop Play only offers the first 6.
+
+* **Release Dates for Songs** - **On by default**
+  * Makes the DATE RELEASED sort work for songs the game has no date for. Official DLC uses its US release date; any other song falls back to the date its file was last modified. Songs from the last 14 days (you can change that) stay at the top as NEW RELEASE.
+
+* **Group Custom Songs by Author** - **On by default**
+  * The SOURCE sort groups your custom songs by their author, with a heading for each. Official songs are grouped by where they came from (RS:R DLC, RS:R, RS1 DLC, RS1).
+
+* **Screenshot Scores**
+  * If keeping track of your improvements is your jam, you may want to use this option which will tell Steam to take a screenshot of your latest playthrough for you. It uses the default key bind in Steam of F12, to take a screenshot when the post song results screen is displayed.
+
+### Practice
+
+* **Metronome**
+  * Plays a click on every beat of the song, with a different sound on the first beat of each measure. It stays quiet during the count-in and cuts through the song mix. Use your own WAV files if you don't like ours, set the volume up to 300% for loud songs, and nudge the timing if the clicks don't line up. Toggle it in game with **M**. Untested on the Learn & Play edition.
+
+* **Linear Riff Repeater**
+  * By default, the speed for Riff Repeater is not linear - In standard Rocksmith 2014: 68% speed in Riff Repeater = 50% real speed. With this mod: 68% speed in Riff Repeater = 68% real speed.
+
+* **Allow Riff Repeater Speed Above 100**
+  * For whatever reason TTFAF is not fast enough for you, you can now play it in Riff Repeater with speeds over 100% (up to 400%, as far as the game's audio engine goes). :)
+  * **Options**
+ Riff Repeater Speed Increment - we suggest you use 2 as the minimum value here. This means every key press will increase the speed of the track by 2%. This gives you the most flexibility on how fast you want the song to be.
+
+* **Enable looping**
+  * Allows you to loop sections of songs. This differs from Riff Repeater as we let you pick sections by the amount of time using specialized keybindings to set the loop beginning and the loop end.
+
+* **Allow rewinding**
+  * If you mess up a section and want to retry it, you can go back in time for a set amount of seconds.
+
+* **Custom Non-Stop Play timer**
+  * The timer between songs in Non-stop play is 10.9 seconds by default and a lot of people find this timer to be too long. With this mod, you can change the amount of time between each song (down to 2 seconds due to technical limitations).
+
+* **Score Attack Speed Integrity** - **On by default**
+  * Change the song speed during a run and that run doesn't save a Score Attack high score, post to the leaderboard or update Learn a Song mastery, even if you set it back to 100%. Badges and some stats can still change. Steam build only for now.
+
+### Audio
+
+* **Volume Control**
+  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now change the volume on the fly, without going in to the mixer. Every mixer channel has its own key (song, both players, microphone, voice-over and SFX), plus a hidden Master Volume.
+
+* **Remove song previews**
+  * In case you don't like hearing song previews while scrolling through your song list, they can also be disabled.
+
+* **Play audio in background**
+  * Allows you to listen to Rocksmith with the game in the background (alt-tabbed out of the game), without Alt+Tab pausing your song.
+
+* **Prevent Pause Mid Song** - **On by default**
+  * Keeps a song playing when the game window loses focus, instead of pausing it.
+
+* **Alternative sample rates for sound output**
+  * Rocksmith normally needs sample rate of 48kHz, but this mod tells the game to look for a sample rate that you set. Doing this enables you to use headphones/speakers that don't support 48kHz (eg. some Bluetooth headphones). This won't save you from latency, but at least BT headphones will work in the game.
+
+* **Override input volume**
+  * Now you can turn your guitar or bass up to 11! Rocksmith sets what volume it wants to listen to your cable at, but this mod allows you to bypass that restriction by changing it to whatever you set.
+
+* **Measured Input Calibration** - **Opt-in**
+  * Steers the input gain from the live detector level and saves a measured noise floor, with its own calibration panel and offset for each player in multiplayer.
+  * Its sibling, **Fix Clamped Input Gain**, restores the default input gain at startup if calibration stored the maximum.
+
+### On-screen info
+
+* **Show Current Note**
+  * While we still don't have a way of forcing the game to show the pause menu tuner while you are playing, you can enable this budget version to see which note you are currently hitting, so that you can finally hit 100% instead of missing those pesky bends due to _bad note detection_.
+
+* **Show Song Timer**
+  * Show a timestamp of your current position in a song.
+
+* **Display Current Accuracy**
+  * Shows your current note-hit accuracy percentage on screen while playing.
+
+* **Show FPS Counter**
+  * Frame rate in the corner of your choice, with optional readouts for frame time, the longest frame, boot time and time since launch.
+
+* **Missed Note Dots**
+  * Puts a white dot under the skyline at each note you miss, so you can see where in the song the misses were.
+
+### Highway and scenery
+
+* **Toggle Loft**
+  * If you are a streamer, this one may especially come in handy. The background behind the noteway (be it a crowd in the venue or just a plain wall), can now be removed on the fly and replaced with a dark background. It is suggested that you also turn off "Venue Mode" in the game settings as this will help with performance a little as well as make sure you don't have the colored showlights being displayed. The all black background can then be "keyed out" in OBS using a Luma key set for black (luma key works better than chroma key for this), effectively giving you the ability to make the note highway "float" over whatever background you use. To you while playing, or recording game footage locally, it will just appear as an all black background.
+  * **Options** - loft can be automatically toggled off as soon as the game is started or only when in a song, or by pressing the hotkey that you define.
+
+* **Greenscreen Wall**
+  * Similar to Toggle Loft, but only applied to the background wall. This keeps the amps visible and a few of the other UI elements that are removed with Toggle Loft.
 
 * **Removal of certain visual game elements**
   * Again something which may come in handy if you are a streamer (or just prefer your screen to be as uncluttered as possible), you can now remove certain elements from the screen
@@ -48,102 +128,118 @@ Feel free to try the 1.2.8.0 version if you are on the Learn & Play version.
   4. Inlays
   5. Lane Markers
   6. Lyrics
-  
-* **Rainbow Strings**
-  * A fun mod which will continously hue-shift the colors of your strings, making them look like a rainbow! 
+  7. Fingerprints
+
+* **Ultrawide**
+  * Rocksmith uses the full width of 21:9 and 32:9 displays instead of assuming 16:9. There's no switch: it simply applies when your window is wider than 16:9.
+
+### Colors
+
+* **Extended Range Mode**
+  * Rocksmith by default doesn't officialy support 7 (or more) string guitars or 5 string bass, even though a few low-tuned songs have been released as official DLC.
+    Hence with the power of DX9, GDI+ and some smart reverse engineering, when it detects that a song is in a tuning lower than the set threshold, the color scheme    will change accordingly. What that means is that no more will your brain be confused because the lowest string is colored red (usually indicating the low E string), while you actually need to play the low B! So effectively all the strings will be shifted one place down.
+   * **Options**
+   1. ZZ's color set - this mode will replicate the default color of high B string (the teal / green used in colorblind mode) and make it match the color of the low B string (7-th string) - [See the ER mode in action](https://www.youtube.com/watch?v=FPjFwt-Dpdo). Note this video is from an older mod method, but the way it displays in game is the same, the enabling of it is now just all done automatically based on tuning, rather than enabling "Colorblind" mode.
+   2. Custom color set - defined by you as the colorblind color set in the settings, it will be used only in extended range mode songs, while regular songs will use the normal colors
+   ** Known bugs: Some highlights for accented open strings or HO / PO notations, flicker between the default colors and the modified ER mode colors.
+                  The string pegs shown in the tuner are not changed correctly. The colors change when the song starts, not in the tuner, meaning on first ER use, default colors will be shown in the tuner. It also means that if you last played an ER song, then go back to a standard tuned song - the pegs in the tuner will still show in ER colors.
 
 * **Custom String Colors**
-  * It doesn't all have to be fun and games, so instead of a rainbow, your strings can also be permanently changed in your own color set.
+  * It doesn't all have to be fun and games, so instead of a rainbow, your strings can also be permanently changed in your own color set. Turn on Use Exact Colors to have them shaded the way the game shades its own, instead of the lighter look.
 
-* **Remove song previews**
-  * In case you don't like hearing song previews while scrolling through your song list, they can also be disabled.
+* **Custom Highway Colors**
+  * Change the colors of the noteway, its sides and the fret numbers. Can be useful for streamers who want to make the noteway invisible.
 
-* **Play audio in background**
-  *  Allows you to listen to Rocksmith with the game in the background (alt-tabbed out of the game).
-  
-* **Linear Riff Repeater**
-  * By default, the speed for Riff Repeater is not linear - In standard Rocksmith 2014: 68% speed in Riff Repeater = 50% real speed. With this mod: 68% speed in Riff Repeater = 68% real speed.
+* **Rainbow Strings** and **Rainbow Notes**
+  * A fun mod which will continously hue-shift the colors of your strings (or your notes), making them look like a rainbow!
 
-* **Enable looping**
-  * Allows you to loop sections of songs. This differs from Riff Repeater as we let you pick sections by the amount of time using specialized keybindings to set the loop beginning and the loop end.
+### Tuning
 
-* **Allow rewinding** 
-  * If you mess up a section and want to retry it, you can go back in time for a set amount of seconds. 
+* **Auto tune your pedal**
+  * If you own a Digitech Whammy DT, Whammy 4, Whammy 5 or Bass Whammy and have a device capable of sending MIDI program controls, such as a simple USB-to-MIDI cable or a MIDI output port on an interface, you may find this useful - automatically change the tuning of your guitar to the tuning of the current song without touching the pedal (works even with odd tunings like A443 or similar). Anything else that listens to MIDI can be set up as a Software Pedal.
+  * Connect your MIDI cable to the MIDI IN port of the pedal and select the MIDI device in the configurator. Then either let it tune on its own in the tuner, or bind the Tune MIDI Pedal key and press it in the tuner. This assumes your guitar is in E Standard or Drop D when setting the amount of steps the pedal needs to shift, be that pitching up or down; if it isn't, set your tuning offset (also changeable in game). You'll see the lights on the pedal turn on when the mod is activated and it will auto de-activate when on the post song results screen.
 
-* **Custom Non-Stop Play timer**
-  * The timer between songs in Non-stop play is 10.9 seconds by default and a lot of people find this timer to be too long. With this mod, you can change the amount of time between each song (down to 2 seconds due to technical limitations).
+* **Extended note detection**
+  * Rocksmith ignores anything below C1, so a bass tuned more than four semitones down could never be heard. RSMods lowers that to F#0. Nothing to switch on.
 
-* **Start RS on secondary monitor**
-  * Makes Rocksmith run on your second monitor. Though, make sure to pay attention to the tooltips!
+### Game and window
 
-* **Bypass 2+ RealToneCable popups**
-  * Allows you to have two Real Tone Cables plugged in while playing singleplayer. Without the mod Rocksmith will stop you from doing this. 
+* **In-game settings window** - **On by default**
+  * Press **F9** in game to change mod settings without leaving Rocksmith. Changes are saved like changes made in the configurator. Most apply right away; a few, like Fix Broken Tones, take effect the next time you start the game.
 
-* **Alternative sample rates for sound output**
-  * Rocksmith normally needs sample rate of 48kHz, but this mod tells the game to look for a sample rate that you set. Doing this enables you to use headphones/speakers that don't support 48kHz (eg. some Bluetooth headphones). This won't save you from latency, but at least BT headphones will work in the game.
-
-* **Prevent buggy tones**
-  * When playing some songs, the tone system may just give up and constantly play the clean tone, no matter the currently enabled tone. To fix this, you normally have to restart your game to get tones working again, but this mod may just help the game recover without restarts.
+* **Update Notice** - **On by default**
+  * The main menu tells you when a newer RSMods or RS_ASIO is out, and where to get it. Nothing is downloaded or installed for you.
 
 * **GuitarSpeak**
   * What hides behind this mysterious name is an exciting feature that will let you control the game by playing certain notes on your guitar (fully customizable!). Forget your keyboard and mouse, guitar is where it's at! There is an option to continue to use it while in the tuner - it is off by default as it can cause issues, but if you're happy to continue using it there - hit that button. It is OFF while in a song, tuning menus, and calibration menus by default.
 
-* **Auto enter last used profile**
-  * Also know as the Fork-in-the-toaster mod, due to it's simple but effective nature, it is best used in conjunction with the Fast Load mod. The DLL will spam Enter key in order to automatically enter the game. It may cause potential issues if UPLAY servers are unavailable, but in general it makes your life quite a bit easier.
+* **Start RS on secondary monitor**
+  * Makes Rocksmith run on your second monitor. Though, make sure to pay attention to the tooltips!
 
-* **Auto tune your Whammy DT**
-  * If you own a Digitech Whammy DT and have a device capable of sending MIDI program controls, such as a simple USB-to-MIDI cable or a MIDI output port on an interface, you may find this useful - automatically change the tuning of your guitar to the tuning of the current song without touching the pedal (works even with odd tunings like A443 or similar). Connect your MIDI cable to the MIDI IN port on the Whammy DT, select the MIDI device name in the GUI settings and when on the Pre-Song tuning screen, press the DELETE key to skip tuning and auto activate the drop tuning of the Whammy DT. This assumes your guitar is in E Standard or Drop D when setting the amount of steps the pedal needs to shift, be that pitching up or down. You'll see the lights on the Whammy DT turn on when the mod is activated and it will auto de-activate when on the post song results screen.
- 
-* **Allow Riff Repeater Speed Above 100** 
-  * For whatever reason TTFAF is not fast enough for you, you can now play it in Riff Repeater with speeds over 100%. :)
-  * **Options**
- Riff Repeater Speed Increment - we suggest you use 2 as the minimum value here. This means every key press will increase the speed of the track by 2%. This gives you the most flexibility on how fast you want the song to be.
- 
-* **Screenshot Scores**
-  * If keeping track of your improvements is your jam, you may want to use this option which will tell Steam to take a screenshot of your latest playthrough for you. It uses the default key bind in Steam of F12, to take a screenshot when the post song results screen is displayed. 
-  
-* **Show Current Note**
-  * While we still don't have a way of forcing the game to show the pause menu tuner while you are playing, you can enable this budget version to see which note you are currently hitting, so that you can finally hit 100% instead of missing those pesky bends due to _bad note detection_.
+* **Both Players Disconnected**
+  * Lets multiplayer start when both profiles have Disconnected selected. Restart the game after switching it on.
 
-* **Show Song Timer**
-  * Show a timestamp of your current position in a song. 
+* **Bypass 2+ RealToneCable popups**
+  * Allows you to have two Real Tone Cables plugged in while playing singleplayer. Without the mod Rocksmith will stop you from doing this.
 
-* **Override input volume**
-  * Now you can turn your guitar or bass up to 11! Rocksmith sets what volume it wants to listen to your cable at, but this mod allows you to bypass that restriction by changing it to whatever you set.
+* **Oculus / Meta headset crash fix**
+  * When you try to open Rocksmith with an Oculus / Meta headset connected to your PC, it typically crashes. RSMods now avoids that crash, and others caused by faulty Plug and Play devices, on its own. Nothing to switch on.
 
-* **Fix Oculus Crash**
-  * When you try to open Rocksmith with a Oculus / Meta headset connected to your PC, it typically crashes. This mod tries to avoid the crash by preventing the bad code from running. It may also fix other audio-related crashes when Rocksmith opens.
+* **Fix Broken Tones** - **On by default**
+  * When playing some songs, the tone system may just give up and constantly play the clean tone, no matter the currently enabled tone. To fix this, you normally have to restart your game to get tones working again, but this mod may just help the game recover without restarts.
 
-* **Fast Load** - **GUI Only**
-  * If you are running the game from an SSD or especially an NVMe SSD drive, you will enjoy this one - it skips the intro screens and lets you load the game in a matter of seconds. It can be fairly unstable, but in general it should work provided you don't try to use it on a good old mechanical HDD. This is not a DLL mod! This means that removing the DLL will not reverse the change of this mod, as you will need to restore the backup of your cache.psarc or verify your steam files.
-  
-* **Custom Tunings** - **GUI Only**
+* **Twitch and Crowd Control**
+  * Let your viewers mess with your game: Twitch channel rewards and Crowd Control effects can trigger effects in your game while you stream. Set them up under Twitch in the configurator.
+
+### GUI-only mods
+
+These change the game's files instead of running in the DLL, so removing the DLL does not undo them. Use Restore original files in the configurator, or verify your game files in Steam, to get back to stock.
+
+* **Fast Load**
+  * If you are running the game from an SSD or especially an NVMe SSD drive, you will enjoy this one - it skips the intro screens and lets you load the game in a matter of seconds. It checks your drive first: HDDs and unknown drives ask for confirmation, and NVMe drives can opt into the fastest variant.
+
+* **Custom Tunings**
   * By default, the game has a fairly limited set of tunings it can recongnize and in cases where it doesn't find in the list, it will just display CUSTOM TUNING. And that isn't of much help, is it? But don't worry, you can now make the game know that a B Standard song is actually B Standard, and not just _Custom Tuning_ :(
-  Together with the list we include, you can add your own tunings if you find some which aren't included in the list. This is not a DLL mod! This means that removing the DLL will not reverse the change of this mod, as you will need to restore the backup of your cache.psarc or verify your steam files.
-  
-* **EXIT GAME in the menu** - **GUI Only**
-  * As useful of a device your mouse is, it is not really the most convenient option when you want to exit the game. And until now, you had to use the said mouse to do that, but fret no more. It took only six and a half years, but now you can exit the game by pressing EXIT GAME in the menu (which replaces the UPLAY button, and let's be honest, no-one used that). This is not a DLL mod! This means that removing the DLL will not reverse the change of this mod, as you will need to restore the backup of your cache.psarc or verify your steam files.
-  
-* **Enable Direct Connect Mode** - **GUI Only** - https://youtu.be/H6nAB5ogfeU
-  * This mod enables a hidden input mode that UbiSoft made - but for unknown reasons disabled for release. It is basically Microphone Mode - but with the tone simulations enabled. This is not a DLL mod! This means that removing the DLL will not reverse the change of this mod, as you will need to restore the backup of your cache.psarc or verify your steam files.
+  Together with the list we include, you can add your own tunings if you find some which aren't included in the list.
+
+* **EXIT GAME in the menu**
+  * As useful of a device your mouse is, it is not really the most convenient option when you want to exit the game. And until now, you had to use the said mouse to do that, but fret no more. It took only six and a half years, but now you can exit the game by pressing EXIT GAME in the menu (which replaces the UPLAY button, and let's be honest, no-one used that).
+
+* **Enable Direct Connect Mode** - https://youtu.be/H6nAB5ogfeU
+  * This mod enables a hidden input mode that UbiSoft made - but for unknown reasons disabled for release. It is basically Microphone Mode - but with the tone simulations enabled.
   ** Known issues; Some interfaces report the guitar input channel as one that the game isn't expecting, in this case - Direct Connected mode may not work for you particularly well. If you want to test before applying - go into Microphone Mode and see if your interface lets you have some note detection. If it does - then DC mode should work for you once enabled.
-  
-* **Change Default tones** - **GUI Only**
-  * Add your favorite tones to slot number 1 on the tone stick. This is the default tone that is applied when the game loads up. There is a separate one saved for Lead, Rhythm and Bass. You need to have a tone saved in your profile. It does not need to be assigned to a "tone stick" slot for the GUI to be able to load it and then set it as the new default. This is not a DLL mod! This means that removing the DLL will not reverse the change of this mod, as you will need to restore the backup of your cache.psarc or verify your steam files.
+
+* **Turn it up to eleven**
+  * Makes the whole game louder by installing a Wwise init bank with the volume turned up.
+
+* **More than five arrangements**
+  * Songs with more than five arrangements become playable: Learn a Song and Score Attack show them four at a time, with a scroll bar.
+
+* **Change Default tones**
+  * Add your favorite tones to slot number 1 on the tone stick. This is the default tone that is applied when the game loads up. There is a separate one saved for Lead, Rhythm and Bass. You need to have a tone saved in your profile. It does not need to be assigned to a "tone stick" slot for the configurator to be able to load it and then set it as the new default.
 
   * Note: While the ability to change the tone of the Emulated Bass is available and can be added easily, we do not want to edit this tone nor do we condone anyone editing this tone. The Emulated Bass tone has a unique characteristic where it's always the same tone either in song, or in the menus. For this reason we believe that the default tone is most likely the best option to pick for the extensive range of songs / genres it can be used in.
-  
-* **Change Default Guitarcade tones** - **GUI Only**
-  * If you just can't stand the sound of the tones in a Guitarcade game, you can change them here. This is not a DLL mod! This means that removing the DLL will not reverse the change of this mod, as you will need to restore the backup of your cache.psarc or verify your steam files.
-  
-* **Backup Players Profile** - **GUI Only**
-  * Every time the RSMods GUI is opened, it will make a backup of your Rocksmith Player Profiles. This is an automated process to help recover from profile corruptions. Profile backups can be found in "Rocksmith2014/Profile_Backups/MM-DD-YYYY_HH-mm-ss".
-  
+
+* **Change Default Guitarcade tones**
+  * If you just can't stand the sound of the tones in a Guitarcade game, you can change them here.
+
+* **Sound packs**
+  * Import, export and repack sound packs for the game's audio. Converting your own audio (FLAC works too) needs Wwise 2019-2023 installed.
+
+### The configurator
+
+* Search every mod, setting and hotkey from the top bar (**Ctrl+F**).
+* Every mod on one page, grouped by category. Changes save as you make them.
+* A Home page with your playing stats, and a Hotkeys page with a keyboard that shows which keys are taken (and by what).
+* One switch to turn off all mods at once, and reset buttons for settings and colors.
+* Report an issue straight to GitHub, already filled in with your setup.
+* Light and dark themes, your own accent color, and Reduce motion if the animations aren't for you.
+
 ## Installation:
 * There's two options as how this mod can be installed:
-1. Manually build/copy the DLL to the root folder of Rocksmith 2014 RM, create a file called RSMods.ini and fill it with options as [shown below](https://github.com/Lovrom8/RSMods#settings)
+1. Download `RS2014-Mod-Installer.exe` from the [Releases page](https://github.com/Lovrom8/RSMods/releases) and run it. It finds Rocksmith in any of your Steam library folders (or asks you to point it to the right one), puts the mod in the game folder as `xinput1_3.dll`, the configurator in the `RSMods` folder next to it, and adds a desktop shortcut. If another program's `xinput1_3.dll` is already there, it asks before replacing it, and a failed upgrade rolls back instead of leaving a half-installed mod behind.
+2. Manually build the DLL and copy `xinput1_3.dll` to the root folder of Rocksmith 2014 RM. Run the configurator once to write `RSMods.ini` with every default, or create it yourself with the options [shown below](https://github.com/Lovrom8/RSMods#settings-rsmodsini).
    If it is installed in the most common folder (C drive, Program Files/Steam/Steamapps), VS will attempt to copy the DLL to the folder for your convenience.
-2. Use the One-Click-Installer to copy both the DLL and RSMods GUI to the game folder. If it's unable to automatically detect where Rocksmith is installed, it will ask you to point it to the correct folder.
 
 ### Running under Wine / Proton
 Install RSMods into the Rocksmith 2014 wineprefix using protontricks, then add this to the Rocksmith 2014 launch options in Steam:
@@ -153,13 +249,15 @@ WINEDLLOVERRIDES="xinput1_3=n,b" %command%
 ```
 
 ## Requirements:
-* Latest Steam version of Rocksmith 2014 Remastered on Windows, https://store.steampowered.com/app/221680/Rocksmith_2014_Edition__Remastered/
+* Latest Steam version of Rocksmith 2014 Remastered on Windows, or its Learn & Play edition, https://store.steampowered.com/app/221680/Rocksmith_2014_Edition__Remastered/
 * MS Visual C++ 2015-2022 Redistributable for the DLL. The configurator and installer are self-contained; no separate .NET runtime is required.
 * Windows x64. Sorry Mac users, RS on Mac is its own beast altogether, so we only support the Windows version.
   
 ## Dependencies:
-* DirectX 9 SDK, ImGUI, GDI+, Detours, RtMidi - all of which are included in the project folder and should require no additional installations to compile and use the project
+* DLL: DirectX 9 SDK, ImGUI, GDI+, Detours, RtMidi, SimpleIni and nlohmann/json - all of which are included in the project folder and should require no additional installations to compile and use the project
 * Setup as C++20 / VS2022 project
+* Configurator and installer: .NET 10 and Avalonia, with [DLC Builder](https://github.com/iminashi/Rocksmith2014.NET)'s libraries (in `Deps/`) for reading and writing the game's files
+* Contributing a mod? Start with [`AGENTS.md`](AGENTS.md) and [`DLL/Framework/README.md`](DLL/Framework/README.md), and see [`DLL/ExternalMods/README.md`](DLL/ExternalMods/README.md) for keeping a mod in its own repo
 
 ## Settings (`RSMods.ini`)
 
@@ -189,6 +287,10 @@ All keybinds use [Virtual-Key names](https://docs.microsoft.com/en-us/windows/wi
 | `LoopStartKey` | `Y` | Mark loop start. Requires `AllowLooping = on`. |
 | `LoopEndKey` | `U` | Mark loop end. Requires `AllowLooping = on`. |
 | `RewindKey` | `Z` | Rewind by `RewindBy` ms. Requires `AllowRewind = on`. |
+| `MetronomeToggleKey` | `M` | Toggle the metronome clicks. Requires `MetronomeEnabled = on`. |
+| `ToggleSettingsMenuKey` | `VK_F9` | Open / close the in-game settings window. Requires `SettingsMenuEnabled = on`. |
+| `ReloadSettingsKey` | _(empty)_ | Ctrl + this key reloads `RSMods.ini` in game. |
+| `ManualMidiAutoTuneKey` | _(empty)_ | Tune the MIDI pedal now, in the tuner. Requires `AutoTuneForSongWhen = manual`. |
 
 Visual key reference: ![Virtual keys](https://i.imgur.com/lpNv3yG.png). Stream Deck users often use `VK_F13`–`VK_F24`.
 
@@ -226,7 +328,6 @@ Same VKey format. Require `VolumeControl = on`. Use Control with the key to decr
 | `Headstock` | `off` | on/off | Remove headstock. |
 | `Skyline` | `off` | on/off | Remove DD skyline bars. |
 | `GreenScreenWall` | `off` | on/off | Remove back wall only (keep amps). |
-| `ForceProfileLoad` | `off` | on/off | Auto-spam Enter at boot to load profile. |
 | `Fretless` | `off` | on/off | Remove fret wire. |
 | `Inlays` | `off` | on/off | Remove inlays (stock dots only). |
 | `RemoveFingerprints` | `off` | on/off | Remove fingerprint / hand indicators. |
@@ -251,7 +352,7 @@ Same VKey format. Require `VolumeControl = on`. Use Control with the key to decr
 | `ChordsMode` | `off` | on/off | Pedal chords mode (with AutoTuneForSong). |
 | `ShowCurrentNoteOnScreen` | `off` | on/off | Show current note name (single notes only). |
 | `OnScreenFont` | `Arial` | font name | Font for on-screen text. |
-| `ProfileToLoad` | _(empty)_ | profile name | Profile for ForceProfileLoad. |
+| `ProfileToLoad` | _(empty)_ | profile name | Profile for `ProfileAutoLoad`. Empty loads the profile you picked last. |
 | `ShowSongTimerWhen` | `manual` | `automatic` / `manual` | When song timer is shown. |
 | `SecondaryMonitor` | `off` | on/off | Launch Rocksmith on secondary monitor. |
 | `SongPreviews` | `off` | on/off | Disable song previews in the song list. |
@@ -263,11 +364,23 @@ Same VKey format. Require `VolumeControl = on`. Use Control with the key to decr
 | `AltOutputSampleRate` | `off` | on/off | Use non-48 kHz output sample rate. |
 | `AllowLooping` | `off` | on/off | Custom loop markers (LoopStart/End keys). |
 | `AllowRewind` | `off` | on/off | Rewind key. |
-| `FixBrokenTones` | `off` | on/off | Try to recover dead tone system. |
 | `UseCustomNSPTimer` | `off` | on/off | Custom Non-stop Play inter-song timer. |
 | `DisplayCurrentAccuracy` | `off` | on/off | Show current accuracy on screen. |
-| `PreventMidSongPause` | `off` | on/off | Prevent accidental mid-song pause. |
-| `Ultrawide` | `off` | on/off | Ultrawide (21:9 / 32:9) display support. The interface stays 16:9. |
+| `MissedNoteDotsEnabled` | `off` | on/off | White dot under the skyline at each missed note. |
+| `AddAuthorSort` | `on` | on/off | Group custom songs by author in the SOURCE sort. Needs a game restart. |
+| `SongDatesEnabled` | `on` | on/off | Release dates for the DATE RELEASED sort. Needs a game restart. |
+| `MetronomeEnabled` | `off` | on/off | Metronome clicks on every beat. Needs a game restart. |
+| `FpsCounterEnabled` | `off` | on/off | Show the FPS counter. |
+| `FpsCounterFrameTime` | `off` | on/off | FPS counter: average frame time (ms). |
+| `FpsCounterLongestFrame` | `on` | on/off | FPS counter: longest frame of the last second (ms). |
+| `FpsCounterBootTime` | `off` | on/off | FPS counter: seconds from launch to the main menu. |
+| `FpsCounterUptime` | `off` | on/off | FPS counter: seconds since the game started. |
+| `FpsCounterCorner` | `top left` | `top left` / `top right` / `bottom left` / `bottom right` | Corner for the FPS counter. |
+| `SettingsMenuEnabled` | `on` | on/off | In-game settings window (`ToggleSettingsMenuKey`). |
+| `UpdateNoticeEnabled` | `on` | on/off | Main menu notice when a newer RSMods or RS_ASIO is out. |
+| `UseExactColors` | `off` | on/off | Shade custom string / note colors the way the game shades its own. |
+| `ScoreAttackSpeedIntegrity` | `on` | on/off | No Score Attack high score, leaderboard post or Learn a Song mastery after a speed change. Steam build only. |
+| `BothPlayersDisconnectedEnabled` | `off` | on/off | Allow multiplayer with Disconnected selected on both profiles. Needs a game restart. |
 
 ### `[String Colors]`
 Hex colors without `#` (e.g. `FF4F5A`). Indices `0`–`5` = low E … high E. `_N` = normal songs; `_CB` = Extended Range / colorblind palette (DLL defaults below).
@@ -291,7 +404,7 @@ Numeric values used by the DLL (`customSettings`). Times are **milliseconds** un
 | `ExtendedRangeModeAt` | `-5` | `-12` … `-2` | Semitones below E Standard when ER triggers (`-2` = D, `-5` = B, `-12` = octave down). |
 | `CheckForNewSongsInterval` | `5000` | ms | Poll interval for automatic re-enumeration. |
 | `RRSpeedInterval` | `2` | e.g. `-50` … `50` | % change per RRSpeedKey press. |
-| `TuningPedal` | `0` | `0`–`4` | `0` = none, `1` = Whammy DT, `2` = Bass Whammy, `3` = Whammy, `4` = software pedal. |
+| `TuningPedal` | `0` | `0`–`5` | `0` = none, `1` = Whammy DT, `2` = Bass Whammy, `3` = Whammy 5, `4` = software pedal, `5` = Whammy 4. |
 | `TuningOffset` | `0` | `-3` … `12` | MIDI auto-tune offset from E Standard (not ER threshold). |
 | `VolumeControlInterval` | `5` | e.g. `1`–`100` | % step for volume keys. |
 | `SecondaryMonitorXPosition` | `0` | int | Virtual desktop X of secondary monitor top-left. |
@@ -304,6 +417,29 @@ Numeric values used by the DLL (`customSettings`). Times are **milliseconds** un
 | `RewindLeadup` | `2000` | ms | Grey note / lead-up adjust after rewind. |
 | `CustomNSPTimeLimit` | `10000` | ms | Non-stop Play wait between songs (UI min ~2 s). |
 | `OnScreenFontSize` | `24` | e.g. `8`–`80` | On-screen text size. |
+| `UltrafastLoad` | `on` | on/off | Faster startup and song scans. Needs a game restart. |
+| `UplayLogin` | `skip` | `skip` / `ask` | Skip the Uplay sign-in, or show the game's own login. |
+| `ProfileAutoLoad` | `on` | on/off | Load a profile at startup without the profile screen (see `ProfileToLoad`). Replaces `ForceProfileLoad`, which is no longer read. |
+| `AutoProfile` | _(empty)_ | profile name | Written for you: the profile you picked last. |
+| `SongDatesNewDays` | `14` | `0`–`365` | Days a song shows as NEW RELEASE. `0` dates every song instead. |
+| `MetronomeAccentVolume` | `100` | `0`–`300` | Volume of the first click in each measure. |
+| `MetronomeBeatVolume` | `100` | `0`–`300` | Volume of the other clicks. |
+| `MetronomeAccentSound` | _(empty)_ | WAV path | Empty uses the built-in click. |
+| `MetronomeBeatSound` | _(empty)_ | WAV path | Empty uses the built-in click. |
+| `MetronomeOffsetMs` | `0` | `-500`–`500` | Moves every click later (positive) or earlier (negative). |
+| `FixClampedInputGain` | `off` | on/off | Restore the default input gain at startup if calibration stored the maximum. |
+| `CalibrationModEnabled` | `off` | on/off | Measured input calibration. |
+| `CalibrationNoiseFloorOffsetDb` | `0` | `-12`–`12` | Moves the saved noise floor, in dB. |
+| `CalibrationNoiseFloorOffsetDbP2` | `0` | `-12`–`12` | Player 2's noise floor offset, in dB. |
+| `CalibrationShowResults` | `on` | on/off | Show the results summary after calibration. |
+| `FixBrokenTones` | `on` | on/off | Try to recover dead tone system. |
+| `PreventMidSongPause` | `on` | on/off | Prevent accidental mid-song pause. |
+
+### `[Platform]`
+| Key | Default | Values | Info |
+| --- | ------- | ------ | ---- |
+| `DetectedHost` | _(empty)_ | | Written by RSMods at startup; for support only. |
+| `HostOverride` | `auto` | `auto` / `windows` / `wine` | Leave on `auto`. Set to `wine` if RSMods misdetects Wine, Proton or CrossOver. |
 
 ### `[Guitar Speak]`
 MIDI note numbers `0`–`96` (C-1 … C7). Example: low E 12th fret (E3) ≈ `52`.
@@ -343,8 +479,12 @@ Mostly GUI-only; the game DLL reads only `BackupProfile`.
 | --- | ------- | ------ | ---- |
 | `AppThemeVariant` | `System` | `System` / `Light` / `Dark` | GUI theme. |
 | `AppAccentColor` | _(empty)_ | hex | GUI accent color; empty uses the theme's default. |
-| `BackupProfile` | `on` | on/off | Profile backups (the GUI's on launch, the DLL's in game). |
-| `NumberOfBackups` | `50` | int | Max backups to keep. |
+| `ReduceMotion` | `off` | on/off | Turn off the configurator's animations. |
+| `ShowIcons` | `on` | on/off | Icons in the sidebar and on settings. |
+| `AnimatedBackground` | `on` | on/off | The animated background behind the pages. |
+| `UprightBackgroundGlyphs` | `off` | on/off | Draw the background's glyphs upright instead of mirrored. |
+| `BackupProfile` | `on` | on/off | Profile backups: the configurator's when it opens, the DLL's every 10 minutes in game. |
+| `NumberOfBackups` | `50` | int | How many of the configurator's backups (`Profile_AutoBackups\<account>\Before GUI`) to keep. |
 
 ### Notes
 * Prefer saving from the GUI so key names and defaults stay consistent with the DLL.
@@ -355,11 +495,10 @@ Mostly GUI-only; the game DLL reads only `BackupProfile`.
 * A: 
 
   0. Download RSMods from the releases page, run the installer, and click the button to install the mods.
-  1. Go into the "Enable / Disable Mods" tab.
-  2. Check the checkbox with the name "Toggle Loft".
-  3. Go into the "Disable UI Elements" sub-tab.
-  4. In the "Toggle Loft Off When" section, set it to "Always". This will make your game have a black background ALWAYS (after you get into the game, not counting the profile screen / login screens / etc).
-  5. In your OBS / SLOBS you need to setup a key. In OBS it is a Luma Key and in SLOBS it's a Color key. You can close RSMods if you don't want to mess with any other mods.
+  1. Open RSMods and go to the Mods page (or just search for "Toggle Loft").
+  2. Under Highway & Scenery, switch "Toggle Loft" on.
+  3. Set its "When" to "At startup". This will make your game have a black background ALWAYS (after you get into the game, not counting the profile screen / login screens / etc).
+  4. In your OBS / SLOBS you need to setup a key. In OBS it is a Luma Key and in SLOBS it's a Color key. You can close RSMods if you don't want to mess with any other mods.
 
   OBS:
   1. Right click on your capture, and click "Filters".
@@ -379,17 +518,17 @@ Mostly GUI-only; the game DLL reads only `BackupProfile`.
   * Result: https://cdn.discordapp.com/attachments/758715497352396860/822917699088154664/unknown.png
 
 * Q: What pedals can be automatically tuned with MIDI?
-* A: The current pedals that support drop tuning automatically are the Digitech Whammy DT, Digitech Whammy, and the Digitech Bass Whammy. Thank PoizenJam for the work they did getting those last two pedals to work as intended.
+* A: The current pedals that support drop tuning automatically are the Digitech Whammy DT, Digitech Whammy 5, Digitech Whammy 4 and the Digitech Bass Whammy. Thank PoizenJam for the work they did getting the Whammy 5 and Bass Whammy to work as intended. Anything else that takes MIDI program or control changes can be set up as a Software Pedal.
 
 * Q: I want something added to the mod, like I want to remove XYZ from the game!!!
 * A: Post a request in the [Issues tab of this Github repo](https://github.com/Lovrom8/RSMods/issues) with the name "DLL - FR - XYZ". Please follow this format so we know what we are doing, either fixing something or adding a new feature. Note: Just because you post a request for us to do something doesn't mean we can do it and/ or we will do it. Please don't keep begging us to do your request, we will get to it if we think it's worth our time spent.
 
 
 * Q: I found a bug / somethings not working as it should! How do I get this fixed?
-* A: Please post an issue in the [Issues tab of this Github repo](https://github.com/Lovrom8/RSMods/issues) with the name "DLL - Bug - XYZ" if the bug is in Rocksmith or "GUI - Bug - XYZ" if the bug is in the tool to mod your game. Please try to be descriptive in this, as posting "It don't work" doesn't help us. Screenshots and/ or videos can help, but steps on what you did to get it to break would be greatly appreciated. Sometimes bugs are where we get our best features :)
+* A: The easiest way is the Report an issue button at the top of the configurator: it opens a GitHub issue already filled in with your setup. Otherwise post an issue in the [Issues tab of this Github repo](https://github.com/Lovrom8/RSMods/issues) with the name "DLL - Bug - XYZ" if the bug is in Rocksmith or "GUI - Bug - XYZ" if the bug is in the tool to mod your game. Either way, attach the ZIP from Collect logs in the configurator, which hides your personal details (check it before you share it). If the configurator won't open, attach `RSMods_debug.txt` from your game folder instead (RSMods writes a fresh one every time the game starts). Please try to be descriptive in this, as posting "It don't work" doesn't help us. Screenshots and/ or videos can help, but steps on what you did to get it to break would be greatly appreciated. Sometimes bugs are where we get our best features :)
 
 
 * Q: Who made these mods, and how can I thank you guys?
-* A: Thank you for showing interest in the project. We spent over ten months working on this project trying to flesh it out so people would enjoy using it. The developers are mainly: LovroM8 (Lovro), and Ffio1 (Ffio) but we received a lot of help from ZagatoZee (ZZ), Kokolihapihvi (Koko), and L0fka. All we ask for is a quick thank you, and those can either be sent by starring this project on Github, telling your Rocksmith friends, or just coming into the Discord and saying "Thank You". I know it sounds like it's not much, but it really makes our day(s). 
+* A: Thank you for showing interest in the project. We've been working on this project since May 2020, trying to flesh it out so people would enjoy using it. (This line used to say "over ten months", and stayed that way for almost six years.) The developers are mainly: LovroM8 (Lovro), Ffio1 (Ffio) and L0fka, with a lot of help from ZagatoZee (ZZ) and Kokolihapihvi (Koko). 2.0 also got help from outside the team: AlanElPlatano (the Metronome), craftycorvid (ultrawide support and Wine / Proton), jolaquai (no more audio exclusivity warnings), ctrlinsert (Missed Note Dots), Cheesewizard, whose RSModsPlus showed us a few tricks, and iminashi, whose DLC Builder libraries the configurator now uses for the game's files. All we ask for is a quick thank you, and those can either be sent by starring this project on Github, telling your Rocksmith friends, or just coming into the Discord and saying "Thank You". I know it sounds like it's not much, but it really makes our day(s). 
 
 * If you have any questions, feel free to reach us in the [r/Rocksmith Discord](https://rocksmith.rocks/discord) in the #rsmods channel.

@@ -4,7 +4,7 @@
        the installer (RS2014-Mod-Installer.exe) and every assembly inherit it. The installer's release
        tag (RSModsInstaller-v<Version>) and the Home tab's "update available" check both key off it. -->
   <PropertyGroup>
-    <Version>1.2.8.4</Version>
+    <Version>2.0.0.0</Version>
   </PropertyGroup>
 
   <!-- macOS (RS Re-ARMed, the native Apple Silicon port of the game): the configurator builds for plain net10.0
