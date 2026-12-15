@@ -7,8 +7,8 @@ using RSMods.SetAndForget;
 namespace RSMods.ViewModels;
 
 /// <summary>
-/// The VSync switch. VSync lives in the game's cache.psarc, so turning it off rewrites that file and turning
-/// it on restores the stock one. The switch is only usable when the service says a change is possible.
+/// The VSync switch. VSync lives in pkgconfig.ini inside the game's cache.psarc; the toolkit library changes only
+/// that key, on Windows and Mac caches alike. The switch is only usable when the service says a change is possible.
 /// </summary>
 internal sealed partial class VSyncCacheViewModel : ObservableObject
 {
@@ -29,7 +29,7 @@ internal sealed partial class VSyncCacheViewModel : ObservableObject
         _cache = cache;
     }
 
-    public bool IsSupportedPlatform => OperatingSystem.IsWindows();
+    public bool IsSupportedPlatform => true;
 
     /// <summary>True when the switch can be flipped: no work is running and the cache allows a change.</summary>
     public bool CanToggle => !IsBusy && _status is { CanApply: true } or { CanRestore: true };
@@ -66,7 +66,7 @@ internal sealed partial class VSyncCacheViewModel : ObservableObject
     private async Task ChangeAsync(bool restore)
     {
         IsBusy = true;
-        Message = restore ? "Restoring the original cache.psarc..." : "Rewriting cache.psarc...";
+        Message = restore ? "Turning VSync on in cache.psarc..." : "Turning VSync off in cache.psarc...";
         string folder = Constants.RSFolder;
 
         try

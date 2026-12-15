@@ -78,6 +78,13 @@
       <HintPath>..\Deps\Rocksmith2014.PSARC.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <!-- The toolkit core (Deps/RocksmithToolkitLib.dll, built from the toolkit's RocksmithToolkitCore project): reads and
+         writes pkgconfig.ini inside cache.psarc on Windows and Mac caches. Portable, no native DLLs. -->
+    <Reference Include="RocksmithToolkitLib">
+      <HintPath>..\Deps\RocksmithToolkitLib.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="FSharp.Core" Version="10.1.401" />
     <PackageReference Include="FSharp.SystemTextJson" Version="1.4.36" />
     <PackageReference Include="Microsoft.IO.RecyclableMemoryStream" Version="3.0.1" />
@@ -96,7 +103,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Resources\vsync-off.msdelta" LogicalName="RSMods.Core.Resources.VSyncOff.delta" />
     <!-- The stock voice-line pack restored by Soundpacks.Reset(). Core owns the packaged defaults. -->
     <EmbeddedResource Include="Resources\original.rs_soundpack" />
     <EmbeddedResource Include="Resources\init.bnk" />
