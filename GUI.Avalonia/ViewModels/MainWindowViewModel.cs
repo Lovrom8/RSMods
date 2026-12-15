@@ -93,10 +93,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         set => _mods.ModsLoaded = value;
     }
 
-    // The top bar switch reads "Disable all Mods", so it is on when the loader is off.
+    // The top bar switch reads "Disable all Mods", so it is on only when the loader was switched off. A missing or
+    // foreign xinput1_3.dll leaves it off and locked, with the note saying why, instead of looking like a choice.
     public bool ModsDisabled
     {
-        get => !ModsLoaded;
+        get => !ModsLoaded && !_mods.HasModLoaderNote;
         set => ModsLoaded = !value;
     }
 
@@ -238,6 +239,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(CanSwitchModLoader));
             OnPropertyChanged(nameof(ModLoaderToolTip));
             OnPropertyChanged(nameof(CanShowModsDisabledNote));
+            OnPropertyChanged(nameof(ModsDisabled));
         }
     }
 
