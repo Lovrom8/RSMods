@@ -119,10 +119,15 @@
                         </ComboBox>
                     </StackPanel>
                 </StackPanel>
+                <!-- In the grouped view the list's title shares the row with the view buttons, above the list. -->
+                <StackPanel Spacing="2" VerticalAlignment="Center" IsVisible="{Binding IsByCategoryView}">
+                    <TextBlock Classes="eyebrow" Text="CATEGORIES" />
+                    <TextBlock Classes="muted" FontSize="12" Text="Select a category or mod." />
+                </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                     <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="View" />
                     <Button Classes="sort" Classes.picked="{Binding IsCardsView}" Content="Cards" Command="{Binding ShowCardsCommand}" />
-                    <Button Classes="sort" Classes.picked="{Binding IsByCategoryView}" Content="By category" Command="{Binding ShowByCategoryCommand}" />
+                    <Button Classes="sort" Classes.picked="{Binding IsByCategoryView}" Content="Grouped" Command="{Binding ShowByCategoryCommand}" />
                 </StackPanel>
             </Grid>
 
@@ -166,12 +171,8 @@
 
             <Grid ColumnDefinitions="250,*" ColumnSpacing="16" Height="560" IsVisible="{Binding IsByCategoryView}">
                 <Border Classes="categorylist">
-                    <Grid RowDefinitions="Auto,*">
-                        <StackPanel Margin="8,4,8,12" Spacing="2">
-                            <TextBlock Classes="eyebrow" Text="CATEGORIES" />
-                            <TextBlock Classes="muted" FontSize="12" Text="Select a category or mod." />
-                        </StackPanel>
-                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid>
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding VisibleCategories}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
