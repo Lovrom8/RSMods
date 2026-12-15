@@ -119,10 +119,16 @@
                         </ComboBox>
                     </StackPanel>
                 </StackPanel>
-                <!-- In the grouped view the list's title shares the row with the view buttons, above the list. -->
-                <StackPanel Spacing="2" VerticalAlignment="Center" IsVisible="{Binding IsByCategoryView}">
-                    <TextBlock Classes="eyebrow" Text="CATEGORIES" />
-                    <TextBlock Classes="muted" FontSize="12" Text="Select a category or mod." />
+                <!-- In the grouped view the selected category's header shares the row with the view buttons. -->
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding IsByCategoryView}">
+                    <StackPanel Spacing="2" IsVisible="{Binding HasSelectedCategory}">
+                        <TextBlock Classes="sectiontitle" Margin="0" Text="{Binding SelectedCategoryTitle}" />
+                        <TextBlock Classes="muted" FontSize="12" Text="Mod settings and key bindings" />
+                    </StackPanel>
+                    <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasSelectedCategory}"
+                               Text="{Binding SelectedCategoryCount, StringFormat='{}{0} mods'}" />
+                    <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !HasSelectedCategory}"
+                               Text="No mods match this search." />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                     <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="View" />
@@ -183,18 +189,8 @@
                         </ScrollViewer>
                     </Grid>
                 </Border>
-                <Grid Grid.Column="1" RowDefinitions="Auto,*">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="2,0,2,12">
-                        <StackPanel Spacing="2" IsVisible="{Binding HasSelectedCategory}">
-                            <TextBlock Classes="sectiontitle" Margin="0" Text="{Binding SelectedCategoryTitle}" />
-                            <TextBlock Classes="muted" FontSize="12" Text="Mod settings and key bindings" />
-                        </StackPanel>
-                        <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !HasSelectedCategory}"
-                                   Text="No mods match this search." />
-                        <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasSelectedCategory}"
-                                   Text="{Binding SelectedCategoryCount, StringFormat='{}{0} mods'}" />
-                    </Grid>
-                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <Grid Grid.Column="1">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding VisibleDetails}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
