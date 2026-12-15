@@ -131,6 +131,9 @@ namespace RSMods
             }
         }
 
+        // The game or DLL may hold the file without sharing it, but only briefly: about a second of 50 ms waits.
+        private const int ReadAttempts = 20;
+
         // Null when there's no file.
         private string ReadWithRetry()
         {
@@ -144,9 +147,9 @@ namespace RSMods
                 {
                     return null;
                 }
-                catch (IOException) when (attempt < 5)
+                catch (IOException) when (attempt < ReadAttempts)
                 {
-                    Thread.Sleep(50); // The game or DLL may hold the file without sharing it, but only briefly.
+                    Thread.Sleep(50);
                 }
             }
         }
