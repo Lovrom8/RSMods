@@ -5,15 +5,16 @@
     - develop
   image: Visual Studio 2022
   configuration: Release
+  # pwsh, not Windows PowerShell: under Stop, 5.1 turns any stderr line from dotnet into a terminating error.
   install:
-    - ps: |
+    - pwsh: |
         $ErrorActionPreference = 'Stop'
         # The image's newest .NET SDK is older than the projects' net10.0 target.
         Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile "$env:TEMP\dotnet-install.ps1"
         & "$env:TEMP\dotnet-install.ps1" -Channel 10.0 -InstallDir "$env:ProgramFiles\dotnet"
         dotnet --version
   before_build:
-    - ps: |
+    - pwsh: |
         $ErrorActionPreference = 'Stop'
         $root = $env:APPVEYOR_BUILD_FOLDER
         dotnet restore "$root\GUI.Core.Tests\GUI.Core.Tests.csproj" --nologo
@@ -23,14 +24,16 @@
 
         # Version is single-sourced in Directory.Build.props (inherited by the GUI and installer).
         [xml] $versionProps = Get-Content "$root\Directory.Build.props"
-        $env:releaseVersion = $versionProps.Project.PropertyGroup.Version
+        $releaseVersion = $versionProps.Project.PropertyGroup.Version
+        # The deploy step reads $(releaseVersion), so it has to be a build variable.
+        Set-AppveyorBuildVariable -Name releaseVersion -Value $releaseVersion
 
         $gitCommitHashFull = $env:APPVEYOR_REPO_COMMIT
         $gitCommitHash = $gitCommitHashFull.Substring(0, 8)
         Set-AppveyorBuildVariable -Name GitCommitHash -Value $gitCommitHash
         Set-AppveyorBuildVariable -Name GitCommitHashFull -Value $gitCommitHashFull
   build_script:
-    - ps: |
+    - pwsh: |
         $ErrorActionPreference = 'Stop'
         $root = $env:APPVEYOR_BUILD_FOLDER
 
