@@ -5,6 +5,13 @@
     - develop
   image: Visual Studio 2022
   configuration: Release
+  install:
+    - ps: |
+        $ErrorActionPreference = 'Stop'
+        # The image's newest .NET SDK is older than the projects' net10.0 target.
+        Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile "$env:TEMP\dotnet-install.ps1"
+        & "$env:TEMP\dotnet-install.ps1" -Channel 10.0 -InstallDir "$env:ProgramFiles\dotnet"
+        dotnet --version
   before_build:
     - ps: |
         $ErrorActionPreference = 'Stop'
