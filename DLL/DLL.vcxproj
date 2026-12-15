@@ -403,6 +403,9 @@
     <ClCompile Include="Mods\GameFixesMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\BothPlayersDisconnectedMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="ObjectUtil.cpp" />
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../stdafx.h</PrecompiledHeaderFile>
@@ -545,6 +548,7 @@
     <ClInclude Include="DottedSlider.hpp" />
     <ClInclude Include="AudioOutputPolicy.hpp" />
     <ClInclude Include="CalibrationPolicy.hpp" />
+    <ClInclude Include="DisconnectedPolicy.hpp" />
     <ClInclude Include="CalibrationSettings.hpp" />
     <ClInclude Include="InputTrimPolicy.hpp" />
     <ClInclude Include="NoiseGatePolicy.hpp" />
@@ -643,6 +647,7 @@
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
+    <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />

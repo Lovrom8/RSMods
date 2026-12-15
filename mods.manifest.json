@@ -1,5 +1,29 @@
 [
   {
+    "key": "BothPlayersDisconnectedEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "BothPlayersDisconnectedEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Both Players Disconnected",
+    "hint": "Allow Multiplayer with Disconnected selected on both profiles. Restart the game to apply.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "BothPlayersDisconnected",
+    "entry": "BothPlayersDisconnectedEnabled",
+    "heading": "Game & Window",
+    "entryTitle": "Both Players Disconnected"
+  },
+  {
     "key": "FixBrokenTones",
     "ini": {
       "section": "Toggle Switches",

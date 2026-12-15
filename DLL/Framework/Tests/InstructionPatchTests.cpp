@@ -1,4 +1,5 @@
 #include "../InstructionPatch.hpp"
+#include "../../DisconnectedPolicy.hpp"
 #include "../../LnpSites.hpp"
 
 #include <algorithm>
@@ -67,6 +68,15 @@ namespace {
 }
 
 int main() {
+	using namespace DisconnectedPolicy;
+	for (int mode = 0; mode < 256; ++mode) {
+		const bool keep = (mode & kResetMask) == 0;
+		assert(keep == (mode == 0 || mode == 2));
+	}
+
+	assert(kMode.september2022Va + 5 + 0x41 == kExit.september2022Va);
+	assert(kMode.learnAndPlayRva + 4 + 0x3E == kExit.learnAndPlayRva);
+
 	using Bytes3 = std::array<std::uint8_t, 3>;
 	using Bytes6 = std::array<std::uint8_t, 6>;
 	using Bytes8 = std::array<std::uint8_t, 8>;

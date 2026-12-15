@@ -332,6 +332,9 @@
     <ClCompile Include="Mods\GameFixesMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\BothPlayersDisconnectedMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="MemUtil.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -737,6 +740,7 @@
     <ClInclude Include="DottedSlider.hpp" />
     <ClInclude Include="AudioOutputPolicy.hpp" />
     <ClInclude Include="CalibrationPolicy.hpp" />
+    <ClInclude Include="DisconnectedPolicy.hpp" />
     <ClInclude Include="CalibrationSettings.hpp" />
     <ClInclude Include="InputTrimPolicy.hpp" />
     <ClInclude Include="NoiseGatePolicy.hpp" />
@@ -1015,6 +1019,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\GameFixesMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">
