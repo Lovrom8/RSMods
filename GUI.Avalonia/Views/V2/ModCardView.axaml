@@ -20,7 +20,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Border Classes="modcard" Classes.on="{Binding Card.IsOn}" Background="{DynamicResource SubtleFillBrush}">
+    <Border Classes="modcard" Classes.on="{Binding Card.IsOn}">
         <StackPanel Spacing="12">
             <!-- Name and description, with the card's switch: the switch is the state. -->
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">

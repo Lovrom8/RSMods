@@ -181,17 +181,6 @@
         <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
     </Style>
 
-    <!-- On: an accent-tinted outline. Declared after the card and group styles so it wins over their borders. -->
-    <Style Selector="Border.modcard.on, Border.modgroup.on">
-        <Setter Property="BorderBrush" Value="{DynamicResource CardOnBorderBrush}" />
-    </Style>
-    <!-- In a group only the group is outlined; its cards would repeat what its switch already says. -->
-    <Style Selector="Border.modgroup Border.modcard.on">
-        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-    </Style>
-    <Style Selector="Border.modgroup Border.modcard.on:pointerover">
-        <Setter Property="BorderBrush" Value="{DynamicResource CardHoverBorderBrush}" />
-    </Style>
 
     <!-- The content of a v2 page, inside PageColumn: the same gutters on every page. -->
     <Style Selector="StackPanel.v2page">

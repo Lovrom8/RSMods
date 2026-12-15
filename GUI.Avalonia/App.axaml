@@ -28,9 +28,6 @@
             <SolidColorBrush x:Key="RepeatButtonBackgroundDisabled" Color="Transparent" />
             <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
             <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="Transparent" />
-            <!-- The outline of a mod card or group that is on: a tint, so it doesn't compete with the switch. -->
-            <SolidColorBrush x:Key="CardOnBorderBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.45" />
-
             <!-- Shared page-shell metrics so every tab lines up. PageMaxWidth caps content on wide
                  windows (cards reflow within it); PageProseMaxWidth keeps help text at a readable
                  line length. Change here, not per view. -->
@@ -185,8 +182,9 @@
         <!-- ============================ Cards ============================ -->
         <!-- A raised surface panel. Replaces the flat hairline-bordered borders so panels
              lift off the page instead of stacking as identical rectangles. -->
+        <!-- One card fill on every page, the darker one the Mods page uses. -->
         <Style Selector="Border.card, Border.modcard">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
