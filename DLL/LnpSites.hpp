@@ -164,6 +164,10 @@ namespace LnpSites {
 	// BootIntro holds the title's root stage until that phase reaches 3.
 	inline constexpr Span kBootPhaseRead = { 0x1A614D, "8B 46 48 83 F8 03 77 45" };
 
+	// The same service's menu-init step switch: it reads the package step at +0x28 and takes the default branch
+	// once the step passes 9, i.e. after every content package is mounted again. BootIntro also waits for that.
+	inline constexpr Span kBootMountStepRead = { 0x1A7276, "8B 43 28 40 83 F8 0A 0F 87" };
+
 	// The loft's first light set during registration, and NiCamera::SetViewFrustum.
 	inline constexpr Span kBootLoftLight = { 0x375A74, "83 7F 14 00 75 0C 6A 00 6A 00 53 33 C0 E8 5A 00 00 00" };
 	inline constexpr Span kSetViewFrustum = { 0x5D7F20, "55 8B EC 51 D9 42 10" };

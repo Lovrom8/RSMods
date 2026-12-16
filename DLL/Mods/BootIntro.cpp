@@ -27,6 +27,17 @@ namespace {
 	// both builds, so a build that moved the field fails the check and the hold never installs.
 	constexpr unsigned char bootPhaseReadExpected[] = { 0x8B, 0x46, 0x48, 0x83, 0xF8, 0x03, 0x77, 0x45 };
 
+	// Phase 3 starts by dropping the boot-time file copies and then mounts the content packages again, one per
+	// frame, counting the step at +0x28 (-1, then 0..9). Until that finishes, files that live only in a package
+	// still waiting to be mounted (static holds the title's assets and the controller button map) cannot be
+	// opened. With the intro in place that work happens while the intro still plays; without it the title was
+	// released straight into the gap, its controller map load failed and every pad button stayed unbound.
+	// So the root stage also waits for the step to pass the last package.
+	constexpr uintptr_t off_bootMountStep = 0x28;
+	constexpr int bootMountStepDone = 10;
+	// The step switch: mov eax,[ebx+28h]; inc eax; cmp eax,0Ah; ja default. Same bytes on both builds.
+	constexpr unsigned char bootMountStepReadExpected[] = { 0x8B, 0x43, 0x28, 0x40, 0x83, 0xF8, 0x0A, 0x0F, 0x87 };
+
 	// Keep the splash at GRRenderContext+0xCC active until ReleaseSplash clears flag bit 0.
 	uintptr_t splashSite = 0;
 	constexpr unsigned char splashExpected[] = {
@@ -79,8 +90,11 @@ namespace {
 		const int phase = *reinterpret_cast<const int*>(service + off_bootPhase);
 		if (phase < bootPhaseIntroDone)
 			return true;
+		const int mountStep = *reinterpret_cast<const int*>(service + off_bootMountStep);
+		if (phase == bootPhaseIntroDone && mountStep < bootMountStepDone)
+			return true;
 		rootStageReleased = true;
-		LOG_INFO("(INTRO) The title's root stage is released at boot phase " << phase << std::endl);
+		LOG_INFO("(INTRO) The title's root stage is released at boot phase " << phase << ", package step " << mountStep << std::endl);
 		return false;
 	}
 
@@ -148,10 +162,14 @@ void BootIntro::Remove() {
 		? (LnpSites::Matches(LnpSites::kBootPhaseRead) ? LnpSites::At(LnpSites::kBootPhaseRead) : 0)
 		: GameVersion::CheckedSite("INTRO", { "boot phase read", 0x005A4B8D, 0 }, bootPhaseReadExpected, nullptr,
 			sizeof(bootPhaseReadExpected));
-	if (!bootPhaseRead) {
+	const uintptr_t bootMountStepRead = GameVersion::IsLearnAndPlay()
+		? (LnpSites::Matches(LnpSites::kBootMountStepRead) ? LnpSites::At(LnpSites::kBootMountStepRead) : 0)
+		: GameVersion::CheckedSite("INTRO", { "boot package step read", 0x005A5CB6, 0 }, bootMountStepReadExpected, nullptr,
+			sizeof(bootMountStepReadExpected));
+	if (!bootPhaseRead || !bootMountStepRead) {
 		MemUtil::FailBootPatchBundle();
-		LOG_WARNING("(INTRO) Boot phase read at +0x" << std::hex << off_bootPhase << std::dec
-			<< " not found; the root stage hold cannot be trusted, no changes made" << std::endl);
+		LOG_WARNING("(INTRO) Boot phase read at +0x" << std::hex << off_bootPhase << " or package step read at +0x"
+			<< off_bootMountStep << std::dec << " not found; the root stage hold cannot be trusted, no changes made" << std::endl);
 		return;
 	}
 	if (!introStateTableEntry0 || !introStateFourCleanup || !integrateRootStage || !splashSite || !splashResume
@@ -184,5 +202,6 @@ void BootIntro::Remove() {
 		LOG_ERROR("(INTRO) Intro state table patch failed; intro left in" << std::endl);
 		return;
 	}
-	LOG_INFO("(INTRO) The intro is never built; the title's root stage waits for boot phase " << bootPhaseIntroDone << std::endl);
+	LOG_INFO("(INTRO) The intro is never built; the title's root stage waits for boot phase " << bootPhaseIntroDone
+		<< " and every content package to be mounted again" << std::endl);
 }
