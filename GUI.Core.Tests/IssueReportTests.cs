@@ -30,6 +30,21 @@ public sealed class IssueReportTests
     }
 
     [Fact]
+    public void IssueNamesTheSwitchedOnPlugins()
+    {
+        string[] plugins =
+        [
+            "DropPedal 1.2.0.0 by Cheesewizard, not verified, SHA-256 0123456789abcdef",
+            "Metronome2, verified, SHA-256 fedcba9876543210",
+        ];
+
+        string body = BodyOf(IssueReport.Url(Input(AllAsio, []) with { Plugins = plugins }));
+
+        Assert.Contains($"- **Plugins:** {plugins[0]}; {plugins[1]}", body);
+        Assert.Contains("- **Plugins:** None", BodyOf(IssueReport.Url(Input(AllAsio, []))));
+    }
+
+    [Fact]
     public void IssueLinkStaysWellUnderGitHubsLimit()
     {
         Assert.True(IssueReport.Url(Input(["RS_ASIO.dll"], ["avrt.dll", "RS_ASIO.ini"])).Length < 4000);

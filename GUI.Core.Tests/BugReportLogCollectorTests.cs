@@ -127,4 +127,39 @@ public sealed class BugReportLogCollectorTests
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
     }
+
+    [Fact]
+    public void Archive_lists_every_installed_plugin_with_its_switch()
+    {
+        using var directory = new TemporaryDirectory();
+        string gameFolder = Directory.CreateDirectory(directory.File("game")).FullName;
+        foreach (string id in new[] { "DropPedal", "Metronome2" })
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(gameFolder, "RSMods", "Plugins", id)).FullName;
+            File.WriteAllText(Path.Combine(folder, $"{id}.dll"), $"{id} build");
+        }
+        File.WriteAllText(Path.Combine(gameFolder, "RSMods.ini"), "[Plugins]\r\nDropPedal=on\r\n");
+        string archivePath = directory.File("logs.zip");
+
+        new BugReportLogCollector().Collect(new BugReportLogCollectionRequest(gameFolder, archivePath, "2.0.0-test"));
+
+        using var archive = ZipFile.OpenRead(archivePath);
+        string[] lines = ReadEntry(archive.GetEntry("plugins.txt")!).Split(Environment.NewLine);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("on  DropPedal, not verified, SHA-256 ", lines[0]);
+        Assert.StartsWith("off Metronome2, not verified, SHA-256 ", lines[1]);
+    }
+
+    [Fact]
+    public void Archive_says_when_no_plugins_are_installed()
+    {
+        using var directory = new TemporaryDirectory();
+        string gameFolder = Directory.CreateDirectory(directory.File("game")).FullName;
+        string archivePath = directory.File("logs.zip");
+
+        new BugReportLogCollector().Collect(new BugReportLogCollectionRequest(gameFolder, archivePath, "2.0.0-test"));
+
+        using var archive = ZipFile.OpenRead(archivePath);
+        Assert.Equal("No plugins are installed.", ReadEntry(archive.GetEntry("plugins.txt")!));
+    }
 }

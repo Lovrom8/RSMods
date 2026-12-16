@@ -40,8 +40,27 @@ public static partial class PluginCatalog
 
     public static void SetEnabled(IniManager ini, string id, bool enabled) => ini.SetString(IniSection, id, enabled ? "on" : "off");
 
+    public static string DllPath(string pluginsFolder, string id) => Path.Combine(pluginsFolder, id, $"{id}.dll");
+
     /// <summary>Every folder with a plain id holding &lt;Id&gt;.dll, in id order.</summary>
     public static IReadOnlyList<InstalledPlugin> List(string gameFolder, IniManager ini) => List(gameFolder, ini, ReviewedBuilds);
+
+    /// <summary>As <see cref="List(string, IniManager)"/>, with the switches read from the game folder's RSMods.ini.</summary>
+    public static IReadOnlyList<InstalledPlugin> List(string gameFolder)
+    {
+        var ini = new IniManager(Path.Combine(gameFolder, "RSMods.ini"), fillDefaults: false);
+        ini.Load();
+        return List(gameFolder, ini);
+    }
+
+    /// <summary>"DropPedal 1.2.0.0 by Cheesewizard, not verified, SHA-256 0123456789abcdef", for reports.</summary>
+    public static string Describe(InstalledPlugin plugin)
+    {
+        string version = plugin.Version is null ? string.Empty : $" {plugin.Version}";
+        string author = plugin.Author is null ? string.Empty : $" by {plugin.Author}";
+        string verified = plugin.Verified ? "verified" : "not verified";
+        return $"{plugin.Id}{version}{author}, {verified}, SHA-256 {plugin.Sha256[..16]}";
+    }
 
     internal static IReadOnlyList<InstalledPlugin> List(string gameFolder, IniManager ini, IReadOnlyList<ReviewedBuild> reviewed)
     {
@@ -52,7 +71,7 @@ public static partial class PluginCatalog
         var plugins = new List<InstalledPlugin>();
         foreach (string id in Ids(pluginsFolder))
         {
-            string dll = Path.Combine(pluginsFolder, id, $"{id}.dll");
+            string dll = DllPath(pluginsFolder, id);
             string? sha256 = Sha256(dll);
             if (sha256 == null)
                 continue;

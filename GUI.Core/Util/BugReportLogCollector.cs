@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
+using RSMods.Core.Settings;
 
 namespace RSMods.Core.Util;
 
@@ -71,6 +72,7 @@ public sealed class BugReportLogCollector
         var notes = new List<string>();
         List<TextEntry> entries = ReadTextFiles(request, gameFolder, profileNames, profileIds, notes);
         entries.Add(new TextEntry("game-files.txt", BuildFileInventory(gameFolder, notes)));
+        entries.Add(new TextEntry("plugins.txt", BuildPluginList(gameFolder)));
         entries.Add(new TextEntry("system.txt", BuildSystemSummary(request.GuiVersion)));
         entries.Add(new TextEntry("dump-files.txt", BuildDumpList(gameFolder, request.LocalDumpsFolder, notes)));
         if (notes.Count > 0)
@@ -326,6 +328,17 @@ public sealed class BugReportLogCollector
         {
             notes.Add($"Could not list dump file names in {label}.");
         }
+    }
+
+    // Every installed plugin, switched on or not, so a report shows what else may have run in the game.
+    private static string BuildPluginList(string gameFolder)
+    {
+        IReadOnlyList<InstalledPlugin> plugins = PluginCatalog.List(gameFolder);
+        if (plugins.Count == 0)
+            return "No plugins are installed.";
+
+        return string.Join(Environment.NewLine,
+            plugins.Select(plugin => $"{(plugin.Enabled ? "on " : "off")} {PluginCatalog.Describe(plugin)}"));
     }
 
     private static string BuildSystemSummary(string guiVersion) => string.Join(Environment.NewLine,

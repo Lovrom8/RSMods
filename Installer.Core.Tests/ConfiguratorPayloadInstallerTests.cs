@@ -150,6 +150,27 @@ public sealed class ConfiguratorPayloadInstallerTests
     }
 
     [Fact]
+    public void Upgrade_KeepsInstalledPlugins()
+    {
+        using var temp = new TemporaryDirectory();
+        string rsMods = temp.Combine("RSMods");
+        string plugin = Path.Combine(rsMods, "Plugins", "DropPedal", "DropPedal.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(plugin)!);
+        File.WriteAllText(plugin, "plugin");
+
+        PayloadManifest previous = PayloadBuilder.Default().BuildManifest();
+        previous.Files.Add(new PayloadFile { Path = "Plugins/DropPedal/DropPedal.dll" });
+        File.WriteAllText(
+            Path.Combine(rsMods, ConfiguratorPayloadInstaller.InstalledManifestName),
+            previous.ToJson());
+
+        var next = PayloadBuilder.Default();
+        ConfiguratorPayloadInstaller.Install(rsMods, next.BuildZip(), next.BuildManifest());
+
+        Assert.Equal("plugin", File.ReadAllText(plugin));
+    }
+
+    [Fact]
     public void CorruptPayload_HashMismatch_ThrowsAndWritesNothing()
     {
         using var temp = new TemporaryDirectory();

@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 4 done, step 6 started.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 4 and 6 done; 5, 7 and 8 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -188,7 +188,7 @@ As in the sketch:
 - **Support:** Collect logs and Report an issue list the loaded plugins with their versions and hashes, so a crash
   report shows what else was running in the game.
 
-**Plugins page done (2026-12-16); updates, installer and support are still to do.**
+**Done (2026-12-16), apart from the in-game notice and uninstall; not yet looked at in a running app.**
 - **The page:** `Plugins` in the configurator's sidebar (`PluginsPageViewModel`, `PluginsPageView`) lists each
   `RSMods\Plugins\<Id>\<Id>.dll` with its file version, company name, SHA-256 and the verified badge or the
   unverified warning, plus the switch. It lists the folder again on every visit.
@@ -197,7 +197,16 @@ As in the sketch:
 - **Verified:** `PluginCatalog.ReviewedBuilds` in `GUI.Core` mirrors `kReviewedBuilds` in `DLL/PluginLoader.cpp`.
   Both are empty until a build is reviewed, and a release that adds one updates both.
 - **Problems:** the reasons `ManifestService` left a plugin's settings out show at the foot of the page.
-- **Tests:** `GUI.Core.Tests/PluginCatalogTests.cs`. The page itself hasn't been looked at in a running app yet.
+- **Updates:** a plugin declares its releases as a custom RSMods build does, with `Releases: owner/repo 1.2.3` as
+  `PrivateBuild` in its version resource. Each one that does gets a row in the configurator's updates list. The
+  in-game notice still covers only RSMods and RS_ASIO: the DLL fetches those itself, and plugins would need more of
+  that DLL code.
+- **Installer:** `RSMods/Plugins` is one of the payload installer's preserved directories, so an upgrade never
+  deletes from it. The repo has no uninstaller, so asking before removing plugins waits for one.
+- **Support:** Collect logs adds `plugins.txt`, every installed plugin with its switch, version, author, verified
+  state and the start of its hash. Report an issue adds a Plugins line with the ones switched on.
+- **Tests:** `PluginCatalogTests`, plus plugin cases in `BugReportLogCollectorTests`, `IssueReportTests`,
+  `ModUpdatesTests` and `ConfiguratorPayloadInstallerTests`.
 
 ### 7. Drop Pedal as the first plugin
 

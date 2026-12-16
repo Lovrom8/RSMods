@@ -33,10 +33,12 @@ namespace RS2014_Mod_Installer.Payload
             "TwitchEnabledEffects.xml"
         ];
 
-        // Directories at the root of the RSMods folder that must never be touched during an upgrade.
+        // Directories at the root of the RSMods folder that must never be touched during an upgrade. Plugins holds
+        // the plugins the player installed from other authors (DLL/PluginLoader.cpp).
         private static readonly string[] PreservedDirectories =
         [
-            "CustomMods"
+            "CustomMods",
+            "Plugins"
         ];
 
         // The manifest of the currently installed payload, written beside the executable for the next upgrade.

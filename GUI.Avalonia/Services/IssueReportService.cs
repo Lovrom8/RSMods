@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using RS2014_Mod_Installer.Core;
 using RSMods.Core;
+using RSMods.Core.Settings;
 using RSMods.Core.Util;
 using RSMods.Data;
 
@@ -23,7 +24,19 @@ internal sealed class IssueReportService(AsioSettingsService asio)
             .Where(file => !missing.Contains(file, StringComparer.OrdinalIgnoreCase))
             .ToArray();
 
-        return IssueReport.Url(new IssueReportInput(OperatingSystemName(), AppVersion.Display, RocksmithBuild(), present, missing));
+        return IssueReport.Url(new IssueReportInput(OperatingSystemName(), AppVersion.Display, RocksmithBuild(), present, missing, Plugins()));
+    }
+
+    // Only the plugins switched on: the others never run in the game.
+    private static IReadOnlyList<string> Plugins()
+    {
+        if (string.IsNullOrEmpty(Constants.RSFolder))
+            return [];
+
+        return PluginCatalog.List(Constants.RSFolder)
+            .Where(plugin => plugin.Enabled)
+            .Select(PluginCatalog.Describe)
+            .ToList();
     }
 
     private static string RocksmithBuild()

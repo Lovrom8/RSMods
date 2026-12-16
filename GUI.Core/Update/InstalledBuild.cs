@@ -51,6 +51,12 @@ namespace RSMods.Core.Update
             if (!custom)
                 return new ReleaseSource(OfficialRepo, officialVersion);
 
+            return DeclaredRelease(privateBuild);
+        }
+
+        /// <summary>The repo and version a version resource's PrivateBuild declares ("Releases: owner/repo 1.2.3"), or null.</summary>
+        public static ReleaseSource? DeclaredRelease(string? privateBuild)
+        {
             Match declared = DeclaredReleases.Match(privateBuild ?? string.Empty);
             if (!declared.Success)
                 return null;

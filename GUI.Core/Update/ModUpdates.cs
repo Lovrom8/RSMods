@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using RSMods.Core.Settings;
 
 namespace RSMods.Core.Update
 {
@@ -114,6 +115,9 @@ namespace RSMods.Core.Update
                 lines.Add((peer.Name, peer.Repo, kind, version));
             }
 
+            foreach ((string name, ReleaseSource release) in PluginReleases(rocksmithFolder, PrivateBuildOf))
+                lines.Add((name, release.Repo, InstalledKind.Version, release.Version));
+
             Task<ModUpdateRow>[] rows = lines.Select(l => RowAsync(l.Name, l.Repo, l.Kind, l.Version)).ToArray();
             return await Task.WhenAll(rows).ConfigureAwait(false);
         }
@@ -132,6 +136,44 @@ namespace RSMods.Core.Update
             {
                 // Offline, rate-limited or a changed schema: the row says so and the list keeps working.
                 return new ModUpdateRow(name, repo, kind, version, null, true);
+            }
+        }
+
+        /// <summary>
+        /// The plugins whose DLL declares its releases as a custom RSMods build does: "Releases: owner/repo 1.2.3" in
+        /// its version resource's PrivateBuild. A plugin that declares none gets no row, since nothing could be checked.
+        /// </summary>
+        internal static IReadOnlyList<(string Name, ReleaseSource Release)> PluginReleases(
+            string? rocksmithFolder, Func<string, string?> privateBuildOf)
+        {
+            if (string.IsNullOrEmpty(rocksmithFolder))
+                return [];
+
+            string pluginsFolder = PluginCatalog.PluginsFolder(rocksmithFolder);
+            if (!Directory.Exists(pluginsFolder))
+                return [];
+
+            var releases = new List<(string, ReleaseSource)>();
+            foreach (string id in PluginCatalog.Ids(pluginsFolder))
+            {
+                string dll = PluginCatalog.DllPath(pluginsFolder, id);
+                ReleaseSource? release = File.Exists(dll) ? InstalledBuild.DeclaredRelease(privateBuildOf(dll)) : null;
+                if (release is not null)
+                    releases.Add(($"{id} (plugin)", release));
+            }
+
+            return releases;
+        }
+
+        private static string? PrivateBuildOf(string path)
+        {
+            try
+            {
+                return FileVersionInfo.GetVersionInfo(path).PrivateBuild;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
             }
         }
 

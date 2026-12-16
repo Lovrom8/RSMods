@@ -12,7 +12,8 @@ namespace RSMods.Core.Util
         string RsModsBuild,
         string RocksmithBuild,
         IReadOnlyList<string> RsAsioFilesPresent,
-        IReadOnlyList<string> RsAsioFilesMissing);
+        IReadOnlyList<string> RsAsioFilesMissing,
+        IReadOnlyList<string>? Plugins = null);
 
     /// <summary>The "Report an issue" button's GitHub issue: a template to fill in, then the reporter's setup.</summary>
     public static class IssueReport
@@ -39,6 +40,7 @@ namespace RSMods.Core.Util
             body.AppendLine($"- **Game Build:** {Line(input.RocksmithBuild)}");
             body.AppendLine($"- **RSMods:** {Line(input.RsModsBuild)}");
             body.AppendLine($"- **RS_ASIO:** {Line(RsAsioState(input.RsAsioFilesPresent, input.RsAsioFilesMissing))}");
+            body.AppendLine($"- **Plugins:** {Line(PluginsState(input.Plugins))}");
             return body.ToString();
         }
 
@@ -65,6 +67,10 @@ namespace RSMods.Core.Util
                 return "Not installed";
             return $"Partly installed (missing {string.Join(", ", missing)})";
         }
+
+        /// <summary>The plugins switched on, as <c>PluginCatalog.Describe</c> words them; "None" without any.</summary>
+        public static string PluginsState(IReadOnlyList<string>? plugins) =>
+            plugins is { Count: > 0 } ? string.Join("; ", plugins) : "None";
 
         private static string Line(string text) => text.Replace("\r", " ").Replace("\n", " ");
     }

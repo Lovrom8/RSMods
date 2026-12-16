@@ -194,4 +194,33 @@ public class ModUpdatesTests
             Directory.Delete(folder, true);
         }
     }
+
+    [Fact]
+    public void APluginThatDeclaresItsReleasesGetsARow()
+    {
+        using var game = new TemporaryDirectory();
+        string plugins = Path.Combine(game.Path, "RSMods", "Plugins");
+        foreach (string id in new[] { "DropPedal", "Quiet", "Broken" })
+        {
+            Directory.CreateDirectory(Path.Combine(plugins, id));
+            File.WriteAllText(Path.Combine(plugins, id, $"{id}.dll"), "x");
+        }
+        var privateBuilds = new Dictionary<string, string?>
+        {
+            ["DropPedal"] = "Releases: Cheesewizard/DropPedal 1.2.0",
+            ["Quiet"] = null,
+            ["Broken"] = "Releases: Cheesewizard/../evil 1.0",
+        };
+
+        var releases = ModUpdateChecker.PluginReleases(
+            game.Path, dll => privateBuilds[Path.GetFileNameWithoutExtension(dll)]);
+
+        var row = Assert.Single(releases);
+        Assert.Equal("DropPedal (plugin)", row.Name);
+        Assert.Equal(new ReleaseSource("Cheesewizard/DropPedal", new Version(1, 2, 0)), row.Release);
+    }
+
+    [Fact]
+    public void WithoutAGameFolderNoPluginIsChecked() =>
+        Assert.Empty(ModUpdateChecker.PluginReleases(null, _ => "Releases: someone/Plugin 1.0"));
 }
