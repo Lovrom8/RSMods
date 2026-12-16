@@ -1,12 +1,15 @@
 #include "PluginHost.hpp"
 
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -538,7 +541,11 @@ namespace Framework::PluginHost {
 			const RSInterfaceHeader* table;
 		};
 
-		const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
+		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
+		std::atomic<std::thread::id> g_recordingThread{};
+		std::vector<InterfaceVersion> g_granted;
+
+		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
 			const std::array<InterfaceEntry, 6> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
@@ -549,12 +556,27 @@ namespace Framework::PluginHost {
 				{ RS_IMGUI_INTERFACE, RS_IMGUI_VERSION, imgui },
 			} };
 
-			const std::string_view wanted = View(name);
 			for (const InterfaceEntry& entry : interfaces) {
 				if (entry.name == wanted && entry.version == version)
 					return entry.table;
 			}
 			return nullptr;
+		}
+
+		void Record(std::string_view name, std::uint32_t version) {
+			InterfaceVersion granted{ std::string(name), version };
+			if (std::ranges::find(g_granted, granted) == g_granted.end())
+				g_granted.push_back(std::move(granted));
+		}
+
+		const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
+			const std::string_view wanted = View(name);
+			const RSInterfaceHeader* table = Find(wanted, version);
+
+			const bool recording = std::this_thread::get_id() == g_recordingThread.load();
+			if (table && recording)
+				Record(wanted, version);
+			return table;
 		}
 
 		// Static, since a plugin may keep the pointer.
@@ -571,11 +593,22 @@ namespace Framework::PluginHost {
 		g_host.hostVersion = RSStr{ g_hostVersion.data(), static_cast<std::uint32_t>(g_hostVersion.size()) };
 
 		g_loadingPlugin = std::string(pluginName);
+		g_granted.clear();
+		g_recordingThread.store(std::this_thread::get_id());
 		const std::int32_t accepted = main(&g_host);
+		g_recordingThread.store(std::thread::id{});
 		g_loadingPlugin.reset();
 
 		if (!accepted)
 			LOG_WARNING("[Plugins] " << pluginName << " refused to load; any mods it registered first stay registered" << std::endl);
 		return accepted != 0;
+	}
+
+	bool Offers(std::string_view name, std::uint32_t version) {
+		return Find(name, version) != nullptr;
+	}
+
+	const std::vector<InterfaceVersion>& LastGranted() {
+		return g_granted;
 	}
 }

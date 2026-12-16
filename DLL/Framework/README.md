@@ -206,8 +206,10 @@ After every build, write the manifest fragment the configurator reads the plugin
 %WINDIR%\SysWOW64\rundll32.exe <RSMods>\xinput1_3.dll,DumpPluginManifest <build>\DropPedal.dll
 ```
 
-It writes `DropPedal.manifest.json` beside the DLL. RSMods logs a warning at load when a fragment is missing or
-no longer matches the DLL.
+It writes `DropPedal.manifest.json` beside the DLL, and `DropPedal.requires.json`: every interface and major the
+plugin was given while `RSModsPluginMain` ran. Ship both. RSMods skips a plugin that needs an interface it doesn't
+have, and the Plugins page says it needs a newer RSMods. `rsmods.imgui` is never recorded, since the dump runs
+without ImGui. RSMods logs a warning at load when a fragment is missing or no longer matches the DLL.
 
 The player switches a plugin on in the configurator's Plugins page (`[Plugins] <Id> = on` in `RSMods.ini`);
 copying it in isn't enough. The page marks a plugin verified when its SHA-256 is one the RSMods team has

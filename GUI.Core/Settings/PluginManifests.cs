@@ -35,6 +35,14 @@ public static class PluginManifests
         var problems = new List<string>();
         foreach (string id in SwitchedOn(pluginsFolder, ini))
         {
+            // The game skips such a plugin, so its settings would do nothing.
+            var missing = PluginInterfaces.Missing(Path.Combine(pluginsFolder, id), id);
+            if (missing.Count > 0)
+            {
+                problems.Add($"{id} needs {string.Join(", ", missing)}, which this RSMods doesn't have, so the game won't load it. Update RSMods to use it.");
+                continue;
+            }
+
             string fragmentPath = Path.Combine(pluginsFolder, id, $"{id}.manifest.json");
             string? problem = Read(fragmentPath, id, taken, out var fragment);
             if (problem != null)

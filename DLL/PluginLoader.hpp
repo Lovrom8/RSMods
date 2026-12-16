@@ -3,6 +3,9 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
+
+#include "Framework/PluginHost.hpp"
 
 // Loads the plugins the player switched on: <pluginsFolder>\<Id>\<Id>.dll, enabled by "<Id> = on" under [Plugins]
 // in RSMods.ini. See Framework/docs/plugin-loader-plan.md, step 3.
@@ -16,4 +19,9 @@ namespace PluginLoader {
 	// Loads one plugin DLL, pins it and runs its RSModsPluginMain, without the consent check; LoadEnabled and
 	// DumpPluginManifest use it. Returns whether the plugin accepted the host.
 	bool LoadPluginFile(const std::filesystem::path& dll, const std::string& id, std::string_view hostVersion);
+
+	// <Id>.requires.json, which DumpPluginManifest writes beside the fragment: the interfaces the plugin was given,
+	// as [{ "interface": "rsmods.mods", "version": 1 }, ...]. LoadEnabled skips a plugin that needs one this host
+	// lacks, and so does the configurator.
+	std::string RequiresJson(const std::vector<Framework::PluginHost::InterfaceVersion>& granted);
 }

@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 4, 6 and 8 done; 5 and 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6, 8 and 10 done; 7 and 9 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -250,6 +250,113 @@ Done with Cheesewizard, who maintains it.
 **Done (2026-12-16).** `DLL/Framework/README.md` has a "Plugins" section: when to pick a plugin over a source
 build, writing one with the SDK, the folder layout, the manifest dump, consent, verification and updates.
 `DLL/ExternalMods/README.md` points at it, and both design notes say what is built.
+
+### 9. Game state and the current song: `rsmods.game` (draft)
+
+v1 tells a plugin only the phase (loading, menu, song) and when a song starts and ends. In-tree mods decide far more
+from `GameState` and `SongTuning`: which screen is up, whether the song is paused, what is playing and in which
+tuning. Without that a plugin acts everywhere or nowhere, or reads game memory itself and ties itself to the offsets
+this ABI exists to hide. It is a new interface, so nothing in v1 changes and the conformance plugins stay valid; a
+plugin on an older host gets NULL and decides for itself.
+
+Everything here is already worked out by the host; the interface only reports it. Values are computed once per tick
+on MainThread and read from a cache, so a plugin can ask on every tick.
+
+```c
+#define RS_GAME_INTERFACE "rsmods.game"
+#define RS_GAME_VERSION 1
+
+/* Append-only. Built from GameState's menu groups, never from the game's own menu names. */
+typedef enum {
+	RSModeOther = 0,       /* Main menus, settings, the store: anything below */
+	RSModeLearnASong = 1,
+	RSModeScoreAttack = 2,
+	RSModeNonstopPlay = 3,
+	RSModeLessons = 4,
+	RSModeGuitarcade = 5,
+	RSModeSession = 6,
+	RSModeTuner = 7,       /* A tuning screen outside a song */
+	RSModeScoreScreen = 8,
+	RSModeCalibration = 9
+} RSGameMode;
+
+typedef enum {
+	RSPathUnknown = 0,
+	RSPathLead = 1,
+	RSPathRhythm = 2,
+	RSPathBass = 3
+} RSPath;
+
+typedef struct {
+	uint32_t structSize;   /* Set by the plugin; the host fills only what fits */
+	RSGameMode mode;
+	int32_t paused;        /* The Learn a Song pause menus, Riff Repeater's included */
+	int32_t multiplayer;
+} RSGameState;
+
+typedef struct {
+	uint32_t structSize;
+	RSStr songKey;         /* Borrowed for the hook that asked */
+	RSPath path;
+	int8_t tuning[6];      /* Semitones from E Standard, low string first; bass uses the first four */
+	int32_t referenceHz;   /* 440 unless the song is off concert pitch; 0 while it can't be read */
+	float timeSeconds;     /* Into the song */
+} RSSongInfo;
+
+typedef struct {
+	RSInterfaceHeader hdr;
+	/* MainThread. RSErr while the game is still loading. */
+	RSResult (RSCALL *state)(RSCtx ctx, RSGameState* out);
+	/* MainThread. RSErr outside a song, or while the song can't be read yet: ask again next tick. */
+	RSResult (RSCALL *song)(RSCtx ctx, RSSongInfo* out);
+} RSGameV1;
+```
+
+The SDK wraps it as `ctx.State()` and `ctx.Song()`, returning `std::optional` of C++ structs, with the key as a
+`std::string`.
+
+Left out of this draft, each until a plugin asks:
+- **A mode-changed hook.** A plugin compares `state` from one tick to the next. A hook would be an appended
+  `RSModDesc` field, a minor change, so it can follow without a new major.
+- **An event bus** (`rsmods.events` in the sketch), for plugin-to-plugin messages.
+- **Notes, chords and the score.** These are per-note game structs that change between game updates, the same
+  reason `Draw()` stays in-tree.
+- **The song's title and artist.** The key identifies the song; the names need a read of the song's manifest.
+
+Open:
+- Whether Drop Pedal needs this for its first release, e.g. a drop relative to the song's tuning. That decides
+  whether it ships with Drop Pedal or after.
+- Whether the mode list matches what players and authors call the screens. It is cheap to append to, and expensive
+  to rename after release.
+- Whether `timeSeconds` belongs here: it is the one value that changes every frame.
+
+### 10. Required interfaces beside the manifest fragment (done)
+
+A plugin built for a newer RSMods asks `getInterface` for something an older host doesn't have, logs why, and
+returns 0. That works, but only in the game, and only in `RSMods_debug.txt`. The configurator should say it first.
+
+- **Recorded, not declared.** `DumpPluginManifest` already runs `RSModsPluginMain` against the host. The host
+  notes every interface and major it returned non-NULL during that call and writes them to `<Id>.requires.json`
+  beside the fragment: `[{ "interface": "rsmods.game", "version": 1 }]`. Authors write nothing, and the list can't
+  drift from the code. An optional interface the plugin handles NULL for, such as `rsmods.imgui`, is NULL in the
+  dump, so it isn't recorded.
+- **A file of its own.** The fragment is a bare JSON array of settings, and every configurator already released
+  reads it as one. Changing it into an object would break them. A new file is ignored by older configurators and
+  older DLLs.
+- **The loader** checks the list before `LoadLibraryExW` and skips the plugin with one log line naming what is
+  missing. A plugin without the file loads as today.
+- **The Plugins page** shows "needs a newer RSMods", naming the interface, and greys out the switch (it can still be
+  switched off). Its settings are left out of the settings pages with the same reason. That is the main gain: the
+  player sees it before starting the game.
+- **Only the thread running `RSModsPluginMain` counts.** A call from a thread the plugin started, or a later call
+  from a hook, isn't recorded. The configurator's list of what each release offers is tested against the headers
+  in `DLL/Plugin/include`.
+- **Minors aren't recorded.** A plugin checks fields with `Has` and copes; only a missing major stops it.
+
+Open:
+- A plugin that asks for `hud` v2 and falls back to v1 records v2 when dumped against a host that has it, and would
+  be refused on an older host it can actually run on. Recording only the last major asked for under each name would
+  fix that case, if it comes up.
 
 ## Risks
 

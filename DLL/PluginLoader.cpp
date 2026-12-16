@@ -191,6 +191,51 @@ namespace PluginLoader {
 			if (fragment != added)
 				LOG_WARNING("[Plugins] " << id << ": " << id << ".manifest.json doesn't match the DLL's settings; run DumpPluginManifest again" << std::endl);
 		}
+
+		// The interfaces <Id>.requires.json names that this host doesn't have, as "rsmods.game v1". Without the file,
+		// or with one that can't be read, nothing is missing: the plugin's own RSModsPluginMain still refuses then.
+		std::vector<std::string> MissingInterfaces(const std::filesystem::path& folder, const std::string& id) {
+			std::ifstream file(folder / (id + ".requires.json"));
+			if (!file)
+				return {};
+
+			const nlohmann::json required = nlohmann::json::parse(file, nullptr, false);
+			if (!required.is_array()) {
+				LOG_WARNING("[Plugins] " << id << ": " << id << ".requires.json can't be read, so it is ignored" << std::endl);
+				return {};
+			}
+
+			std::vector<std::string> missing;
+			for (const nlohmann::json& entry : required) {
+				const bool complete = entry.is_object() && entry.contains("interface") && entry["interface"].is_string()
+					&& entry.contains("version") && entry["version"].is_number_unsigned();
+				if (!complete) {
+					LOG_WARNING("[Plugins] " << id << ": " << id << ".requires.json can't be read, so it is ignored" << std::endl);
+					return {};
+				}
+
+				const std::string name = entry["interface"].get<std::string>();
+				const std::uint32_t version = entry["version"].get<std::uint32_t>();
+				if (!Framework::PluginHost::Offers(name, version))
+					missing.push_back(std::format("{} v{}", name, version));
+			}
+			return missing;
+		}
+
+		std::string Joined(const std::vector<std::string>& items) {
+			std::string joined;
+			for (const std::string& item : items)
+				joined += (joined.empty() ? "" : ", ") + item;
+			return joined;
+		}
+	}
+
+	std::string RequiresJson(const std::vector<Framework::PluginHost::InterfaceVersion>& granted) {
+		nlohmann::ordered_json required = nlohmann::ordered_json::array();
+		for (const Framework::PluginHost::InterfaceVersion& entry : granted)
+			required.push_back({ { "interface", entry.name }, { "version", entry.version } });
+
+		return required.dump(2);
 	}
 
 	bool LoadPluginFile(const std::filesystem::path& dll, const std::string& id, std::string_view hostVersion) {
@@ -233,6 +278,12 @@ namespace PluginLoader {
 			}
 
 			const std::filesystem::path folder = pluginsFolder / id;
+			const std::vector<std::string> missing = MissingInterfaces(folder, id);
+			if (!missing.empty()) {
+				LOG_WARNING("[Plugins] " << id << " needs " << Joined(missing) << ", which this RSMods doesn't have; it needs a newer RSMods" << std::endl);
+				continue;
+			}
+
 			const std::size_t knownEntries = ManifestEntries().size();
 			if (!LoadPluginFile(folder / (id + ".dll"), id, hostVersion))
 				continue;

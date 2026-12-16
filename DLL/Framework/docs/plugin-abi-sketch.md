@@ -352,11 +352,12 @@ These fit the same `getInterface` scheme without touching anything above:
 
 - **`rsmods.events`** — `subscribe(name, fn)` / `post(name, payload)` with a size-tagged payload, for
   notifications and plugin-to-plugin messages. New events then cost no ABI change. Lifecycle hooks stay typed.
-- **`rsmods.song`** — host-computed song, tuning and arrangement info (the never-built `ISongInfo`
-  capabilities layer). Plugins that use it survive game-side reverse-engineering changes; only the host
-  absorbs them.
+- **`rsmods.song`** — drafted as `rsmods.game` in step 9 of the plan. Host-computed song, tuning and arrangement
+  info (the never-built `ISongInfo` capabilities layer). Plugins that use it survive game-side reverse-engineering
+  changes; only the host absorbs them.
 - **A plugin sidecar** listing the minimum interface majors it needs, so the loader can say "X needs `hud` v2"
-  before loading it. Until then, `RSModsPluginMain` returning 0 after logging does the same job, just later.
+  before loading it. Drafted as step 10 of the plan, recorded by `DumpPluginManifest`. Until then,
+  `RSModsPluginMain` returning 0 after logging does the same job, just later.
 
 ## Problems the ABI doesn't solve on its own
 

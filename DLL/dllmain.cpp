@@ -601,7 +601,8 @@ extern "C" __declspec(dllexport) void CALLBACK DumpManifest(HWND, HINSTANCE, LPS
 
 /// <summary>
 /// Rundll32-compatible entrypoint for plugin authors: writes a plugin's settings beside it as &lt;Id&gt;.manifest.json,
-/// which the configurator reads. Only the plugin's mods register, so the file holds only its settings.
+/// which the configurator reads, and &lt;Id&gt;.requires.json, the interfaces the plugin was given. Only the plugin's mods
+/// register, so the manifest holds only its settings.
 /// Usage, with the 32-bit rundll32 in SysWOW64: rundll32 xinput1_3.dll,DumpPluginManifest path\to\&lt;Id&gt;.dll
 /// </summary>
 // Exported undecorated for rundll32 here rather than in xinput1_3.def, which the game's own exports depend on.
@@ -618,4 +619,7 @@ extern "C" void CALLBACK DumpPluginManifest(HWND, HINSTANCE, LPSTR lpszCmdLine, 
 
 	std::ofstream out(dll.parent_path() / (id + ".manifest.json"));
 	out << Framework::SettingsSchema().DumpManifestJson() << std::endl;
+
+	std::ofstream required(dll.parent_path() / (id + ".requires.json"));
+	required << PluginLoader::RequiresJson(Framework::PluginHost::LastGranted()) << std::endl;
 }

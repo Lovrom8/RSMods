@@ -14,7 +14,11 @@ namespace RSMods.Core.Settings;
 /// <param name="Author">The DLL's company name, or null when it has none.</param>
 /// <param name="Verified">This exact build is one the RSMods team reviewed.</param>
 /// <param name="Enabled">Switched on under [Plugins] in RSMods.ini, so the game loads it.</param>
-public sealed record InstalledPlugin(string Id, string? Version, string? Author, string Sha256, bool Verified, bool Enabled);
+public sealed record InstalledPlugin(string Id, string? Version, string? Author, string Sha256, bool Verified, bool Enabled)
+{
+    /// <summary>Interfaces the plugin needs that this release's DLL lacks, so the game won't load it.</summary>
+    public IReadOnlyList<PluginInterface> MissingInterfaces { get; init; } = [];
+}
 
 /// <summary>A reviewed plugin build, by the SHA-256 of its DLL.</summary>
 public sealed record ReviewedBuild(string Id, string Sha256);
@@ -78,7 +82,11 @@ public static partial class PluginCatalog
 
             var info = FileVersionInfo.GetVersionInfo(dll);
             bool verified = reviewed.Any(build => build.Id == id && string.Equals(build.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
-            plugins.Add(new InstalledPlugin(id, Version(info), Blank(info.CompanyName), sha256, verified, IsEnabled(ini, id)));
+            var missing = PluginInterfaces.Missing(Path.Combine(pluginsFolder, id), id);
+            plugins.Add(new InstalledPlugin(id, Version(info), Blank(info.CompanyName), sha256, verified, IsEnabled(ini, id))
+            {
+                MissingInterfaces = missing,
+            });
         }
 
         return plugins;

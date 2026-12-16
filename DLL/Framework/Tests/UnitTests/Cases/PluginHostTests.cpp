@@ -11,11 +11,13 @@
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 #include "Plugin/include/RSModsSdk.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 
 using namespace Framework;
 using RSModsSdk::Context;
@@ -142,6 +144,21 @@ namespace {
 		return 0;
 	}
 
+	// Asks for rsmods.mods itself and for rsmods.hud from a thread of its own, which isn't recorded.
+	int32_t RSCALL ThreadedPluginMain(const RSHost* host) {
+		host->getInterface(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION);
+		std::thread other([host] {
+			host->getInterface(RS_STR(RS_HUD_INTERFACE), RS_HUD_VERSION);
+		});
+		other.join();
+		return 1;
+	}
+
+	bool Granted(std::string_view name, std::uint32_t version) {
+		const std::vector<PluginHost::InterfaceVersion>& granted = PluginHost::LastGranted();
+		return std::ranges::find(granted, PluginHost::InterfaceVersion{ std::string(name), version }) != granted.end();
+	}
+
 	void Press(unsigned int virtualKey) {
 		Inbox().PostKeyEvent(MakeKeyEvent(virtualKey, KeyEdge::Down));
 	}
@@ -199,6 +216,10 @@ TEST_F(PluginHostIsolated, Loading) {
 	Registry().InstantiatePending();
 	const bool accepted = PluginHost::RunPluginMain(&TestPluginMain, "TestPlugin", "RSMods test host");
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
+	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
+		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 5) << "what the plugin was given is recorded";
+	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
 		<< "the host version reaches the plugin";
@@ -230,6 +251,19 @@ TEST_F(PluginHostIsolated, Interfaces) {
 
 	EXPECT_FALSE(PluginHost::RunPluginMain(&RefusingPluginMain, "RefusingPlugin", "RSMods test host"))
 		<< "a plugin that refuses is reported";
+	EXPECT_TRUE(PluginHost::LastGranted().empty()) << "each plugin starts a new record";
+
+	PluginHost::RunPluginMain(&ThreadedPluginMain, "ThreadedPlugin", "RSMods test host");
+	EXPECT_TRUE(Granted(RS_MODS_INTERFACE, 1) && PluginHost::LastGranted().size() == 1)
+		<< "a call from another thread isn't recorded";
+	EXPECT_TRUE(Interface(RS_HUD_INTERFACE, RS_HUD_VERSION) && PluginHost::LastGranted().size() == 1)
+		<< "a call after RSModsPluginMain isn't recorded";
+
+	EXPECT_TRUE(PluginHost::Offers(RS_MODS_INTERFACE, 1) && PluginHost::Offers(RS_AUDIO_INTERFACE, 1))
+		<< "Offers knows its interfaces";
+	EXPECT_TRUE(!PluginHost::Offers(RS_HUD_INTERFACE, 2) && !PluginHost::Offers("rsmods.game", 1))
+		<< "Offers refuses an unknown major or name";
+	EXPECT_TRUE(PluginHost::Offers(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION)) << "Offers counts rsmods.imgui once provided";
 }
 
 // 3. Startup: the settings load, then every mod initializes.

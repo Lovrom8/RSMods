@@ -110,6 +110,13 @@ internal sealed partial class PluginRowViewModel : ObservableObject
         (string version, string author) => $"Version {version} · by {author}",
     };
 
+    public bool NeedsNewerRsMods => Plugin.MissingInterfaces.Count > 0;
+
+    public string NeedsNewerText => $"Needs a newer RSMods: this one doesn't have {string.Join(", ", Plugin.MissingInterfaces)}.";
+
+    // The game won't load it, so it can only be switched off.
+    public bool CanSwitch => !NeedsNewerRsMods || Enabled;
+
     // The start of the hash is enough to tell two builds apart when reporting a problem.
     public string HashText => $"SHA-256 {Plugin.Sha256[..16]}…";
 
@@ -118,6 +125,7 @@ internal sealed partial class PluginRowViewModel : ObservableObject
 
     partial void OnEnabledChanged(bool value)
     {
+        OnPropertyChanged(nameof(CanSwitch));
         if (!_reverting)
             _ = ApplyAsync(value);
     }

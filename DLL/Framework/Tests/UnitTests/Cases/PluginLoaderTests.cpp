@@ -1,6 +1,6 @@
 // Runs the real plugin loader on a plugins folder laid out as a player's would be: one plugin switched on, one
-// switched off, one without the export, one switched on with no DLL, and a folder whose name isn't an id. The DLLs
-// come from Plugins\LoaderTestPlugin.vcxproj and Plugins\LoaderTestHelper.vcxproj, built into TestPlugins\ beside
+// switched off, one without the export, one switched on with no DLL, one that needs an interface this host lacks,
+// and a folder whose name isn't an id. The DLLs come from Plugins\LoaderTestPlugin.vcxproj and Plugins\LoaderTestHelper.vcxproj, built into TestPlugins\ beside
 // this executable.
 //
 // The loader registers into the framework's process-wide singletons and pins what it loads, so the suite runs in a
@@ -51,8 +51,17 @@ namespace {
 		Place(built, plugins, "Not an id", L"LoaderTestHelper.dll", L"Not an id.dll");
 		fs::create_directories(plugins / "Missing");
 
+		// The same plugin under another id, but needing an interface no host has yet.
+		Place(built, plugins, "NeedsNewer", L"LoaderTestPlugin.dll", L"NeedsNewer.dll");
+		Place(built, plugins, "NeedsNewer", L"LoaderTestHelper.dll", L"LoaderTestHelper.dll");
+		std::ofstream(plugins / "NeedsNewer" / "NeedsNewer.requires.json")
+			<< R"([{ "interface": "rsmods.mods", "version": 1 }, { "interface": "rsmods.game", "version": 1 }])";
+		std::ofstream(plugins / "LoaderTestPlugin" / "LoaderTestPlugin.requires.json")
+			<< R"([{ "interface": "rsmods.mods", "version": 1 }])";
+
 		std::ofstream ini(scratch / "RSMods.ini");
-		ini << "[Plugins]\nLoaderTestPlugin = on\nSwitchedOff = off\nNoExport = on\nMissing = on\nNot an id = on\n";
+		ini << "[Plugins]\nLoaderTestPlugin = on\nSwitchedOff = off\nNoExport = on\nMissing = on\nNot an id = on\n"
+			<< "NeedsNewer = on\n";
 		return plugins;
 	}
 
@@ -112,6 +121,7 @@ TEST_F(PluginLoaderIsolated, WhatLoaded) {
 		<< "its dependency resolves from the plugin's folder";
 	EXPECT_EQ(GetModuleHandleW(L"SwitchedOff.dll"), nullptr) << "a plugin switched off isn't loaded";
 	EXPECT_EQ(GetModuleHandleW(L"Not an id.dll"), nullptr) << "a folder whose name isn't an id is skipped";
+	EXPECT_EQ(GetModuleHandleW(L"NeedsNewer.dll"), nullptr) << "a plugin needing an interface this host lacks isn't loaded";
 	EXPECT_TRUE(SurvivesFreeLibrary(L"LoaderTestPlugin.dll")) << "a loaded plugin is pinned";
 }
 
