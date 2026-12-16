@@ -140,7 +140,8 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 			return true;
 	}
 
-	if (instrumentInput && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST)
+	// ImGui's handler reads mouse messages but returns 0 for them, so while it wants the mouse the game mustn't get them.
+	if (Framework::Input().IsMouseCaptured() && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST)
 		return true;
 
 	// Typing into a text field or nudging a slider mustn't also fire mod hotkeys. Not io.WantCaptureKeyboard:

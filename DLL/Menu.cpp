@@ -349,7 +349,6 @@ namespace Menu {
 		ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
 
 		ImGui::CaptureKeyboardFromApp(false);
-		ImGui::CaptureMouseFromApp(false);
 	}
 
 	void Init(IDirect3DDevice9* pDevice, LONG_PTR WndProc) {
