@@ -157,12 +157,12 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
         {
             if (field is CustomEditorFieldViewModel customEditor)
             {
-                customEditor.EditorRequested += OnCustomEditorRequested;
+                customEditor.EditorRequested += editor => OnCustomEditorRequested(editor, customEditor.Descriptor.SetupFolder);
             }
         }
     }
 
-    private async void OnCustomEditorRequested(string editorType)
+    private async void OnCustomEditorRequested(string editorType, string? setupFolder)
     {
         try
         {
@@ -178,7 +178,7 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
                     break;
 
                 case var exe when SetupApp.IsSetupApp(exe):
-                    await RunSetupAppAsync(exe);
+                    await RunSetupAppAsync(exe, setupFolder);
                     break;
             }
         }
@@ -190,13 +190,15 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
     }
 
     // A mod's own setup program, which reads and writes its settings itself; what it saved shows here once it exits.
-    private async Task RunSetupAppAsync(string editor)
+    // A plugin's is in the plugin's folder, an external mod's next to RSMods.exe.
+    private async Task RunSetupAppAsync(string editor, string? setupFolder)
     {
-        string? path = SetupApp.Resolve(editor, AppContext.BaseDirectory);
+        string? path = SetupApp.Resolve(editor, setupFolder ?? AppContext.BaseDirectory);
         if (path is null || !File.Exists(path))
         {
             string fileName = editor.Substring(SetupApp.EditorPrefix.Length);
-            await _dialogs.ShowErrorAsync($"{fileName} isn't next to RSMods.exe. Reinstall the mod that came with it.", "Open setup");
+            string place = setupFolder is null ? "next to RSMods.exe" : "in the plugin's folder";
+            await _dialogs.ShowErrorAsync($"{fileName} isn't {place}. Reinstall the mod that came with it.", "Open setup");
             return;
         }
 

@@ -1,7 +1,8 @@
 # Plugin C ABI — sketch against `ModContext` (2026-10-13)
 
-Not built, not scheduled. This sketches what step 3 of `plugin-distribution.md` would freeze, so the cost is
-visible ahead of time. The triggers in that doc still decide *when*.
+Built as `DLL/Plugin/include/` (2026-12), on the schedule in [`plugin-loader-plan.md`](plugin-loader-plan.md). This
+stays the reference for why the interfaces look the way they do; the headers are the reference for what they are.
+The conformance plugin below is not built yet.
 
 The shape is chosen for room to change later:
 

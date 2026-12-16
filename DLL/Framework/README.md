@@ -6,13 +6,14 @@ instead of `ModManager` doing it, and adding a mod is adding one `.cpp` rather t
 > **Status: mod-suite migrated.** Every built-in namespace mod now registers through the framework and its
 > logic has been removed from `ModManager` (MIDI — the last and hardest — ported the auto-tune / pedal-revert
 > cluster and retired the transitional `GameLoopState`). `ModManager` retains only host plumbing: startup/init,
-> per-tick game-state sync, and settings. The next layer — a versioned C plugin ABI over `IMod`/`ModContext`
-> for third-party mods — is deliberately *not* built yet.
+> per-tick game-state sync, and settings. A versioned C plugin ABI over `IMod`/`ModContext` lets a mod ship as
+> its own DLL; see "Plugins" below.
 
 ## Design boundaries (read first)
 
 - **Two layers, kept separate.** `IMod`/`ModContext` are an **internal C++ API** for built-in
-  mods. They are **not** the third-party plugin boundary and must not be used as an ABI. 
+  mods. They are **not** the third-party plugin boundary and must not be used as an ABI. That boundary
+  is the C interfaces in `DLL/Plugin/include/`, which `PluginHost` adapts onto `IMod`.
 - **Activation ownership lives in the framework, not in each mod.** A mod says *what* it wants
   (enabled? which resources?); the registry decides *whether* and *when* it runs. All mod hooks
   run on `MainThread`.
@@ -29,10 +30,10 @@ instead of `ModManager` doing it, and adding a mod is adding one `.cpp` rather t
 
 ## Host wiring (`dllmain.cpp`)
 
-- `MainThread` - `InstantiatePending()` → `ModManager::InitializeMods` → `ApplyStartupMods` →
+- `MainThread` - `InstantiatePending()` → `LoadPlugins()` → `ModManager::InitializeMods` → `ApplyStartupMods` →
   `DispatchInitialize()`, then each loop `DispatchCommands` on every wake and `Registry().Tick(phase)`
-  on the maintenance tick, and `Registry().Shutdown()` after the loop. `InstantiatePending` comes first
-  because `InitializeMods` loads settings from the schemas it registers.
+  on the maintenance tick, and `Registry().Shutdown()` after the loop. `InstantiatePending` and the plugins
+  come first because `InitializeMods` loads settings from the schemas they register.
 - `WndProc` `WM_CLOSE` - sets `GameClosing`, wakes `MainThread` and waits up to 10 s for `Registry().Shutdown()`
   to return before the game's own close runs, so every mod's `OnShutdown` finishes before the process exits.
 - `WndProc` `WM_COPYDATA` - `Keybindings::UpdateSettingsOnGUIChange` posts the settings mutation
@@ -58,7 +59,7 @@ That's the whole list. A mod doesn't edit `Settings.hpp`/`.cpp`, `ModManager`, `
 `D3DHooks` or the GUI.
 
 A mod kept in its own repo goes in `DLL/ExternalMods/<repo>/` instead and needs no project entries; see
-[`../ExternalMods/README.md`](../ExternalMods/README.md).
+[`../ExternalMods/README.md`](../ExternalMods/README.md). Or it ships as a plugin, its own DLL; see below.
 
 ### Worked example: a toggle, a hotkey and a HUD line
 
@@ -144,6 +145,72 @@ code-memory writer.
   an event, as `DeviceEvents` does for D3D.
 - **A green build does not prove execution.** Run the Win32 memory-protection tests and have the owner
   boot the game before treating a patch as hardware-verified.
+
+## Plugins
+
+A mod in its own repo can reach players two ways:
+
+- **Source** (`DLL/ExternalMods/`): it compiles into RSMods' own `xinput1_3.dll`. It gets the whole internal
+  API, draw interceptors and the configurator's built-in setting editors included, and a framework change
+  breaks its build rather than a player's game. But you ship a full copy of RSMods, and players get our releases only when you rebuild.
+- **Binary** (a plugin): it is a DLL of its own that the official RSMods loads. You and RSMods release
+  independently, and a player can run several plugins at once. It gets only the C interfaces: `rsmods.mods`,
+  `settings`, `commands`, `hud`, `audio` and an optional `imgui`.
+
+Pick the plugin unless it needs what only the source route has.
+
+### Writing one
+
+Include `DLL/Plugin/include/RSModsSdk.hpp`, which needs `DLL/Framework/SettingJson.hpp` beside it, so build
+against an RSMods checkout or a copy of both folders. A mod derives from `RSModsSdk::Mod`, which mirrors `IMod`
+and runs under the same rules, on `MainThread`. Declare settings with the framework's builders, and start every
+mod from the plugin's one export:
+
+```cpp
+RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
+	static DropPedalMod dropPedal;
+	return RSModsSdk::Start(host, { &dropPedal }) ? 1 : 0;
+}
+```
+
+- Build a 32-bit DLL with any compiler that emits Win32 `__cdecl` code. Only C types cross into RSMods: an
+  exception stops at the hook it came from and faults that mod.
+- `RSModsPluginMain` also runs outside the game, when the manifest is dumped, so it registers and touches no
+  game memory.
+- A plugin can't be unloaded; it stays until the game exits.
+- Prefix setting keys with the plugin's id. A key another mod already has gets that mod refused in the game,
+  and the configurator then leaves out all of the plugin's settings.
+- For a setup program of its own, give a setting `.WithEditor("exe:Setup.exe")` and ship `Setup.exe` in the
+  plugin's folder. Its pane shows a button that starts it, with the RSMods folder as the working directory, and
+  rereads `RSMods.ini` when it exits. Only a plain `.exe` name is allowed, and the verified mark covers the
+  plugin's DLL, not this program. The configurator's own named editors and `EditedBy` are for built-in mods.
+- An interface that gains fields later keeps its version; test a field with `RS_HAS(table, field)` before
+  calling it.
+
+### Shipping one
+
+A plugin lives in `RSMods\Plugins\<Id>\` beside `Rocksmith2014.exe`, as `<Id>.dll` with `<Id>.manifest.json`
+and any files of its own. The id is letters, digits, `-` and `_`, up to 64. Its DLLs resolve from that folder.
+
+After every build, write the manifest fragment the configurator reads the plugin's settings from, using the
+32-bit rundll32 and an RSMods `xinput1_3.dll` of the version you target:
+
+```
+%WINDIR%\SysWOW64\rundll32.exe <RSMods>\xinput1_3.dll,DumpPluginManifest <build>\DropPedal.dll
+```
+
+It writes `DropPedal.manifest.json` beside the DLL. RSMods logs a warning at load when a fragment is missing or
+no longer matches the DLL.
+
+The player switches a plugin on in the configurator's Plugins page (`[Plugins] <Id> = on` in `RSMods.ini`);
+copying it in isn't enough. The page marks a plugin verified when its SHA-256 is one the RSMods team has
+reviewed, and asks before switching on one that isn't. Upgrading RSMods keeps the `Plugins` folder.
+
+To appear in the configurator's updates list, put `Releases: owner/repo 1.2.3` in the DLL's version info as
+`PrivateBuild`, as `RSModsRelease.props` does for a source build, and tag each release with that version. The
+in-game notice covers only RSMods and RS_ASIO.
+
+Background: [`docs/plugin-loader-plan.md`](docs/plugin-loader-plan.md), [`docs/plugin-abi-sketch.md`](docs/plugin-abi-sketch.md).
 
 ## Lifecycle state machine
 

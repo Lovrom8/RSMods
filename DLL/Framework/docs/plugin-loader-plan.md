@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 4 and 6 done; 5, 7 and 8 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 4, 6 and 8 done; 5 and 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -19,8 +19,11 @@ Not in v1:
 - **Unloading or reloading a plugin.** A plugin loads once per game run, like in-tree mods (sketch, "Problems",
   #2).
 - **Draw interceptors (`Draw()`).** They hand out reverse-engineered game structs; they stay in-tree.
-- **Plugin settings with custom editors** (`editor`, `editedBy`). A plugin's own setup program is still possible,
-  as for external mods.
+- **The configurator's own editors** (a named `editor`, `editedBy`). A plugin's own setup program
+  (`editor: "exe:Setup.exe"`) is allowed, and the configurator starts it from the plugin's folder.
+- **Plugin views in the configurator** (a plugin assembly with its own view and view model). They would tie every
+  plugin to the configurator's Avalonia version, its settings types and its style keys, so each configurator
+  upgrade could break them. When a plugin needs more than the generated form, add field types to the manifest.
 - **Any sandbox.** A native plugin can do anything the game can (`plugin-distribution.md` #3). The answer is
   consent and a visible trust signal, not enforcement.
 
@@ -91,8 +94,8 @@ Where the headers differ from the sketch:
 - The `getInterface` tables are thin wrappers over the existing binders (`Commands()`, `Hud()`, `Audio()`,
   `Menu()`).
 - Settings: the adapter parses `settingsJson` into `SettingDefs` and registers them through
-  `ModRegistry::Register`, the path in-tree mods use. It rejects `editor` and `editedBy`, and warns when keys sit
-  outside the plugin's own `Plugin.<Id>` section.
+  `ModRegistry::Register`, the path in-tree mods use. It rejects `editedBy` and any `editor` but an `exe:`
+  setup program, and warns when keys sit outside the plugin's own `Plugin.<Id>` section.
 - Portable tests drive a fake plugin compiled into the test, without `LoadLibrary`: hook order, `RSErr` to
   `Faulted`, settings round trip, ownership in the HUD, command and audio registries.
 
@@ -154,14 +157,16 @@ Where it differs from the sketch:
 - `GUI.Core` tests cover the merge and the duplicate check.
 
 **Done (2026-12-16); the DLL side is not yet built with MSVC.**
-- **The dump:** `rundll32 RSMods.dll,DumpPluginManifest path\to\<Id>.dll`, with the 32-bit rundll32. It registers
+- **The dump:** `rundll32 xinput1_3.dll,DumpPluginManifest path\to\<Id>.dll`, with the 32-bit rundll32. It registers
   only the plugin's mods, so `<Id>.manifest.json` beside the DLL is in `mods.manifest.json`'s format and holds only
   the plugin's settings. It is exported by a linker pragma in `dllmain.cpp`, leaving `xinput1_3.def` alone.
 - **The stale check:** after a plugin loads, the loader compares the manifest entries it added with the fragment
   and warns when the fragment is missing or differs.
 - **The merge:** `PluginManifests` in `GUI.Core/Settings` reads the fragments of the plugins switched on under
   `[Plugins]`, in id order, after the core manifest. A fragment is left out whole when it is missing, unreadable,
-  names an editor, or repeats a key already taken. `ManifestService.PluginProblems` says why, for the Plugins
+  names an editor other than its own setup program, or repeats a key already taken. A setup program's setting
+  carries the plugin's folder (`SettingDescriptor.SetupFolder`), and Mod Settings starts the program from there,
+  with the RSMods folder as its working directory, as for an external mod's. `ManifestService.PluginProblems` says why, for the Plugins
   page in step 6.
 - **The game folder:** the configurator's `ManifestService` reads plugins from the folder it knows at startup. On a
   first run that folder isn't known yet, and no plugin is switched on.
@@ -227,6 +232,10 @@ Done with Cheesewizard, who maintains it.
 - `DLL/Framework/README.md` and `DLL/ExternalMods/README.md` describe the binary route next to the source route
   and say when to pick which.
 - The two design notes this plan builds on get their status updated.
+
+**Done (2026-12-16).** `DLL/Framework/README.md` has a "Plugins" section: when to pick a plugin over a source
+build, writing one with the SDK, the folder layout, the manifest dump, consent, verification and updates.
+`DLL/ExternalMods/README.md` points at it, and both design notes say what is built.
 
 ## Risks
 

@@ -18,7 +18,8 @@ public static class PluginManifests
 
     /// <summary>
     /// Reads the fragments of the plugins switched on under [Plugins] in RSMods.ini, in id order. A fragment that is
-    /// missing, unreadable, names an editor, or repeats a key already taken is left out and listed in Problems.
+    /// missing, unreadable, names an editor other than its own setup program, or repeats a key already taken is left
+    /// out and listed in Problems. A setup program (<c>exe:Setup.exe</c>) is started from the plugin's own folder.
     /// </summary>
     public static Result Load(string gameFolder, IEnumerable<SettingDescriptor> core)
     {
@@ -42,7 +43,8 @@ public static class PluginManifests
                 continue;
             }
 
-            settings.AddRange(fragment);
+            string pluginFolder = Path.Combine(pluginsFolder, id);
+            settings.AddRange(fragment.Select(d => d.Editor is null ? d : d with { SetupFolder = pluginFolder }));
             taken.UnionWith(fragment.Select(d => d.Key));
         }
 
@@ -72,9 +74,11 @@ public static class PluginManifests
         if (!complete)
             return $"{id}.manifest.json has a setting without a key or an ini location.";
 
-        var withEditor = fragment.FirstOrDefault(d => !string.IsNullOrEmpty(d.Editor) || !string.IsNullOrEmpty(d.EditedBy));
+        // The configurator's own editors are for its built-in mods; a plugin brings its own program instead.
+        var withEditor = fragment.FirstOrDefault(d => !string.IsNullOrEmpty(d.EditedBy)
+            || (!string.IsNullOrEmpty(d.Editor) && SetupApp.Resolve(d.Editor, ".") is null));
         if (withEditor != null)
-            return $"{id}'s setting {withEditor.Key} names an editor, which plugins can't.";
+            return $"{id}'s setting {withEditor.Key} names an editor other than its own setup program, which plugins can't.";
 
         var repeated = fragment.Select(d => d.Key)
             .GroupBy(key => key, StringComparer.OrdinalIgnoreCase)

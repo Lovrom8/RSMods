@@ -10,6 +10,10 @@
 >
 > **Update 2026-10-09:** #1 is built. The fork's author asked for it to bring DropPedal and the audio side of
 > their Audio Bridge in as mods instead of maintaining the fork; see `DLL/ExternalMods/README.md`.
+>
+> **Update 2026-12-16:** #2 and #3 are being built together, as the sequence below asks, with Drop Pedal as the
+> first plugin and before the second-author trigger is met: [`plugin-loader-plan.md`](plugin-loader-plan.md). The
+> loader, consent in the configurator and the verified badge are in; the conformance plugin is not yet.
 
 ## The one question is really three
 

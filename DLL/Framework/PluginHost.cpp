@@ -168,7 +168,8 @@ namespace Framework::PluginHost {
 				LOG_WARNING("[Plugins] " << id << ": ignoring the setting field '" << field << "', which this RSMods doesn't know" << std::endl);
 		}
 
-		// Only core ships the GUI controls an editor names, so a plugin can't declare one.
+		// Only core ships the GUI controls a named editor opens, so a plugin may name only its own setup program
+		// ("exe:Setup.exe"), which the configurator starts from the plugin's folder.
 		std::optional<SettingDef> ReadSetting(std::string_view id, const nlohmann::json& item) {
 			SettingDef setting;
 			try {
@@ -179,9 +180,11 @@ namespace Framework::PluginHost {
 				return std::nullopt;
 			}
 
-			const bool hasEditor = !setting.editor.empty() || !setting.editedBy.empty();
-			if (hasEditor) {
-				LOG_ERROR("[Plugins] " << id << ": setting " << setting.key << " names an editor, which plugins can't" << std::endl);
+			const bool setupProgram = setting.editor.starts_with("exe:");
+			const bool coreEditor = !setting.editor.empty() && !setupProgram;
+			if (coreEditor || !setting.editedBy.empty()) {
+				LOG_ERROR("[Plugins] " << id << ": setting " << setting.key
+					<< " names an editor other than its own setup program, which plugins can't" << std::endl);
 				return std::nullopt;
 			}
 

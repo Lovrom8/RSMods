@@ -131,13 +131,23 @@ namespace {
 		std::string_view Id() const override { return "PluginHostedMod"; }
 	};
 
-	// Only core ships the GUI controls an editor names.
+	// Only core ships the GUI controls a named editor opens.
 	class EditorMod final : public RSModsSdk::Mod {
 	public:
 		std::string_view Id() const override { return "EditorMod"; }
 
 		SettingDefs Settings() const override {
-			return { String("EditorModSetup", "Setup").Ini("Plugin.EditorMod", "Setup").WithEditor("exe:Setup.exe") };
+			return { String("EditorModColors", "Colors").Ini("Plugin.EditorMod", "Colors").WithEditor("HighwayColors") };
+		}
+	};
+
+	// A plugin's own setup program is allowed.
+	class SetupProgramMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "SetupProgramMod"; }
+
+		SettingDefs Settings() const override {
+			return { String("SetupProgramModSetup", "Setup").Ini("Plugin.SetupProgramMod", "Setup").WithEditor("exe:Setup.exe") };
 		}
 	};
 
@@ -151,10 +161,11 @@ namespace {
 		static PluginHostedMod hosted;
 		static DuplicateMod duplicate;
 		static EditorMod editor;
+		static SetupProgramMod setupProgram;
 		static FailingEnabledMod failingEnabled;
 
 		g_observed.host = host;
-		return RSModsSdk::Start(host, { &hosted, &duplicate, &editor, &failingEnabled }) ? 1 : 0;
+		return RSModsSdk::Start(host, { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled }) ? 1 : 0;
 	}
 
 	int32_t RSCALL RefusingPluginMain(const RSHost*) {
@@ -221,7 +232,8 @@ TEST_F(PluginHostIsolated, Loading) {
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
 		<< "the host version reaches the plugin";
-	EXPECT_FALSE(StatusListed("EditorMod")) << "a setting with an editor is refused";
+	EXPECT_FALSE(StatusListed("EditorMod")) << "a setting with a core editor is refused";
+	EXPECT_TRUE(SettingsSchema().Has("SetupProgramModSetup")) << "a setting with its own setup program is kept";
 	EXPECT_TRUE(SettingsSchema().Has("PluginHostedEnabled") && SettingsSchema().Has("PluginHostedKey"))
 		<< "its settings reach the schema";
 
@@ -264,7 +276,8 @@ TEST_F(PluginHostIsolated, Startup) {
 
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 2u) << "a duplicate Id is refused";
+	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 3u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_EQ(g_observed.bindFromInitialize, RSOk) << "a key binds from onInitialize";
 	EXPECT_EQ(g_observed.processorFromInitialize, RSOk) << "a processor is added from onInitialize";

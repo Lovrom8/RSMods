@@ -1,6 +1,11 @@
 # External mods
 
-Mods that live in their own repos. Clone or submodule each one into its own folder here:
+Mods that live in their own repos and compile into RSMods' own DLL. A mod can instead ship as a plugin, a DLL of
+its own that the official RSMods loads, so players don't need a custom build and you release on your own schedule.
+Prefer that unless the mod needs draw interceptors, one of the configurator's built-in editors or other
+internals the plugin interfaces don't offer; `../Framework/README.md`, "Plugins", compares the two.
+
+Clone or submodule each mod into its own folder here:
 
 ```
 DLL/ExternalMods/DropPedal/DropPedalMod.cpp
@@ -60,4 +65,4 @@ put the same version in the release tag (`v0.3.0`). The notice names the repo ("
 values into the DLL's version info ("PrivateBuild"), where the configurator reads them. Only one mod in a build may
 declare a release repo, and the build fails on a malformed repo or version.
 
-Background: `Framework/docs/plugin-distribution.md`.
+Background: `Framework/docs/plugin-distribution.md`, and for plugins `Framework/docs/plugin-loader-plan.md`.

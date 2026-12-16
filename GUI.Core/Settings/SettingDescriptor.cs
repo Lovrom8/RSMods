@@ -57,4 +57,9 @@ public sealed record SettingDescriptor(
     [property: JsonPropertyName("migratesFrom")] IniLocation? MigratesFrom = null,
     // An Int's named values in display order; the INI still stores the number, and the GUI shows a picker.
     [property: JsonPropertyName("valueLabels")] IReadOnlyList<SettingValueLabel>? ValueLabels = null
-);
+)
+{
+    /// <summary>Where an <c>exe:</c> editor's program is: the plugin's folder for a plugin's setting, else null for RSMods.exe's.</summary>
+    [JsonIgnore]
+    public string? SetupFolder { get; init; }
+}

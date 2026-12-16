@@ -112,8 +112,27 @@ public sealed class PluginManifestTests
         Assert.Single(manifest.PluginProblems);
     }
 
+    [Fact]
+    public void APluginsSetupProgramIsStartedFromItsFolder()
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "Pedal", Setting("PedalEnabled"), Setting("PedalSetup", """, "editor": "exe:PedalSetup.exe" """));
+        SwitchOn(game, "Pedal");
+
+        var manifest = new ManifestService(Core, game.Path);
+
+        Assert.Empty(manifest.PluginProblems);
+        SettingDescriptor setup = manifest.Find("PedalSetup")!;
+        string folder = Path.Combine(game.Path, "RSMods", "Plugins", "Pedal");
+        Assert.Equal(folder, setup.SetupFolder);
+        Assert.Equal(Path.Combine(folder, "PedalSetup.exe"), SetupApp.Resolve(setup.Editor!, setup.SetupFolder!));
+        Assert.Null(manifest.Find("PedalEnabled")!.SetupFolder);
+    }
+
     [Theory]
-    [InlineData(""", "editor": "exe:Setup.exe" """)]
+    [InlineData(""", "editor": "HighwayColors" """)]
+    [InlineData(""", "editor": "exe:..\\Setup.exe" """)]
+    [InlineData(""", "editor": "exe:Setup.bat" """)]
     [InlineData(""", "editedBy": "GuitarSpeak" """)]
     public void AFragmentNamingAnEditorIsLeftOut(string editor)
     {
