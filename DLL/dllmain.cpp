@@ -567,16 +567,32 @@ BOOL APIENTRY DllMain(HMODULE hModule, uint32_t dwReason, LPVOID) {
 	return TRUE;
 }
 
+// The path rundll32 passes after the function name. It may be quoted, and rundll32 can add a trailing space,
+// which would otherwise hide the closing quote.
+static std::string RundllPath(LPCSTR commandLine) {
+	std::string_view text = commandLine ? commandLine : "";
+	const size_t first = text.find_first_not_of(" \t");
+	if (first == std::string_view::npos)
+		return {};
+
+	text = text.substr(first, text.find_last_not_of(" \t") - first + 1);
+	const bool quoted = text.size() >= 2 && text.front() == '"' && text.back() == '"';
+	if (quoted)
+		text = text.substr(1, text.size() - 2);
+
+	return std::string(text);
+}
+
 /// <summary>
 /// Rundll32-compatible entrypoint to dump the aggregate mod schema manifest to a JSON file.
 /// Usage: rundll32 RSMods.dll,DumpManifest [path\to\mods.manifest.json]
 /// </summary>
 extern "C" __declspec(dllexport) void CALLBACK DumpManifest(HWND, HINSTANCE, LPSTR lpszCmdLine, int) {
 	Framework::Registry().InstantiatePending();
-	std::string outputPath = (lpszCmdLine && *lpszCmdLine) ? lpszCmdLine : "mods.manifest.json";
-	if (outputPath.size() >= 2 && outputPath.front() == '"' && outputPath.back() == '"') {
-		outputPath = outputPath.substr(1, outputPath.size() - 2);
-	}
+	std::string outputPath = RundllPath(lpszCmdLine);
+	if (outputPath.empty())
+		outputPath = "mods.manifest.json";
+
 	std::ofstream out(outputPath);
 	if (out.is_open()) {
 		out << Framework::SettingsSchema().DumpManifestJson() << std::endl;
@@ -586,14 +602,12 @@ extern "C" __declspec(dllexport) void CALLBACK DumpManifest(HWND, HINSTANCE, LPS
 /// <summary>
 /// Rundll32-compatible entrypoint for plugin authors: writes a plugin's settings beside it as &lt;Id&gt;.manifest.json,
 /// which the configurator reads. Only the plugin's mods register, so the file holds only its settings.
-/// Usage, with the 32-bit rundll32 in SysWOW64: rundll32 RSMods.dll,DumpPluginManifest path\to\&lt;Id&gt;.dll
+/// Usage, with the 32-bit rundll32 in SysWOW64: rundll32 xinput1_3.dll,DumpPluginManifest path\to\&lt;Id&gt;.dll
 /// </summary>
 // Exported undecorated for rundll32 here rather than in xinput1_3.def, which the game's own exports depend on.
 #pragma comment(linker, "/EXPORT:DumpPluginManifest=_DumpPluginManifest@16")
 extern "C" void CALLBACK DumpPluginManifest(HWND, HINSTANCE, LPSTR lpszCmdLine, int) {
-	std::string pluginPath = lpszCmdLine ? lpszCmdLine : "";
-	if (pluginPath.size() >= 2 && pluginPath.front() == '"' && pluginPath.back() == '"')
-		pluginPath = pluginPath.substr(1, pluginPath.size() - 2);
+	const std::string pluginPath = RundllPath(lpszCmdLine);
 	if (pluginPath.empty())
 		return;
 
