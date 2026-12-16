@@ -32,57 +32,33 @@ namespace {
 		int songEntered = 0;
 		int presses = 0;
 		int prepared = 0;
-		RSResult bindFromInitialize = RSErr;
-		RSResult bindFromTick = RSOk;
-		RSResult processorFromInitialize = RSErr;
+		bool bindFromInitialize = false;
+		bool bindFromTick = true;
+		bool processorFromInitialize = false;
 		bool failNextTick = false;
 		const RSHost* host = nullptr;
 	} g_observed;
 
-	RSResult RSCALL CountPress(void*, RSCtx, const RSKeyEvent*) {
-		++g_observed.presses;
-		return RSOk;
-	}
-
-	RSKeyBinding KeyBinding() {
-		RSKeyBinding binding{};
-		binding.structSize = sizeof(binding);
-		binding.keySetting = RS_STR("PluginHostedKey");
-		binding.action = &CountPress;
-		return binding;
-	}
-
 	// Halves every sample, with no delay.
-	RSResult RSCALL PrepareProcessor(void*, uint32_t, const RSCaptureFormat*) {
-		++g_observed.prepared;
-		return RSOk;
-	}
+	class Halver final : public RSModsSdk::InputProcessor {
+	public:
+		void Prepare(std::uint32_t, const RSCaptureFormat&) override { ++g_observed.prepared; }
 
-	int32_t RSCALL ProcessHalf(void*, uint32_t, float* const* channels, uint32_t channelCount, uint32_t frames, int32_t active) {
-		if (!active)
-			return 0;
+		bool Process(std::uint32_t, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
+			bool active) noexcept override {
+			if (!active)
+				return false;
 
-		for (uint32_t channel = 0; channel < channelCount; ++channel) {
-			for (uint32_t frame = 0; frame < frames; ++frame)
-				channels[channel][frame] *= 0.5f;
+			for (std::uint32_t channel = 0; channel < channelCount; ++channel) {
+				for (std::uint32_t frame = 0; frame < frames; ++frame)
+					channels[channel][frame] *= 0.5f;
+			}
+			return true;
 		}
-		return 1;
-	}
+	} g_halver;
 
-	uint32_t RSCALL NoLatency(void*, uint32_t) {
-		return 0;
-	}
-
-	const RSInputProcessor kHalver{ sizeof(RSInputProcessor), &PrepareProcessor, &ProcessHalf, &NoLatency };
-
-	RSHudText HudLine(RSHudAnchor anchor) {
-		RSHudText text{};
-		text.structSize = sizeof(text);
-		text.anchor = anchor;
-		text.visible = 1;
-		text.text = RS_STR("plugin hosted");
-		text.colorArgb = 0xFFFFFFFF;
-		return text;
+	void CountPress(Context&) {
+		++g_observed.presses;
 	}
 
 	class PluginHostedMod final : public RSModsSdk::Mod {
@@ -100,9 +76,8 @@ namespace {
 
 		void OnInitialize(Context& ctx) override {
 			++g_observed.initialized;
-			const RSKeyBinding binding = KeyBinding();
-			g_observed.bindFromInitialize = ctx.Host().commands->bindSetting(ctx.Raw(), &binding);
-			g_observed.processorFromInitialize = ctx.Host().audio->addProcessor(ctx.Raw(), &kHalver, nullptr, 0);
+			g_observed.bindFromInitialize = ctx.BindKey("PluginHostedKey", &CountPress);
+			g_observed.processorFromInitialize = ctx.AddProcessor(g_halver);
 		}
 
 		void OnEnabled(Context&) override { ++g_observed.enabled; }
@@ -114,14 +89,9 @@ namespace {
 				throw std::runtime_error("tick failed");
 
 			++g_observed.ticks;
-			const RSHudText line = HudLine(RSHudTopLeft);
-			ctx.Host().hud->set(ctx.Raw(), RS_STR("line"), &line);
-
-			const RSHudText unknownAnchor = HudLine(static_cast<RSHudAnchor>(99));
-			ctx.Host().hud->set(ctx.Raw(), RS_STR("bad"), &unknownAnchor);
-
-			const RSKeyBinding binding = KeyBinding();
-			g_observed.bindFromTick = ctx.Host().commands->bindSetting(ctx.Raw(), &binding);
+			ctx.SetHud("line", { .anchor = RSHudTopLeft, .text = "plugin hosted" });
+			ctx.SetHud("bad", { .anchor = static_cast<RSHudAnchor>(99), .text = "plugin hosted" });
+			g_observed.bindFromTick = ctx.BindKey("PluginHostedKey", &CountPress);
 		}
 	};
 
@@ -279,8 +249,8 @@ TEST_F(PluginHostIsolated, Startup) {
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
 	EXPECT_EQ(Registry().StatusSnapshot().size(), 3u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
-	EXPECT_EQ(g_observed.bindFromInitialize, RSOk) << "a key binds from onInitialize";
-	EXPECT_EQ(g_observed.processorFromInitialize, RSOk) << "a processor is added from onInitialize";
+	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
+	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
 }
 
 // 4. Menu: enabled by its own setting, ticking, on the HUD, and its key fires.
@@ -297,7 +267,7 @@ TEST_F(PluginHostIsolated, Menu) {
 		<< "its HUD line shows";
 	EXPECT_EQ(HudElementNamed(hud, "bad"), nullptr) << "an unknown anchor is refused";
 	EXPECT_EQ(g_observed.presses, 1) << "its key fires";
-	EXPECT_EQ(g_observed.bindFromTick, RSErr) << "a key can't bind outside onInitialize";
+	EXPECT_FALSE(g_observed.bindFromTick) << "a key can't bind outside onInitialize";
 }
 
 // 5. Audio: once the tap prepares, the plugin's processor edits the input.

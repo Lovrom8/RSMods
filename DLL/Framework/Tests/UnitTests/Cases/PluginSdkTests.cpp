@@ -1,8 +1,11 @@
 // The C++ SDK against a fake host: what it registers, the settings JSON it writes and how it stops a mod's
 // exceptions at the ABI boundary. The steps share one fake host and the mods registered in the first, so they run
 // in order: run the whole suite, not one step.
+//
+// This file includes RSModsSdkMain.hpp and defines RSModsSdk::PluginMods, so it owns those symbols and the
+// RSModsPluginMain export: no other case may include RSModsSdkMain.hpp.
 
-#include "Plugin/include/RSModsSdk.hpp"
+#include "Plugin/include/RSModsSdkMain.hpp"
 #include "Plugin/Tests/AbiLayout.h"
 #include "Framework/IMod.hpp"
 #include "Framework/SettingsSchema.hpp"
@@ -39,6 +42,13 @@ namespace {
 		std::string stringValue = std::string(200, 'x');
 		std::vector<RegisteredMod> registered;
 		std::vector<std::string> log;
+		RSKeyBinding lastBinding{};
+		std::string lastBindingSetting;
+		RSHudText lastHud{};
+		std::string lastHudId;
+		std::string lastHudText;
+		const RSInputProcessor* processorTable = nullptr;
+		void* processor = nullptr;
 	};
 
 	FakeHost g_host;
@@ -82,23 +92,50 @@ namespace {
 		return static_cast<uint32_t>(value.size());
 	}
 
-	void RSCALL SetHud(RSCtx, RSStr, const RSHudText*) {
+	void RSCALL SetHud(RSCtx, RSStr id, const RSHudText* text) {
+		g_host.lastHud = *text;
+		g_host.lastHudId = std::string(View(id));
+		g_host.lastHudText = std::string(View(text->text));
+	}
+
+	RSResult RSCALL BindSetting(RSCtx, const RSKeyBinding* binding) {
+		g_host.lastBinding = *binding;
+		g_host.lastBindingSetting = std::string(View(binding->keySetting));
+		return RSOk;
+	}
+
+	RSResult RSCALL AddProcessor(RSCtx, const RSInputProcessor* table, void* self, int32_t) {
+		g_host.processorTable = table;
+		g_host.processor = self;
+		return RSOk;
+	}
+
+	int32_t RSCALL TapLive(int32_t) {
+		return 0;
 	}
 
 	const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick };
 	const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString };
 	RSHudV1 g_hud{ { sizeof(RSHudV1), RS_HUD_VERSION }, &SetHud };
+	const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, nullptr };
+	const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive };
 
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
 		const bool wantsMods = interfaceName == RS_MODS_INTERFACE && version == RS_MODS_VERSION;
 		const bool wantsSettings = interfaceName == RS_SETTINGS_INTERFACE && version == RS_SETTINGS_VERSION;
 		const bool wantsHud = interfaceName == RS_HUD_INTERFACE && version == RS_HUD_VERSION;
+		const bool wantsCommands = interfaceName == RS_COMMANDS_INTERFACE && version == RS_COMMANDS_VERSION;
+		const bool wantsAudio = interfaceName == RS_AUDIO_INTERFACE && version == RS_AUDIO_VERSION;
 
 		if (wantsMods && g_host.offerMods)
 			return &kMods.hdr;
 		if (wantsSettings)
 			return &kSettings.hdr;
+		if (wantsCommands)
+			return &kCommands.hdr;
+		if (wantsAudio)
+			return &kAudio.hdr;
 		if (wantsHud) {
 			g_hud.hdr.structSize = g_host.hudStructSize;
 			return &g_hud.hdr;
@@ -231,9 +268,25 @@ namespace {
 		return true;
 	}
 
+	class MainMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "MainMod"; }
+	};
+
+	bool g_pluginModsThrows = false;
+
 	PluginTestMod g_testMod;
 	ThrowingSettingsMod g_throwingMod;
 	RefusedMod g_refusedMod;
+}
+
+// What RSModsSdkMain.hpp's export registers.
+std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
+	if (g_pluginModsThrows)
+		throw std::runtime_error("constructor failed");
+
+	static MainMod mod;
+	return { &mod };
 }
 
 // 1. Start registers every mod and keeps going past one that throws or is refused.
@@ -301,23 +354,84 @@ TEST(PluginSdk, HookExceptionsStopAtTheBoundary) {
 	EXPECT_EQ(mod.desc.isEnabled(mod.self, FakeContext()), -1) << "IsEnabled that throws reports a failure";
 }
 
-// 5. RS_HAS reads the minor version from the host's table.
+// 5. The key, HUD and audio wrappers hand the host plain C, and an exception stops at the boundary.
+TEST(PluginSdk, WrappersHandTheHostPlainC) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+
+	const bool bound = ctx.BindKey("TestKey", [](RSModsSdk::Context&) { throw std::runtime_error("key boom"); },
+		{ .edge = RSEdgeUp, .availability = RSAvailInitialized });
+	const RSKeyBinding& binding = g_host.lastBinding;
+	EXPECT_TRUE(bound && g_host.lastBindingSetting == "TestKey") << "a key binds through its setting";
+	EXPECT_TRUE(binding.edge == RSEdgeUp && binding.availability == RSAvailInitialized) << "with its options";
+	const RSKeyEvent event{ sizeof(RSKeyEvent), 0x78, RSEdgeUp, 0, 0, 0, 0 };
+	EXPECT_EQ(binding.action(binding.user, FakeContext(), &event), RSErr) << "a key action that throws is RSErr";
+	EXPECT_TRUE(LogContains("A key action threw: key boom")) << "and is logged";
+
+	ctx.SetHud("line", { .anchor = RSHudTopRight, .text = "hello", .order = 2, .visible = false, .colorArgb = 0xFF00FF00 });
+	const RSHudText& hud = g_host.lastHud;
+	const bool fields = hud.structSize == sizeof(RSHudText) && hud.anchor == RSHudTopRight && hud.order == 2
+		&& hud.visible == 0 && hud.colorArgb == 0xFF00FF00;
+	EXPECT_TRUE(fields && g_host.lastHudId == "line" && g_host.lastHudText == "hello")
+		<< "a HUD line reaches the host field by field";
+
+	struct Doubler final : RSModsSdk::InputProcessor {
+		bool failPrepare = false;
+
+		void Prepare(std::uint32_t, const RSCaptureFormat&) override {
+			if (failPrepare)
+				throw std::runtime_error("no format");
+		}
+
+		bool Process(std::uint32_t, float* const* channels, std::uint32_t, std::uint32_t frames, bool active) noexcept override {
+			for (std::uint32_t frame = 0; active && frame < frames; ++frame)
+				channels[0][frame] *= 2.0f;
+			return active;
+		}
+
+		std::uint32_t LatencyFrames(std::uint32_t) const noexcept override { return 3; }
+	} doubler;
+
+	ASSERT_TRUE(ctx.AddProcessor(doubler) && g_host.processor == &doubler) << "a processor is added";
+	const RSInputProcessor& table = *g_host.processorTable;
+	const RSCaptureFormat format{ sizeof(RSCaptureFormat), 48000, 1, 4 };
+	float samples[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float* channels[] = { samples };
+	EXPECT_EQ(table.prepare(g_host.processor, 0, &format), RSOk) << "its Prepare runs";
+	EXPECT_TRUE(table.process(g_host.processor, 0, channels, 1, 4, 1) == 1 && samples[3] == 2.0f)
+		<< "its Process edits the input";
+	EXPECT_EQ(table.latencyFrames(g_host.processor, 0), 3u) << "its latency is read";
+	doubler.failPrepare = true;
+	EXPECT_EQ(table.prepare(g_host.processor, 0, &format), RSErr) << "a Prepare that throws is RSErr";
+}
+
+// 6. Has reads the minor version from the host's table.
 TEST(PluginSdk, HasReadsTheMinorVersion) {
 	const RSHudV1* fullHud = reinterpret_cast<const RSHudV1*>(GetInterface(RS_STR(RS_HUD_INTERFACE), RS_HUD_VERSION));
-	EXPECT_TRUE(RS_HAS(fullHud, set)) << "a field the host has";
+	EXPECT_TRUE(RSModsSdk::Has(fullHud, &RSHudV1::set)) << "a field the host has";
 
 	g_host.hudStructSize = sizeof(RSInterfaceHeader);
 	const RSHudV1* olderHud = reinterpret_cast<const RSHudV1*>(GetInterface(RS_STR(RS_HUD_INTERFACE), RS_HUD_VERSION));
-	EXPECT_FALSE(RS_HAS(olderHud, set)) << "a field an older host lacks";
+	EXPECT_FALSE(RSModsSdk::Has(olderHud, &RSHudV1::set)) << "a field an older host lacks";
 	g_host.hudStructSize = sizeof(RSHudV1);
 
 	const RSHudV1* noHud = nullptr;
-	EXPECT_FALSE(RS_HAS(noHud, set)) << "no table at all";
+	EXPECT_FALSE(RSModsSdk::Has(noHud, &RSHudV1::set)) << "no table at all";
 }
 
-// 6. Without rsmods.mods the plugin can't load.
+// 7. Without rsmods.mods the plugin can't load.
 TEST(PluginSdk, StartFailsWithoutMods) {
 	g_host.offerMods = false;
 	EXPECT_FALSE(RSModsSdk::Start(&kHost, { &g_testMod })) << "Start fails without rsmods.mods";
 	g_host.offerMods = true;
+}
+
+// 8. RSModsSdkMain.hpp's export registers what PluginMods lists, and refuses to load when it throws.
+TEST(PluginSdk, ExportRegistersPluginMods) {
+	EXPECT_EQ(RSModsPluginMain(&kHost), 1) << "the export accepts the host";
+	EXPECT_TRUE(!g_host.registered.empty() && g_host.registered.back().id == "MainMod") << "and registers PluginMods";
+
+	g_pluginModsThrows = true;
+	EXPECT_EQ(RSModsPluginMain(&kHost), 0) << "PluginMods that throws refuses the host";
+	g_pluginModsThrows = false;
 }

@@ -163,20 +163,23 @@ Pick the plugin unless it needs what only the source route has.
 
 Include `DLL/Plugin/include/RSModsSdk.hpp`, which needs `DLL/Framework/SettingJson.hpp` beside it, so build
 against an RSMods checkout or a copy of both folders. A mod derives from `RSModsSdk::Mod`, which mirrors `IMod`
-and runs under the same rules, on `MainThread`. Declare settings with the framework's builders, and start every
-mod from the plugin's one export:
+and runs under the same rules, on `MainThread`. Declare settings with the framework's builders, and list every
+mod in `RSModsSdk::PluginMods`. `RSModsSdkMain.hpp` writes the plugin's one export around it; include it in exactly
+one source file:
 
 ```cpp
-RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
+#include "RSModsSdkMain.hpp"
+
+std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 	static DropPedalMod dropPedal;
-	return RSModsSdk::Start(host, { &dropPedal }) ? 1 : 0;
+	return { &dropPedal };
 }
 ```
 
 - Build a 32-bit DLL with any compiler that emits Win32 `__cdecl` code. Only C types cross into RSMods: an
   exception stops at the hook it came from and faults that mod.
-- `RSModsPluginMain` also runs outside the game, when the manifest is dumped, so it registers and touches no
-  game memory.
+- `PluginMods` also runs outside the game, when the manifest is dumped, so it and the mods' constructors touch
+  no game memory.
 - A plugin can't be unloaded; it stays until the game exits.
 - Prefix setting keys with the plugin's id. A key another mod already has gets that mod refused in the game,
   and the configurator then leaves out all of the plugin's settings.
@@ -184,8 +187,12 @@ RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
   plugin's folder. Its pane shows a button that starts it, with the RSMods folder as the working directory, and
   rereads `RSMods.ini` when it exits. Only a plain `.exe` name is allowed, and the verified mark covers the
   plugin's DLL, not this program. The configurator's own named editors and `EditedBy` are for built-in mods.
-- An interface that gains fields later keeps its version; test a field with `RS_HAS(table, field)` before
-  calling it.
+- The SDK wraps the host's interfaces on `Context`, so C++ code needs none of the C headers' macros or
+  callbacks: `ctx.BindKey("DropPedalKey", [this](Context&) { ... })`, `ctx.SetHud("id", { .text = ... })` and
+  `ctx.AddProcessor(processor)` with a class derived from `RSModsSdk::InputProcessor`. Only `rsmods.imgui` is
+  reached through `ctx.Raw()`.
+- An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
+  test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.
 
 ### Shipping one
 

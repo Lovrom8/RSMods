@@ -1,23 +1,25 @@
 #pragma once
 
 // The C++ SDK for RSMods plugins, header-only. A plugin's mods derive from RSModsSdk::Mod, declare their settings
-// with the framework's own builders, and start from the plugin's one export:
+// with the framework's own builders, and are listed in RSModsSdk::PluginMods, which RSModsSdkMain.hpp declares:
 //
-//     RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
+//     #include "RSModsSdkMain.hpp"
+//
+//     std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 //         static DropPedalMod dropPedal;
-//         return RSModsSdk::Start(host, { &dropPedal }) ? 1 : 0;
+//         return { &dropPedal };
 //     }
 //
 // Only C types cross into the host. An exception stops at the hook it was thrown from and becomes RSErr, which
 // faults that mod, as a throw does for an in-tree mod.
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <exception>
-#include <initializer_list>
+#include <functional>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <vector>
 
 #include "RSModsPlugin.h"
@@ -29,9 +31,6 @@
 #include "RSModsImGui.h"
 #include "../../Framework/SettingJson.hpp"
 
-// True when the host's interface table has `field`, i.e. the host was built with a header at least as new.
-#define RS_HAS(table, field) RS_HAS_FIELD(std::remove_cvref_t<decltype(*(table))>, table, field)
-
 namespace RSModsSdk {
 	using Framework::SettingDef;
 	using Framework::SettingDefs;
@@ -39,6 +38,15 @@ namespace RSModsSdk {
 	// Borrowed for one call, like every string the host receives.
 	inline RSStr Str(std::string_view text) {
 		return RSStr{ text.data(), static_cast<std::uint32_t>(text.size()) };
+	}
+
+	// Whether `table` has `field`, e.g. Has(hud, &RSHudV1::set): a host built with older headers has a shorter table.
+	template <typename Table, typename Field>
+	bool Has(const Table* table, Field Table::* field) {
+		static const Table probe{};
+		const auto* start = reinterpret_cast<const char*>(&probe);
+		const auto offset = static_cast<std::size_t>(reinterpret_cast<const char*>(&(probe.*field)) - start);
+		return table != nullptr && table->hdr.structSize >= offset + sizeof(Field);
 	}
 
 	// The host's interfaces. One the host doesn't offer is null.
@@ -49,6 +57,44 @@ namespace RSModsSdk {
 		const RSHudV1* hud = nullptr;
 		const RSAudioV1* audio = nullptr;
 		const RSImGuiV1* imgui = nullptr;
+	};
+
+	// When a key binding fires. The defaults: on key down, while the mod is Active.
+	struct KeyOptions {
+		RSKeyEdge edge = RSEdgeDown;
+		RSAvailability availability = RSAvailActive;
+	};
+
+	// One line of on-screen text.
+	struct HudText {
+		RSHudAnchor anchor = RSHudTopLeft;
+		std::string_view text;
+		// Lower sits nearer the anchor's edge.
+		int order = 0;
+		bool visible = true;
+		std::uint32_t colorArgb = 0xFFFFFFFF;
+		// 0 is the shared default font.
+		int fontHeight = 0;
+	};
+
+	// Edits the guitar input before the game's pitch detection sees it. Each capture input has its own format and
+	// audio thread, so a processor keeps its state per input.
+	class InputProcessor {
+	public:
+		virtual ~InputProcessor() = default;
+
+		// Off the audio thread, before the input's first Process and again when its format changes. Allocate here;
+		// throw to leave the processor out for this input.
+		virtual void Prepare(std::uint32_t /*input*/, const RSCaptureFormat& /*format*/) {}
+
+		// Audio thread: must not allocate, lock, log or throw. Planar float in [-1, 1], edited in place. While the
+		// mod isn't Active, `active` is false: pass the audio through with the same delay. Returns whether any
+		// sample changed.
+		virtual bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
+			std::uint32_t frames, bool active) noexcept = 0;
+
+		// Constant for an input, active or not: the game calibrates its input latency once per stream.
+		virtual std::uint32_t LatencyFrames(std::uint32_t /*input*/) const noexcept { return 0; }
 	};
 
 	// What a hook gets. Valid only during the hook: the host's context dies when it returns.
@@ -92,7 +138,17 @@ namespace RSModsSdk {
 			host_.mods->log(mod_, Str(message));
 		}
 
-		// For the interfaces the SDK doesn't wrap: pass Raw() as their RSCtx.
+		// From OnInitialize only. Runs `action` on MainThread when the key named by the Key setting `keySetting` is
+		// pressed. An exception from it faults the mod. False when the host refuses the binding.
+		bool BindKey(std::string_view keySetting, std::function<void(Context&)> action, KeyOptions options = {}) const;
+
+		// MainThread. Shows or updates the line `id`; it is cleared when the mod stops being Active.
+		void SetHud(std::string_view id, const HudText& text) const;
+
+		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it.
+		bool AddProcessor(InputProcessor& processor, int order = 0) const;
+
+		// For rsmods.imgui, which the SDK doesn't wrap: pass Raw() as its RSCtx.
 		[[nodiscard]] RSCtx Raw() const { return ctx_; }
 		[[nodiscard]] const Interfaces& Host() const { return host_; }
 
@@ -238,6 +294,57 @@ namespace RSModsSdk {
 			return desc;
 		}
 
+		// A key binding's action. The host keeps the pointer for the game's lifetime, so these are never freed.
+		struct KeyAction {
+			std::function<void(Context&)> action;
+			const Interfaces* host;
+			RSMod mod;
+		};
+
+		inline std::deque<KeyAction>& KeyActions() {
+			static auto& actions = *new std::deque<KeyAction>();
+			return actions;
+		}
+
+		inline RSResult RSCALL CallKeyAction(void* user, RSCtx ctx, const RSKeyEvent*) {
+			const KeyAction& entry = *static_cast<KeyAction*>(user);
+			Context context(ctx, *entry.host, entry.mod);
+
+			try {
+				entry.action(context);
+				return RSOk;
+			}
+			catch (const std::exception& e) {
+				LogException(*entry.host, entry.mod, "A key action", e.what());
+				return RSErr;
+			}
+			catch (...) {
+				LogException(*entry.host, entry.mod, "A key action", "an unknown exception");
+				return RSErr;
+			}
+		}
+
+		inline RSResult RSCALL PrepareProcessor(void* self, uint32_t input, const RSCaptureFormat* format) {
+			try {
+				static_cast<InputProcessor*>(self)->Prepare(input, *format);
+				return RSOk;
+			}
+			catch (...) {
+				return RSErr;
+			}
+		}
+
+		inline int32_t RSCALL Process(void* self, uint32_t input, float* const* channels, uint32_t channelCount,
+			uint32_t frames, int32_t active) {
+			return static_cast<InputProcessor*>(self)->Process(input, channels, channelCount, frames, active != 0) ? 1 : 0;
+		}
+
+		inline uint32_t RSCALL LatencyFrames(void* self, uint32_t input) {
+			return static_cast<const InputProcessor*>(self)->LatencyFrames(input);
+		}
+
+		inline constexpr RSInputProcessor kProcessorTable{ sizeof(RSInputProcessor), &PrepareProcessor, &Process, &LatencyFrames };
+
 		// The host copies the description, so the strings only need to live through registerMod.
 		inline RSMod Register(const Interfaces& host, Mod& mod) {
 			Registration& registration = Registrations().emplace_back(Registration{ &mod, &host, nullptr });
@@ -254,10 +361,47 @@ namespace RSModsSdk {
 		}
 	}
 
+	inline bool Context::BindKey(std::string_view keySetting, std::function<void(Context&)> action, KeyOptions options) const {
+		if (!host_.commands)
+			return false;
+
+		Detail::KeyAction& entry = Detail::KeyActions().emplace_back(Detail::KeyAction{ std::move(action), &host_, mod_ });
+		RSKeyBinding binding{};
+		binding.structSize = sizeof(binding);
+		binding.keySetting = Str(keySetting);
+		binding.edge = options.edge;
+		binding.availability = options.availability;
+		binding.action = &Detail::CallKeyAction;
+		binding.user = &entry;
+		return host_.commands->bindSetting(ctx_, &binding) == RSOk;
+	}
+
+	inline void Context::SetHud(std::string_view id, const HudText& text) const {
+		if (!host_.hud)
+			return;
+
+		RSHudText snapshot{};
+		snapshot.structSize = sizeof(snapshot);
+		snapshot.anchor = text.anchor;
+		snapshot.order = text.order;
+		snapshot.visible = text.visible ? 1 : 0;
+		snapshot.text = Str(text.text);
+		snapshot.colorArgb = text.colorArgb;
+		snapshot.fontHeight = text.fontHeight;
+		host_.hud->set(ctx_, Str(id), &snapshot);
+	}
+
+	inline bool Context::AddProcessor(InputProcessor& processor, int order) const {
+		if (!host_.audio)
+			return false;
+
+		return host_.audio->addProcessor(ctx_, &Detail::kProcessorTable, &processor, order) == RSOk;
+	}
+
 	// Fetches the host's interfaces and registers `mods`, which must live as long as the game. A mod the host refuses
 	// is logged and the others still load. False only when the host doesn't offer rsmods.mods v1, in which case
 	// RSModsPluginMain should return 0.
-	inline bool Start(const RSHost* host, std::initializer_list<Mod*> mods) {
+	inline bool Start(const RSHost* host, const std::vector<Mod*>& mods) {
 		static Interfaces interfaces;
 		interfaces = Detail::FetchInterfaces(*host);
 		if (!interfaces.mods)

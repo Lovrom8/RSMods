@@ -67,7 +67,7 @@ Each step lands on its own and changes nothing for players until step 6.
   - an `IMod`-like base class;
   - the same setting builders as in-tree mods, serialized to JSON with the code `DumpManifestJson` uses (moved into
     a portable header);
-  - `RS_HAS` for fields added in a later minor version;
+  - `RSModsSdk::Has` for fields added in a later minor version;
   - `catch (...)` at every hook boundary, mapped to `RSErr`.
 - Tests in the portable set (`BuildAndRun.sh`): the headers compile as C and C++, and `static_assert`s pin every
   struct's size and field offsets for Win32.
@@ -82,7 +82,7 @@ Each step lands on its own and changes nothing for players until step 6.
 
 Where the headers differ from the sketch:
 - `RSHudBottomRight`, added to the framework since.
-- `RS_HAS_FIELD(Type, table, field)` for C. C can't name a type from an expression, so only C++ gets `RS_HAS`.
+- `RS_HAS_FIELD(Type, table, field)` for C. C can't name a type from an expression, so only C++ gets `RSModsSdk::Has`, a function rather than a macro.
 - `log` takes a NULL mod for messages about the plugin as a whole.
 - No prototype for `RSModsPluginMain`: MSVC rejects a `dllexport` definition after a plain declaration. The header
   gives `RS_PLUGIN_EXPORT`, `RS_PLUGIN_MAIN_NAME` and the `RSPluginMainFn` type instead.

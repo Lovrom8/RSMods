@@ -286,7 +286,7 @@ int32_t RSCALL RSModsPluginMain(const RSHost* host) {
 }
 ```
 
-The C++ SDK wraps that check as `RS_HAS(hud, newField)`.
+The C++ SDK wraps that check as `RSModsSdk::Has(hud, &RSHudV1::newField)`.
 
 ## Settings schema as JSON
 
@@ -326,7 +326,7 @@ A framework test loads it through the real loader, drives fake game phases, and 
 - HUD, command and audio calls reach their registries with the right owner.
 
 A second binary, built against a header with an invented `rsmods.hud` v2 and an extra `RSModsV1` field, checks
-the other direction: the host returns NULL for the unknown major, and the plugin's `RS_HAS` check skips the
+the other direction: the host returns NULL for the unknown major, and the plugin's `RS_HAS_FIELD` check skips the
 missing field. Retiring an interface major means deleting its checks here, which makes the retirement a
 visible, reviewed change.
 
