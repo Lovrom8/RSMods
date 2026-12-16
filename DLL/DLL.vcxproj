@@ -184,6 +184,9 @@
     <ClCompile Include="Framework\AudioInput.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\DetectionReference.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\SettingsSchema.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -460,6 +463,8 @@
     <ClCompile Include="QualityOfLife.cpp" />
     <ClCompile Include="SongTimer.cpp" />
     <ClCompile Include="SongTuning.cpp" />
+    <ClCompile Include="ReferenceBuilderHook.cpp" />
+    <ClCompile Include="ReferenceBuilderStub.cpp" />
     <ClCompile Include="Tests.cpp" />
     <ClCompile Include="VersioningStruct.cpp" />
     <ClCompile Include="Wwise\Exports.cpp">
@@ -724,6 +729,7 @@
     <ClInclude Include="Framework\UpdateNotice.hpp" />
     <ClInclude Include="Framework\ShaderScan.hpp" />
     <ClInclude Include="Framework\PluginHost.hpp" />
+    <ClInclude Include="Framework\DetectionReference.hpp" />
     <ClInclude Include="Framework\GameModes.hpp" />
     <ClInclude Include="Framework\SettingJson.hpp" />
     <ClInclude Include="Framework\SettingsSchema.hpp" />
@@ -750,6 +756,7 @@
     <ClInclude Include="SongSession.hpp" />
     <ClInclude Include="SongTimer.hpp" />
     <ClInclude Include="SongTuning.hpp" />
+    <ClInclude Include="ReferenceBuilderHook.hpp" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="Tests.hpp" />
     <ClInclude Include="Tuning.h" />

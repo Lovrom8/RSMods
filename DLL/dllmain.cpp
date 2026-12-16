@@ -23,6 +23,7 @@
 #include "FrameProfiler.hpp"
 #include "GameFolderPath.hpp"
 #include "PluginLoader.hpp"
+#include "ReferenceBuilderHook.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/GameModes.hpp"
 
@@ -316,6 +317,7 @@ static void ImGuiAllocators(void** allocFn, void** freeFn, void** user) {
 /// </summary>
 static void LoadPlugins() {
 	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators });
+	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install });
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 
@@ -436,6 +438,7 @@ unsigned WINAPI MainThread() {
 		if (GameState::GameLoaded) {
 			ModManager::HandlePostGameLoadedMods();
 			PublishGameToPlugins();
+			ReferenceBuilderHook::Tick();
 			wantsFastTick = Framework::Registry().Tick(GameState::IsInSong() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
 		}
 		else {

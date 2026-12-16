@@ -24,6 +24,16 @@ namespace Framework::PluginHost {
 	// MainThread, before any plugin runs.
 	void ProvideImGui(const ImGuiAccess& access);
 
+	// The DLL's side of rsmods.detection. Until it is provided, or while install fails, a shift other than 0 is
+	// refused.
+	struct DetectionAccess {
+		// MainThread. Hooks the game's reference builder on its first call; returns whether the hook is in place.
+		bool (*install)() = nullptr;
+	};
+
+	// MainThread, before any plugin runs.
+	void ProvideDetection(const DetectionAccess& access);
+
 	// What rsmods.game reports, read from the game by the DLL.
 	struct GameReading {
 		RSGameMode mode = RSModeOther;

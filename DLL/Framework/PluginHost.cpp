@@ -22,9 +22,11 @@
 #include "../Plugin/include/RSModsAudio.h"
 #include "../Plugin/include/RSModsImGui.h"
 #include "../Plugin/include/RSModsGame.h"
+#include "../Plugin/include/RSModsDetection.h"
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
+#include "DetectionReference.hpp"
 #include "ModContext.hpp"
 #include "ModRegistry.hpp"
 #include "SettingJson.hpp"
@@ -102,6 +104,22 @@ namespace Framework::PluginHost {
 				ReleaseTapIfHeld(mod, input);
 		}
 
+		// --- rsmods.detection holder ---
+
+		static_assert(RS_DETECTION_PLAYERS == kDetectionPlayers);
+
+		// The mod whose shifts are set, so they go back to 0 when it stops being Active. MainThread only.
+		const IMod* g_shiftHolder = nullptr;
+
+		void ResetShiftsOf(const IMod* mod) {
+			if (g_shiftHolder != mod)
+				return;
+
+			for (std::uint32_t player = 0; player < kDetectionPlayers; ++player)
+				Detection().SetShift(player, 0);
+			g_shiftHolder = nullptr;
+		}
+
 		struct InitializingScope {
 			explicit InitializingScope(const IMod* mod) {
 				g_initializing = mod;
@@ -159,9 +177,10 @@ namespace Framework::PluginHost {
 			void OnSettingsChanged(ModContext& ctx) override { Call(desc_.onSettingsChanged, ctx, "onSettingsChanged"); }
 			void OnEnabled(ModContext& ctx) override { Call(desc_.onEnabled, ctx, "onEnabled"); }
 
-			// A tap stops with its mod, as its HUD lines do, before the plugin's own hook runs.
+			// A tap and a shift stop with their mod, as its HUD lines do, before the plugin's own hook runs.
 			void OnDisabled(ModContext& ctx) override {
 				ReleaseTapsHeldBy(this);
+				ResetShiftsOf(this);
 				Call(desc_.onDisabled, ctx, "onDisabled");
 			}
 
@@ -566,6 +585,66 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.detection ---
+
+		constexpr std::string_view kTuningClaim = "tuning-controller";
+
+		DetectionAccess g_detection;
+		bool g_builderHooked = false;
+
+		// The hook goes in on the first shift, so a game nobody shifts is never patched.
+		bool HookBuilder() {
+			if (!g_builderHooked && g_detection.install)
+				g_builderHooked = g_detection.install();
+
+			return g_builderHooked;
+		}
+
+		// Why `mod` may not shift detection by `cents`, or nullptr when it may.
+		const char* ShiftRefusal(const IMod* mod, std::int32_t cents) {
+			if (!mod)
+				return "it isn't a mod's hook";
+
+			const std::vector<std::string_view> claims = mod->ClaimsExclusive();
+			if (std::ranges::find(claims, kTuningClaim) == claims.end())
+				return "it doesn't claim tuning-controller";
+			if (!Registry().IsOwnerAvailable(mod))
+				return "it isn't Active";
+			if (cents != 0 && !HookBuilder())
+				return "this game build's reference builder doesn't match";
+
+			return nullptr;
+		}
+
+		RSResult RSCALL SetShift(RSCtx ctx, uint32_t player, int32_t cents) {
+			return Guarded("detection.setShift", RSErr, [&] {
+				const IMod* mod = FromCtx(ctx).currentMod;
+				if (player >= kDetectionPlayers) {
+					LOG_ERROR("[Plugins] detection.setShift needs a player below " << kDetectionPlayers << std::endl);
+					return RSErr;
+				}
+
+				if (const char* refusal = ShiftRefusal(mod, cents)) {
+					const std::string_view name = mod ? mod->Id() : std::string_view("a mod");
+					LOG_ERROR("[Plugins] " << name << " can't shift detection: " << refusal << std::endl);
+					return RSErr;
+				}
+
+				g_shiftHolder = mod;
+				Detection().SetShift(player, cents);
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL AuthoredHz(RSCtx, uint32_t player, float* hz) {
+			const std::optional<float> authored = Detection().AuthoredHz(player);
+			if (!authored || !hz)
+				return RSErr;
+
+			*hz = *authored;
+			return RSOk;
+		}
+
 		// --- rsmods.imgui ---
 
 		constexpr std::uint32_t kKnownMenuFlags = RSMenuStandalone | RSMenuPlayerFacing;
@@ -692,6 +771,7 @@ namespace Framework::PluginHost {
 		}
 
 		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf };
+		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -699,7 +779,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 7> interfaces = { {
+			const std::array<InterfaceEntry, 8> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -707,6 +787,7 @@ namespace Framework::PluginHost {
 				{ RS_AUDIO_INTERFACE, RS_AUDIO_VERSION, &kAudio.hdr },
 				{ RS_IMGUI_INTERFACE, RS_IMGUI_VERSION, imgui },
 				{ RS_GAME_INTERFACE, RS_GAME_VERSION, &kGame.hdr },
+				{ RS_DETECTION_INTERFACE, RS_DETECTION_VERSION, &kDetection.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -741,6 +822,10 @@ namespace Framework::PluginHost {
 	void ProvideImGui(const ImGuiAccess& access) {
 		g_imgui = access;
 		g_imguiTable.imguiVersionNum = access.versionNum;
+	}
+
+	void ProvideDetection(const DetectionAccess& access) {
+		g_detection = access;
 	}
 
 	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion) {

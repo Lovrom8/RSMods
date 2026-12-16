@@ -2,6 +2,7 @@
 #include "SongSession.hpp"
 #include "SongTuning.hpp"
 #include "LnpSiteCheck.hpp"
+#include "ReferenceBuilderHook.hpp"
 #include <atomic>
 
 namespace Setting = Settings::Setting;
@@ -14,7 +15,6 @@ namespace {
 	std::atomic<uintptr_t> lpPitchObjects[3]{};
 	std::atomic<bool> lpPitchHooksReady{ false };
 	uintptr_t lpPitchRouteOriginal = 0;
-	uintptr_t lpPitchReferenceOriginal = 0;
 
 	void __cdecl CaptureLpPitchRoute(int route) {
 		lpPitchRoute = route;
@@ -39,50 +39,39 @@ namespace {
 		}
 	}
 
-	void __declspec(naked) LpPitchReferenceHook() {
-		__asm {
-			pushfd
-			pushad
-			push esi
-			call CaptureLpPitchObject
-			add esp, 4
-			popad
-			popfd
-			jmp dword ptr [lpPitchReferenceOriginal]
-		}
-	}
-
 	void InstallLpPitchHooks() {
 		if (!GameVersion::IsLearnAndPlay()) return;
 		static bool attempted = false;
 		static MemUtil::PreparedPatchSet* patches = nullptr;
 		if (attempted) return;
 		attempted = true;
-		if (!LnpSites::MatchesAll({ LnpSites::kPitchRoute, LnpSites::kPitchReference })) {
-			LOG_WARNING("(TRUE TUNING) LP route or reference bytes mismatch; hooks skipped" << std::endl);
+		if (!LnpSites::Matches(LnpSites::kPitchRoute)) {
+			LOG_WARNING("(TRUE TUNING) LP route bytes mismatch; hooks skipped" << std::endl);
 			return;
 		}
+
+		// rsmods.detection shares the reference builder, so its one hook reports each object back here.
+		if (!ReferenceBuilderHook::Install()) {
+			LOG_WARNING("(TRUE TUNING) LP reference builder not hooked; native read retained" << std::endl);
+			return;
+		}
+
 		static constexpr unsigned char routeBytes[]{ 0x55, 0x8B, 0xEC, 0x56, 0x83, 0xF9, 0x05 };
-		static constexpr unsigned char referenceBytes[]{ 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8 };
-		MemUtil::PreparedPatchRequest requests[2]{};
-		requests[0].address = reinterpret_cast<LPVOID>(LnpSites::At(LnpSites::kPitchRoute));
-		requests[0].kind = MemUtil::PreparedPatchKind::Jump;
-		requests[0].expectedBytes = routeBytes;
-		requests[0].replacementTarget = reinterpret_cast<uintptr_t>(&LpPitchRouteHook);
-		requests[0].captureNativeEntry = true;
-		requests[1].address = reinterpret_cast<LPVOID>(LnpSites::At(LnpSites::kPitchReference));
-		requests[1].kind = MemUtil::PreparedPatchKind::Jump;
-		requests[1].expectedBytes = referenceBytes;
-		requests[1].replacementTarget = reinterpret_cast<uintptr_t>(&LpPitchReferenceHook);
-		requests[1].captureNativeEntry = true;
-		// Game threads may still reach these gateways during DLL teardown.
+		MemUtil::PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(LnpSites::At(LnpSites::kPitchRoute));
+		request.kind = MemUtil::PreparedPatchKind::Jump;
+		request.expectedBytes = routeBytes;
+		request.replacementTarget = reinterpret_cast<uintptr_t>(&LpPitchRouteHook);
+		request.captureNativeEntry = true;
+
+		// Game threads may still reach the gateway during DLL teardown.
 		patches = new MemUtil::PreparedPatchSet();
-		if (!patches->Prepare(requests)) {
+		if (!patches->Prepare({ &request, 1 })) {
 			LOG_WARNING("(TRUE TUNING) LP pitch hooks could not be prepared" << std::endl);
 			return;
 		}
+
 		lpPitchRouteOriginal = reinterpret_cast<uintptr_t>(patches->NativeEntry(0));
-		lpPitchReferenceOriginal = reinterpret_cast<uintptr_t>(patches->NativeEntry(1));
 		const auto result = patches->Commit();
 		if (result == MemUtil::PatchResult::Installed)
 			lpPitchHooksReady.store(true, std::memory_order_release);
@@ -90,25 +79,31 @@ namespace {
 			LOG_WARNING("(TRUE TUNING) LP pitch hooks not confirmed; native read retained" << std::endl);
 	}
 
-	bool ReadLpPitchReference(float& value) {
-		if (!lpPitchHooksReady.load(std::memory_order_acquire)) return false;
+	// The current route's detection object, once the route manager confirms it is still that route's; 0 otherwise.
+	uintptr_t LpPlayerOneDetection() {
+		if (!lpPitchHooksReady.load(std::memory_order_acquire)) return 0;
 		bool resolved = false;
 		const auto route = SongTuning::GetPath(&resolved);
 		const int index = static_cast<int>(route);
-		if (!resolved || (index != 0 && index != 2)) return false;
+		if (!resolved || (index != 0 && index != 2)) return 0;
 		const uintptr_t object = lpPitchObjects[index].load(std::memory_order_acquire);
 		uintptr_t manager = 0, routeObject = 0, current = 0;
 		if (!object || !MemUtil::TryRead(LnpSites::At(LnpSites::kPitchManagerGlobal), manager) || !manager
 			|| !MemUtil::TryRead(manager + (index == 0 ? 0x10 : 0x14), routeObject) || !routeObject
 			|| !MemUtil::TryRead(routeObject + 4, current) || current != object)
-			return false;
+			return 0;
 		int guitarClass = 0, ceiling = 0, floorNote = 0;
-		return MemUtil::TryRead(object + 0x11EC, guitarClass)
+		const bool detection = MemUtil::TryRead(object + 0x11EC, guitarClass)
 			&& MemUtil::TryRead(object + 0x11F0, ceiling)
 			&& MemUtil::TryRead(object + 0x11F4, floorNote)
-			&& MemUtil::TryRead(object + 0x135C, value)
 			&& (guitarClass == 1 || guitarClass == 2) && ceiling == 128
-			&& floorNote >= 0 && floorNote <= 24 && value > 20.0f && value < 2000.0f;
+			&& floorNote >= 0 && floorNote <= 24;
+		return detection ? object : 0;
+	}
+
+	bool ReadLpPitchReference(float& value) {
+		const uintptr_t object = LpPlayerOneDetection();
+		return object && MemUtil::TryRead(object + 0x135C, value) && value > 20.0f && value < 2000.0f;
 	}
 }
 
@@ -577,6 +572,19 @@ int SongTuning::GetTrueTuning(bool* resolved) {
 	const float reference = GetTrueTuningHz(&read);
 	if (resolved) *resolved = read;
 	return read ? static_cast<int>(floor(reference)) : 440;
+}
+
+void SongTuning::OnPitchReferenceBuilt(uintptr_t detection) noexcept {
+	CaptureLpPitchObject(detection);
+}
+
+uintptr_t SongTuning::PlayerOneDetection() {
+	if (GameVersion::IsLearnAndPlay())
+		return LpPlayerOneDetection();
+
+	const auto& offsets = Offsets::ptr_trueTuningOffsets;
+	const uintptr_t reference = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_trueTuning, offsets, true);
+	return reference ? reference - offsets.back() : 0;
 }
 
 float SongTuning::GetTrueTuningHz(bool* resolved) {

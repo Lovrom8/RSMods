@@ -357,6 +357,8 @@ These fit the same `getInterface` scheme without touching anything above:
 
 - **`rsmods.events`** — `subscribe(name, fn)` / `post(name, payload)` with a size-tagged payload, for
   notifications and plugin-to-plugin messages. New events then cost no ABI change. Lifecycle hooks stay typed.
+- **`rsmods.detection`** — built in step 11 of the plan: moves note detection's reference through the host's one
+  hook on the reference builder, for a mod that claims `tuning-controller`.
 - **`rsmods.song`** — built as `rsmods.game` in step 9 of the plan. Host-computed song, tuning and arrangement
   info (the never-built `ISongInfo` capabilities layer). Plugins that use it survive game-side reverse-engineering
   changes; only the host absorbs them.

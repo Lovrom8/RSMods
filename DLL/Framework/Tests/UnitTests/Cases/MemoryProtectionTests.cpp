@@ -4,9 +4,10 @@
 // detection and the syscall lookups are cached in function-local statics, and the thread cases count and
 // suspend every thread in the process.
 //
-// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp and SongTimer.cpp
-// and defines the SettingEdits, Settings, GameVersion::Current and VersioningStruct functions they call, so
-// it owns those symbols: no other case and nothing in FrameworkLib may define them.
+// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp, SongTimer.cpp and
+// ReferenceBuilderStub.cpp and defines the SettingEdits, Settings, GameVersion::Current, VersioningStruct and
+// ReferenceBuilderHook functions they call, so it owns those symbols: no other case and nothing in FrameworkLib
+// may define them.
 #if defined(_WIN32)
 #if defined(_M_IX86)
 
@@ -257,6 +258,7 @@ namespace {
 #undef VirtualProtect
 #undef GetProcAddress
 #undef GetSystemDirectoryA
+#include "ReferenceBuilderStub.cpp"
 
 namespace {
 	// A committed VirtualAlloc region, released (and the release checked) when it leaves scope or at Release().
@@ -1035,6 +1037,76 @@ namespace {
 		EXPECT_TRUE(gain == syntheticGain);
 		EXPECT_TRUE(ReadPrimaryGain(reinterpret_cast<uintptr_t>(&SyntheticGainGetter)) == syntheticGain);
 	}
+
+	std::uintptr_t g_builtDetection = 0;
+	std::int32_t g_builtCents = 0;
+
+	// Stands in for the game's builder past the detour: returns the cent argument it was handed.
+	__declspec(naked) int SyntheticReferenceBuilder() {
+		__asm {
+			mov eax, dword ptr [esp + 4]
+			ret
+		}
+	}
+
+	struct ReferenceBuilderCall {
+		int stackDelta;
+		unsigned int canary;
+		int built;
+		unsigned int keptEsi;
+	};
+
+	// Calls the stub the way the game calls its builder: the cents on the stack, the detection object in ESI. The
+	// assembly stays in a function of its own, as CallPrimaryGainLikeTheGame's does.
+	ReferenceBuilderCall CallReferenceBuilderLikeTheGame() {
+		int stackDelta;
+		unsigned int canary;
+		int built;
+		unsigned int keptEsi;
+		__asm {
+			push ebx
+			push esi
+			mov ebx, esp
+			push 13579BDFh
+			push 300
+			mov esi, 1234h
+			call ReferenceBuilderHook::Detail::Stub
+			add esp, 4
+			mov keptEsi, esi
+
+			mov edx, [esp]
+			lea ecx, [esp + 4]
+			sub ecx, ebx
+			mov esp, ebx
+			pop esi
+			pop ebx
+			mov built, eax
+			mov stackDelta, ecx
+			mov canary, edx
+		}
+		return { stackDelta, canary, built, keptEsi };
+	}
+
+	void TestReferenceBuilderStub() {
+		ReferenceBuilderHook::Detail::original = reinterpret_cast<std::uintptr_t>(&SyntheticReferenceBuilder);
+		const auto [stackDelta, canary, built, keptEsi] = CallReferenceBuilderLikeTheGame();
+		EXPECT_TRUE(stackDelta == 0 && canary == 0x13579BDF) << "Reference builder stub stack";
+		EXPECT_EQ(keptEsi, 0x1234u) << "Reference builder stub ESI";
+		EXPECT_TRUE(g_builtDetection == 0x1234 && g_builtCents == 300) << "Reference builder stub cent argument";
+		EXPECT_EQ(built, 100) << "Reference builder stub result";
+	}
+}
+
+// The stub's callee, standing in for the DLL's: records what the stub passed and shifts by -200 cents.
+std::int32_t __cdecl ReferenceBuilderHook::Detail::OnBuilt(std::uintptr_t detection, std::int32_t cents) noexcept {
+	g_builtDetection = detection;
+	g_builtCents = cents;
+	return cents - 200;
+}
+
+// SongTuning.cpp asks for the hook before its Learn & Play patches; nothing here patches the game's builder.
+bool ReferenceBuilderHook::Install() {
+	return false;
 }
 
 static void TestMultiplayerTransitions() {
@@ -1504,6 +1576,10 @@ TEST_F(MemoryProtectionIsolated, SyscallFromPe) {
 
 TEST_F(MemoryProtectionIsolated, InputGainAbi) {
 	TestInputGainAbi();
+}
+
+TEST_F(MemoryProtectionIsolated, ReferenceBuilderStub) {
+	TestReferenceBuilderStub();
 }
 
 TEST_F(MemoryProtectionIsolated, DocumentedFallback) {

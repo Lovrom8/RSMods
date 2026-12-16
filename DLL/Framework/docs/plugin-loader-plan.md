@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6, 8 to 10 and 12 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6 and 8 to 12 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -245,10 +245,10 @@ Done with Cheesewizard, who maintains it.
     0, the coloured HUD rows, and `tapLive` for Player 2's input.
   - *Maps onto `rsmods.game`:* the pre-song tuner, the chart's tuning from the tuner or the arrangement, the song
     key Speaker Mode caches by, multiplayer, and whether the game has loaded.
-  - *Not covered: the detection reference.* It detours the game's reference builder (a naked stub with its own
-    Steam and Learn & Play addresses) and writes the reference float for both players with `MemUtil::PatchAdr`.
-    In a plugin that means game addresses and unchecked writes outside `PreparedPatchSet`. The way in is a host
-    interface that owns the hook and the byte checks, along the lines of `setReferenceShift(player, cents)`.
+  - *Maps onto `rsmods.detection`:* the detection reference. It detours the game's reference builder (a naked stub
+    with its own Steam and Learn & Play addresses) and writes the reference float for both players with
+    `MemUtil::PatchAdr`. In a plugin that would be game addresses and unchecked writes outside `PreparedPatchSet`;
+    step 11 moves both into the host.
   - *Not covered: Speaker Mode.* It hooks Wwise's Vorbis codec registration before Wwise registers its codecs and
     runs a helper exe to pre-render the song. Like the cable-engine detours, that stays its own hook unless a
     music-processing interface is worth adding.
@@ -338,6 +338,66 @@ Open:
 - The SDK fetches every table it knows in `RSModsPluginMain`, so an SDK plugin records all of them, used or not.
   That is harmless while they all ship in the same release. An interface added to the SDK later has to be fetched
   on first use, or the SDK needs a way for a plugin to say which it needs.
+
+### 11. Moving note detection's reference: `rsmods.detection`
+
+Drop Pedal's Speaker Mode shifts the song's music and moves note detection with it, so the player plays the chart in
+their own tuning. The game sets detection's reference once per arrangement: a builder function (Steam `0x004DCCB0`,
+Learn & Play `+0xDD930`, byte-described as `LnpSites::kPitchReference`) turns the arrangement's cent offset into
+`440 * 2^(cents / 1200)` and stamps it at `[detection + 0x135C]`. The pre-song tuner takes its targets from that
+stamp. Drop Pedal detours the builder with a naked stub that adds its shift to the cent argument, and rewrites the
+stamped float while a song is up. In a plugin that is game addresses, a hand-written stub and writes no byte check
+covers, which is what the ABI exists to keep out of plugins.
+
+On Learn & Play `SongTuning` already hooked the builder's entry to learn each route's detection object, and the
+in-tree True Tuning mod (`Mods/TrueTuning.cpp`, built but no longer called) patches inside the same function. So
+RSMods owns one hook on the entry, `ReferenceBuilderHook`, and both `SongTuning` and `rsmods.detection` go through
+it. The interface is `RSDetectionV1` in `DLL/Plugin/include/RSModsDetection.h`: `setShift(ctx, player, cents)` and
+`authoredHz(ctx, player, &hz)`.
+
+How the host does it:
+- **One hook, installed on first use.** A shift other than 0 installs it, or `SongTuning` does at startup on Learn &
+  Play. The whole known function is byte-checked first: `kPitchReference` on Learn & Play, and on Steam the two runs
+  without unknown absolute operands, the entry through the cent test and the reference constant through the stamp.
+  An unknown executable gets no hook and `setShift` returns RSErr. The gateway is never freed.
+- **The stub only records and adds.** `ReferenceBuilderStub.cpp` calls `ReferenceBuilderHook::Detail::OnBuilt`,
+  which reports the object to `SongTuning` and to `Framework::DetectionReference`. That records the pair in an
+  eight-slot lock-free ring and returns the cents plus the player's shift, so the game does its own maths, the
+  -1200 bass octave included. `MemoryProtectionIsolated.ReferenceBuilderStub` in the framework unit tests runs the
+  stub against a synthetic builder with a stack canary.
+- **Players are told apart on MainThread.** Player 1's detection object is `SongTuning::PlayerOneDetection()`: the
+  `ptr_trueTuning` chain on Steam, the route manager's confirmed object on Learn & Play. Any other object stamped
+  after player 1's is player 2's. Until player 1's has been seen, a stamp counts as player 1's and is held, so an
+  unexpected build can't break single player. That is Drop Pedal's rule, and `DetectionReferenceTests` covers it.
+- **The live write is a data write.** Once a mod has shifted, each tick moves both players' stamps to the authored
+  reference times the shift, after checking the stamped value is a plausible reference (100 to 1000 Hz). It is heap
+  data, not code, so it needs no `PreparedPatchSet`. An arrangement loaded before the hook went in was never
+  recorded, so its stamp is taken as authored.
+- **The claim decides who may shift.** Only an Active mod declaring `tuning-controller` gets RSOk, so two plugins
+  can't fight over detection. When that mod stops being Active its shifts go back to 0, as its HUD lines are
+  cleared, and the next tick restores the authored references.
+- **The SDK** wraps it as `ctx.ShiftDetection(player, cents)` and `ctx.AuthoredReferenceHz(player)`, and the
+  configurator lists it in `PluginInterfaces.Offered`.
+- **Tests:** `DetectionReferenceTests` for the shift, the players and the targets; `PluginHostTests` for the claim,
+  the refusals, the hook installing once, and the reset on a fault.
+
+Not in it:
+- **Shifting the guitar's input.** Drop Pedal's Drop mode retunes the input audio and leaves detection alone; that
+  already works through `rsmods.audio`.
+- **Shifting the song's music.** Speaker Mode's Wwise codec hook stays the plugin's own (step 7).
+- **True Tuning.** It still patches inside the builder on its own. If it is ever wired up again it becomes a
+  caller: forcing A440 is a shift of minus the authored cents, except for the -1200 bass case.
+
+**Done (2026-12-17), portable side; not yet built with MSVC or booted.** The Steam byte runs come from True Tuning's
+site and the Learn & Play layout, so the first Steam boot's `RSMods_debug.txt` has to show "Hooked the reference
+builder", and a Learn & Play boot that the tuner still reads its reference.
+
+Open:
+- Whether a shift should apply to the pre-song tuner already open. The tuner reads the stamp once, so a shift set
+  after it opens moves detection but not the tuner's targets until it reopens. Drop Pedal sets its shift before the
+  tuner opens, from the chart's tuning.
+- Player 2's identification is a heuristic. A misidentified object fails the plausibility check and is skipped, but
+  the second player then plays at the authored reference until the next arrangement.
 
 ### 12. A plugin feeding the input chain: the tap side of `rsmods.audio`
 

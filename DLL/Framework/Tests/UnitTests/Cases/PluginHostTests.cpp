@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 using namespace Framework;
 using RSModsSdk::Context;
@@ -48,6 +49,14 @@ namespace {
 		std::optional<std::uint32_t> tapLatency;
 		RSModsSdk::InputTap tap;
 		RSModsSdk::InputTap untapped;
+		bool unclaimedShiftAccepted = true;
+		bool shiftAccepted = false;
+		bool wantShift = true;
+		bool failShiftTick = false;
+		std::uint32_t shiftPlayer = 0;
+		std::int32_t shiftCents = -200;
+		bool hookAvailable = false;
+		int installs = 0;
 		const RSHost* host = nullptr;
 	} g_observed;
 
@@ -107,8 +116,31 @@ namespace {
 
 			g_observed.untapped = ctx.Tap();
 			g_observed.untappedRefused = !ctx.Tap().Prepare(1, { 0, 48000, 1, 64 });
+			g_observed.unclaimedShiftAccepted = ctx.ShiftDetection(0, 100);
 		}
 	};
+
+	// Moves note detection when asked, as Drop Pedal's Speaker Mode does.
+	class ShiftMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "ShiftMod"; }
+		std::vector<std::string_view> ClaimsExclusive() const override { return { "tuning-controller" }; }
+
+		void OnTick(Context& ctx) override {
+			if (g_observed.failShiftTick)
+				throw std::runtime_error("shift tick failed");
+			if (!g_observed.wantShift)
+				return;
+
+			g_observed.wantShift = false;
+			g_observed.shiftAccepted = ctx.ShiftDetection(g_observed.shiftPlayer, g_observed.shiftCents);
+		}
+	};
+
+	bool FakeInstall() {
+		++g_observed.installs;
+		return g_observed.hookAvailable;
+	}
 
 	// Feeds input 0 as a capture hook would, preparing from its tick.
 	class TapMod final : public RSModsSdk::Mod {
@@ -171,9 +203,11 @@ namespace {
 		static SetupProgramMod setupProgram;
 		static FailingEnabledMod failingEnabled;
 		static TapMod tap;
+		static ShiftMod shift;
 
 		g_observed.host = host;
-		return RSModsSdk::Start(host, { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap }) ? 1 : 0;
+		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap, &shift };
+		return RSModsSdk::Start(host, mods) ? 1 : 0;
 	}
 
 	int32_t RSCALL RefusingPluginMain(const RSHost*) {
@@ -254,8 +288,8 @@ TEST_F(PluginHostIsolated, Loading) {
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
 	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
-		&& Granted(RS_GAME_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 6) << "what the plugin was given is recorded";
+		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 7) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -303,8 +337,9 @@ TEST_F(PluginHostIsolated, Interfaces) {
 	EXPECT_TRUE(PluginHost::Offers(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION)) << "Offers counts rsmods.imgui once provided";
 }
 
-// 3. Startup: the settings load, then every mod initializes.
+// 3. Startup: the DLL provides its side, the settings load, then every mod initializes.
 TEST_F(PluginHostIsolated, Startup) {
+	PluginHost::ProvideDetection({ &FakeInstall });
 	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
 		return VirtualKeyFromName(SettingValues().Value(setting));
@@ -318,7 +353,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 4u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 5u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -371,13 +406,52 @@ TEST_F(PluginHostIsolated, Audio) {
 		<< "a tap that stops being Active is released";
 }
 
-// 6. Song
+// 6. Detection: ShiftMod claims tuning-controller, and the builder is hooked on the first shift other than 0.
+TEST_F(PluginHostIsolated, Detection) {
+	const auto* detection = reinterpret_cast<const RSDetectionV1*>(Interface(RS_DETECTION_INTERFACE, RS_DETECTION_VERSION));
+	ASSERT_NE(detection, nullptr) << "rsmods.detection is offered";
+	EXPECT_FALSE(g_observed.unclaimedShiftAccepted) << "a mod without the tuning-controller claim can't shift";
+	EXPECT_TRUE(!g_observed.shiftAccepted && Detection().Shift(0) == 0) << "no shift while the builder can't be hooked";
+
+	g_observed.hookAvailable = true;
+	g_observed.wantShift = true;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(g_observed.shiftAccepted && Detection().Shift(0) == -200) << "a shift once the builder is hooked";
+
+	g_observed.shiftPlayer = 1;
+	g_observed.shiftCents = 100;
+	g_observed.wantShift = true;
+	Pass(GamePhase::Menu);
+	const int installsAfterHook = g_observed.installs;
+	EXPECT_TRUE(g_observed.shiftAccepted && Detection().Shift(1) == 100 && Detection().Shift(0) == -200)
+		<< "player 2 shifts on its own";
+
+	g_observed.shiftPlayer = 2;
+	g_observed.wantShift = true;
+	Pass(GamePhase::Menu);
+	EXPECT_FALSE(g_observed.shiftAccepted) << "an unknown player is refused";
+	EXPECT_EQ(g_observed.installs, installsAfterHook) << "the hook isn't installed again";
+
+	float authored = 0.0f;
+	EXPECT_EQ(detection->authoredHz(nullptr, 0, &authored), RSErr) << "no authored reference before one is read";
+	Detection().AdoptStamp(0, 432.0f);
+	EXPECT_TRUE(detection->authoredHz(nullptr, 0, &authored) == RSOk && authored == 432.0f)
+		<< "the authored reference once read";
+
+	g_observed.failShiftTick = true;
+	Pass(GamePhase::Menu);
+	const bool shiftsCleared = Detection().Shift(0) == 0 && Detection().Shift(1) == 0;
+	EXPECT_TRUE(StatusOf("ShiftMod") == ModStatusKind::Faulted && shiftsCleared)
+		<< "a shift goes back to 0 when its mod stops being Active";
+}
+
+// 7. Song
 TEST_F(PluginHostIsolated, Song) {
 	Pass(GamePhase::Song);
 	EXPECT_EQ(g_observed.songEntered, 1) << "song entered";
 }
 
-// 7. Faults: RSErr from a hook and a failed isEnabled each fault their mod, as a throw does in-tree.
+// 8. Faults: RSErr from a hook and a failed isEnabled each fault their mod, as a throw does in-tree.
 TEST_F(PluginHostIsolated, Faults) {
 	EXPECT_EQ(StatusOf("FailingEnabledMod"), ModStatusKind::Faulted) << "a failed isEnabled faults the mod";
 
@@ -387,7 +461,7 @@ TEST_F(PluginHostIsolated, Faults) {
 	EXPECT_EQ(HudElementNamed(Hud().SnapshotVisible(), "line"), nullptr) << "its HUD line is gone";
 }
 
-// 8. rsmods.game reports what the DLL published, and fills only what the plugin's struct has room for.
+// 9. rsmods.game reports what the DLL published, and fills only what the plugin's struct has room for.
 TEST_F(PluginHostIsolated, Game) {
 	const auto* game = reinterpret_cast<const RSGameV1*>(Interface(RS_GAME_INTERFACE, RS_GAME_VERSION));
 	ASSERT_NE(game, nullptr) << "rsmods.game is offered";
@@ -421,7 +495,7 @@ TEST_F(PluginHostIsolated, Game) {
 	EXPECT_EQ(game->song(nullptr, &song), RSErr) << "the song goes with it";
 }
 
-// 9. The screen groups, from the game's menu names.
+// 10. The screen groups, from the game's menu names.
 TEST_F(PluginHostIsolated, ScreenGroups) {
 	using GameModes::ModeOfMenu;
 	EXPECT_EQ(ModeOfMenu("NonStopPlay_Game", RSModeOther), RSModeNonstopPlay) << "a song screen has its mode";

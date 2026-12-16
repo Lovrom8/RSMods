@@ -19,6 +19,10 @@ namespace SongTuning {
 	int GetTrueTuning(bool* resolved);
 	/// What note detection takes for A, in Hz: 440 at concert pitch. resolved is false while it can't be read.
 	float GetTrueTuningHz(bool* resolved);
+	/// Player 1's note detection object, where the reference is stamped; 0 while it can't be found.
+	uintptr_t PlayerOneDetection();
+	/// The reference builder's hook, on the game's loading thread: never allocates, locks or logs.
+	void OnPitchReferenceBuilt(uintptr_t detection) noexcept;
 	void InstallTunerHook();
 	Tuning GetTuningAtTuner(bool logFailures = true);
 	bool IsPlayerOnBass();

@@ -506,6 +506,12 @@
     <ClCompile Include="SongTuning.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ReferenceBuilderHook.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ReferenceBuilderStub.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="GameState.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -586,6 +592,9 @@
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\AudioInput.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\DetectionReference.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\SettingsSchema.cpp">
@@ -1204,6 +1213,9 @@
     <ClInclude Include="SongTuning.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="ReferenceBuilderHook.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="GameState.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
@@ -1387,6 +1399,9 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\AudioInput.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\DetectionReference.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\Framework.hpp">

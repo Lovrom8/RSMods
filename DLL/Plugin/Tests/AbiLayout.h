@@ -14,6 +14,7 @@
 #include "../include/RSModsAudio.h"
 #include "../include/RSModsImGui.h"
 #include "../include/RSModsGame.h"
+#include "../include/RSModsDetection.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -39,6 +40,7 @@ RS_LAYOUT(offsetof(RSImGuiV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSGameState, structSize) == 0);
 RS_LAYOUT(offsetof(RSSongInfo, structSize) == 0);
 RS_LAYOUT(offsetof(RSGameV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSDetectionV1, hdr) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -172,6 +174,10 @@ RS_LAYOUT(offsetof(RSSongInfo, referenceHz) == 24);
 RS_LAYOUT(sizeof(RSGameV1) == 16);
 RS_LAYOUT(offsetof(RSGameV1, state) == 8);
 RS_LAYOUT(offsetof(RSGameV1, song) == 12);
+
+RS_LAYOUT(sizeof(RSDetectionV1) == 16);
+RS_LAYOUT(offsetof(RSDetectionV1, setShift) == 8);
+RS_LAYOUT(offsetof(RSDetectionV1, authoredHz) == 12);
 
 #endif
 

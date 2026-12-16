@@ -63,6 +63,7 @@
     <ClCompile Include="Cases\ConflictResolverTests.cpp" />
     <ClCompile Include="Cases\ControlServerWaitTests.cpp" />
     <ClCompile Include="Cases\CrowdControlStartupTests.cpp" />
+    <ClCompile Include="Cases\DetectionReferenceTests.cpp" />
     <ClCompile Include="Cases\DrawRegistryTests.cpp" />
     <ClCompile Include="Cases\EnumerationPackageTests.cpp" />
     <ClCompile Include="Cases\EnumerationWatchPolicyTests.cpp" />

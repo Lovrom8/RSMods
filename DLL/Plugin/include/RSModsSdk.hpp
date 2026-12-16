@@ -32,6 +32,7 @@
 #include "RSModsAudio.h"
 #include "RSModsImGui.h"
 #include "RSModsGame.h"
+#include "RSModsDetection.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -61,6 +62,7 @@ namespace RSModsSdk {
 		const RSAudioV1* audio = nullptr;
 		const RSImGuiV1* imgui = nullptr;
 		const RSGameV1* game = nullptr;
+		const RSDetectionV1* detection = nullptr;
 	};
 
 	// When a key binding fires. The defaults: on key down, while the mod is Active.
@@ -205,6 +207,22 @@ namespace RSModsSdk {
 		// rsmods.game.
 		[[nodiscard]] std::optional<SongInfo> Song() const;
 
+		// MainThread, for a mod that claims "tuning-controller". Detection expects `player`'s notes `cents` higher
+		// than the chart, until set again; 0 when the mod stops being Active. False when the host refuses.
+		bool ShiftDetection(std::uint32_t player, std::int32_t cents) const {
+			return host_.detection && host_.detection->setShift(ctx_, player, cents) == RSOk;
+		}
+
+		// MainThread. The reference `player`'s arrangement was built with before any shift, in Hz. Nullopt until a
+		// shift has been set and the reference read, or on a host without rsmods.detection.
+		[[nodiscard]] std::optional<float> AuthoredReferenceHz(std::uint32_t player) const {
+			float hz = 0.0f;
+			if (!host_.detection || host_.detection->authoredHz(ctx_, player, &hz) != RSOk)
+				return std::nullopt;
+
+			return hz;
+		}
+
 		// For rsmods.imgui, which the SDK doesn't wrap: pass Raw() as its RSCtx.
 		[[nodiscard]] RSCtx Raw() const { return ctx_; }
 		[[nodiscard]] const Interfaces& Host() const { return host_; }
@@ -325,6 +343,7 @@ namespace RSModsSdk {
 			interfaces.audio = Fetch<RSAudioV1>(host, RS_AUDIO_INTERFACE, RS_AUDIO_VERSION);
 			interfaces.imgui = Fetch<RSImGuiV1>(host, RS_IMGUI_INTERFACE, RS_IMGUI_VERSION);
 			interfaces.game = Fetch<RSGameV1>(host, RS_GAME_INTERFACE, RS_GAME_VERSION);
+			interfaces.detection = Fetch<RSDetectionV1>(host, RS_DETECTION_INTERFACE, RS_DETECTION_VERSION);
 			return interfaces;
 		}
 
