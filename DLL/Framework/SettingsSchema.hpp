@@ -350,6 +350,7 @@ namespace Framework {
 				.key = std::string(key),
 				.ini = { "Toggle Switches", std::string(key) },
 				.type = SettingType::Enum,
+				.def = {},
 				.label = std::string(label),
 				.category = "Toggle Switches"
 			};

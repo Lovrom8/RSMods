@@ -86,8 +86,9 @@ and linker errors, and the manifest rebuild.
 - Resolve files relative to the game executable, not the current directory.
 - A timing or race claim needs repeated alternating runs of the old and new build; one clean launch is not proof.
 - Build the smallest design the current behaviour needs: no extra switches, caches or frameworks for a future use.
-- Never commit binaries, logs, local profiles, game files or machine-specific paths. Keep each file's existing line
-  endings.
+- Never commit binaries, logs, local profiles, game files or machine-specific paths. The one exception is
+  `DLL/Framework/Tests/PluginConformance/Binaries/`: plugins frozen on purpose, rebuilt only by its `Build.ps1`.
+  Keep each file's existing line endings.
 
 ## Code style
 

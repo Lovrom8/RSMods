@@ -183,6 +183,20 @@ As in the sketch:
 - Both run in the `DLL (Windows)` workflow and in AppVeyor's framework step.
 - Build the committed binary with clang-cl as well as MSVC, to show the ABI doesn't depend on our compiler.
 
+**Done (2026-12-16).** `Tests/PluginConformance/` holds the frozen v1 headers, three plugins and `Build.ps1`,
+which builds each with MSVC 19.44 and clang-cl 19.1 into `Binaries/` (committed, about 0.8 MB in all):
+- `ConformancePlugin` (C) checks that no table shrank, registers a mod with a claim and four settings, binds a
+  key, adds an audio processor and shows what it read on a HUD line. A second line records the order its hooks
+  ran in and whether they all ran on one thread, and its song exit returns `RSErr` to show that faults the mod.
+- `ConformanceFuture` (C) asks for `hud` v2, skips a `rsmods.mods` field the host lacks, and hands the host a
+  larger `RSModDesc` and `RSHudText`.
+- `ConformanceSdk` (C++) is the same kind of mod written with the SDK, which freezes the SDK's compiled-in code.
+
+`Tests/UnitTests/Cases/PluginConformanceTests.cpp` runs each binary through `PluginLoader::LoadPluginFile`, in a
+suite of its own and so a process of its own, with the rest of the framework unit tests. Building the SDK
+with clang-cl at `/W4 /WX` turned up two designated initializers in `SettingsSchema.hpp` and `SettingJson.hpp`
+that skipped a field, now filled in. ImGui isn't covered: the test host doesn't provide it.
+
 ### 6. Configurator and installer
 
 - **Plugins page:** lists what is in `RSMods/Plugins` with id, version, author and the verified badge or the

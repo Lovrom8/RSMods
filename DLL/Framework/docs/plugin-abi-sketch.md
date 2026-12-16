@@ -2,7 +2,7 @@
 
 Built as `DLL/Plugin/include/` (2026-12), on the schedule in [`plugin-loader-plan.md`](plugin-loader-plan.md). This
 stays the reference for why the interfaces look the way they do; the headers are the reference for what they are.
-The conformance plugin below is not built yet.
+The conformance plugin below is built as three plugins; step 5 of the plan says what each checks.
 
 The shape is chosen for room to change later:
 
@@ -313,7 +313,7 @@ across them. At load time the real host compares the plugin's JSON with its frag
 
 ## Conformance plugin
 
-`DLL/Framework/Tests/PluginConformance/` builds `RSMods.Plugins.Conformance.dll` against a frozen copy of the
+`DLL/Framework/Tests/PluginConformance/` builds `ConformancePlugin.dll` against a frozen copy of the
 v1 headers. **The built binary is committed**, not rebuilt from source: what it guards is "an old binary
 still works", and rebuilding would hide exactly the layout and toolchain drift it exists to catch.
 
@@ -325,7 +325,7 @@ A framework test loads it through the real loader, drives fake game phases, and 
 - settings JSON round-trips: the plugin's keys appear in the schema, and reads return the defaults;
 - HUD, command and audio calls reach their registries with the right owner.
 
-A second binary, built against a header with an invented `rsmods.hud` v2 and an extra `RSHudV1` field, checks
+A second binary, built against a header with an invented `rsmods.hud` v2 and an extra `RSModsV1` field, checks
 the other direction: the host returns NULL for the unknown major, and the plugin's `RS_HAS` check skips the
 missing field. Retiring an interface major means deleting its checks here, which makes the retirement a
 visible, reviewed change.

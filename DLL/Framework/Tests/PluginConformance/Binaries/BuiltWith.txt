@@ -1,0 +1,2 @@
+Microsoft (R) C/C++ Optimizing Compiler Version 19.44.35230 for x86
+clang version 19.1.5

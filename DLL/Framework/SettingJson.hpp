@@ -104,6 +104,7 @@ namespace Framework {
 
 		SettingDef def{
 			.key = item.at("key").get<std::string>(),
+			.ini = {},
 			.type = ParseType(item.at("type").get<std::string>()),
 			.def = item.at("default").get<std::string>(),
 			.label = item.at("label").get<std::string>(),

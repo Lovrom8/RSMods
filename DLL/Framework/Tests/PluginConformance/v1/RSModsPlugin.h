@@ -1,0 +1,88 @@
+/* RSMods plugin ABI: the bootstrap. This header never changes; everything else hangs off getInterface.
+ *
+ * Rules every interface follows (DLL/Framework/docs/plugin-abi-sketch.md):
+ * - C types only, every function pointer RSCALL. No C++ type, reference or exception crosses.
+ * - An interface's major is the version passed to getInterface; the host returns exactly it or NULL.
+ *   Its minor is hdr.structSize: fields are only appended, so check RS_HAS_FIELD before using a newer one.
+ * - Zero is the old behaviour: a field an older side doesn't have reads as zero.
+ * - Strings are borrowed for one call. Handles (RSMod, RSCtx) are opaque, and an RSCtx is valid only during
+ *   the call that received it.
+ * - Every function states the thread it runs on.
+ */
+#ifndef RSMODS_PLUGIN_H
+#define RSMODS_PLUGIN_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* The calling convention is part of the ABI on Win32, so every function pointer names it. */
+#ifdef _WIN32
+#define RSCALL __cdecl
+#else
+#define RSCALL
+#endif
+
+#ifdef _WIN32
+#define RS_EXPORT __declspec(dllexport)
+#else
+#define RS_EXPORT __attribute__((visibility("default")))
+#endif
+
+#ifdef __cplusplus
+#define RS_PLUGIN_EXPORT extern "C" RS_EXPORT
+extern "C" {
+#else
+#define RS_PLUGIN_EXPORT RS_EXPORT
+#endif
+
+typedef struct RSMod_* RSMod; /* A mod the plugin registered */
+typedef struct RSCtx_* RSCtx; /* Per-hook context, valid only during the call that received it */
+
+/* UTF-8, not null-terminated. Frozen for good, so arrays of it are safe. */
+typedef struct {
+	const char* ptr;
+	uint32_t len;
+} RSStr;
+
+/* String literals only. C++ can't use C's compound literals, so each language gets its own form. */
+#ifdef __cplusplus
+#define RS_STR(lit) (RSStr{ (lit), (uint32_t)(sizeof(lit) - 1) })
+#else
+#define RS_STR(lit) ((RSStr){ (lit), (uint32_t)(sizeof(lit) - 1) })
+#endif
+
+typedef enum {
+	RSOk = 0,
+	RSErr = 1
+} RSResult;
+
+/* Every interface table starts with this. */
+typedef struct {
+	uint32_t structSize; /* Minor: grows as fields are appended */
+	uint32_t version;    /* Major: the one requested */
+} RSInterfaceHeader;
+
+/* True when `table` (a pointer to interface table Type) is new enough to have `field`. */
+#define RS_HAS_FIELD(Type, table, field) \
+	((table) != NULL && (table)->hdr.structSize >= offsetof(Type, field) + sizeof(((Type*)0)->field))
+
+typedef struct {
+	uint32_t structSize;
+	RSStr hostVersion; /* "RSMods 2.0.0.0", for logs only; never branch on it */
+	/* Exactly this major of the named interface, or NULL. Any thread, from RSModsPluginMain on. */
+	const RSInterfaceHeader* (RSCALL *getInterface)(RSStr name, uint32_t version);
+} RSHost;
+
+/* The plugin's single export, defined as:
+ *     RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) { ... }
+ * Fetch interfaces, register mods, return 1; return 0 to refuse loading, after logging why. Runs on MainThread
+ * before any mod initializes, and may also run outside the game to dump settings, so it touches no game memory.
+ */
+#define RS_PLUGIN_MAIN_NAME "RSModsPluginMain"
+typedef int32_t (RSCALL *RSPluginMainFn)(const RSHost* host);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

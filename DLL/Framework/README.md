@@ -210,6 +210,21 @@ To appear in the configurator's updates list, put `Releases: owner/repo 1.2.3` i
 `PrivateBuild`, as `RSModsRelease.props` does for a source build, and tag each release with that version. The
 in-game notice covers only RSMods and RS_ASIO.
 
+### Changing the interfaces
+
+A player's plugins were built against the headers of their day, so a v1 interface only grows: append fields to
+a table or struct, never move or retype one, and put anything else in a new major. `Tests/PluginConformance/`
+holds that promise: three plugins built once, by MSVC and by clang-cl, and committed as binaries.
+The `PluginConformance*Isolated` suites of the framework unit tests run them through the loader on every build.
+- `ConformancePlugin` is a C plugin built against a frozen copy of the v1 headers.
+- `ConformanceFuture` was built against invented newer headers. It checks that the host refuses a major it
+  doesn't have and accepts larger structs.
+- `ConformanceSdk` is built with the C++ SDK. The SDK compiles into each plugin, so this binary keeps the SDK as
+  it was.
+
+When they fail, the change breaks plugins players already have. Rebuild them with `PluginConformance/Build.ps1`
+only when v1 is meant to change.
+
 Background: [`docs/plugin-loader-plan.md`](docs/plugin-loader-plan.md), [`docs/plugin-abi-sketch.md`](docs/plugin-abi-sketch.md).
 
 ## Lifecycle state machine

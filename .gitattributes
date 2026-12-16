@@ -3,3 +3,6 @@
 .githooks/pre-commit text eol=lf
 .githooks/* text eol=lf
 *.sh text eol=lf
+
+# The conformance plugins are frozen builds; never convert or diff them.
+DLL/Framework/Tests/PluginConformance/Binaries/** binary
