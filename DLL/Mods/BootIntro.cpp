@@ -127,6 +127,13 @@ void BootIntro::ReleaseSplash() {
 	LOG_INFO("(INTRO) Boot splash released" << std::endl);
 }
 
+bool BootIntro::BootProgress(int& phase, int& packageStep) {
+	const uintptr_t service = introBootService;
+	if (!service || GameState::BootComplete.load())
+		return false;
+	return MemUtil::TryRead(service + off_bootPhase, phase) && MemUtil::TryRead(service + off_bootMountStep, packageStep);
+}
+
 void BootIntro::NoteMenu(const std::string& menu) {
 	// SelectionListDialog is part of title sign-in, so it must retain the boot splash.
 	if (!menu.empty() && menu != "pre_enter_prompt" && menu != "TitleScreen" && menu != "SelectionListDialog")

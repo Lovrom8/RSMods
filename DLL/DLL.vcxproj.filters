@@ -137,6 +137,9 @@
     </ClCompile>
     <ClCompile Include="Mods\BootLoft.cpp" />
     <ClCompile Include="Mods\TitleFade.cpp" />
+    <ClCompile Include="Mods\MissingFileLog.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\BootIntro.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -772,6 +775,9 @@
     <ClInclude Include="Mods\BootLoft.hpp" />
     <ClInclude Include="Mods\TitleFade.hpp" />
     <ClInclude Include="Mods\TitleFadeBytes.hpp" />
+    <ClInclude Include="Mods\MissingFileLog.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\BootIntro.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>

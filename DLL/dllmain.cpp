@@ -15,6 +15,7 @@
 #include "Mods/UplayLoginMod.hpp"
 #include "Mods/ProfileAutoLoadMod.hpp"
 #include "Mods/BootIntro.hpp"
+#include "Mods/MissingFileLog.hpp"
 #include "Mods/NativeBegin.hpp"
 #include "Mods/CalibrationMod.hpp"
 #include "Version.h"
@@ -244,6 +245,7 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 	// Dispatch profile selection on the game thread.
 	ProfileAutoLoadMod::OnFrame();
 	BootIntro::OnFrame();
+	MissingFileLog::NoteGameThread();
 
 	// Don't draw our overlay onto a lost / not-yet-reset device (e.g. mid Alt+Tab out of exclusive fullscreen).
 	if (FAILED(pDevice->TestCooperativeLevel())) {
@@ -378,6 +380,7 @@ void Initialize() {
 	// write through the engine's protection dispatch; none of it loads a DLL.
 	MemUtil::LogMemoryProtectionPolicy();
 	DirectInputComposite::Install();
+	MissingFileLog::Install();
 	UplayLoginMod::InstallMetadataGuard();
 	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::SignIn);
 	if (MemUtil::BootPatchMember(Framework::BootPatch::Member::SourceSignIn))

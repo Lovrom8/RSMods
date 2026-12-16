@@ -168,6 +168,9 @@ namespace LnpSites {
 	// once the step passes 9, i.e. after every content package is mounted again. BootIntro also waits for that.
 	inline constexpr Span kBootMountStepRead = { 0x1A7276, "8B 43 28 40 83 F8 0A 0F 87" };
 
+	// The file system's open (bool open(path, out*), thiscall); MissingFileLog reports the paths it cannot find.
+	inline constexpr Span kVfsOpen = { 0x49D060, "55 8B EC 83 E4 F8 83 EC 74" };
+
 	// The loft's first light set during registration, and NiCamera::SetViewFrustum.
 	inline constexpr Span kBootLoftLight = { 0x375A74, "83 7F 14 00 75 0C 6A 00 6A 00 53 33 C0 E8 5A 00 00 00" };
 	inline constexpr Span kSetViewFrustum = { 0x5D7F20, "55 8B EC 51 D9 42 10" };

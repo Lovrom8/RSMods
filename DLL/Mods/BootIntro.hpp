@@ -15,4 +15,7 @@ namespace BootIntro {
 
 	// Game-thread frame callback for menu and timeout fallbacks.
 	void OnFrame();
+
+	// Boot phase and content-package step while boot is still running with the intro removed; false otherwise.
+	bool BootProgress(int& phase, int& packageStep);
 }
