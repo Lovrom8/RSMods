@@ -573,22 +573,29 @@ int SongTuning::GetTrueTuning() {
 }
 
 int SongTuning::GetTrueTuning(bool* resolved) {
+	bool read = false;
+	const float reference = GetTrueTuningHz(&read);
+	if (resolved) *resolved = read;
+	return read ? static_cast<int>(floor(reference)) : 440;
+}
+
+float SongTuning::GetTrueTuningHz(bool* resolved) {
 	if (resolved) *resolved = false;
 	float reference = 0;
 	if (GameVersion::IsLearnAndPlay() && ReadLpPitchReference(reference)) {
 		if (resolved) *resolved = true;
-		return static_cast<int>(floor(reference));
+		return reference;
 	}
 	uintptr_t address = Offsets::baseHandle + Offsets::ptr_trueTuning;
 	for (const auto offset : Offsets::ptr_trueTuningOffsets) {
 		const uintptr_t object = SongSession::ReadPointer(address, 0);
 		if (!object || object > UINTPTR_MAX - offset)
-			return 440;
+			return 440.0f;
 		address = object + offset;
 	}
 
 	if (!MemUtil::TryRead(address, reference) || !(reference > 20.0f && reference < 2000.0f))
-		return 440;
+		return 440.0f;
 	if (resolved) *resolved = true;
-	return static_cast<int>(floor(reference));
+	return reference;
 }

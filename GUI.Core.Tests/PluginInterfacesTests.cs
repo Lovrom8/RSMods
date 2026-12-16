@@ -59,14 +59,14 @@ public sealed partial class PluginInterfacesTests
     public void TheCatalogMarksAPluginThatNeedsANewerRsMods()
     {
         using var game = new TemporaryDirectory();
-        PluginFolder(game, "DropPedal", """[{ "interface": "rsmods.game", "version": 1 }]""");
+        PluginFolder(game, "DropPedal", """[{ "interface": "rsmods.game", "version": 2 }]""");
         PluginFolder(game, "Metronome", """[{ "interface": "rsmods.mods", "version": 1 }]""");
         var ini = new IniManager(game.File("RSMods.ini"), fillDefaults: false);
         ini.Load();
 
         var plugins = PluginCatalog.List(game.Path, ini);
 
-        Assert.Equal(["rsmods.game v1"], plugins.Single(p => p.Id == "DropPedal").MissingInterfaces.Select(m => m.ToString()));
+        Assert.Equal(["rsmods.game v2"], plugins.Single(p => p.Id == "DropPedal").MissingInterfaces.Select(m => m.ToString()));
         Assert.Empty(plugins.Single(p => p.Id == "Metronome").MissingInterfaces);
     }
 
@@ -74,14 +74,14 @@ public sealed partial class PluginInterfacesTests
     public void ThePluginsSettingsAreLeftOutWithTheReason()
     {
         using var game = new TemporaryDirectory();
-        PluginFolder(game, "DropPedal", """[{ "interface": "rsmods.game", "version": 1 }]""");
+        PluginFolder(game, "DropPedal", """[{ "interface": "rsmods.game", "version": 2 }]""");
         File.WriteAllText(game.File("RSMods.ini"), "[Plugins]\nDropPedal=on\n");
 
         var manifest = new ManifestService("[]", game.Path);
 
         Assert.Null(manifest.Find("DropPedalEnabled"));
         string problem = Assert.Single(manifest.PluginProblems);
-        Assert.Contains("DropPedal needs rsmods.game v1", problem);
+        Assert.Contains("DropPedal needs rsmods.game v2", problem);
     }
 
     // The DLL offers every interface DLL/Plugin/include declares, at the version it declares.

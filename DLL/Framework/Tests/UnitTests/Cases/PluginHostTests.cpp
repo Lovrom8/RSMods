@@ -5,6 +5,7 @@
 // steps share one host and run in order: run the whole suite, not one step.
 
 #include "Framework/Framework.hpp"
+#include "Framework/GameModes.hpp"
 #include "Framework/KeyNames.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/SettingsStore.hpp"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -217,8 +219,9 @@ TEST_F(PluginHostIsolated, Loading) {
 	const bool accepted = PluginHost::RunPluginMain(&TestPluginMain, "TestPlugin", "RSMods test host");
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
 	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
-		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 5) << "what the plugin was given is recorded";
+		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
+		&& Granted(RS_GAME_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 6) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -261,7 +264,7 @@ TEST_F(PluginHostIsolated, Interfaces) {
 
 	EXPECT_TRUE(PluginHost::Offers(RS_MODS_INTERFACE, 1) && PluginHost::Offers(RS_AUDIO_INTERFACE, 1))
 		<< "Offers knows its interfaces";
-	EXPECT_TRUE(!PluginHost::Offers(RS_HUD_INTERFACE, 2) && !PluginHost::Offers("rsmods.game", 1))
+	EXPECT_TRUE(!PluginHost::Offers(RS_HUD_INTERFACE, 2) && !PluginHost::Offers("rsmods.nothing", 1))
 		<< "Offers refuses an unknown major or name";
 	EXPECT_TRUE(PluginHost::Offers(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION)) << "Offers counts rsmods.imgui once provided";
 }
@@ -333,4 +336,52 @@ TEST_F(PluginHostIsolated, Faults) {
 	Pass(GamePhase::Menu);
 	EXPECT_EQ(StatusOf("PluginHostedMod"), ModStatusKind::Faulted) << "RSErr from a hook faults the mod";
 	EXPECT_EQ(HudElementNamed(Hud().SnapshotVisible(), "line"), nullptr) << "its HUD line is gone";
+}
+
+// 8. rsmods.game reports what the DLL published, and fills only what the plugin's struct has room for.
+TEST_F(PluginHostIsolated, Game) {
+	const auto* game = reinterpret_cast<const RSGameV1*>(Interface(RS_GAME_INTERFACE, RS_GAME_VERSION));
+	ASSERT_NE(game, nullptr) << "rsmods.game is offered";
+	EXPECT_TRUE(PluginHost::GameWanted()) << "asking for it makes the DLL read the game";
+
+	RSGameState state{};
+	state.structSize = sizeof(state);
+	RSSongInfo song{};
+	song.structSize = sizeof(song);
+	EXPECT_EQ(game->state(nullptr, &state), RSErr) << "no state while the game loads";
+	EXPECT_EQ(game->song(nullptr, &song), RSErr) << "no song outside one";
+
+	PluginHost::PublishGame(PluginHost::GameReading{ RSModeLearnASong, true, false },
+		PluginHost::SongReading{ "MySong", RSPathBass, { -2, 0, 0, 0, 0, 0 }, 220.0f });
+	const bool stateRead = game->state(nullptr, &state) == RSOk;
+	EXPECT_TRUE(stateRead && state.mode == RSModeLearnASong && state.paused == 1 && state.multiplayer == 0)
+		<< "the state is what was published";
+	const bool songRead = game->song(nullptr, &song) == RSOk;
+	const bool songMatches = songRead && std::string_view(song.songKey.ptr, song.songKey.len) == "MySong"
+		&& song.path == RSPathBass && song.tuning[0] == -2 && song.referenceHz == 220.0f;
+	EXPECT_TRUE(songMatches) << "the song is what was published";
+
+	RSGameState older{};
+	older.structSize = offsetof(RSGameState, paused);
+	older.paused = 7;
+	const bool olderRead = game->state(nullptr, &older) == RSOk;
+	EXPECT_TRUE(olderRead && older.mode == RSModeLearnASong && older.paused == 7
+		&& older.structSize == offsetof(RSGameState, paused)) << "an older struct gets only what fits";
+
+	PluginHost::PublishGame(PluginHost::GameReading{}, std::nullopt);
+	EXPECT_EQ(game->song(nullptr, &song), RSErr) << "the song goes with it";
+}
+
+// 9. The screen groups, from the game's menu names.
+TEST_F(PluginHostIsolated, ScreenGroups) {
+	using GameModes::ModeOfMenu;
+	EXPECT_EQ(ModeOfMenu("NonStopPlay_Game", RSModeOther), RSModeNonstopPlay) << "a song screen has its mode";
+	EXPECT_EQ(ModeOfMenu("RiffRepeater_Pause", RSModeOther), RSModeLearnASong) << "Riff Repeater is Learn a Song";
+	EXPECT_EQ(ModeOfMenu("LearnASong_PreSongTuner", RSModeOther), RSModeSongTuner) << "a song's tuner is its own";
+	EXPECT_EQ(ModeOfMenu("UIMenu_Tuner", RSModeOther), RSModeTuner) << "the menus' tuner isn't a song's";
+	EXPECT_EQ(ModeOfMenu("LearnASong_SongReview", RSModeOther), RSModeScoreScreen) << "a score screen isn't its song's mode";
+	EXPECT_EQ(ModeOfMenu("MixerMenu", RSModeScoreAttack), RSModeScoreAttack) << "the mixer keeps the song's mode";
+	EXPECT_EQ(ModeOfMenu("MainMenu", RSModeLearnASong), RSModeOther) << "anything else is Other";
+	EXPECT_TRUE(GameModes::IsPaused("SessionMode_PauseGame") && !GameModes::IsPaused("LearnASong_Game"))
+		<< "a pause menu pauses";
 }

@@ -13,6 +13,7 @@
 #include "../include/RSModsHud.h"
 #include "../include/RSModsAudio.h"
 #include "../include/RSModsImGui.h"
+#include "../include/RSModsGame.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -35,6 +36,9 @@ RS_LAYOUT(offsetof(RSCommandsV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSHudV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSAudioV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSImGuiV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSGameState, structSize) == 0);
+RS_LAYOUT(offsetof(RSSongInfo, structSize) == 0);
+RS_LAYOUT(offsetof(RSGameV1, hdr) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -42,6 +46,8 @@ RS_LAYOUT(sizeof(RSGamePhase) == 4);
 RS_LAYOUT(sizeof(RSKeyEdge) == 4);
 RS_LAYOUT(sizeof(RSAvailability) == 4);
 RS_LAYOUT(sizeof(RSHudAnchor) == 4);
+RS_LAYOUT(sizeof(RSGameMode) == 4);
+RS_LAYOUT(sizeof(RSPath) == 4);
 
 #if UINTPTR_MAX == 0xFFFFFFFFu
 
@@ -148,6 +154,21 @@ RS_LAYOUT(offsetof(RSImGuiV1, allocators) == 16);
 RS_LAYOUT(offsetof(RSImGuiV1, registerMenu) == 20);
 RS_LAYOUT(offsetof(RSImGuiV1, registerOverlay) == 24);
 RS_LAYOUT(offsetof(RSImGuiV1, registerFonts) == 28);
+
+RS_LAYOUT(sizeof(RSGameState) == 16);
+RS_LAYOUT(offsetof(RSGameState, mode) == 4);
+RS_LAYOUT(offsetof(RSGameState, paused) == 8);
+RS_LAYOUT(offsetof(RSGameState, multiplayer) == 12);
+
+RS_LAYOUT(sizeof(RSSongInfo) == 28);
+RS_LAYOUT(offsetof(RSSongInfo, songKey) == 4);
+RS_LAYOUT(offsetof(RSSongInfo, path) == 12);
+RS_LAYOUT(offsetof(RSSongInfo, tuning) == 16);
+RS_LAYOUT(offsetof(RSSongInfo, referenceHz) == 24);
+
+RS_LAYOUT(sizeof(RSGameV1) == 16);
+RS_LAYOUT(offsetof(RSGameV1, state) == 8);
+RS_LAYOUT(offsetof(RSGameV1, song) == 12);
 
 #endif
 

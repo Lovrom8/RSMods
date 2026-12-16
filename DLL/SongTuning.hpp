@@ -17,6 +17,8 @@ namespace SongTuning {
 	int GetTrueTuning();
 	/// resolved is false when no reference could be read; the return is then 440 and must not decide an octave.
 	int GetTrueTuning(bool* resolved);
+	/// What note detection takes for A, in Hz: 440 at concert pitch. resolved is false while it can't be read.
+	float GetTrueTuningHz(bool* resolved);
 	void InstallTunerHook();
 	Tuning GetTuningAtTuner(bool logFailures = true);
 	bool IsPlayerOnBass();

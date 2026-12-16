@@ -1413,6 +1413,9 @@
     <ClInclude Include="Framework\PluginHost.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\GameModes.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\ResourceLedger.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>

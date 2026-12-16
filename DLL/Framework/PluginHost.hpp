@@ -1,10 +1,13 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsPlugin.h"
 
 // The host side of the plugin ABI (DLL/Plugin/include): a plugin's mods become ordinary IMods in the registry, and
@@ -20,6 +23,27 @@ namespace Framework::PluginHost {
 
 	// MainThread, before any plugin runs.
 	void ProvideImGui(const ImGuiAccess& access);
+
+	// What rsmods.game reports, read from the game by the DLL.
+	struct GameReading {
+		RSGameMode mode = RSModeOther;
+		bool paused = false;
+		bool multiplayer = false;
+	};
+
+	struct SongReading {
+		std::string songKey;
+		RSPath path = RSPathUnknown;
+		std::array<std::int8_t, 6> tuning{};
+		float referenceHz = 0.0f;
+	};
+
+	// MainThread, once per tick before the mods tick. No game while it loads; no song outside a song and its tuner,
+	// or while the song can't be read.
+	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song);
+
+	// Whether a plugin was given rsmods.game, so the DLL reads the game for it only then. Any thread.
+	bool GameWanted();
 
 	// An interface and the major a plugin was given.
 	struct InterfaceVersion {

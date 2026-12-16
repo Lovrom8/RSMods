@@ -49,6 +49,8 @@ namespace {
 		std::string lastHudText;
 		const RSInputProcessor* processorTable = nullptr;
 		void* processor = nullptr;
+		bool offerGame = true;
+		bool inSong = true;
 	};
 
 	FakeHost g_host;
@@ -120,6 +122,27 @@ namespace {
 	const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, nullptr };
 	const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive };
 
+	RSResult RSCALL GameState(RSCtx, RSGameState* out) {
+		out->mode = RSModeSession;
+		out->paused = 0;
+		out->multiplayer = 1;
+		return RSOk;
+	}
+
+	RSResult RSCALL Song(RSCtx, RSSongInfo* out) {
+		if (!g_host.inSong)
+			return RSErr;
+
+		out->songKey = RS_STR("MySong");
+		out->path = RSPathRhythm;
+		out->tuning[0] = -2;
+		out->tuning[5] = 1;
+		out->referenceHz = 440.0f;
+		return RSOk;
+	}
+
+	const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameState, &Song };
+
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
 		const bool wantsMods = interfaceName == RS_MODS_INTERFACE && version == RS_MODS_VERSION;
@@ -127,6 +150,7 @@ namespace {
 		const bool wantsHud = interfaceName == RS_HUD_INTERFACE && version == RS_HUD_VERSION;
 		const bool wantsCommands = interfaceName == RS_COMMANDS_INTERFACE && version == RS_COMMANDS_VERSION;
 		const bool wantsAudio = interfaceName == RS_AUDIO_INTERFACE && version == RS_AUDIO_VERSION;
+		const bool wantsGame = interfaceName == RS_GAME_INTERFACE && version == RS_GAME_VERSION;
 
 		if (wantsMods && g_host.offerMods)
 			return &kMods.hdr;
@@ -136,6 +160,8 @@ namespace {
 			return &kCommands.hdr;
 		if (wantsAudio)
 			return &kAudio.hdr;
+		if (wantsGame && g_host.offerGame)
+			return &kGame.hdr;
 		if (wantsHud) {
 			g_hud.hdr.structSize = g_host.hudStructSize;
 			return &g_hud.hdr;
@@ -434,4 +460,23 @@ TEST(PluginSdk, ExportRegistersPluginMods) {
 	g_pluginModsThrows = true;
 	EXPECT_EQ(RSModsPluginMain(&kHost), 0) << "PluginMods that throws refuses the host";
 	g_pluginModsThrows = false;
+}
+
+// 9. State and Song copy rsmods.game's readings into C++ values, and are empty when there is nothing to read.
+TEST(PluginSdk, StateAndSongCopyTheGameReadings) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+	const auto state = ctx.State();
+	EXPECT_TRUE(state && state->mode == RSModeSession && !state->paused && state->multiplayer) << "the state is read";
+	const auto song = ctx.Song();
+	const bool songRead = song && song->songKey == "MySong" && song->path == RSPathRhythm;
+	EXPECT_TRUE(songRead && song->tuning[0] == -2 && song->tuning[5] == 1 && song->referenceHz == 440.0f) << "the song is read";
+
+	g_host.inSong = false;
+	EXPECT_FALSE(ctx.Song()) << "no song outside one";
+
+	g_host.offerGame = false;
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
+	EXPECT_TRUE(!olderCtx.State() && !olderCtx.Song()) << "a host without rsmods.game has neither";
 }

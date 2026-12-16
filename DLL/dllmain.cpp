@@ -24,6 +24,7 @@
 #include "GameFolderPath.hpp"
 #include "PluginLoader.hpp"
 #include "Framework/PluginHost.hpp"
+#include "Framework/GameModes.hpp"
 
 namespace Setting = Settings::Setting;
 
@@ -318,6 +319,82 @@ static void LoadPlugins() {
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 
+// The chart's tuning: the pre-song tuner's targets, else the loaded arrangement's. Nullopt while it can't be read,
+// which the tuner shows as strings far outside -24..24.
+static std::optional<std::array<std::int8_t, 6>> ChartTuning(bool songTuner) {
+	std::array<byte, 6> strings{};
+	if (songTuner) {
+		const Tuning tuner = SongTuning::GetTuningAtTuner(false);
+		strings = { tuner.lowE, tuner.strA, tuner.strD, tuner.strG, tuner.strB, tuner.highE };
+	}
+	else if (const auto loaded = SongTuning::GetCurrentTuning())
+		strings = *loaded;
+	else
+		return std::nullopt;
+
+	std::array<std::int8_t, 6> tuning{};
+	for (size_t string = 0; string < tuning.size(); ++string) {
+		tuning[string] = static_cast<std::int8_t>(strings[string]);
+		if (tuning[string] < -24 || tuning[string] > 24)
+			return std::nullopt;
+	}
+	return tuning;
+}
+
+static RSPath PathForPlugins() {
+	bool resolved = false;
+	switch (SongTuning::GetPath(&resolved)) {
+	case SongTuning::Path::Lead:
+		return resolved ? RSPathLead : RSPathUnknown;
+	case SongTuning::Path::Rhythm:
+		return resolved ? RSPathRhythm : RSPathUnknown;
+	case SongTuning::Path::Bass:
+		return resolved ? RSPathBass : RSPathUnknown;
+	default:
+		return RSPathUnknown;
+	}
+}
+
+static std::optional<Framework::PluginHost::SongReading> SongForPlugins(RSGameMode mode) {
+	const bool songTuner = mode == RSModeSongTuner;
+	if (!songTuner && !GameState::IsInSong())
+		return std::nullopt;
+
+	const auto tuning = ChartTuning(songTuner);
+	bool referenceRead = false;
+	const float referenceHz = SongTuning::GetTrueTuningHz(&referenceRead);
+	if (!tuning || !referenceRead)
+		return std::nullopt;
+
+	Framework::PluginHost::SongReading song;
+	song.songKey = GameState::GetSongKey();
+	song.path = PathForPlugins();
+	song.tuning = *tuning;
+	song.referenceHz = referenceHz;
+	return song;
+}
+
+/// <summary>
+/// Reads what rsmods.game reports for this tick, once the game has loaded and only while a plugin was given it.
+/// </summary>
+static void PublishGameToPlugins() {
+	if (!Framework::PluginHost::GameWanted())
+		return;
+
+	// The mixer and the chords list open over any song and keep its mode.
+	static RSGameMode songMode = RSModeOther;
+	const std::string_view menu = GameState::currentMenu;
+	const RSGameMode mode = Framework::GameModes::ModeOfMenu(menu, songMode);
+	if (Framework::GameModes::IsSongMode(mode))
+		songMode = mode;
+
+	Framework::PluginHost::GameReading game;
+	game.mode = mode;
+	game.paused = Framework::GameModes::IsPaused(menu);
+	game.multiplayer = GameState::IsMultiplayer();
+	Framework::PluginHost::PublishGame(game, SongForPlugins(mode));
+}
+
 /// <summary>
 /// Main Thread where we trigger the mods to startup.
 /// </summary>
@@ -358,6 +435,7 @@ unsigned WINAPI MainThread() {
 		bool wantsFastTick = false;
 		if (GameState::GameLoaded) {
 			ModManager::HandlePostGameLoadedMods();
+			PublishGameToPlugins();
 			wantsFastTick = Framework::Registry().Tick(GameState::IsInSong() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
 		}
 		else {

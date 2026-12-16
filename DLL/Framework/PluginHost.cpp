@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <set>
@@ -20,6 +21,7 @@
 #include "../Plugin/include/RSModsHud.h"
 #include "../Plugin/include/RSModsAudio.h"
 #include "../Plugin/include/RSModsImGui.h"
+#include "../Plugin/include/RSModsGame.h"
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
@@ -541,19 +543,64 @@ namespace Framework::PluginHost {
 			const RSInterfaceHeader* table;
 		};
 
+		// rsmods.game. MainThread: PublishGame writes these and the plugins' hooks read them, on the same thread.
+		std::optional<GameReading> g_game;
+		std::optional<SongReading> g_song;
+		std::atomic<bool> g_gameWanted{ false };
+
+		// Fills only the part of the plugin's struct its structSize covers, keeping that size.
+		template <typename Struct>
+		RSResult CopyOut(const Struct& filled, Struct* out) {
+			if (!out || out->structSize < sizeof(std::uint32_t))
+				return RSErr;
+
+			const std::uint32_t size = out->structSize;
+			std::memcpy(out, &filled, size < sizeof(Struct) ? size : sizeof(Struct));
+			out->structSize = size;
+			return RSOk;
+		}
+
+		RSResult RSCALL GameStateOf(RSCtx, RSGameState* out) {
+			if (!g_game)
+				return RSErr;
+
+			RSGameState filled{};
+			filled.structSize = sizeof(filled);
+			filled.mode = g_game->mode;
+			filled.paused = g_game->paused ? 1 : 0;
+			filled.multiplayer = g_game->multiplayer ? 1 : 0;
+			return CopyOut(filled, out);
+		}
+
+		RSResult RSCALL SongOf(RSCtx, RSSongInfo* out) {
+			if (!g_song)
+				return RSErr;
+
+			RSSongInfo filled{};
+			filled.structSize = sizeof(filled);
+			filled.songKey = RSStr{ g_song->songKey.data(), static_cast<std::uint32_t>(g_song->songKey.size()) };
+			filled.path = g_song->path;
+			std::memcpy(filled.tuning, g_song->tuning.data(), sizeof(filled.tuning));
+			filled.referenceHz = g_song->referenceHz;
+			return CopyOut(filled, out);
+		}
+
+		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf };
+
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
 		std::vector<InterfaceVersion> g_granted;
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 6> interfaces = { {
+			const std::array<InterfaceEntry, 7> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
 				{ RS_HUD_INTERFACE, RS_HUD_VERSION, &kHud.hdr },
 				{ RS_AUDIO_INTERFACE, RS_AUDIO_VERSION, &kAudio.hdr },
 				{ RS_IMGUI_INTERFACE, RS_IMGUI_VERSION, imgui },
+				{ RS_GAME_INTERFACE, RS_GAME_VERSION, &kGame.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -576,6 +623,8 @@ namespace Framework::PluginHost {
 			const bool recording = std::this_thread::get_id() == g_recordingThread.load();
 			if (table && recording)
 				Record(wanted, version);
+			if (table == &kGame.hdr)
+				g_gameWanted = true;
 			return table;
 		}
 
@@ -602,6 +651,15 @@ namespace Framework::PluginHost {
 		if (!accepted)
 			LOG_WARNING("[Plugins] " << pluginName << " refused to load; any mods it registered first stay registered" << std::endl);
 		return accepted != 0;
+	}
+
+	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song) {
+		g_game = std::move(game);
+		g_song = std::move(song);
+	}
+
+	bool GameWanted() {
+		return g_gameWanted;
 	}
 
 	bool Offers(std::string_view name, std::uint32_t version) {

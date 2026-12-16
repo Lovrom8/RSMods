@@ -13,11 +13,13 @@
 // Only C types cross into the host. An exception stops at the hook it was thrown from and becomes RSErr, which
 // faults that mod, as a throw does for an in-tree mod.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <exception>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +31,7 @@
 #include "RSModsHud.h"
 #include "RSModsAudio.h"
 #include "RSModsImGui.h"
+#include "RSModsGame.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -57,6 +60,7 @@ namespace RSModsSdk {
 		const RSHudV1* hud = nullptr;
 		const RSAudioV1* audio = nullptr;
 		const RSImGuiV1* imgui = nullptr;
+		const RSGameV1* game = nullptr;
 	};
 
 	// When a key binding fires. The defaults: on key down, while the mod is Active.
@@ -75,6 +79,23 @@ namespace RSModsSdk {
 		std::uint32_t colorArgb = 0xFFFFFFFF;
 		// 0 is the shared default font.
 		int fontHeight = 0;
+	};
+
+	// Which screen is up, from rsmods.game.
+	struct GameState {
+		RSGameMode mode = RSModeOther;
+		bool paused = false;
+		bool multiplayer = false;
+	};
+
+	// The song that is loaded, or whose tuner is up, from rsmods.game.
+	struct SongInfo {
+		std::string songKey;
+		RSPath path = RSPathUnknown;
+		// Semitones from E Standard, low string first; bass uses the first four.
+		std::array<int, 6> tuning{};
+		// What note detection takes for A: 440 at concert pitch.
+		float referenceHz = 0.0f;
 	};
 
 	// Edits the guitar input before the game's pitch detection sees it. Each capture input has its own format and
@@ -147,6 +168,13 @@ namespace RSModsSdk {
 
 		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it.
 		bool AddProcessor(InputProcessor& processor, int order = 0) const;
+
+		// MainThread. Nullopt while the game loads, or on a host without rsmods.game.
+		[[nodiscard]] std::optional<GameState> State() const;
+
+		// MainThread. Nullopt outside a song and its tuner, while the song can't be read yet, or on a host without
+		// rsmods.game.
+		[[nodiscard]] std::optional<SongInfo> Song() const;
 
 		// For rsmods.imgui, which the SDK doesn't wrap: pass Raw() as its RSCtx.
 		[[nodiscard]] RSCtx Raw() const { return ctx_; }
@@ -267,6 +295,7 @@ namespace RSModsSdk {
 			interfaces.hud = Fetch<RSHudV1>(host, RS_HUD_INTERFACE, RS_HUD_VERSION);
 			interfaces.audio = Fetch<RSAudioV1>(host, RS_AUDIO_INTERFACE, RS_AUDIO_VERSION);
 			interfaces.imgui = Fetch<RSImGuiV1>(host, RS_IMGUI_INTERFACE, RS_IMGUI_VERSION);
+			interfaces.game = Fetch<RSGameV1>(host, RS_GAME_INTERFACE, RS_GAME_VERSION);
 			return interfaces;
 		}
 
@@ -389,6 +418,31 @@ namespace RSModsSdk {
 		snapshot.colorArgb = text.colorArgb;
 		snapshot.fontHeight = text.fontHeight;
 		host_.hud->set(ctx_, Str(id), &snapshot);
+	}
+
+	inline std::optional<GameState> Context::State() const {
+		RSGameState reading{};
+		reading.structSize = sizeof(reading);
+		if (!host_.game || host_.game->state(ctx_, &reading) != RSOk)
+			return std::nullopt;
+
+		return GameState{ reading.mode, reading.paused != 0, reading.multiplayer != 0 };
+	}
+
+	inline std::optional<SongInfo> Context::Song() const {
+		RSSongInfo reading{};
+		reading.structSize = sizeof(reading);
+		if (!host_.game || host_.game->song(ctx_, &reading) != RSOk)
+			return std::nullopt;
+
+		SongInfo song;
+		if (reading.songKey.ptr)
+			song.songKey.assign(reading.songKey.ptr, reading.songKey.len);
+		song.path = reading.path;
+		for (std::size_t string = 0; string < song.tuning.size(); ++string)
+			song.tuning[string] = reading.tuning[string];
+		song.referenceHz = reading.referenceHz;
+		return song;
 	}
 
 	inline bool Context::AddProcessor(InputProcessor& processor, int order) const {

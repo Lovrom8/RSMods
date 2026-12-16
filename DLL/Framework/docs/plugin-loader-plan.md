@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6, 8 and 10 done; 7 and 9 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6 and 8 to 10 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -235,6 +235,29 @@ Done with Cheesewizard, who maintains it.
   mechanical. His cable-engine detours stay his own hooks.
 - **What we add:** his ASIO tap feeds the audio chain, and v1 has no tap side. The sketch's planned minor version
   of `rsmods.audio` (`prepareTap`, `processTap`, `releaseTap`) adds it.
+- **What the current source needs** (`Cheesewizard/RocksmithAudioBridge`, branch `feature/avalonia-consolidated`,
+  read 2026-12-16). Drop Pedal is built into the RSMods DLL there as an external mod, from a submodule of this
+  repository with five patches applied.
+  - *It isn't alone.* It calls Audio Bridge's own input tap (`CaptureTap`) and shares its helpers (`HelperExe`,
+    `Hooking`, the settings editor mark). The plugin is Audio Bridge as one DLL holding all its mods, with Drop
+    Pedal one of them; on its own it would lose the tap.
+  - *Maps onto v1 as it is:* its settings and key bindings (Ctrl for Player 2 is `RSKeyEvent.control`), the
+    `tuning-controller` claim at priority 10, the tick, menu-tick and song-tick hooks, the input processor at order
+    0, the coloured HUD rows, and `tapLive` for Player 2's input.
+  - *Maps onto `rsmods.game`:* the pre-song tuner, the chart's tuning from the tuner or the arrangement, the song
+    key Speaker Mode caches by, multiplayer, and whether the game has loaded.
+  - *Not covered: the detection reference.* It detours the game's reference builder (a naked stub with its own
+    Steam and Learn & Play addresses) and writes the reference float for both players with `MemUtil::PatchAdr`.
+    In a plugin that means game addresses and unchecked writes outside `PreparedPatchSet`. The way in is a host
+    interface that owns the hook and the byte checks, along the lines of `setReferenceShift(player, cents)`.
+  - *Not covered: Speaker Mode.* It hooks Wwise's Vorbis codec registration before Wwise registers its codecs and
+    runs a helper exe to pre-render the song. Like the cable-engine detours, that stays its own hook unless a
+    music-processing interface is worth adding.
+  - *Not covered: the overlay page,* which rests on its patch adding a row to Mod Settings. `rsmods.imgui`'s
+    `registerMenu` is the plugin route. The other four patches change the overlay's input and draw interception
+    and need upstreaming or an interface each.
+  - *Settings:* they are marked as edited by the Audio Bridge app, which plugins can't use; that app becomes the
+    plugin's setup program. Keys must carry the plugin's id, and the key bindings' `DropPedal...` names don't.
 - **When it's done:**
   - With RSMods and the Drop Pedal plugin installed, the game boots on the Steam and Learn & Play builds.
   - `RSMods_debug.txt` shows the plugin loaded and its patches committed, with no mismatch lines.
@@ -251,84 +274,40 @@ Done with Cheesewizard, who maintains it.
 build, writing one with the SDK, the folder layout, the manifest dump, consent, verification and updates.
 `DLL/ExternalMods/README.md` points at it, and both design notes say what is built.
 
-### 9. Game state and the current song: `rsmods.game` (draft)
+### 9. Game state and the current song: `rsmods.game` (done)
 
-v1 tells a plugin only the phase (loading, menu, song) and when a song starts and ends. In-tree mods decide far more
+v1 told a plugin only the phase (loading, menu, song) and when a song starts and ends. In-tree mods decide far more
 from `GameState` and `SongTuning`: which screen is up, whether the song is paused, what is playing and in which
 tuning. Without that a plugin acts everywhere or nowhere, or reads game memory itself and ties itself to the offsets
-this ABI exists to hide. It is a new interface, so nothing in v1 changes and the conformance plugins stay valid; a
-plugin on an older host gets NULL and decides for itself.
+this ABI exists to hide. It is a new interface, so nothing in v1 changes and the conformance plugins stay valid.
 
-Everything here is already worked out by the host; the interface only reports it. Values are computed once per tick
-on MainThread and read from a cache, so a plugin can ask on every tick.
+`DLL/Plugin/include/RSModsGame.h` is the contract:
+- `state` gives the screen group (`RSGameMode`), whether a pause menu is up and whether it is a multiplayer
+  session. RSErr while the game loads.
+- `song` gives the song key, the path, the tuning in semitones from E Standard and the detection reference in Hz.
+  It answers in the song and in its pre-song tuner, where the tuning is the tuner's targets, so a plugin can act
+  before the arrangement loads. RSErr otherwise, or while a read fails.
+- The DLL reads the game once per tick on MainThread, before the mods tick, and only once a plugin has been given
+  the interface (`DLL/dllmain.cpp`, `PublishGameToPlugins`). The calls return that reading.
+- The screen groups come from the menu name through a table in `Framework/GameModes.hpp`. The mixer and the chords
+  list keep the mode of the song they open over.
+- The SDK wraps it as `ctx.State()` and `ctx.Song()`, returning `std::optional` of C++ structs.
 
-```c
-#define RS_GAME_INTERFACE "rsmods.game"
-#define RS_GAME_VERSION 1
+Decided while building it:
+- **The pre-song tuner is a mode of its own** (`RSModeSongTuner`), separate from the tuner in the menus. Drop Pedal
+  needs that difference, and the song's tuning is known there.
+- **`referenceHz` is a float.** `SongTuning::GetTrueTuning` floors to whole Hz, and one Hz at A440 is four cents,
+  too coarse for a pedal that shifts by cents.
+- **No `timeSeconds`.** Nothing asks for it yet, and it would be the one value that changes every frame.
 
-/* Append-only. Built from GameState's menu groups, never from the game's own menu names. */
-typedef enum {
-	RSModeOther = 0,       /* Main menus, settings, the store: anything below */
-	RSModeLearnASong = 1,
-	RSModeScoreAttack = 2,
-	RSModeNonstopPlay = 3,
-	RSModeLessons = 4,
-	RSModeGuitarcade = 5,
-	RSModeSession = 6,
-	RSModeTuner = 7,       /* A tuning screen outside a song */
-	RSModeScoreScreen = 8,
-	RSModeCalibration = 9
-} RSGameMode;
-
-typedef enum {
-	RSPathUnknown = 0,
-	RSPathLead = 1,
-	RSPathRhythm = 2,
-	RSPathBass = 3
-} RSPath;
-
-typedef struct {
-	uint32_t structSize;   /* Set by the plugin; the host fills only what fits */
-	RSGameMode mode;
-	int32_t paused;        /* The Learn a Song pause menus, Riff Repeater's included */
-	int32_t multiplayer;
-} RSGameState;
-
-typedef struct {
-	uint32_t structSize;
-	RSStr songKey;         /* Borrowed for the hook that asked */
-	RSPath path;
-	int8_t tuning[6];      /* Semitones from E Standard, low string first; bass uses the first four */
-	int32_t referenceHz;   /* 440 unless the song is off concert pitch; 0 while it can't be read */
-	float timeSeconds;     /* Into the song */
-} RSSongInfo;
-
-typedef struct {
-	RSInterfaceHeader hdr;
-	/* MainThread. RSErr while the game is still loading. */
-	RSResult (RSCALL *state)(RSCtx ctx, RSGameState* out);
-	/* MainThread. RSErr outside a song, or while the song can't be read yet: ask again next tick. */
-	RSResult (RSCALL *song)(RSCtx ctx, RSSongInfo* out);
-} RSGameV1;
-```
-
-The SDK wraps it as `ctx.State()` and `ctx.Song()`, returning `std::optional` of C++ structs, with the key as a
-`std::string`.
-
-Left out of this draft, each until a plugin asks:
+Left out, each until a plugin asks:
 - **A mode-changed hook.** A plugin compares `state` from one tick to the next. A hook would be an appended
-  `RSModDesc` field, a minor change, so it can follow without a new major.
+  `RSModDesc` field, a minor change.
 - **An event bus** (`rsmods.events` in the sketch), for plugin-to-plugin messages.
 - **Notes, chords and the score.** These are per-note game structs that change between game updates, the same
   reason `Draw()` stays in-tree.
 - **The song's title and artist.** The key identifies the song; the names need a read of the song's manifest.
-
-Open:
-- Whether Drop Pedal needs this for its first release, e.g. a drop relative to the song's tuning. That decides
-  whether it ships with Drop Pedal or after.
-- Whether the mode list matches what players and authors call the screens. It is cheap to append to, and expensive
-  to rename after release.
-- Whether `timeSeconds` belongs here: it is the one value that changes every frame.
+- **Player 2's song.** `song` reads Player 1's arrangement and tuner.
 
 ### 10. Required interfaces beside the manifest fragment (done)
 
@@ -357,6 +336,9 @@ Open:
 - A plugin that asks for `hud` v2 and falls back to v1 records v2 when dumped against a host that has it, and would
   be refused on an older host it can actually run on. Recording only the last major asked for under each name would
   fix that case, if it comes up.
+- The SDK fetches every table it knows in `RSModsPluginMain`, so an SDK plugin records all of them, used or not.
+  That is harmless while they all ship in the same release. An interface added to the SDK later has to be fetched
+  on first use, or the SDK needs a way for a plugin to say which it needs.
 
 ## Risks
 

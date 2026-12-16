@@ -55,7 +55,7 @@ namespace {
 		Place(built, plugins, "NeedsNewer", L"LoaderTestPlugin.dll", L"NeedsNewer.dll");
 		Place(built, plugins, "NeedsNewer", L"LoaderTestHelper.dll", L"LoaderTestHelper.dll");
 		std::ofstream(plugins / "NeedsNewer" / "NeedsNewer.requires.json")
-			<< R"([{ "interface": "rsmods.mods", "version": 1 }, { "interface": "rsmods.game", "version": 1 }])";
+			<< R"([{ "interface": "rsmods.mods", "version": 1 }, { "interface": "rsmods.game", "version": 2 }])";
 		std::ofstream(plugins / "LoaderTestPlugin" / "LoaderTestPlugin.requires.json")
 			<< R"([{ "interface": "rsmods.mods", "version": 1 }])";
 

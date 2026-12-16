@@ -189,8 +189,9 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   plugin's DLL, not this program. The configurator's own named editors and `EditedBy` are for built-in mods.
 - The SDK wraps the host's interfaces on `Context`, so C++ code needs none of the C headers' macros or
   callbacks: `ctx.BindKey("DropPedalKey", [this](Context&) { ... })`, `ctx.SetHud("id", { .text = ... })` and
-  `ctx.AddProcessor(processor)` with a class derived from `RSModsSdk::InputProcessor`. Only `rsmods.imgui` is
-  reached through `ctx.Raw()`.
+  `ctx.AddProcessor(processor)` with a class derived from `RSModsSdk::InputProcessor`. `ctx.State()` and
+  `ctx.Song()` say which screen is up and what is playing, in which tuning, so a plugin reads no game memory for
+  that. Only `rsmods.imgui` is reached through `ctx.Raw()`.
 - An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
   test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.
 

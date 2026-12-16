@@ -29,6 +29,7 @@ public static class PluginInterfaces
         new("rsmods.hud", 1),
         new("rsmods.audio", 1),
         new("rsmods.imgui", 1),
+        new("rsmods.game", 1),
     ];
 
     public static string RequiresPath(string pluginFolder, string id) => Path.Combine(pluginFolder, $"{id}.requires.json");
