@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 3 done.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 4 done.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -152,6 +152,20 @@ Where it differs from the sketch:
 - At load, the host compares a plugin's JSON with its fragment and warns on a mismatch, since a stale fragment
   means the configurator shows the wrong settings.
 - `GUI.Core` tests cover the merge and the duplicate check.
+
+**Done (2026-12-16); the DLL side is not yet built with MSVC.**
+- **The dump:** `rundll32 RSMods.dll,DumpPluginManifest path\to\<Id>.dll`, with the 32-bit rundll32. It registers
+  only the plugin's mods, so `<Id>.manifest.json` beside the DLL is in `mods.manifest.json`'s format and holds only
+  the plugin's settings. It is exported by a linker pragma in `dllmain.cpp`, leaving `xinput1_3.def` alone.
+- **The stale check:** after a plugin loads, the loader compares the manifest entries it added with the fragment
+  and warns when the fragment is missing or differs.
+- **The merge:** `PluginManifests` in `GUI.Core/Settings` reads the fragments of the plugins switched on under
+  `[Plugins]`, in id order, after the core manifest. A fragment is left out whole when it is missing, unreadable,
+  names an editor, or repeats a key already taken. `ManifestService.PluginProblems` says why, for the Plugins
+  page in step 6.
+- **The game folder:** the configurator's `ManifestService` reads plugins from the folder it knows at startup. On a
+  first run that folder isn't known yet, and no plugin is switched on.
+- **Tests:** `GUI.Core.Tests/PluginManifestTests.cs`.
 
 ### 5. The conformance plugin
 

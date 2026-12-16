@@ -15,7 +15,9 @@
 
 #include "Log.hpp"
 #include "Lib/Ini/SimpleIni.h"
+#include "Lib/Json/json.hpp"
 #include "Framework/PluginHost.hpp"
+#include "Framework/SettingsSchema.hpp"
 #include "Plugin/include/RSModsPlugin.h"
 
 #pragma comment(lib, "bcrypt.lib")
@@ -165,28 +167,51 @@ namespace PluginLoader {
 				reinterpret_cast<LPCWSTR>(module), &pinned);
 		}
 
-		bool LoadPlugin(const std::filesystem::path& folder, const std::string& id, std::string_view hostVersion) {
-			const std::filesystem::path dll = folder / (id + ".dll");
-
-			// The plugin's own dependencies resolve from its folder, then the system's.
-			const HMODULE module = LoadLibraryExW(dll.c_str(), nullptr,
-				LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-			if (!module) {
-				LOG_ERROR("[Plugins] " << id << ": " << id << ".dll can't be loaded, error " << GetLastError() << std::endl);
-				return false;
-			}
-
-			Pin(module);
-			LogIdentity(id, dll);
-
-			const auto pluginMain = reinterpret_cast<RSPluginMainFn>(GetProcAddress(module, RS_PLUGIN_MAIN_NAME));
-			if (!pluginMain) {
-				LOG_ERROR("[Plugins] " << id << ": " << id << ".dll doesn't export " RS_PLUGIN_MAIN_NAME << std::endl);
-				return false;
-			}
-
-			return Framework::PluginHost::RunPluginMain(pluginMain, id, hostVersion);
+		// The manifest entries the settings schema holds so far, in registration order.
+		nlohmann::json ManifestEntries() {
+			return nlohmann::json::parse(Framework::SettingsSchema().DumpManifestJson());
 		}
+
+		// The configurator shows a plugin's settings from the fragment DumpPluginManifest wrote beside it, so one that
+		// is missing or older than the DLL shows the wrong settings.
+		void CheckFragment(const std::filesystem::path& folder, const std::string& id, std::size_t knownEntries) {
+			const nlohmann::json entries = ManifestEntries();
+			nlohmann::json added = nlohmann::json::array();
+			for (std::size_t i = knownEntries; i < entries.size(); ++i)
+				added.push_back(entries[i]);
+
+			std::ifstream file(folder / (id + ".manifest.json"));
+			if (!file) {
+				if (!added.empty())
+					LOG_WARNING("[Plugins] " << id << ": no " << id << ".manifest.json, so the configurator can't show its settings" << std::endl);
+				return;
+			}
+
+			const nlohmann::json fragment = nlohmann::json::parse(file, nullptr, false);
+			if (fragment != added)
+				LOG_WARNING("[Plugins] " << id << ": " << id << ".manifest.json doesn't match the DLL's settings; run DumpPluginManifest again" << std::endl);
+		}
+	}
+
+	bool LoadPluginFile(const std::filesystem::path& dll, const std::string& id, std::string_view hostVersion) {
+		// The plugin's own dependencies resolve from its folder, then the system's.
+		const HMODULE module = LoadLibraryExW(dll.c_str(), nullptr,
+			LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+		if (!module) {
+			LOG_ERROR("[Plugins] " << id << ": " << id << ".dll can't be loaded, error " << GetLastError() << std::endl);
+			return false;
+		}
+
+		Pin(module);
+		LogIdentity(id, dll);
+
+		const auto pluginMain = reinterpret_cast<RSPluginMainFn>(GetProcAddress(module, RS_PLUGIN_MAIN_NAME));
+		if (!pluginMain) {
+			LOG_ERROR("[Plugins] " << id << ": " << id << ".dll doesn't export " RS_PLUGIN_MAIN_NAME << std::endl);
+			return false;
+		}
+
+		return Framework::PluginHost::RunPluginMain(pluginMain, id, hostVersion);
 	}
 
 	int LoadEnabled(const std::filesystem::path& pluginsFolder, const std::filesystem::path& iniPath,
@@ -207,8 +232,13 @@ namespace PluginLoader {
 				continue;
 			}
 
-			if (LoadPlugin(pluginsFolder / id, id, hostVersion))
-				++loaded;
+			const std::filesystem::path folder = pluginsFolder / id;
+			const std::size_t knownEntries = ManifestEntries().size();
+			if (!LoadPluginFile(folder / (id + ".dll"), id, hostVersion))
+				continue;
+
+			++loaded;
+			CheckFragment(folder, id, knownEntries);
 		}
 
 		LOG_INFO("[Plugins] " << loaded << " of " << ids.size() << " plugins loaded" << std::endl);

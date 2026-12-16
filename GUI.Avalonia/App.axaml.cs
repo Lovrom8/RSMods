@@ -33,7 +33,8 @@ public sealed class App : Application
             services.AddSingleton<NavigationService>();
             services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
             services.AddSingleton<StartupService>();
-            services.AddSingleton<IManifestService, ManifestService>();
+            // A first run doesn't know the game folder yet, and has no plugins switched on either.
+            services.AddSingleton<IManifestService>(_ => new ManifestService(gameFolder: GenUtil.GetRSDirectory()));
             services.AddSingleton<IChoicesProvider, AvaloniaChoicesProvider>();
             services.AddSingleton<SettingsCoordinator>();
             services.AddSingleton<ChangeTracker>();

@@ -582,3 +582,26 @@ extern "C" __declspec(dllexport) void CALLBACK DumpManifest(HWND, HINSTANCE, LPS
 		out << Framework::SettingsSchema().DumpManifestJson() << std::endl;
 	}
 }
+
+/// <summary>
+/// Rundll32-compatible entrypoint for plugin authors: writes a plugin's settings beside it as &lt;Id&gt;.manifest.json,
+/// which the configurator reads. Only the plugin's mods register, so the file holds only its settings.
+/// Usage, with the 32-bit rundll32 in SysWOW64: rundll32 RSMods.dll,DumpPluginManifest path\to\&lt;Id&gt;.dll
+/// </summary>
+// Exported undecorated for rundll32 here rather than in xinput1_3.def, which the game's own exports depend on.
+#pragma comment(linker, "/EXPORT:DumpPluginManifest=_DumpPluginManifest@16")
+extern "C" void CALLBACK DumpPluginManifest(HWND, HINSTANCE, LPSTR lpszCmdLine, int) {
+	std::string pluginPath = lpszCmdLine ? lpszCmdLine : "";
+	if (pluginPath.size() >= 2 && pluginPath.front() == '"' && pluginPath.back() == '"')
+		pluginPath = pluginPath.substr(1, pluginPath.size() - 2);
+	if (pluginPath.empty())
+		return;
+
+	const std::filesystem::path dll = std::filesystem::absolute(pluginPath);
+	const std::string id = dll.stem().string();
+	if (!PluginLoader::LoadPluginFile(dll, id, "RSMods " RSMODS_BUILD_VERSION_STRING))
+		return;
+
+	std::ofstream out(dll.parent_path() / (id + ".manifest.json"));
+	out << Framework::SettingsSchema().DumpManifestJson() << std::endl;
+}

@@ -17,7 +17,7 @@ public interface IManifestService
 
 public sealed class ManifestService : IManifestService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() }
@@ -28,7 +28,12 @@ public sealed class ManifestService : IManifestService
 
     public IReadOnlyList<SettingDescriptor> AllSettings => _descriptors;
 
-    public ManifestService(string? customJson = null)
+    /// <summary>Why a switched-on plugin's settings were left out, one line each.</summary>
+    public IReadOnlyList<string> PluginProblems { get; } = [];
+
+    /// <param name="customJson">The manifest to use instead of this build's own.</param>
+    /// <param name="gameFolder">The Rocksmith folder, whose switched-on plugins add their settings; null for none.</param>
+    public ManifestService(string? customJson = null, string? gameFolder = null)
     {
         if (customJson != null)
         {
@@ -37,6 +42,13 @@ public sealed class ManifestService : IManifestService
         else
         {
             _descriptors = LoadDescriptors(AppDomain.CurrentDomain.BaseDirectory, embeddedFitsThisBuild: OperatingSystem.IsWindows());
+        }
+
+        if (!string.IsNullOrEmpty(gameFolder))
+        {
+            var plugins = PluginManifests.Load(gameFolder, _descriptors);
+            _descriptors.AddRange(plugins.Settings);
+            PluginProblems = plugins.Problems;
         }
 
         _byKey = _descriptors
