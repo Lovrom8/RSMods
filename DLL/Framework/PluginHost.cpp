@@ -1,0 +1,578 @@
+#include "PluginHost.hpp"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../Log.hpp"
+#include "../Plugin/include/RSModsMods.h"
+#include "../Plugin/include/RSModsSettings.h"
+#include "../Plugin/include/RSModsCommands.h"
+#include "../Plugin/include/RSModsHud.h"
+#include "../Plugin/include/RSModsAudio.h"
+#include "../Plugin/include/RSModsImGui.h"
+// Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
+#include "../Plugin/Tests/AbiLayout.h"
+#include "AudioInput.hpp"
+#include "ModContext.hpp"
+#include "ModRegistry.hpp"
+#include "SettingJson.hpp"
+
+namespace Framework::PluginHost {
+	namespace {
+		// The plugin whose RSModsPluginMain is running, the only time registerMod is allowed. MainThread only.
+		std::optional<std::string> g_loadingPlugin;
+		// The plugin mod inside OnInitialize, the only hook that may bind keys, processors, menus and fonts.
+		const IMod* g_initializing = nullptr;
+		ImGuiAccess g_imgui;
+		std::string g_hostVersion;
+
+		std::string_view View(RSStr text) {
+			return text.ptr ? std::string_view(text.ptr, text.len) : std::string_view();
+		}
+
+		// A plugin's RSCtx is the ModContext the registry passed to the hook, valid only during that call.
+		ModContext& FromCtx(RSCtx ctx) {
+			return *reinterpret_cast<ModContext*>(ctx);
+		}
+
+		RSCtx ToCtx(const ModContext& ctx) {
+			return reinterpret_cast<RSCtx>(const_cast<ModContext*>(&ctx));
+		}
+
+		// RSErr from a plugin becomes the throw the registry and its sub-registries already fault a mod for.
+		class PluginFailure : public std::runtime_error {
+		public:
+			using std::runtime_error::runtime_error;
+		};
+
+		void ThrowIfFailed(RSResult result, std::string_view what) {
+			if (result != RSOk)
+				throw PluginFailure(std::string(what) + " returned RSErr");
+		}
+
+		// Nothing may throw back into a plugin: a C caller can't unwind it.
+		template <typename Result, typename Body>
+		Result Guarded(const char* what, Result failed, Body body) noexcept {
+			try {
+				return body();
+			}
+			catch (const std::exception& e) {
+				LOG_ERROR("[Plugins] " << what << " failed: " << e.what() << std::endl);
+			}
+			catch (...) {
+				LOG_ERROR("[Plugins] " << what << " failed with an unknown exception" << std::endl);
+			}
+			return failed;
+		}
+
+		struct InitializingScope {
+			explicit InitializingScope(const IMod* mod) {
+				g_initializing = mod;
+			}
+
+			~InitializingScope() {
+				g_initializing = nullptr;
+			}
+		};
+
+		// One mod a plugin registered, driven by the registry like any in-tree mod.
+		class PluginMod final : public IMod {
+		public:
+			PluginMod(const RSModDesc& desc, void* self, SettingDefs settings)
+				: desc_(desc), self_(self), id_(View(desc.id)), settings_(std::move(settings)) {
+				for (std::uint32_t i = 0; i < desc.claimCount; ++i)
+					claims_.emplace_back(View(desc.claims[i]));
+
+				// They pointed into the plugin's memory, valid only during registerMod; the copies above replace them.
+				desc_.id = {};
+				desc_.claims = nullptr;
+				desc_.claimCount = 0;
+				desc_.settingsJson = {};
+			}
+
+			std::string_view Id() const override { return id_; }
+			SettingDefs Settings() const override { return settings_; }
+			int Priority() const override { return desc_.priority; }
+
+			std::vector<std::string_view> ClaimsExclusive() const override {
+				return std::vector<std::string_view>(claims_.begin(), claims_.end());
+			}
+
+			bool IsEnabled(const ModContext& ctx) const override {
+				if (!desc_.isEnabled)
+					return true;
+
+				const std::int32_t enabled = desc_.isEnabled(self_, ToCtx(ctx));
+				if (enabled < 0)
+					throw PluginFailure(id_ + "::isEnabled failed");
+
+				return enabled != 0;
+			}
+
+			void OnInitialize(ModContext& ctx) override {
+				const InitializingScope initializing(this);
+				Call(desc_.onInitialize, ctx, "onInitialize");
+			}
+
+			void OnShutdown(ModContext& ctx) override { Call(desc_.onShutdown, ctx, "onShutdown"); }
+			void OnSettingsChanged(ModContext& ctx) override { Call(desc_.onSettingsChanged, ctx, "onSettingsChanged"); }
+			void OnEnabled(ModContext& ctx) override { Call(desc_.onEnabled, ctx, "onEnabled"); }
+			void OnDisabled(ModContext& ctx) override { Call(desc_.onDisabled, ctx, "onDisabled"); }
+			void OnTick(ModContext& ctx) override { Call(desc_.onTick, ctx, "onTick"); }
+			void OnMenuTick(ModContext& ctx) override { Call(desc_.onMenuTick, ctx, "onMenuTick"); }
+			void OnSongEnter(ModContext& ctx) override { Call(desc_.onSongEnter, ctx, "onSongEnter"); }
+			void OnSongTick(ModContext& ctx) override { Call(desc_.onSongTick, ctx, "onSongTick"); }
+			void OnSongExit(ModContext& ctx) override { Call(desc_.onSongExit, ctx, "onSongExit"); }
+
+		private:
+			void Call(RSHookFn hook, ModContext& ctx, const char* name) const {
+				if (!hook)
+					return;
+
+				ThrowIfFailed(hook(self_, ToCtx(ctx)), id_ + "::" + name);
+			}
+
+			RSModDesc desc_;
+			void* self_;
+			std::string id_;
+			std::vector<std::string> claims_;
+			SettingDefs settings_;
+		};
+
+		// --- Settings declarations ---
+
+		// What an older host doesn't know is ignored; listing it once per mod tells the plugin's author.
+		void LogUnknownFields(std::string_view id, const nlohmann::json& items) {
+			static const std::set<std::string, std::less<>> known = {
+				"key", "ini", "type", "default", "label", "hint", "category", "min", "max", "scale", "choices",
+				"choicesSource", "visibleWhen", "editor", "editedBy", "migratesFrom", "valueLabels", "heading",
+				"entryTitle", "listedUnder"
+			};
+
+			std::set<std::string> unknown;
+			for (const nlohmann::json& item : items) {
+				for (const auto& [field, value] : item.items()) {
+					if (!known.contains(field))
+						unknown.insert(field);
+				}
+			}
+
+			for (const std::string& field : unknown)
+				LOG_WARNING("[Plugins] " << id << ": ignoring the setting field '" << field << "', which this RSMods doesn't know" << std::endl);
+		}
+
+		// Only core ships the GUI controls an editor names, so a plugin can't declare one.
+		std::optional<SettingDef> ReadSetting(std::string_view id, const nlohmann::json& item) {
+			SettingDef setting;
+			try {
+				setting = SettingFromDeclaration(item);
+			}
+			catch (const std::exception& e) {
+				LOG_ERROR("[Plugins] " << id << ": a setting can't be read: " << e.what() << std::endl);
+				return std::nullopt;
+			}
+
+			const bool hasEditor = !setting.editor.empty() || !setting.editedBy.empty();
+			if (hasEditor) {
+				LOG_ERROR("[Plugins] " << id << ": setting " << setting.key << " names an editor, which plugins can't" << std::endl);
+				return std::nullopt;
+			}
+
+			const std::string ownSection = "Plugin." + std::string(id);
+			if (setting.ini.section != ownSection)
+				LOG_WARNING("[Plugins] " << id << ": setting " << setting.key << " is in [" << setting.ini.section
+					<< "]; keep plugin settings in [" << ownSection << "]" << std::endl);
+
+			return setting;
+		}
+
+		// nullopt when the declarations are rejected, so the mod isn't registered.
+		std::optional<SettingDefs> ReadSettings(std::string_view id, std::string_view text) {
+			if (text.empty())
+				return SettingDefs{};
+
+			const nlohmann::json items = nlohmann::json::parse(text, nullptr, false);
+			if (items.is_discarded() || !items.is_array()) {
+				LOG_ERROR("[Plugins] " << id << ": the settings aren't a JSON array" << std::endl);
+				return std::nullopt;
+			}
+
+			SettingDefs settings;
+			for (const nlohmann::json& item : items) {
+				std::optional<SettingDef> setting = ReadSetting(id, item);
+				if (!setting)
+					return std::nullopt;
+				settings.push_back(std::move(*setting));
+			}
+
+			LogUnknownFields(id, items);
+			return settings;
+		}
+
+		// --- rsmods.mods ---
+
+		RSMod RSCALL RegisterMod(const RSModDesc* desc, void* self) {
+			return Guarded<RSMod>("registerMod", nullptr, [&]() -> RSMod {
+				if (!g_loadingPlugin) {
+					LOG_ERROR("[Plugins] registerMod outside RSModsPluginMain is ignored" << std::endl);
+					return nullptr;
+				}
+				if (!desc || desc->structSize < sizeof(RSModDesc) || desc->id.len == 0) {
+					LOG_ERROR("[Plugins] " << *g_loadingPlugin << ": registerMod needs a full description with an id" << std::endl);
+					return nullptr;
+				}
+
+				const std::string id(View(desc->id));
+				std::optional<SettingDefs> settings = ReadSettings(id, View(desc->settingsJson));
+				if (!settings)
+					return nullptr;
+
+				auto mod = std::make_unique<PluginMod>(*desc, self, std::move(*settings));
+				PluginMod* handle = mod.get();
+				if (!Registry().Register(std::move(mod)))
+					return nullptr;
+
+				LOG_INFO("[Plugins] " << *g_loadingPlugin << " registered " << id << std::endl);
+				return reinterpret_cast<RSMod>(handle);
+			});
+		}
+
+		void RSCALL Log(RSMod mod, RSStr message) {
+			Guarded("log", 0, [&] {
+				const std::string_view name = mod ? reinterpret_cast<const PluginMod*>(mod)->Id() : std::string_view("plugin");
+				LOG_INFO("[Plugin] " << name << ": " << View(message) << std::endl);
+				return 0;
+			});
+		}
+
+		RSGamePhase RSCALL Phase(RSCtx ctx) {
+			constexpr std::array<RSGamePhase, 3> phases = { RSPhaseLoading, RSPhaseMenu, RSPhaseSong };
+			return phases[static_cast<std::size_t>(FromCtx(ctx).phase)];
+		}
+
+		void RSCALL RequestFastTick(RSCtx ctx) {
+			FromCtx(ctx).RequestFastTick();
+		}
+
+		// --- rsmods.settings ---
+
+		int32_t RSCALL IsOn(RSCtx ctx, RSStr key) {
+			return Guarded("settings.isOn", 0, [&] {
+				return FromCtx(ctx).IsOn(View(key)) ? 1 : 0;
+			});
+		}
+
+		int32_t RSCALL GetInt(RSCtx ctx, RSStr key) {
+			return Guarded("settings.getInt", 0, [&] {
+				return FromCtx(ctx).Int(View(key));
+			});
+		}
+
+		uint32_t RSCALL GetString(RSCtx ctx, RSStr key, char* buf, uint32_t cap) {
+			return Guarded<uint32_t>("settings.getString", 0, [&] {
+				const std::string value = FromCtx(ctx).Value(View(key));
+				if (buf)
+					value.copy(buf, value.size() < cap ? value.size() : cap);
+
+				return static_cast<uint32_t>(value.size());
+			});
+		}
+
+		// --- rsmods.commands ---
+
+		// Bindings, processors, menus and fonts come from onInitialize only, as for in-tree mods.
+		bool InInitialize(RSCtx ctx, const char* what) {
+			const bool initializing = ctx && g_initializing && FromCtx(ctx).currentMod == g_initializing;
+			if (!initializing)
+				LOG_ERROR("[Plugins] " << what << " is only allowed from onInitialize" << std::endl);
+			return initializing;
+		}
+
+		bool KnownAvailability(RSAvailability availability) {
+			return availability == RSAvailActive || availability == RSAvailInitialized;
+		}
+
+		Availability ToAvailability(RSAvailability availability) {
+			return availability == RSAvailInitialized ? Availability::Initialized : Availability::Active;
+		}
+
+		bool ValidBinding(RSCtx ctx, const RSKeyBinding* binding, const char* what) {
+			const bool complete = binding && binding->structSize >= sizeof(RSKeyBinding) && binding->action;
+			const bool knownEdge = complete && (binding->edge == RSEdgeDown || binding->edge == RSEdgeUp);
+			const bool knownAvailability = complete && KnownAvailability(binding->availability);
+			if (!knownEdge || !knownAvailability) {
+				LOG_ERROR("[Plugins] " << what << " needs a full binding with an action and known enums" << std::endl);
+				return false;
+			}
+
+			return InInitialize(ctx, what);
+		}
+
+		RSKeyEvent ToEvent(const KeyEvent& event) {
+			RSKeyEvent converted{};
+			converted.structSize = sizeof(converted);
+			converted.virtualKey = event.virtualKey;
+			converted.edge = event.edge == KeyEdge::Down ? RSEdgeDown : RSEdgeUp;
+			converted.control = event.control ? 1 : 0;
+			converted.shift = event.shift ? 1 : 0;
+			converted.alt = event.alt ? 1 : 0;
+			converted.repeat = event.repeat ? 1 : 0;
+			return converted;
+		}
+
+		KeyAction ActionFor(const RSKeyBinding& binding) {
+			return [action = binding.action, user = binding.user](ModContext& ctx, const KeyEvent& event) {
+				const RSKeyEvent converted = ToEvent(event);
+				ThrowIfFailed(action(user, ToCtx(ctx), &converted), "A key action");
+			};
+		}
+
+		KeyPredicate PredicateFor(const RSKeyBinding& binding) {
+			if (!binding.predicate)
+				return {};
+
+			return [predicate = binding.predicate, user = binding.user](const ModContext& ctx, const KeyEvent& event) {
+				const RSKeyEvent converted = ToEvent(event);
+				return predicate(user, ToCtx(ctx), &converted) != 0;
+			};
+		}
+
+		KeyEdge ToEdge(RSKeyEdge edge) {
+			return edge == RSEdgeUp ? KeyEdge::Up : KeyEdge::Down;
+		}
+
+		RSResult RSCALL BindSetting(RSCtx ctx, const RSKeyBinding* binding) {
+			return Guarded("commands.bindSetting", RSErr, [&] {
+				if (!ValidBinding(ctx, binding, "commands.bindSetting"))
+					return RSErr;
+
+				FromCtx(ctx).Commands().BindSetting(std::string(View(binding->keySetting)), ToEdge(binding->edge),
+					ToAvailability(binding->availability), ActionFor(*binding), PredicateFor(*binding),
+					std::string(View(binding->logMessage)));
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL BindKey(RSCtx ctx, const RSKeyBinding* binding) {
+			return Guarded("commands.bindKey", RSErr, [&] {
+				if (!ValidBinding(ctx, binding, "commands.bindKey"))
+					return RSErr;
+
+				FromCtx(ctx).Commands().BindKey(std::string(View(binding->name)), binding->virtualKey, ToEdge(binding->edge),
+					ToAvailability(binding->availability), ActionFor(*binding), PredicateFor(*binding),
+					std::string(View(binding->logMessage)));
+				return RSOk;
+			});
+		}
+
+		// --- rsmods.hud ---
+
+		// Indexed by RSHudAnchor.
+		constexpr std::array<HudAnchor, 7> kAnchors = {
+			HudAnchor::TopLeft, HudAnchor::TopCenter, HudAnchor::TopRight, HudAnchor::TopTuning,
+			HudAnchor::HighwayLeft, HudAnchor::MenuBanner, HudAnchor::BottomRight
+		};
+
+		void RSCALL SetHud(RSCtx ctx, RSStr id, const RSHudText* snapshot) {
+			Guarded("hud.set", 0, [&] {
+				const bool complete = snapshot && snapshot->structSize >= sizeof(RSHudText);
+				const bool knownAnchor = complete && static_cast<std::size_t>(snapshot->anchor) < kAnchors.size();
+				if (!knownAnchor) {
+					LOG_ERROR("[Plugins] hud.set needs a full snapshot with a known anchor" << std::endl);
+					return 0;
+				}
+
+				HudText text;
+				text.visible = snapshot->visible != 0;
+				text.text = std::string(View(snapshot->text));
+				text.colorHex = static_cast<int>(snapshot->colorArgb);
+				text.fontHeight = snapshot->fontHeight;
+
+				const HudPlacement placement{ kAnchors[static_cast<std::size_t>(snapshot->anchor)], snapshot->order };
+				FromCtx(ctx).Hud().Set(std::string(View(id)), placement, std::move(text));
+				return 0;
+			});
+		}
+
+		// --- rsmods.audio ---
+
+		// A plugin's processor in the input chain.
+		class PluginInputProcessor final : public IInputProcessor {
+		public:
+			PluginInputProcessor(const RSInputProcessor& vt, void* self)
+				: vt_(vt), self_(self) {}
+
+			void Prepare(std::uint32_t input, const CaptureFormat& format) override {
+				const RSCaptureFormat converted{ sizeof(RSCaptureFormat), format.sampleRate, format.channelCount, format.maxFrames };
+				ThrowIfFailed(vt_.prepare(self_, input, &converted), "An input processor's prepare");
+			}
+
+			bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
+				bool active) noexcept override {
+				return vt_.process(self_, input, channels, channelCount, frames, active ? 1 : 0) != 0;
+			}
+
+			std::uint32_t GetLatencyFrames(std::uint32_t input) const override {
+				return vt_.latencyFrames(self_, input);
+			}
+
+		private:
+			RSInputProcessor vt_;
+			void* self_;
+		};
+
+		RSResult RSCALL AddProcessor(RSCtx ctx, const RSInputProcessor* vt, void* self, int32_t order) {
+			return Guarded("audio.addProcessor", RSErr, [&] {
+				const bool complete = vt && vt->structSize >= sizeof(RSInputProcessor) && vt->prepare && vt->process
+					&& vt->latencyFrames;
+				if (!complete) {
+					LOG_ERROR("[Plugins] audio.addProcessor needs a full processor table" << std::endl);
+					return RSErr;
+				}
+				if (!InInitialize(ctx, "audio.addProcessor"))
+					return RSErr;
+
+				// Never freed: the audio threads may still run it while the game exits.
+				auto* processor = new PluginInputProcessor(*vt, self);
+				FromCtx(ctx).Audio().AddInputProcessor(*processor, order);
+				return RSOk;
+			});
+		}
+
+		int32_t RSCALL TapLive(int32_t input) {
+			return Guarded("audio.tapLive", 0, [&] {
+				const bool live = input < 0 ? AudioInput().TapLive() : AudioInput().TapLive(static_cast<std::uint32_t>(input));
+				return live ? 1 : 0;
+			});
+		}
+
+		// --- rsmods.imgui ---
+
+		constexpr std::uint32_t kKnownMenuFlags = RSMenuStandalone | RSMenuPlayerFacing;
+
+		bool ValidMenu(RSCtx ctx, const RSMenuDesc* menu, const char* what) {
+			const bool complete = menu && menu->structSize >= sizeof(RSMenuDesc) && menu->draw;
+			const bool known = complete && KnownAvailability(menu->availability) && (menu->flags & ~kKnownMenuFlags) == 0;
+			if (!known) {
+				LOG_ERROR("[Plugins] " << what << " needs a full description with a draw function and known flags" << std::endl);
+				return false;
+			}
+
+			return InInitialize(ctx, what);
+		}
+
+		MenuDrawFn DrawFor(const RSMenuDesc& menu) {
+			return [draw = menu.draw, user = menu.user] {
+				ThrowIfFailed(draw(user), "A menu draw");
+			};
+		}
+
+		RSResult RSCALL RegisterMenu(RSCtx ctx, const RSMenuDesc* menu) {
+			return Guarded("imgui.registerMenu", RSErr, [&] {
+				if (!ValidMenu(ctx, menu, "imgui.registerMenu"))
+					return RSErr;
+
+				const bool standalone = (menu->flags & RSMenuStandalone) != 0;
+				const bool playerFacing = (menu->flags & RSMenuPlayerFacing) != 0;
+				FromCtx(ctx).Menu().Register(std::string(View(menu->id)), std::string(View(menu->title)), menu->order,
+					DrawFor(*menu), ToAvailability(menu->availability), standalone, playerFacing);
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL RegisterOverlay(RSCtx ctx, const RSMenuDesc* overlay) {
+			return Guarded("imgui.registerOverlay", RSErr, [&] {
+				if (!ValidMenu(ctx, overlay, "imgui.registerOverlay"))
+					return RSErr;
+
+				FromCtx(ctx).Menu().RegisterOverlay(std::string(View(overlay->id)), overlay->order, DrawFor(*overlay));
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL RegisterFonts(RSCtx ctx, RSFontLoadFn addFonts, void* user) {
+			return Guarded("imgui.registerFonts", RSErr, [&] {
+				if (!addFonts || !InInitialize(ctx, "imgui.registerFonts"))
+					return RSErr;
+
+				FromCtx(ctx).Menu().RegisterFonts([addFonts, user] {
+					ThrowIfFailed(addFonts(user), "A font load");
+				});
+				return RSOk;
+			});
+		}
+
+		void* RSCALL ImGuiContext() {
+			return g_imgui.context ? g_imgui.context() : nullptr;
+		}
+
+		void RSCALL ImGuiAllocators(void** allocFn, void** freeFn, void** user) {
+			if (g_imgui.allocators)
+				g_imgui.allocators(allocFn, freeFn, user);
+		}
+
+		// --- The tables ---
+
+		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick };
+		const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString };
+		const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, &BindKey };
+		const RSHudV1 kHud{ { sizeof(RSHudV1), RS_HUD_VERSION }, &SetHud };
+		const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive };
+		// imguiVersionNum is filled in by ProvideImGui.
+		RSImGuiV1 g_imguiTable{ { sizeof(RSImGuiV1), RS_IMGUI_VERSION }, 0, &ImGuiContext, &ImGuiAllocators,
+			&RegisterMenu, &RegisterOverlay, &RegisterFonts };
+
+		struct InterfaceEntry {
+			std::string_view name;
+			std::uint32_t version;
+			const RSInterfaceHeader* table;
+		};
+
+		const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
+			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
+			const std::array<InterfaceEntry, 6> interfaces = { {
+				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
+				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
+				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
+				{ RS_HUD_INTERFACE, RS_HUD_VERSION, &kHud.hdr },
+				{ RS_AUDIO_INTERFACE, RS_AUDIO_VERSION, &kAudio.hdr },
+				{ RS_IMGUI_INTERFACE, RS_IMGUI_VERSION, imgui },
+			} };
+
+			const std::string_view wanted = View(name);
+			for (const InterfaceEntry& entry : interfaces) {
+				if (entry.name == wanted && entry.version == version)
+					return entry.table;
+			}
+			return nullptr;
+		}
+
+		// Static, since a plugin may keep the pointer.
+		RSHost g_host{ sizeof(RSHost), {}, &GetInterface };
+	}
+
+	void ProvideImGui(const ImGuiAccess& access) {
+		g_imgui = access;
+		g_imguiTable.imguiVersionNum = access.versionNum;
+	}
+
+	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion) {
+		g_hostVersion = std::string(hostVersion);
+		g_host.hostVersion = RSStr{ g_hostVersion.data(), static_cast<std::uint32_t>(g_hostVersion.size()) };
+
+		g_loadingPlugin = std::string(pluginName);
+		const std::int32_t accepted = main(&g_host);
+		g_loadingPlugin.reset();
+
+		if (!accepted)
+			LOG_WARNING("[Plugins] " << pluginName << " refused to load; any mods it registered first stay registered" << std::endl);
+		return accepted != 0;
+	}
+}

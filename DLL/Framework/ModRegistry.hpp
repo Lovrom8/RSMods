@@ -62,7 +62,8 @@ namespace Framework {
 		ModRegistry& operator=(const ModRegistry&) = delete;
 
 		void InstantiatePending();
-		void Register(std::unique_ptr<IMod> mod);
+		// False when the mod is rejected (a duplicate Id, or settings that throw or clash); the reason is logged.
+		bool Register(std::unique_ptr<IMod> mod);
 		void DispatchInitialize();
 		void DispatchCommands(GamePhase phase, bool gameLoaded);
 		void EnqueueSettingsUpdate(std::function<void()> apply);

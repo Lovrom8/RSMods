@@ -558,6 +558,9 @@
     <ClCompile Include="Framework\ModRegistry.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
+    <ClCompile Include="Framework\PluginHost.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
     <ClCompile Include="Keyboard.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1399,6 +1402,9 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\ModRegistry.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\PluginHost.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\ResourceLedger.hpp">

@@ -180,7 +180,7 @@ namespace RSModsSdk {
 			}
 		}
 
-		// A throw can't fault the mod from here, so it counts as disabled.
+		// -1 for a throw, which faults the mod as it does an in-tree one.
 		inline int32_t RSCALL CallIsEnabled(void* self, RSCtx ctx) {
 			const Registration& registration = *static_cast<Registration*>(self);
 			const Context context(ctx, *registration.host, registration.handle);
@@ -190,11 +190,11 @@ namespace RSModsSdk {
 			}
 			catch (const std::exception& e) {
 				LogException(*registration.host, registration.handle, "IsEnabled", e.what());
-				return 0;
+				return -1;
 			}
 			catch (...) {
 				LogException(*registration.host, registration.handle, "IsEnabled", "an unknown exception");
-				return 0;
+				return -1;
 			}
 		}
 

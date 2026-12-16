@@ -1,6 +1,9 @@
 #pragma once
 
+#include <optional>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "SettingsSchema.hpp"
 #include "../Lib/Json/json.hpp"
@@ -63,5 +66,80 @@ namespace Framework {
 		j["entryTitle"] = SettingJsonDetail::StringOrNull(d.entryTitle);
 		j["listedUnder"] = SettingJsonDetail::StringOrNull(d.listedUnder);
 		return j;
+	}
+
+	namespace SettingJsonDetail {
+		inline std::string StringOrEmpty(const nlohmann::json& item, const char* field) {
+			auto it = item.find(field);
+			return it != item.end() && !it->is_null() ? it->get<std::string>() : std::string();
+		}
+
+		template <typename T>
+		std::optional<T> Optional(const nlohmann::json& item, const char* field) {
+			auto it = item.find(field);
+			return it != item.end() && !it->is_null() ? std::optional<T>(it->get<T>()) : std::nullopt;
+		}
+
+		inline SettingType ParseType(const std::string& name) {
+			for (SettingType type : { SettingType::Bool, SettingType::Int, SettingType::Enum, SettingType::String, SettingType::Color, SettingType::Key }) {
+				if (name == SettingTypeName(type))
+					return type;
+			}
+			throw std::invalid_argument("Unknown setting type: " + name);
+		}
+
+		inline SettingHeading ParseHeading(const std::string& name) {
+			for (SettingHeading heading : { SettingHeading::Practice, SettingHeading::Tuning, SettingHeading::HighwayAndScenery, SettingHeading::Colors,
+				SettingHeading::OnScreenInfo, SettingHeading::Audio, SettingHeading::SongsAndProfiles, SettingHeading::GameAndWindow }) {
+				if (name == SettingHeadingName(heading))
+					return heading;
+			}
+			throw std::invalid_argument("Unknown setting heading: " + name);
+		}
+	}
+
+	// Reads back what to_json writes, plus the heading. Throws for a missing field, an unknown type or heading.
+	inline SettingDef SettingFromJson(const nlohmann::json& item) {
+		using namespace SettingJsonDetail;
+
+		SettingDef def{
+			.key = item.at("key").get<std::string>(),
+			.type = ParseType(item.at("type").get<std::string>()),
+			.def = item.at("default").get<std::string>(),
+			.label = item.at("label").get<std::string>(),
+			.hint = StringOrEmpty(item, "hint"),
+			.category = StringOrEmpty(item, "category"),
+			.min = Optional<int>(item, "min"),
+			.max = Optional<int>(item, "max"),
+			.scale = Optional<double>(item, "scale"),
+			.choicesSource = StringOrEmpty(item, "choicesSource"),
+			.editor = StringOrEmpty(item, "editor"),
+			.editedBy = StringOrEmpty(item, "editedBy"),
+		};
+		def.ini.section = item.at("ini").at("section").get<std::string>();
+		def.ini.name = item.at("ini").at("name").get<std::string>();
+
+		if (auto migration = item.find("migratesFrom"); migration != item.end() && !migration->is_null())
+			def.migratesFrom = SettingDef::IniLocation{ migration->at("section").get<std::string>(), migration->at("name").get<std::string>() };
+		if (auto choices = item.find("choices"); choices != item.end())
+			def.choices = choices->get<std::vector<std::string>>();
+		if (auto labels = item.find("valueLabels"); labels != item.end() && !labels->is_null()) {
+			for (const nlohmann::json& label : *labels)
+				def.valueLabels.push_back({ label.at("value").get<int>(), label.at("label").get<std::string>() });
+		}
+		if (auto visibleWhen = item.find("visibleWhen"); visibleWhen != item.end() && !visibleWhen->is_null())
+			def.visibleWhen.emplace(visibleWhen->at("key").get<std::string>(), visibleWhen->at("equals").get<std::string>());
+		if (const std::string heading = StringOrEmpty(item, "heading"); !heading.empty())
+			def.heading = ParseHeading(heading);
+
+		return def;
+	}
+
+	// Reads back what DeclarationJson writes.
+	inline SettingDef SettingFromDeclaration(const nlohmann::json& item) {
+		SettingDef def = SettingFromJson(item);
+		def.entryTitle = SettingJsonDetail::StringOrEmpty(item, "entryTitle");
+		def.listedUnder = SettingJsonDetail::StringOrEmpty(item, "listedUnder");
+		return def;
 	}
 }

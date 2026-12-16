@@ -28,7 +28,8 @@ typedef struct {
 	uint32_t claimCount;
 	RSStr settingsJson;        /* JSON array of setting declarations; empty for none */
 
-	/* Cheap and side-effect free; NULL = always enabled. */
+	/* Cheap and side-effect free; NULL = always enabled. 1 = enabled, 0 = disabled, -1 = failed, which faults the
+	 * mod as RSErr from a hook does. */
 	int32_t (RSCALL *isEnabled)(void* self, RSCtx ctx);
 
 	/* Any may be NULL. All on MainThread. */

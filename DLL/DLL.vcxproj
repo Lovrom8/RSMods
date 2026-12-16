@@ -163,6 +163,9 @@
     <ClCompile Include="Framework\ModRegistry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\PluginHost.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\ResourceLedger.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -719,6 +722,7 @@
     <ClInclude Include="Framework\CacheFile.hpp" />
     <ClInclude Include="Framework\UpdateNotice.hpp" />
     <ClInclude Include="Framework\ShaderScan.hpp" />
+    <ClInclude Include="Framework\PluginHost.hpp" />
     <ClInclude Include="Framework\SettingJson.hpp" />
     <ClInclude Include="Framework\SettingsSchema.hpp" />
     <ClInclude Include="Framework\SettingsStore.hpp" />

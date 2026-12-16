@@ -221,6 +221,16 @@ namespace {
 		return true;
 	}
 
+	// What the host parses must write out as the same declaration, so no field is lost on the way in.
+	bool ReadsBackUnchanged(const ordered_json& declarations) {
+		for (const ordered_json& declaration : declarations) {
+			const SettingDef read = Framework::SettingFromDeclaration(nlohmann::json::parse(declaration.dump()));
+			if (Framework::DeclarationJson(read) != declaration)
+				return false;
+		}
+		return true;
+	}
+
 	PluginTestMod g_testMod;
 	ThrowingSettingsMod g_throwingMod;
 	RefusedMod g_refusedMod;
@@ -267,6 +277,7 @@ TEST(PluginSdk, SettingsJsonIsTheManifestForm) {
 	EXPECT_EQ(declarations[2]["listedUnder"], "PluginToggle") << "listedUnder is declared";
 	EXPECT_TRUE(declarations[1]["listedUnder"].is_null()) << "an undeclared hint is null";
 	EXPECT_TRUE(MatchesManifest(declarations, g_testMod.Settings())) << "every manifest field matches";
+	EXPECT_TRUE(ReadsBackUnchanged(declarations)) << "the host reads each declaration back unchanged";
 }
 
 // 4. Hooks reach the mod, and its exceptions stop at the boundary as RSErr.
@@ -287,7 +298,7 @@ TEST(PluginSdk, HookExceptionsStopAtTheBoundary) {
 
 	EXPECT_EQ(mod.desc.isEnabled(mod.self, FakeContext()), 1) << "IsEnabled reaches the mod";
 	g_testMod.throwInIsEnabled = true;
-	EXPECT_EQ(mod.desc.isEnabled(mod.self, FakeContext()), 0) << "IsEnabled that throws reads as disabled";
+	EXPECT_EQ(mod.desc.isEnabled(mod.self, FakeContext()), -1) << "IsEnabled that throws reports a failure";
 }
 
 // 5. RS_HAS reads the minor version from the host's table.

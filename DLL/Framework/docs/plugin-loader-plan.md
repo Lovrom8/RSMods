@@ -96,6 +96,20 @@ Where the headers differ from the sketch:
 - Portable tests drive a fake plugin compiled into the test, without `LoadLibrary`: hook order, `RSErr` to
   `Faulted`, settings round trip, ownership in the HUD, command and audio registries.
 
+**Done (2026-12-15), portable side.**
+- **The adapter:** `Framework/PluginHost.{hpp,cpp}`.
+- **Registration:** `ModRegistry::Register` now returns whether it kept the mod, so `registerMod` can return NULL.
+- **Settings:** declarations are read back with `SettingFromDeclaration` in `Framework/SettingJson.hpp`, which
+  `SettingsManifest` now shares.
+- **Test:** `Framework/Tests/UnitTests/Cases/PluginHostTests.cpp` runs an SDK plugin through the registry, settings, keys, HUD,
+  the audio chain and faults.
+
+Where it differs from the sketch:
+- `isEnabled` returns -1 for a failure, which faults the mod as a throw from `IsEnabled` does in-tree.
+- Binding keys, processors, menus and fonts outside `onInitialize` returns `RSErr`.
+- A plugin whose `RSModsPluginMain` returns 0 keeps any mods it registered first. Refuse before registering.
+- `rsmods.imgui` is NULL until the DLL calls `PluginHost::ProvideImGui`, which belongs to step 3.
+
 ### 3. The loader
 
 - **Where it runs:** on `MainThread`, between `Registry().InstantiatePending()` and `ModManager::InitializeMods`

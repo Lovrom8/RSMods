@@ -559,12 +559,12 @@ namespace Framework {
 		}
 	}
 
-	void ModRegistry::Register(std::unique_ptr<IMod> mod) {
+	bool ModRegistry::Register(std::unique_ptr<IMod> mod) {
 		const std::string_view id = mod->Id();
 
 		if (std::ranges::any_of(impl->records, [id](const Impl::Record& r) { return r.mod->Id() == id; })) {
 			LOG_ERROR("[Framework] Duplicate mod Id '" << id << "' - registration rejected" << std::endl);
-			return;
+			return false;
 		}
 
 		SettingDefs settings;
@@ -573,18 +573,19 @@ namespace Framework {
 		}
 		catch (const std::exception& e) {
 			LOG_ERROR("[Framework] " << id << "::Settings threw: " << e.what() << " - registration rejected" << std::endl);
-			return;
+			return false;
 		}
 
 		std::string duplicateKey;
 		if (!settings.empty() && !SettingsSchema().Register(mod.get(), settings, &duplicateKey)) {
 			LOG_ERROR("[Framework] Duplicate setting key '" << duplicateKey << "' in mod '" << id << "' - registration rejected" << std::endl);
-			return;
+			return false;
 		}
 
 		LOG_INFO("[Framework] Registered mod: " << id << std::endl);
 		impl->records.push_back(Impl::Record{ .mod = std::move(mod) });
 		impl->resourceIndexDirty = true;
+		return true;
 	}
 
 	void ModRegistry::DispatchInitialize() {

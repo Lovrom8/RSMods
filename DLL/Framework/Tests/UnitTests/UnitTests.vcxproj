@@ -85,6 +85,7 @@
     <ClCompile Include="Cases\MemoryProtectionTests.cpp" />
     <ClCompile Include="Cases\MenuRegistryTests.cpp" />
     <ClCompile Include="Cases\MetronomeTests.cpp" />
+    <ClCompile Include="Cases\PluginHostTests.cpp" />
     <ClCompile Include="Cases\PluginSdkTests.cpp" />
     <ClCompile Include="Cases\ProfilePatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ProxyLazyLoadTests.cpp" />
