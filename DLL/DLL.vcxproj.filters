@@ -362,6 +362,9 @@
     <ClCompile Include="MemUtil.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="PluginLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="FrameProfiler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1330,6 +1333,9 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="RsAsioFiles.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PluginLoader.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="QualityOfLife.hpp">

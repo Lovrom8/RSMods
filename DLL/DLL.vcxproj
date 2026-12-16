@@ -579,6 +579,7 @@
     <ClInclude Include="IniPatch.hpp" />
     <ClInclude Include="SongKeyPolicy.hpp" />
     <ClInclude Include="GameFolderPath.hpp" />
+    <ClInclude Include="PluginLoader.hpp" />
     <ClInclude Include="MidiPedal.h" />
     <ClInclude Include="ModManager.hpp" />
     <ClInclude Include="Mods\AllowAudioInBackgroundMod.hpp" />
@@ -786,6 +787,9 @@
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="MemUtil.cpp" />
+    <ClCompile Include="PluginLoader.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Proxy.cpp" />

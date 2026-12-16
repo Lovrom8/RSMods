@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: plan, not started.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 3 done.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -125,6 +125,19 @@ Where it differs from the sketch:
 - **Lifetime:** a loaded module is pinned and never freed. Hooks, audio processors and inbox items may still point
   into it.
 - **Test:** a Win32 test that loads a small test plugin DLL through the real loader.
+
+**Done (2026-12-16), not yet built with MSVC or booted in the game.**
+- **The loader:** `DLL/PluginLoader.{hpp,cpp}`, called from `MainThread` in `dllmain.cpp`, which also provides
+  ImGui to `rsmods.imgui`. It lives beside the other Win32 code, outside `Framework/`, so the portable build skips it.
+- **Decisions 2 and 3, as proposed:** a plugin is `RSMods\Plugins\<Id>\<Id>.dll` beside the game, and loads only
+  with `<Id> = on` under `[Plugins]` in `RSMods.ini`. An id is letters, digits, `_` and `-`.
+- **Decision 4, as proposed:** `kReviewedBuilds` in `PluginLoader.cpp` holds the reviewed SHA-256s, empty until a
+  build is reviewed. The hash is taken after loading, when Windows no longer lets the file change.
+- **Logged:** each plugin's file version, SHA-256 and verified state, the ones switched off, and how many loaded.
+- **Test:** `PluginLoaderIsolated` in the framework unit tests (`Framework/Tests/UnitTests/Cases/PluginLoaderTests.cpp`)
+  loads a C plugin with a dependency in its own folder, both built by `UnitTests/Plugins/`, and checks what loads, what
+  doesn't, that the dependency resolves from the plugin's folder, and the pin. It runs on Windows with the rest of
+  `UnitTests.exe`.
 
 ### 4. Plugin settings in the configurator
 

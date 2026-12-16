@@ -21,6 +21,9 @@
 #include "Version.h"
 #include "GitVersion.h"
 #include "FrameProfiler.hpp"
+#include "GameFolderPath.hpp"
+#include "PluginLoader.hpp"
+#include "Framework/PluginHost.hpp"
 
 namespace Setting = Settings::Setting;
 
@@ -293,6 +296,28 @@ unsigned WINAPI StallMonitorThread() {
 	return 0;
 }
 
+static void* CurrentImGuiContext() {
+	return ImGui::GetCurrentContext();
+}
+
+static void ImGuiAllocators(void** allocFn, void** freeFn, void** user) {
+	ImGuiMemAllocFunc allocate = nullptr;
+	ImGuiMemFreeFunc release = nullptr;
+	ImGui::GetAllocatorFunctions(&allocate, &release, user);
+
+	*allocFn = reinterpret_cast<void*>(allocate);
+	*freeFn = reinterpret_cast<void*>(release);
+}
+
+/// <summary>
+/// Lets the plugins the player switched on register their mods, before InitializeMods reads the settings so theirs
+/// load with every other mod's.
+/// </summary>
+static void LoadPlugins() {
+	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators });
+	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
+}
+
 /// <summary>
 /// Main Thread where we trigger the mods to startup.
 /// </summary>
@@ -303,6 +328,7 @@ unsigned WINAPI MainThread() {
 	Keybindings::InitializeCommands();
 	ModManager::InitializeConfiguration();
 	Framework::Registry().InstantiatePending();
+	LoadPlugins();
 	ModManager::InitializeMods(debug);
 	ModManager::ApplyStartupMods();
 	Framework::Registry().DispatchInitialize();

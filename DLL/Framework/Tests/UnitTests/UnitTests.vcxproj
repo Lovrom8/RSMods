@@ -86,6 +86,7 @@
     <ClCompile Include="Cases\MenuRegistryTests.cpp" />
     <ClCompile Include="Cases\MetronomeTests.cpp" />
     <ClCompile Include="Cases\PluginHostTests.cpp" />
+    <ClCompile Include="Cases\PluginLoaderTests.cpp" />
     <ClCompile Include="Cases\PluginSdkTests.cpp" />
     <ClCompile Include="Cases\ProfilePatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ProxyLazyLoadTests.cpp" />
@@ -107,6 +108,12 @@
     <ClCompile Include="Cases\TuningPromptPolicyTests.cpp" />
     <ClCompile Include="Cases\UpdateNoticeTests.cpp" />
 
+    <!-- Windows-only, so it stays out of FrameworkLib, which BuildAndRun.sh mirrors. -->
+    <ClCompile Include="$(RepoDll)PluginLoader.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+
     <!-- The plugin headers have to build as C; this 32-bit compile also checks every struct offset plugins rely on. -->
     <ClCompile Include="$(RepoDll)Plugin\Tests\AbiLayoutTests.c">
       <CompileAs>CompileAsC</CompileAs>
@@ -121,6 +128,12 @@
     </ProjectReference>
     <ProjectReference Include="FrameworkLib.vcxproj">
       <Project>{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}</Project>
+    </ProjectReference>
+    <!-- Built for PluginLoaderTests to load at run time, not linked. -->
+    <ProjectReference Include="Plugins\LoaderTestPlugin.vcxproj">
+      <Project>{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

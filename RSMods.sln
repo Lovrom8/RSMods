@@ -26,6 +26,10 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FrameworkLib", "DLL\Framewo
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "UnitTests", "DLL\Framework\Tests\UnitTests\UnitTests.vcxproj", "{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "LoaderTestHelper", "DLL\Framework\Tests\UnitTests\Plugins\LoaderTestHelper.vcxproj", "{AE651A7B-34A1-434F-A2A4-8644880670DF}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "LoaderTestPlugin", "DLL\Framework\Tests\UnitTests\Plugins\LoaderTestPlugin.vcxproj", "{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug with Wwise Logging|Win32 = Debug with Wwise Logging|Win32
@@ -108,6 +112,18 @@ Global
 		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Release with Wwise Logging|Win32.ActiveCfg = Release|Win32
 		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Release|Win32.ActiveCfg = Release|Win32
 		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Release|Win32.Build.0 = Release|Win32
+		{AE651A7B-34A1-434F-A2A4-8644880670DF}.Debug with Wwise Logging|Win32.ActiveCfg = Debug|Win32
+		{AE651A7B-34A1-434F-A2A4-8644880670DF}.Debug|Win32.ActiveCfg = Debug|Win32
+		{AE651A7B-34A1-434F-A2A4-8644880670DF}.Debug|Win32.Build.0 = Debug|Win32
+		{AE651A7B-34A1-434F-A2A4-8644880670DF}.Release with Wwise Logging|Win32.ActiveCfg = Release|Win32
+		{AE651A7B-34A1-434F-A2A4-8644880670DF}.Release|Win32.ActiveCfg = Release|Win32
+		{AE651A7B-34A1-434F-A2A4-8644880670DF}.Release|Win32.Build.0 = Release|Win32
+		{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}.Debug with Wwise Logging|Win32.ActiveCfg = Debug|Win32
+		{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}.Debug|Win32.ActiveCfg = Debug|Win32
+		{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}.Debug|Win32.Build.0 = Debug|Win32
+		{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}.Release with Wwise Logging|Win32.ActiveCfg = Release|Win32
+		{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}.Release|Win32.ActiveCfg = Release|Win32
+		{1C6EC694-7A3B-4E98-8892-80B4DFCCCDE2}.Release|Win32.Build.0 = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
