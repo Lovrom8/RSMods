@@ -43,6 +43,7 @@
                             <TextBlock TextWrapping="Wrap" Text="Writes RSMods_debug.txt in the Rocksmith folder from the next game start. Turn it on before reporting a problem." />
                         </StackPanel>
                         <CheckBox
+                            Grid.Column="1"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="Write the RSMods debug log"
                             IsChecked="{Binding DebugLogEnabled}"
