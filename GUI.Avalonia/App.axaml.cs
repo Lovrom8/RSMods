@@ -103,6 +103,7 @@ public sealed class App : Application
             services.AddTransient<SoundPacksViewModel>();
             services.AddTransient<SetAndForgetViewModel>();
             services.AddSingleton<TwitchViewModel>();
+            services.AddSingleton<PluginsPageViewModel>();
             services.AddTransient<MainWindowViewModel>();
             services.AddTransient<MainWindow>();
 

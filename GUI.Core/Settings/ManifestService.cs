@@ -13,6 +13,9 @@ public interface IManifestService
     IReadOnlyList<SettingDescriptor> AllSettings { get; }
     SettingDescriptor? Find(string key);
     IEnumerable<IGrouping<string, SettingDescriptor>> GetCategories();
+
+    /// <summary>Why a switched-on plugin's settings were left out, one line each.</summary>
+    IReadOnlyList<string> PluginProblems => [];
 }
 
 public sealed class ManifestService : IManifestService

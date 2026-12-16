@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace RSMods.Core.Settings;
 
@@ -13,13 +12,9 @@ namespace RSMods.Core.Settings;
 /// its DLL in RSMods\Plugins\&lt;Id&gt;, which the DLL's DumpPluginManifest writes. A fragment is taken whole or not at
 /// all, as the DLL takes a plugin's settings.
 /// </summary>
-public static partial class PluginManifests
+public static class PluginManifests
 {
     public sealed record Result(IReadOnlyList<SettingDescriptor> Settings, IReadOnlyList<string> Problems);
-
-    // The DLL's rule: an id names an ini key and a settings section, so it stays plain.
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
-    private static partial Regex PluginId();
 
     /// <summary>
     /// Reads the fragments of the plugins switched on under [Plugins] in RSMods.ini, in id order. A fragment that is
@@ -27,7 +22,7 @@ public static partial class PluginManifests
     /// </summary>
     public static Result Load(string gameFolder, IEnumerable<SettingDescriptor> core)
     {
-        string pluginsFolder = Path.Combine(gameFolder, "RSMods", "Plugins");
+        string pluginsFolder = PluginCatalog.PluginsFolder(gameFolder);
         if (!Directory.Exists(pluginsFolder))
             return new Result([], []);
 
@@ -55,12 +50,7 @@ public static partial class PluginManifests
     }
 
     private static IEnumerable<string> SwitchedOn(string pluginsFolder, IniManager ini) =>
-        Directory.EnumerateDirectories(pluginsFolder)
-            .Select(Path.GetFileName)
-            .OfType<string>()
-            .Where(id => PluginId().IsMatch(id))
-            .Where(id => ini.TryGetString("[Plugins]", id, out var value) && value == "on")
-            .Order(StringComparer.Ordinal);
+        PluginCatalog.Ids(pluginsFolder).Where(id => PluginCatalog.IsEnabled(ini, id));
 
     // Null when the fragment can be used; otherwise why not.
     private static string? Read(string path, string id, HashSet<string> taken, out List<SettingDescriptor> fragment)

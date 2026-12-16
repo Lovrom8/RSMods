@@ -113,6 +113,7 @@
         <StreamGeometry x:Key="NavIconMods">M10 4a2 2 0 0 1 4 0v1h4v4h1a2 2 0 0 1 0 4h-1v5h-5v-1a2 2 0 0 0 -4 0v1H5v-5h1a2 2 0 0 0 0-4H5V5h5Z</StreamGeometry>
         <StreamGeometry x:Key="NavIconAppearance">M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.8-9-8.8Z M7 11.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M10 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M14.5 8.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
         <StreamGeometry x:Key="NavIconAudio">M4 9v6h4l5 4V5L8 9Z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12</StreamGeometry>
+        <StreamGeometry x:Key="NavIconPlugins">M9 3v5 M15 3v5 M6 8h12v3a6 6 0 0 1 -12 0Z M12 17v4</StreamGeometry>
         <StreamGeometry x:Key="NavIconMidi">M3 4h18v16H3Z M8 4v9h2V4 M14 4v9h2V4 M12 13v7</StreamGeometry>
         <StreamGeometry x:Key="NavIconLibrary">M4 4h4v16H4Z M10 4h4v16h-4Z M15.6 5.2l3.4-.9 3.6 14.6-3.4.9Z</StreamGeometry>
         <StreamGeometry x:Key="NavIconProfile">M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M4 20c1.2-3.5 4.3-5 8-5s6.8 1.5 8 5</StreamGeometry>

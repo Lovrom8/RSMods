@@ -32,6 +32,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly SoundPacksViewModel _soundPacks;
     private readonly SetAndForgetViewModel _setAndForget;
     private readonly TwitchViewModel _twitch;
+    private readonly PluginsPageViewModel _plugins;
     private readonly NavigationService _navigation;
     private readonly IDialogService _dialogs;
     private readonly IssueReportService _issueReport;
@@ -63,7 +64,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         nameof(ShowHotkeysCommand), nameof(ShowGuitarSpeakCommand),
         nameof(ShowModSettingsCommand), nameof(ShowColorsCommand), nameof(ShowRocksmithCommand),
         nameof(ShowAsioCommand), nameof(ShowThemesCommand), nameof(ShowProfilesCommand),
-        nameof(ShowSoundPacksCommand), nameof(ShowSetAndForgetCommand), nameof(ShowTwitchCommand))]
+        nameof(ShowSoundPacksCommand), nameof(ShowSetAndForgetCommand), nameof(ShowTwitchCommand), nameof(ShowPluginsCommand))]
     [NotifyPropertyChangedFor(nameof(ProfilesLockedReason), nameof(CanSwitchModLoader), nameof(ModLoaderToolTip), nameof(CanShowModsDisabledNote))]
     private bool _sectionsEnabled;
 
@@ -160,6 +161,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         SoundPacksViewModel soundPacks,
         SetAndForgetViewModel setAndForget,
         TwitchViewModel twitch,
+        PluginsPageViewModel plugins,
         NavigationService navigation,
         IDialogService dialogs,
         AutoSaveService autoSave,
@@ -192,6 +194,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _soundPacks = soundPacks;
         _setAndForget = setAndForget;
         _twitch = twitch;
+        _plugins = plugins;
         _navigation = navigation;
         _dialogs = dialogs;
         _autoSave = autoSave;
@@ -409,6 +412,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             case NavigationTarget.Twitch:
                 ShowTwitch();
                 break;
+            case NavigationTarget.Plugins:
+                await ShowPluginsAsync();
+                break;
         }
     }
 
@@ -611,4 +617,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(SectionsEnabled))]
     private void ShowTwitch() => ShowPage(_twitch, "Twitch");
+
+    [RelayCommand(CanExecute = nameof(SectionsEnabled))]
+    private Task ShowPluginsAsync() =>
+        // The plugins folder is listed again on every visit.
+        ShowPageAsync(_plugins, "Plugins", _plugins.InitializeAsync);
 }

@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 4 done.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 4 done, step 6 started.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -187,6 +187,17 @@ As in the sketch:
 - **Installer:** keeps `RSMods/Plugins` on upgrade, and asks before removing it on uninstall.
 - **Support:** Collect logs and Report an issue list the loaded plugins with their versions and hashes, so a crash
   report shows what else was running in the game.
+
+**Plugins page done (2026-12-16); updates, installer and support are still to do.**
+- **The page:** `Plugins` in the configurator's sidebar (`PluginsPageViewModel`, `PluginsPageView`) lists each
+  `RSMods\Plugins\<Id>\<Id>.dll` with its file version, company name, SHA-256 and the verified badge or the
+  unverified warning, plus the switch. It lists the folder again on every visit.
+- **Consent:** switching on an unverified build asks first. The switch saves `<Id> = on` or `off` under `[Plugins]`
+  and takes effect at the next game start; the plugin's settings show after the configurator restarts.
+- **Verified:** `PluginCatalog.ReviewedBuilds` in `GUI.Core` mirrors `kReviewedBuilds` in `DLL/PluginLoader.cpp`.
+  Both are empty until a build is reviewed, and a release that adds one updates both.
+- **Problems:** the reasons `ManifestService` left a plugin's settings out show at the foot of the page.
+- **Tests:** `GUI.Core.Tests/PluginCatalogTests.cs`. The page itself hasn't been looked at in a running app yet.
 
 ### 7. Drop Pedal as the first plugin
 

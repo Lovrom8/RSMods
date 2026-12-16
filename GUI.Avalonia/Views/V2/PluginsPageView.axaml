@@ -1,0 +1,77 @@
+<UserControl
+    x:Class="RSMods.Views.V2.PluginsPageView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:RSMods.ViewModels"
+    xmlns:v2="clr-namespace:RSMods.Views.V2"
+    x:DataType="vm:PluginsPageViewModel">
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <v2:PageColumn ContentMaxWidth="1004">
+            <StackPanel Classes="v2page">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="pagetitle" Text="Plugins" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Mods from other authors, installed in their own folders. Rocksmith loads only the ones switched on here." />
+                </StackPanel>
+
+                <StackPanel Spacing="4" IsVisible="{Binding !HasPlugins}">
+                    <TextBlock Classes="muted" Text="No plugins are installed." />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding PluginsFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Text="{Binding PluginsFolder, StringFormat='A plugin goes in its own folder under {0}.'}" />
+                </StackPanel>
+
+                <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Text="{Binding StatusMessage}" />
+
+                <ItemsControl ItemsSource="{Binding Plugins}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="14" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PluginRowViewModel">
+                            <Border Classes="modcard" Classes.on="{Binding Enabled}">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="cardtitle" Text="{Binding Id}" />
+                                        <TextBlock Classes="muted" Text="{Binding Details}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Verified}">
+                                            <Ellipse Classes="readymark ok" VerticalAlignment="Center" />
+                                            <TextBlock Classes="muted" Text="Verified: the RSMods team reviewed this build." />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Verified}">
+                                            <Ellipse Classes="readymark warn" VerticalAlignment="Center" />
+                                            <TextBlock Classes="needskey" Text="Not verified: the RSMods team hasn't reviewed this build." />
+                                        </StackPanel>
+                                        <TextBlock Classes="muted" FontSize="12" Text="{Binding HashText}" />
+                                    </StackPanel>
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Classes="v2"
+                                        VerticalAlignment="Top"
+                                        AutomationProperties.Name="{Binding Id}"
+                                        IsChecked="{Binding Enabled}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Classes="warning" IsVisible="{Binding HasProblems}">
+                    <StackPanel Spacing="6">
+                        <TextBlock FontWeight="SemiBold" Text="Some plugin settings can't be shown" />
+                        <ItemsControl ItemsSource="{Binding Problems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock TextWrapping="Wrap" Text="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </v2:PageColumn>
+    </ScrollViewer>
+</UserControl>

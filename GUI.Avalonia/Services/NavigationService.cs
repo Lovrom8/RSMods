@@ -23,7 +23,8 @@ public enum NavigationTarget
     Profiles,
     SoundPacks,
     SetAndForget,
-    Twitch
+    Twitch,
+    Plugins
 }
 
 /// <summary>A mod to show in Mod Settings and the navigation item that stays highlighted meanwhile.</summary>

@@ -1,0 +1,97 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+
+namespace RSMods.Core.Settings;
+
+/// <summary>A plugin installed as RSMods\Plugins\&lt;Id&gt;\&lt;Id&gt;.dll beside the game.</summary>
+/// <param name="Version">The DLL's file version, or null when it has none.</param>
+/// <param name="Author">The DLL's company name, or null when it has none.</param>
+/// <param name="Verified">This exact build is one the RSMods team reviewed.</param>
+/// <param name="Enabled">Switched on under [Plugins] in RSMods.ini, so the game loads it.</param>
+public sealed record InstalledPlugin(string Id, string? Version, string? Author, string Sha256, bool Verified, bool Enabled);
+
+/// <summary>A reviewed plugin build, by the SHA-256 of its DLL.</summary>
+public sealed record ReviewedBuild(string Id, string Sha256);
+
+/// <summary>
+/// The plugins in the game's RSMods\Plugins folder and their switches. The game loads only the ones switched on
+/// (DLL/PluginLoader.cpp), so copying a DLL into the folder isn't enough.
+/// </summary>
+public static partial class PluginCatalog
+{
+    public const string IniSection = "[Plugins]";
+
+    /// <summary>The builds reviewed for this release. Keep it in step with kReviewedBuilds in DLL/PluginLoader.cpp.</summary>
+    public static readonly IReadOnlyList<ReviewedBuild> ReviewedBuilds = [];
+
+    // The DLL's rule: an id names an ini key and a settings section, so it stays plain.
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
+    internal static partial Regex PluginId();
+
+    public static string PluginsFolder(string gameFolder) => Path.Combine(gameFolder, "RSMods", "Plugins");
+
+    public static bool IsEnabled(IniManager ini, string id) => ini.TryGetString(IniSection, id, out var value) && value == "on";
+
+    public static void SetEnabled(IniManager ini, string id, bool enabled) => ini.SetString(IniSection, id, enabled ? "on" : "off");
+
+    /// <summary>Every folder with a plain id holding &lt;Id&gt;.dll, in id order.</summary>
+    public static IReadOnlyList<InstalledPlugin> List(string gameFolder, IniManager ini) => List(gameFolder, ini, ReviewedBuilds);
+
+    internal static IReadOnlyList<InstalledPlugin> List(string gameFolder, IniManager ini, IReadOnlyList<ReviewedBuild> reviewed)
+    {
+        string pluginsFolder = PluginsFolder(gameFolder);
+        if (!Directory.Exists(pluginsFolder))
+            return [];
+
+        var plugins = new List<InstalledPlugin>();
+        foreach (string id in Ids(pluginsFolder))
+        {
+            string dll = Path.Combine(pluginsFolder, id, $"{id}.dll");
+            string? sha256 = Sha256(dll);
+            if (sha256 == null)
+                continue;
+
+            var info = FileVersionInfo.GetVersionInfo(dll);
+            bool verified = reviewed.Any(build => build.Id == id && string.Equals(build.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
+            plugins.Add(new InstalledPlugin(id, Version(info), Blank(info.CompanyName), sha256, verified, IsEnabled(ini, id)));
+        }
+
+        return plugins;
+    }
+
+    internal static IEnumerable<string> Ids(string pluginsFolder) =>
+        Directory.EnumerateDirectories(pluginsFolder)
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .Where(id => PluginId().IsMatch(id))
+            .Order(StringComparer.Ordinal);
+
+    // Null when the DLL is missing or can't be read.
+    private static string? Sha256(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // The DLL logs the same four parts.
+    private static string? Version(FileVersionInfo info)
+    {
+        bool hasVersion = info.FileMajorPart != 0 || info.FileMinorPart != 0 || info.FileBuildPart != 0 || info.FilePrivatePart != 0;
+        return hasVersion ? $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}" : null;
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+}

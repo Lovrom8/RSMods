@@ -33,6 +33,9 @@
         <DataTemplate DataType="vm:MidiPageViewModel">
             <v2:MidiPageView />
         </DataTemplate>
+        <DataTemplate DataType="vm:PluginsPageViewModel">
+            <v2:PluginsPageView />
+        </DataTemplate>
         <DataTemplate DataType="vm:ModSettingsViewModel">
             <views:ModSettingsView />
         </DataTemplate>
@@ -226,6 +229,14 @@
                                 <Border Classes="navmark" />
                                 <Path Classes="navicon" Data="{StaticResource NavIconTwitch}" />
                                 <TextBlock Grid.Column="2" Text="Twitch" />
+                            </Grid>
+                        </Button>
+                        <Button Classes="nav" Command="{Binding ShowPluginsCommand}" AutomationProperties.Name="Plugins"
+                                Classes.active="{Binding ActiveSection, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Plugins}">
+                            <Grid Classes="navrow" ColumnDefinitions="Auto,Auto,*">
+                                <Border Classes="navmark" />
+                                <Path Classes="navicon" Data="{StaticResource NavIconPlugins}" />
+                                <TextBlock Grid.Column="2" Text="Plugins" />
                             </Grid>
                         </Button>
 
