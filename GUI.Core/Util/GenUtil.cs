@@ -310,8 +310,10 @@ namespace RSMods.Util
                 var rs2RootDir = string.Empty;
                 var steamRootPath = GetSteamDirectory();
 
-                // Before anything else, check whether we are sitting inside a RS install folder.
-                string startupParent = Directory.GetParent(AppContext.BaseDirectory)?.FullName;
+                // Before anything else, check whether we are sitting inside a RS install folder. BaseDirectory ends in a
+                // separator, and GetParent would return the folder itself without trimming it.
+                string appFolder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+                string startupParent = Directory.GetParent(appFolder)?.FullName;
                 if (!string.IsNullOrEmpty(startupParent) && startupParent.IsRSFolder())
                     return startupParent;
 
