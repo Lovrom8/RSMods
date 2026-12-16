@@ -28,9 +28,10 @@ namespace RSMods.SetAndForget
 
                 return GetDriveSpecifications(scope, diskNumber.Value);
             }
-            catch (ManagementException)
+            catch (Exception)
             {
-                // Best effort - not much we can do in this case and it's not really important that we inform the user
+                // Best effort: WMI can fail in more ways than ManagementException, such as a TypeInitializationException
+                // when its native helper (wminet_utils.dll) is missing. Any failure leaves the choice to the user.
                 return (DriveMediaType.Unspecified, false);
             }
         }
