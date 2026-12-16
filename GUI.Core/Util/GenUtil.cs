@@ -390,7 +390,11 @@ namespace RSMods.Util
                 return Path.Combine(MacLocations.Home, "steam");
 
             string steam = GetSteamDirectory();
-            return string.IsNullOrEmpty(steam) ? string.Empty : Path.Combine(steam, "userdata");
+            string userdata = string.IsNullOrEmpty(steam) ? string.Empty : Path.Combine(steam, "userdata");
+            if (Directory.Exists(userdata))
+                return userdata;
+
+            return WineHost.LinuxSteamUserdataFolder() ?? userdata;
         }
 
         /// <summary>The first account's save folder (&lt;account&gt;/221680/remote) with profiles in it, or an empty string.</summary>
