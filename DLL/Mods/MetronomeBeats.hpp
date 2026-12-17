@@ -29,7 +29,7 @@ namespace Metronome {
 	};
 
 	// Reads the beat grid of the arrangement being played from the game's chart object, which holds the SNG's
-	// records as loaded (Offsets::ptr_chart).
+	// records as loaded.
 	//
 	// Charts with a COUNT phrase holding B0/B1 events have the game play its own count-in clicks, so the metronome
 	// stays silent for that phrase rather than click twice.

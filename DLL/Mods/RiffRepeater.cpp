@@ -13,6 +13,13 @@ namespace {
 	PatchedSiteGroup riffPatch("RIFF REPEATER");
 	ScoreAttackSpeedPolicy::RunLatch speedIntegrityRun;
 
+	bool TryGetTimeStretch(float& timeStretch) {
+		RTPCValue_type type = RTPCValue_GameObject;
+		const AKRESULT result = Wwise::SoundEngine::Query::GetRTPCValue("Time_Stretch", 0x1234, &timeStretch, &type);
+		const bool available = result == AK_Success || result == AK_PartialSuccess;
+		return available && std::isfinite(timeStretch) && timeStretch > 0.f;
+	}
+
 	SiteDescriptor<6> RiffSite(const RiffInstruction& replacement) {
 		return MakeSite("linear-speed instruction", Offsets::ptr_timeStretchCalculations.GetValue(), VersionedPattern<6>{
 			ExactPattern(MakeBytes(0xDD, 0x05, 0xB8, 0x43, 0x22, 0x01)),
@@ -30,16 +37,9 @@ const float Max = 400.f;
 /// <param name="realSpeed"> - Should we return the real song speed? 400% = 4x</param>
 /// <returns>Song Speed</returns>
 float RiffRepeater::GetSpeed(bool realSpeed) {
-	float currentTimeStretch = 0;
-	RTPCValue_type type = RTPCValue_GameObject;
-
-	// Get the current Time Stretch Value
-	Wwise::SoundEngine::Query::GetRTPCValue("Time_Stretch", 0x1234, &currentTimeStretch, &type);
-
-	// Rocksmith doesn't always set 100% speed to exactly 100 (can land slightly above or below).
-	// 0.5 is well inside the smallest real step (101% = 99.01, 99% = 101.01).
-	if (fabsf(currentTimeStretch - 100.f) < 0.5f)
-		currentTimeStretch = 100;
+	float currentTimeStretch = 0.f;
+	if (!TryGetTimeStretch(currentTimeStretch) || !ScoreAttackSpeedPolicy::IsModifiedTimeStretch(currentTimeStretch))
+		return 100.f;
 
 	return realSpeed ? ConvertSpeed(currentTimeStretch) : currentTimeStretch;
 }
@@ -79,9 +79,7 @@ void RiffRepeater::ResetSpeedIntegrityRun() {
 
 void RiffRepeater::ObserveSpeedIntegritySpeed() {
 	float currentTimeStretch = 0.f;
-	RTPCValue_type type = RTPCValue_GameObject;
-	const AKRESULT result = Wwise::SoundEngine::Query::GetRTPCValue("Time_Stretch", 0x1234, &currentTimeStretch, &type);
-	const bool available = result == AK_Success || result == AK_PartialSuccess;
+	const bool available = TryGetTimeStretch(currentTimeStretch);
 	speedIntegrityRun.ObserveTimeStretch(available, currentTimeStretch);
 }
 
@@ -135,12 +133,16 @@ void RiffRepeater::DisableTimeStretch() {
 }
 
 /// <summary>
-/// Mirrors what the game does for Riff Repeater (RSAudioService::SetTimeStretchName):
-/// the Time Stretch effect is only in the chain while the song isn't playing at 100%.
+/// Match the time stretch behavior in Riff Repeater.
+/// The Time Stretch effect is only in the chain while the song isn't playing at 100%.
 /// Even at 100% the effect still runs the audio through its phase vocoder, which colours the sound.
 /// </summary>
 void RiffRepeater::SyncTimeStretch() {
-	if (GetSpeed() != 100.f)
+	float currentTimeStretch = 0.f;
+	if (!TryGetTimeStretch(currentTimeStretch))
+		return;
+
+	if (ScoreAttackSpeedPolicy::IsModifiedTimeStretch(currentTimeStretch))
 		EnableTimeStretch();
 	else
 		RemoveTimeStretch();

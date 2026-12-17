@@ -653,6 +653,7 @@
     <ClInclude Include="Mods\SongDatesMod.hpp" />
     <ClInclude Include="Mods\InputGainMod.hpp" />
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp" />
+    <ClInclude Include="Mods\MissedNoteDotsChart.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
     <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp" />
@@ -703,6 +704,7 @@
     <ClInclude Include="Resolution.h" />
     <ClInclude Include="RSColor.h" />
     <ClInclude Include="Scrapped.hpp" />
+    <ClInclude Include="SongSession.hpp" />
     <ClInclude Include="SongTimer.hpp" />
     <ClInclude Include="SongTuning.hpp" />
     <ClInclude Include="stdafx.h" />

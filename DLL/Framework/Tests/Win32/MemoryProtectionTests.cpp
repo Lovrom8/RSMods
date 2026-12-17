@@ -4,7 +4,11 @@
 #include <new>
 #include <stdexcept>
 #include "../../../SettingEdits.hpp"
+#include "../../../SongSession.hpp"
+#include "../../../Mods/MissedNoteDotsChart.hpp"
 #include "../../../Mods/InputGainMod.hpp"
+#include "../../../Mods/GuitarSpeak.hpp"
+#include "../../../Mods/MidiMod.hpp"
 
 namespace {
 	std::atomic<bool> g_countingAllocations{ false };
@@ -38,13 +42,26 @@ namespace SettingEdits {
 	void Apply(Edit edit) { ++writes; saved = edit.value; }
 }
 
-// Versioned overloads are linked but unused by this memory-only fixture.
-namespace Offsets { uintptr_t baseHandle = 0; }
+static VersionType testVersion = VersionType::RemasteredSeptember2022;
 template <> uintptr_t& VersioningStruct<uintptr_t>::Get() {
-	static uintptr_t unused = 0;
-	return unused;
+	return myVersions.at(static_cast<size_t>(testVersion));
 }
 template <> uintptr_t VersioningStruct<uintptr_t>::GetValue() { return Get(); }
+#include "../../../Offsets.cpp"
+#include "../../../GameState.cpp"
+#include "../../../SongTuning.cpp"
+#include "../../../SongTimer.cpp"
+
+Framework::GameVersion::Build GameVersion::Current() {
+	using Framework::GameVersion::Build;
+	return testVersion == VersionType::LPDecember2024 ? Build::LearnAndPlayDec2024 : Build::September2022;
+}
+
+namespace Settings {
+	bool IsOn(const std::string&) { return false; }
+	int GetModSetting(const std::string&) { return 0; }
+	std::string ReturnSettingValue(const std::string&) { return {}; }
+}
 
 namespace {
 	const char* g_wineExport = "wine_get_build_id";
@@ -972,7 +989,237 @@ namespace {
 	}
 }
 
+static void TestMultiplayerTransitions() {
+	using GuitarSpeak::ShouldPause;
+	assert(!ShouldPause("MainMenu", true, false));
+	assert(!ShouldPause("SelectionListDialog", true, false));
+	assert(ShouldPause("Split_Game", true, false));
+	assert(ShouldPause("SelectionListDialog", true, true));
+	assert(ShouldPause("LearnASong_PreSongTunerMP", true, false));
+	assert(ShouldPause("LearnASong_PreSongTuner", false, false));
+	assert(!ShouldPause("LearnASong_PreSongTuner", true, false));
+	assert(!ShouldPause("MainMenu", true, true));
+
+	using namespace MidiTuning;
+	assert(IsMultiplayerFlow("MP_Options", false));
+	assert(IsMultiplayerFlow("LearnASong_Songs", true));
+	assert(IsMultiplayerFlow("LearnASong_PreSongTunerMP", false));
+	assert(IsMultiplayerFlow("SelectionListDialog", true));
+	assert(!IsMultiplayerFlow("MainMenu", true));
+	assert(!IsMultiplayerFlow("LearnASong_PreSongTuner", true));
+	assert(DeferSongExit("SelectionListDialog"));
+	assert(!DeferSongExit("LearnASong_Songs"));
+	assert(AllowSongFallback(false, false));
+	assert(!AllowSongFallback(false, true));
+	assert(!AllowSongFallback(true, false));
+}
+
+static void TestSongSession(VersionType version) {
+	testVersion = version;
+	const bool remastered = version == VersionType::RemasteredSeptember2022;
+	assert(Offsets::ptr_sessionRoot.Get() == (remastered ? 0x0135F54C : Offsets::baseHandle + 0xF6054C));
+	assert(Offsets::ptr_learnASongPlayerVTable.Get() == (remastered ? 0x011D1430 : Offsets::baseHandle + 0xDD2C60));
+	assert(Offsets::ptr_multiplayerLearnASongVTable.Get() == (remastered ? 0x011A0418 : Offsets::baseHandle + 0xDA1C30));
+
+	uintptr_t service[8]{};
+	uintptr_t session[24]{};
+	uintptr_t split[16]{};
+	uintptr_t player[0x580 / 4]{};
+	const auto address = reinterpret_cast<uintptr_t>(player);
+	service[0x10 / 4] = reinterpret_cast<uintptr_t>(session);
+	session[0x50 / 4] = address;
+	uintptr_t serviceAddress = reinterpret_cast<uintptr_t>(service);
+	auto& serviceSlot = Offsets::ptr_sessionRoot.Get();
+	const auto originalSlot = serviceSlot;
+	serviceSlot = reinterpret_cast<uintptr_t>(&serviceAddress);
+
+	const float seconds = 12.5f;
+	memcpy(&player[0x3B4 / 4], &seconds, sizeof(seconds));
+	for (auto type : { Offsets::ptr_songPlayerVTable.Get(), Offsets::ptr_learnASongPlayerVTable.Get(),
+		Offsets::ptr_scoreAttackPlayerVTable.Get(), Offsets::ptr_lessonPlayerVTable.Get() }) {
+		player[0] = type;
+		assert(SongSession::GetCurrentPlayerPointer() == address);
+		assert(SongSession::GetSongTime() == seconds);
+		assert(SongSession::GetCurrentPlayerPointer(1) == 0);
+		assert(SongSession::GetCurrentPlayerPointer(2) == 0);
+	}
+
+	session[0x50 / 4] = reinterpret_cast<uintptr_t>(split);
+	split[0x30 / 4] = address;
+	player[0] = Offsets::ptr_learnASongPlayerVTable.Get();
+	for (auto type : { Offsets::ptr_multiplayerSessionVTable.Get(), Offsets::ptr_multiplayerLearnASongVTable.Get(),
+		Offsets::ptr_multiplayerHeadToHeadVTable.Get(), Offsets::ptr_multiplayerDuetVTable.Get() }) {
+		split[0] = type;
+		assert(SongSession::GetCurrentPlayerPointer() == address);
+	}
+
+	uintptr_t second[0x580 / 4]{};
+	second[0] = player[0];
+	split[0x34 / 4] = reinterpret_cast<uintptr_t>(second);
+	assert(SongSession::GetCurrentPlayerPointer(1) == reinterpret_cast<uintptr_t>(second));
+	float time = -1.f;
+	assert(SongSession::TryGetSongTime(time, 1) && time == 0.f);
+	assert(SongSession::TryGetSongTimeForPlayer(address, time) && time == seconds);
+	assert(!SongSession::TryGetSongTimeForPlayer(UINTPTR_MAX, time));
+	assert(!SongSession::TryGetSongTimeForPlayer(0, time));
+	SongTimer::SetGreyNoteTimer(6.5f);
+	float greyTime;
+	memcpy(&greyTime, &player[0x3DC / 4], sizeof(greyTime));
+	assert(greyTime == 6.5f && second[0x3DC / 4] == 0);
+
+	player[0x78 / 4] = 0x12340000;
+	assert(SongSession::GetChart() == 0x12340000);
+	GameState::currentMenu = "LearnASong_PreSongTunerMP";
+	assert(!Contains(GameState::currentMenu, GameState::songModes));
+	assert(SongSession::GetSongTime() == 0.f);
+	assert(GameState::Menus::IsInMultiplayerTunerMenus());
+	assert(!SongSession::TryGetSongTime(time));
+	GameState::currentMenu = "LearnASong_PauseTunerMP";
+	assert(GameState::Menus::IsInMultiplayerTunerMenus());
+	assert(!GameState::Menus::IsInPreSongTuner());
+
+	split[0] = Offsets::ptr_multiplayerLearnASongVTable.Get();
+	GameState::currentMenu = "Split_Game";
+	assert(Contains(GameState::currentMenu, GameState::songModes));
+	assert(GameState::Menus::IsInLearnASongModes());
+	assert(GameState::Menus::IsInLASPlayingModes());
+	assert(GameState::Menus::IsInModesWithAllowedFastRiffRepeater());
+	assert(!Contains(GameState::currentMenu, GameState::lasPauseMenus));
+	assert(SongSession::GetSongTime() == seconds);
+
+	// The old timer lookup treated these values as pointers.
+	for (auto bad : { 0xF0u, 0x3F800000u }) {
+		player[0x538 / 4] = bad;
+		assert(SongSession::GetSongTime() == seconds);
+	}
+
+	uintptr_t chart[0x150 / 4]{};
+	player[0x78 / 4] = reinterpret_cast<uintptr_t>(chart);
+	assert(MissedNoteDots::GetSoloChart() == 0);
+	session[0x50 / 4] = address;
+	assert(MissedNoteDots::GetSoloChart() == reinterpret_cast<uintptr_t>(chart));
+	session[0x50 / 4] = reinterpret_cast<uintptr_t>(split);
+	std::vector<MissedNoteDots::PhraseTiming> phrases;
+	phrases.reserve(MissedNoteDots::kMaxPhraseTimings);
+	MissedNoteDots::PhraseTiming records[]{ { 0, 1.f, 6.f, {} }, { 1, 6.f, 12.f, {} } };
+	chart[0x64 / 4] = reinterpret_cast<uintptr_t>(records);
+	chart[0x68 / 4] = chart[0x6C / 4] = reinterpret_cast<uintptr_t>(records + 2);
+	float length = 0.f;
+	assert(!MissedNoteDots::ReadChart(SongSession::GetChart(), length, phrases));
+	memcpy(&chart[0x148 / 4], &seconds, sizeof(seconds));
+	assert(MissedNoteDots::ReadChart(SongSession::GetChart(), length, phrases));
+	assert(length == seconds && phrases.size() == 2 && phrases[1].start == 6.f);
+	chart[0x68 / 4]--;
+	assert(MissedNoteDots::ReadChart(SongSession::GetChart(), length, phrases));
+	assert(phrases.empty() && length == seconds);
+	chart[0x68 / 4]++;
+	records[0].next = NAN;
+	assert(MissedNoteDots::ReadChart(SongSession::GetChart(), length, phrases) && phrases.empty());
+	chart[0x148 / 4] = 0x7FC00000;
+	assert(!MissedNoteDots::ReadChart(SongSession::GetChart(), length, phrases) && length == 0.f);
+	second[0x78 / 4] = reinterpret_cast<uintptr_t>(chart);
+	int16_t strings[]{ -9, -7, -7, -7, -7, -7 };
+	chart[0x110 / 4] = reinterpret_cast<uintptr_t>(strings);
+	chart[0x114 / 4] = chart[0x118 / 4] = reinterpret_cast<uintptr_t>(strings + 6);
+	const auto tuning = SongTuning::GetCurrentTuning(false, 1);
+	assert(tuning && static_cast<int8_t>((*tuning)[0]) == -9 && static_cast<int8_t>((*tuning)[5]) == -7);
+	strings[2] = 300;
+	assert(!SongTuning::GetCurrentTuning(false, 1));
+	memset(strings, 0, sizeof(strings));
+	assert(SongTuning::GetCurrentTuning(false, 1).has_value());
+	chart[0x114 / 4] -= 2;
+	assert(!SongTuning::GetCurrentTuning(false, 1));
+
+	uintptr_t components[3]{};
+	uintptr_t entries[34]{};
+	uint32_t las[20]{};
+	uint32_t sa[60]{};
+	las[0] = Offsets::ptr_learnASongCountersVTable.Get();
+	sa[0] = Offsets::ptr_scoreAttackCountersVTable.Get();
+	las[3] = sa[3] = address;
+	components[2] = reinterpret_cast<uintptr_t>(entries + std::size(entries));
+	player[0x18 / 4] = reinterpret_cast<uintptr_t>(components);
+	components[1] = reinterpret_cast<uintptr_t>(entries);
+	entries[0x84 / 4] = reinterpret_cast<uintptr_t>(las);
+	entries[0x4C / 4] = reinterpret_cast<uintptr_t>(sa);
+	assert(SongSession::GetNoteData(false) == reinterpret_cast<uintptr_t>(las));
+	uintptr_t otherEntries[34]{};
+	uint32_t otherLas[20]{};
+	otherLas[0] = las[0];
+	otherLas[3] = split[0x34 / 4];
+	otherEntries[0x84 / 4] = entries[0x84 / 4];
+	otherEntries[0x74 / 4] = reinterpret_cast<uintptr_t>(otherLas);
+	uintptr_t otherComponents[]{ 0, reinterpret_cast<uintptr_t>(otherEntries),
+		reinterpret_cast<uintptr_t>(otherEntries + std::size(otherEntries)) };
+	second[0x18 / 4] = reinterpret_cast<uintptr_t>(otherComponents);
+	assert(SongSession::GetNoteData(false, 1) == reinterpret_cast<uintptr_t>(otherLas));
+	otherEntries[0x74 / 4] = 0;
+	assert(!SongSession::GetNoteData(false, 1));
+	otherComponents[2]--;
+	assert(!SongSession::GetNoteData(false, 1));
+	assert(!SongSession::GetNoteData(true));
+	GameState::currentMenu = "LearnASong_Pause";
+	assert(GameState::Menus::IsInLearnASongPauseModes());
+	assert(Contains(GameState::currentMenu, GameState::songModes));
+	assert(GameState::Menus::IsInLearnASongModes());
+	assert(GameState::Menus::IsInModesWithAllowedFastRiffRepeater());
+	GameState::currentMenu = "SelectionListDialog";
+	assert(!GameState::Menus::IsInTuningMenus() && !GameState::Menus::IsInPreSongTuner());
+	assert(!Contains(GameState::currentMenu, GameState::songModes));
+	assert(!GameState::Menus::IsInLearnASongModes());
+	assert(!GameState::Menus::IsInLASPlayingModes());
+	assert(!GameState::Menus::IsInModesWithAllowedFastRiffRepeater());
+	las[0x34 / 4] = 257;
+	sa[0x3C / 4] = 257;
+	SongSession::ResetNoteStreak(GameState::currentMenu);
+	assert(las[0x34 / 4] == 257 && sa[0x3C / 4] == 257);
+
+	// A render-thread snapshot can differ from the menu cached by MainThread.
+	SongSession::ResetNoteStreak("Split_Game");
+	GameState::currentMenu = "Split_Game";
+	assert(las[0x34 / 4] == 0 && sa[0x3C / 4] == 257);
+
+	las[0x34 / 4] = 99;
+	player[0] = Offsets::ptr_scoreAttackPlayerVTable.Get();
+	for (const auto type : { Offsets::ptr_multiplayerHeadToHeadVTable.Get(), Offsets::ptr_multiplayerDuetVTable.Get() }) {
+		split[0] = type;
+		assert(GameState::Menus::IsInScoreAttackModes());
+		assert(!GameState::Menus::IsInLearnASongModes());
+		assert(!GameState::Menus::IsInModesWithAllowedFastRiffRepeater());
+		assert(!GameState::Menus::IsInLASPlayingModes());
+		assert(SongSession::GetNoteData(true) == reinterpret_cast<uintptr_t>(sa));
+	}
+	GameState::currentMenu = "ScoreAttack_Game";
+	SongSession::ResetNoteStreak(GameState::currentMenu);
+	assert(las[0x34 / 4] == 99 && sa[0x3C / 4] == 0);
+	GameState::currentMenu.clear();
+	components[1] = 0;
+	assert(SongSession::GetNoteData(false) == 0);
+
+	player[0] = 0x12345678;
+	assert(SongSession::GetCurrentPlayerPointer() == 0);
+	split[0x30 / 4] = 0;
+	assert(SongSession::GetCurrentPlayerPointer() == 0);
+	session[0x50 / 4] = 0;
+	assert(SongSession::GetSongTime() == 0.f);
+
+	void* page = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS);
+	assert(page);
+	session[0x50 / 4] = reinterpret_cast<uintptr_t>(page);
+	assert(SongSession::GetCurrentPlayerPointer() == 0);
+	assert(SongSession::GetSongTime() == 0.f);
+	serviceSlot = originalSlot;
+	assert(VirtualFree(page, 0, MEM_RELEASE));
+}
+
 int main(int argc, char** argv) {
+	if (argc == 1) {
+		Offsets::Initialize();
+		TestMultiplayerTransitions();
+		TestSongSession(VersionType::RemasteredSeptember2022);
+		TestSongSession(VersionType::LPDecember2024);
+	}
+
 	const std::vector<BYTE> validPe = MakeTestPe32();
 	const auto syscallNumber = MemUtil::Detail::ExtractSyscallFromPE(validPe, "NtProtectVirtualMemory");
 	assert(syscallNumber && *syscallNumber == 0x12345678);

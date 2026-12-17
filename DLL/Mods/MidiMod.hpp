@@ -5,6 +5,28 @@
 #include <thread>
 
 #include "../Framework/Framework.hpp"
+#include "../GameState.hpp"
+
+namespace MidiTuning {
+	// The multiplayer options screen appears before a split-screen game exists.
+	inline bool IsMultiplayerFlow(std::string_view menu, bool previous) {
+		if (menu == "MP_Main" || menu == "MP_Options" || menu == "Split_Game")
+			return true;
+		if (Contains(menu, GameState::multiplayerTuners))
+			return true;
+		if (menu == "MainMenu" || menu == "LearnASong_Game" || Contains(menu, GameState::preSongTuners))
+			return false;
+		return previous;
+	}
+
+	inline bool DeferSongExit(std::string_view menu) {
+		return menu == "SelectionListDialog";
+	}
+
+	inline bool AllowSongFallback(bool multiplayer, bool failedTunerRead) {
+		return !multiplayer && !failedTunerRead;
+	}
+}
 
 // Drives the MIDI auto-tuning cluster: scans for MIDI devices, auto-tunes the pedal in the pre-song tuner and
 // again once the song starts, and reverts the pedal when leaving a song. The Midi namespace helper does the
@@ -42,6 +64,8 @@ private:
 	// Set while a wait is pending; cleared once it runs or the menu or song it belongs to is left.
 	std::optional<Clock::time_point> songTuneAt;
 	std::optional<Clock::time_point> tunerReadUntil;
+	bool songTuneAttempted = false;
+	bool songExitPending = false;
 
 	// The MIDI IN listener: started once a MidiInDevice is configured, stopped when the mod leaves Active.
 	std::jthread midiIn;
@@ -53,6 +77,7 @@ private:
 	void AutoTuneInTuner(Framework::ModContext& c);
 	void AutoTuneInSong(Framework::ModContext& c);
 	void RevertTuning();
+	void FinishSong();
 	void PublishHud(Framework::ModContext& c);
 	void DrawMenu();
 };

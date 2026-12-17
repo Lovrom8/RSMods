@@ -1,4 +1,5 @@
 #include "../stdafx.h"
+#include "../SongSession.hpp"
 #include "TwitchMod.hpp"
 #include "ExtendedRangeMode.hpp"
 #include "../D3D/D3D.hpp"
@@ -122,21 +123,8 @@ void TwitchMod::OnSongTick(ModContext&) {
 void TwitchMod::RunPerFrameEffects(IDirect3DDevice9*) {
 	if (!GameState::IsInSong()) return;
 
-	// Reset note streak
-	if (s_fYourFC.load(std::memory_order_relaxed)) {
-		uintptr_t currentNoteStreak = 0;
-
-		if (GameState::Menus::IsInLearnASongModes()) {
-			currentNoteStreak = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_currentNoteStreak, Offsets::ptr_currentNoteStreakLASOffsets);
-		}
-		else if (GameState::Menus::IsInScoreAttackModes()) {
-			currentNoteStreak = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_currentNoteStreak, Offsets::ptr_currentNoteStreakSAOffsets);
-		}
-
-		if (currentNoteStreak != 0) {
-			*(BYTE*)currentNoteStreak = 0;
-		}
-	}
+	if (s_fYourFC.load(std::memory_order_relaxed))
+		SongSession::ResetNoteStreak(GameState::ReadCurrentMenu());
 
 	// DrunkMode camera jitter
 	if (s_drunkMode.load(std::memory_order_relaxed)) {

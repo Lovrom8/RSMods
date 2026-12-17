@@ -322,7 +322,7 @@ void ExtendedRangeMod::OnMenuTick(ModContext& c) {
 				LOG_INFO("(ER) Tuner detection resolved: extendedRange=" << useER << std::endl);
 		}
 	}
-	else {
+	else if (GameState::currentMenu != "SelectionListDialog") {
 		ERMode::AttemptedERInTuner = false;
 		ERMode::UseERInTuner = false;
 		tunerSettleUntil.reset();

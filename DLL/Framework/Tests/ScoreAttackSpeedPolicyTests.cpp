@@ -22,6 +22,7 @@ int main() {
 	Expect(!ScoreAttackSpeedPolicy::IsModifiedTimeStretch(99.75f), "small float drift is clean");
 	Expect(ScoreAttackSpeedPolicy::IsModifiedTimeStretch(99.0f), "reduced speed is modified");
 	Expect(ScoreAttackSpeedPolicy::IsModifiedTimeStretch(101.0f), "increased speed is modified");
+	Expect(!ScoreAttackSpeedPolicy::IsModifiedTimeStretch(0.0f), "a missing speed is ignored");
 	Expect(!ScoreAttackSpeedPolicy::IsModifiedTimeStretch(std::numeric_limits<float>::quiet_NaN()), "unknown speed is ignored");
 
 	RunLatch latch;
@@ -48,9 +49,18 @@ int main() {
 	Expect(!latch.IsActive() && !latch.IsModified(), "reset clears the run and prior result");
 
 	Expect(ScoreAttackSpeedPolicy::IsLearnASongRunMenu("LearnASong_Game"), "Learn a Song gameplay starts an integrity run");
+	Expect(ScoreAttackSpeedPolicy::IsLearnASongRunMenu("Split_Game"), "split-screen playback starts an integrity run");
 	Expect(ScoreAttackSpeedPolicy::IsLearnASongRunMenu("LearnASong_Pause"), "a paused Learn a Song run remains in scope");
 	Expect(!ScoreAttackSpeedPolicy::IsLearnASongRunMenu("NonStopPlay_Game"), "Non-Stop Play is outside the Learn a Song boundary");
 	Expect(!ScoreAttackSpeedPolicy::IsLearnASongRunMenu("LearnASong_RiffRepeater"), "Learn a Song Riff Repeater menu is not a run start");
+	Expect(!ScoreAttackSpeedPolicy::IsLearnASongRunMenu("SelectionListDialog"), "a confirmation cannot start a run");
+
+	using ScoreAttackSpeedPolicy::SameRun;
+	Expect(SameRun(1, 1, "song", "song"), "cancel returns to the same player and song");
+	Expect(!SameRun(1, 2, "song", "song"), "a new player ends the previous run");
+	Expect(!SameRun(1, 1, "song", "next"), "a song change ends the previous run");
+	Expect(!SameRun(0, 0, "song", "song"), "missing players cannot resume a run");
+	Expect(!SameRun(1, 1, "", ""), "unresolved song keys cannot resume a run");
 
 	if (failures != 0)
 		return 1;

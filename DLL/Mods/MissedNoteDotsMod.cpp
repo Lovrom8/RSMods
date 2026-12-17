@@ -1,12 +1,10 @@
 #include "../stdafx.h"
+#include "../SongSession.hpp"
 #include "MissedNoteDotsMod.hpp"
 
 #include "../D3D/D3D.hpp"
 #include "../GameState.hpp"
 #include "../MemUtil.hpp"
-#include "../Offsets.hpp"
-#include "../SongTimer.hpp"
-#include "../VersioningStruct.h"
 #include "DrawMeshTags.hpp"
 
 #include <cstdarg>
@@ -34,40 +32,12 @@ namespace {
 
 	constexpr size_t kMaxDots = 8192;
 
-	// Reserved up front so reading a song's phrases on the render thread never allocates.
-	constexpr size_t kMaxPhraseIterations = 4096;
-
-	// The session's parsed arrangement: [session + 0x78], where session = [[exe + ptr_timer] + 0xB0].
-	// Read on the September 2022 Remastered build; Learn & Play has no entry, so the mod stays idle there.
-	VersioningStruct<uintptr_t> songField = { { 0x78, 0 } };
-
-	// Offsets inside the arrangement.
-	constexpr uintptr_t kPhraseIterationsBegin = 0x64;
-	constexpr uintptr_t kSongLength = 0x148;
-
 	// The skyline's purple phrase bars and the orange section line under them.
 	enum SkylinePart { Bars, SectionLine };
 
-	uintptr_t ReadSongObject() {
-		const uintptr_t field = songField;
-		if (!field)
-			return 0;
-
-		const std::array<unsigned int, 2> offsets{ 0xB0, static_cast<unsigned int>(field) };
-		const uintptr_t address = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_timer, offsets, true);
-
-		uintptr_t object = 0;
-		if (!address || !MemUtil::TryRead(address, object))
-			return 0;
-
-		return object;
-	}
-
-	bool ReadMissTotals(int32_t& missed, int32_t& hit) {
-		const bool scoreAttack = GameState::Menus::IsInScoreAttackModes();
-		const uintptr_t data = scoreAttack
-			? MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_scoreAttackNoteData, Offsets::ptr_scoreAttackNoteDataOffsets, true)
-			: MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_noteData, Offsets::ptr_noteDataOffsets, true);
+	bool ReadMissTotals(uintptr_t player, int32_t& missed, int32_t& hit) {
+		const bool scoreAttack = SongSession::IsScoreAttackPlayer(player);
+		const uintptr_t data = SongSession::GetNoteDataForPlayer(player, scoreAttack);
 		if (!data)
 			return false;
 
@@ -136,7 +106,7 @@ bool MissedNoteDotsMod::IsEnabled(const ModContext& c) const {
 
 void MissedNoteDotsMod::OnInitialize(ModContext& c) {
 	dots_.reserve(kMaxDots);
-	iterations_.reserve(kMaxPhraseIterations);
+	iterations_.reserve(MissedNoteDots::kMaxPhraseTimings);
 
 	c.Draw().Register("MissedNoteDots", 0, DrawPath::Indexed, [this](DrawContext& ctx) {
 		return OnDraw(ctx);
@@ -339,34 +309,25 @@ float MissedNoteDotsMod::TimeToX(float time) const {
 }
 
 void MissedNoteDotsMod::FollowSong() {
-	const uintptr_t object = GameState::IsInSong() ? ReadSongObject() : 0;
+	const uintptr_t object = GameState::IsInSong() ? MissedNoteDots::GetSoloChart() : 0;
 	if (object == songObject_)
 		return;
 
 	ResetSongState();
-	songObject_ = object;
 	if (!object)
 		return;
 
-	std::array<uintptr_t, 2> iterations{};
-	const bool read = MemUtil::TryRead(object + kSongLength, songLength_)
-		&& MemUtil::TryRead(object + kPhraseIterationsBegin, iterations);
-	const size_t iterationCount = iterations[1] > iterations[0] ? (iterations[1] - iterations[0]) / sizeof(PhraseIteration) : 0;
-	if (iterationCount && iterationCount <= kMaxPhraseIterations) {
-		iterations_.resize(iterationCount);
-		if (!MemUtil::TryReadBytes(iterations[0], iterations_.data(), iterationCount * sizeof(PhraseIteration)))
-			iterations_.clear();
-	}
-	if (!iterations_.empty())
-		timeStart_ = iterations_.front().start;
-
-	if (!read || songLength_ <= 0.f || songLength_ > 7200.f) {
-		Log("song object %08x did not read as an arrangement", static_cast<unsigned int>(object));
-		songLength_ = 0.f;
+	// The chart pointer can appear before deserialization finishes. Retry on the next frame.
+	if (!MissedNoteDots::ReadChart(object, songLength_, iterations_) || object != MissedNoteDots::GetSoloChart()) {
+		ResetSongState();
 		return;
 	}
 
-	Log("song: length %.2f s, %u phrase iterations, first at %.2f s", songLength_, static_cast<unsigned int>(iterationCount), timeStart_);
+	songObject_ = object;
+	if (!iterations_.empty() && iterations_.front().start < songLength_)
+		timeStart_ = iterations_.front().start;
+
+	Log("song: length %.2f s, %u phrase iterations, first at %.2f s", songLength_, static_cast<unsigned int>(iterations_.size()), timeStart_);
 }
 
 void MissedNoteDotsMod::ResetSongState() {
@@ -394,10 +355,12 @@ void MissedNoteDotsMod::TrackMisses() {
 
 	int32_t missed = 0;
 	int32_t hit = 0;
-	if (!ReadMissTotals(missed, hit))
+	float now;
+	// Use the same player for both reads without touching MainThread's menu string.
+	const auto player = SongSession::GetCurrentPlayerPointer();
+	if (!ReadMissTotals(player, missed, hit) || !SongSession::TryGetSongTimeForPlayer(player, now))
 		return;
 
-	const float now = SongTimer::SongTimer();
 	const bool firstRead = lastMissed_ < 0;
 	const bool restarted = !firstRead && (missed < lastMissed_ || hit < lastHit_);
 	if (restarted) {

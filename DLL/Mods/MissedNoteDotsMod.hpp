@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../Framework/Framework.hpp"
+#include "MissedNoteDotsChart.hpp"
 
 /// <summary>
 /// White dots under the phrase skyline, one at each missed note's place in the song.
@@ -25,15 +26,6 @@ public:
 	bool IsEnabled(const Framework::ModContext& c) const override;
 	void OnInitialize(Framework::ModContext& c) override;
 	void OnEnabled(Framework::ModContext& c) override;
-
-	// The game's phrase iteration record, read straight out of the arrangement.
-	struct PhraseIteration {
-		int32_t phraseId;
-		float start;
-		float next;
-		int32_t difficulty[3];
-	};
-	static_assert(sizeof(PhraseIteration) == 24);
 
 	struct Bounds {
 		float left = FLT_MAX;
@@ -70,7 +62,7 @@ private:
 	uintptr_t songObject_ = 0;
 	float songLength_ = 0.f;
 	float timeStart_ = 0.f;
-	std::vector<PhraseIteration> iterations_;
+	std::vector<MissedNoteDots::PhraseTiming> iterations_;
 
 	// Misses.
 	std::vector<float> dots_;

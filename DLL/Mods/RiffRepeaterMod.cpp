@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "RiffRepeaterMod.hpp"
+#include "../SongSession.hpp"
 #include "../SongTimer.hpp"
 #include "../SitePatchGroup.hpp"
 #include "../VersioningStruct.h"
@@ -35,6 +36,11 @@ namespace {
 	std::atomic<bool> speedIntegrityLogPending{};
 	PatchedSiteGroup scoreAttackFinishPatch("RIFF REPEATER");
 	PatchedSiteGroup learnASongMasteryPatch("RIFF REPEATER");
+
+	bool IsLearnASongIntegrityMode() {
+		return ScoreAttackSpeedPolicy::IsLearnASongRunMenu(GameState::currentMenu) &&
+			GameState::Menus::IsInLearnASongModes();
+	}
 
 	void __cdecl InvalidateScoreAttackRun(std::uintptr_t scoringComponent) noexcept {
 		const bool enabled = scoreAttackSpeedIntegrityEnabled.load(std::memory_order_relaxed);
@@ -214,9 +220,10 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 		Setting::Key::Rewind,
 		KeyEdge::Up,
 		Availability::Active,
-		[](ModContext& context, const KeyEvent&) { Rewind(context); },
+		[this](ModContext& context, const KeyEvent&) { Rewind(context); },
 		[](const ModContext& context, const KeyEvent&) {
-			return context.IsOn(Setting::AllowRewind) && GameState::Menus::IsInLASPlayingModes();
+			return context.phase == GamePhase::Song && context.IsOn(Setting::AllowRewind) &&
+				GameState::Menus::IsInLASPlayingModes();
 		});
 
 	c.Commands().BindSetting(
@@ -225,7 +232,8 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 		Availability::Active,
 		[this](ModContext&, const KeyEvent& event) { SetLoopStart(event); },
 		[](const ModContext& context, const KeyEvent&) {
-			return context.IsOn(Setting::AllowLooping) && GameState::Menus::IsInModesWithAllowedFastRiffRepeater();
+			return context.phase == GamePhase::Song && context.IsOn(Setting::AllowLooping) &&
+				GameState::Menus::IsInModesWithAllowedFastRiffRepeater();
 		},
 		"Loop Start Point Set");
 
@@ -235,7 +243,8 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 		Availability::Active,
 		[this](ModContext&, const KeyEvent& event) { SetLoopEnd(event); },
 		[](const ModContext& context, const KeyEvent&) {
-			return context.IsOn(Setting::AllowLooping) && GameState::Menus::IsInModesWithAllowedFastRiffRepeater();
+			return context.phase == GamePhase::Song && context.IsOn(Setting::AllowLooping) &&
+				GameState::Menus::IsInModesWithAllowedFastRiffRepeater();
 		},
 		"Loop End Point Set");
 
@@ -244,10 +253,10 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 		KeyEdge::Down,
 		Availability::Active,
 		[](ModContext& context, const KeyEvent& event) { ChangeSpeed(context, event); },
-		[](const ModContext& context, const KeyEvent&) {
-			return context.IsOn(Setting::RRSpeedAboveOneHundred) &&
+		[this](const ModContext& context, const KeyEvent&) {
+			return context.phase == GamePhase::Song && context.IsOn(Setting::RRSpeedAboveOneHundred) &&
 				GameState::Menus::IsInModesWithAllowedFastRiffRepeater() &&
-				RiffRepeater::loggedCurrentSongID;
+				RiffRepeater::loggedCurrentSongID && songKey_ == GameState::GetSongKey();
 		});
 
 	InstallScoreAttackFinishHook();
@@ -258,49 +267,102 @@ void RiffRepeaterMod::OnSettingsChanged(ModContext& c) {
 	scoreAttackSpeedIntegrityEnabled.store(c.IsOn(kScoreAttackSpeedIntegrity), std::memory_order_relaxed);
 }
 
-void RiffRepeaterMod::Rewind(const ModContext& c) {
-	auto seekTo = static_cast<AkTimeMs>((SongTimer::SongTimer() * 1000) - c.Int(Setting::RewindBy) - c.Int(Setting::RewindLeadup));
-	if (seekTo < 0) seekTo = 0;
-	Wwise::SoundEngine::SeekOnEvent(std::string("Play_" + GameState::GetSongKey()).c_str(), 0x1234, seekTo, false);
+bool RiffRepeaterMod::SeekSong(AkTimeMs position, float greyNoteTime) const {
+	if (songKey_.empty() || songKey_ != GameState::GetSongKey())
+		return false;
 
-	const AkTimeMs greyNoteTimerMs = seekTo - c.Int(Setting::RewindLeadup);
-	SongTimer::SetGreyNoteTimer(greyNoteTimerMs / 1000.f);
+	const std::string event = "Play_" + songKey_;
+	const AKRESULT result = Wwise::SoundEngine::SeekOnEvent(event.c_str(), 0x1234, position, false);
+	if (result != AK_Success && result != AK_PartialSuccess)
+		return false;
 
-	LOG_INFO("(REWIND) Seeked to " << seekTo << "ms." << std::endl);
+	SongTimer::SetGreyNoteTimer(greyNoteTime);
+	return true;
+}
+
+void RiffRepeaterMod::Rewind(const ModContext& c) const {
+	float songTime = 0.f;
+	if (!SongSession::TryGetSongTime(songTime) || songTime <= 0.f)
+		return;
+
+	const auto songTimeMs = static_cast<AkTimeMs>(songTime * 1000.f);
+	const auto rewindPoint = std::max<AkTimeMs>(0, songTimeMs - c.Int(Setting::RewindBy));
+	const auto seekTo = std::max<AkTimeMs>(0, rewindPoint - c.Int(Setting::RewindLeadup));
+	if (SeekSong(seekTo, seekTo / 1000.f))
+		LOG_INFO("(REWIND) Seeked to " << seekTo << "ms." << std::endl);
 }
 
 void RiffRepeaterMod::SetLoopStart(const KeyEvent& event) {
 	if (event.control) {
-		loopStart = loopEnd = 0.f;
+		ClearLoop();
 		return;
 	}
 
-	loopStart = SongTimer::SongTimer();
+	float songTime = 0.f;
+	if (!SongSession::TryGetSongTime(songTime) || songTime <= 0.f)
+		return;
+
+	loopStart = songTime;
 	if (loopEnd <= loopStart) loopEnd = 0.f;
+	loopSeekAt.reset();
 }
 
 void RiffRepeaterMod::SetLoopEnd(const KeyEvent& event) {
 	if (event.control) {
 		loopEnd = 0.f;
+		loopSeekAt.reset();
 		return;
 	}
 
-	loopEnd = SongTimer::SongTimer();
+	float songTime = 0.f;
+	if (!SongSession::TryGetSongTime(songTime) || songTime <= 0.f)
+		return;
+
+	loopEnd = songTime;
 	if (loopEnd <= loopStart) loopEnd = 0.f;
+	loopSeekAt.reset();
 }
 
-void RiffRepeaterMod::OnSongExit(ModContext&) {
-	RiffRepeater::EndSpeedIntegrityRun();
-	ResetSongLookup();
+void RiffRepeaterMod::ClearLoop() {
 	loopStart = 0.f;
-	roughLoopStart = 0.f;
 	loopEnd = 0.f;
 	loopSeekAt.reset();
 }
 
+void RiffRepeaterMod::ResetRunState() {
+	runPlayer_ = 0;
+	confirmingExit_ = false;
+	RiffRepeater::EndSpeedIntegrityRun();
+	ResetSongLookup();
+	ClearLoop();
+}
+
+void RiffRepeaterMod::OnSongExit(ModContext& c) {
+	const bool openingConfirmation = c.phase == GamePhase::Menu && GameState::currentMenu == "SelectionListDialog";
+	if (openingConfirmation) {
+		const auto player = SongSession::GetCurrentPlayerPointer();
+		if (ScoreAttackSpeedPolicy::SameRun(runPlayer_, player, songKey_, GameState::GetSongKey())) {
+			confirmingExit_ = true;
+			return;
+		}
+	}
+
+	ResetRunState();
+}
+
 void RiffRepeaterMod::OnSongEnter(ModContext&) {
 	const bool scoreAttackRun = GameState::Menus::IsInScoreAttackModes();
-	const bool learnASongRun = ScoreAttackSpeedPolicy::IsLearnASongRunMenu(GameState::currentMenu);
+	const bool learnASongRun = !scoreAttackRun && IsLearnASongIntegrityMode();
+	if (confirmingExit_) {
+		const auto player = SongSession::GetCurrentPlayerPointer();
+		if (ScoreAttackSpeedPolicy::SameRun(runPlayer_, player, songKey_, GameState::GetSongKey())) {
+			confirmingExit_ = false;
+			return;
+		}
+
+		ResetRunState();
+	}
+
 	if (scoreAttackRun || learnASongRun) {
 		RiffRepeater::BeginSpeedIntegrityRun();
 	}
@@ -318,10 +380,7 @@ void RiffRepeaterMod::OnDisabled(ModContext&) {
 				? "linear-speed patch is still installed after rollback" : "linear-speed patch rollback is indeterminate");
 		}
 	}
-	loopStart = 0.f;
-	roughLoopStart = 0.f;
-	loopEnd = 0.f;
-	loopSeekAt.reset();
+	ResetRunState();
 }
 
 void RiffRepeaterMod::ChangeSpeed(const ModContext& c, const KeyEvent& event) {
@@ -355,7 +414,17 @@ void RiffRepeaterMod::OnTick(ModContext& c) {
 		return;
 
 	const auto key = GameState::GetSongKey();
+	if (confirmingExit_) {
+		const bool showingConfirmation = GameState::currentMenu == "SelectionListDialog";
+		const auto player = SongSession::GetCurrentPlayerPointer();
+		if (!showingConfirmation || !ScoreAttackSpeedPolicy::SameRun(runPlayer_, player, songKey_, key))
+			ResetRunState();
+	}
+
 	if (key != songKey_) {
+		runPlayer_ = 0;
+		RiffRepeater::EndSpeedIntegrityRun();
+		ClearLoop();
 		songKey_ = key;
 		RiffRepeater::HandleSongChange(key);
 		ResetSongLookup();
@@ -432,15 +501,23 @@ void RiffRepeaterMod::SyncLinearSpeeds(ModContext& c) {
 
 // Leaving a song for any menu other than the score screens drops the >100% time stretch.
 void RiffRepeaterMod::OnMenuTick(ModContext& c) {
-	if (!GameState::Menus::IsInScoreMenus() && RiffRepeater::currentlyEnabled_Above100) {
+	const bool leavingSong = !confirmingExit_ && !GameState::Menus::IsInScoreMenus();
+	if (leavingSong && RiffRepeater::currentlyEnabled_Above100)
 		RiffRepeater::DisableTimeStretch();
-	}
 
-	UpdateLoopState(c);
 	PublishHud(c);
 }
 
 void RiffRepeaterMod::OnSongTick(ModContext& c) {
+	const bool scoreAttackRun = GameState::Menus::IsInScoreAttackModes();
+	const bool learnASongRun = !scoreAttackRun && IsLearnASongIntegrityMode();
+	if (scoreAttackRun || learnASongRun)
+		runPlayer_ = SongSession::GetCurrentPlayerPointer();
+
+	// Split_Game can appear before the concrete split-screen game is ready.
+	if ((scoreAttackRun || learnASongRun) && !RiffRepeater::IsSpeedIntegrityRunActive())
+		RiffRepeater::BeginSpeedIntegrityRun();
+
 	if (c.IsOn(Setting::RRSpeedAboveOneHundred))
 		ResolveSongID();
 
@@ -454,60 +531,50 @@ void RiffRepeaterMod::OnSongTick(ModContext& c) {
 }
 
 void RiffRepeaterMod::UpdateLoopState(ModContext& c) {
-	if (!c.IsOn(Setting::AllowLooping) || (loopStart == 0.f && loopEnd == 0.f)) {
+	if (!c.IsOn(Setting::AllowLooping))
+		return;
+
+	if (!GameState::Menus::IsInLearnASongModes()) {
+		if (GameState::Menus::IsInModesWithAllowedFastRiffRepeater())
+			ClearLoop();
 		return;
 	}
 
-	if (GameState::Menus::IsInLearnASongModes()) {
-		if (c.phase == GamePhase::Song) {
-			// Prevent the user from creating a loop that starts at a negative timestamp.
-			const float leadUp = static_cast<float>(c.Int(Setting::LoopingLeadUp)) / 1000.f;
-			if (leadUp >= loopStart) {
-				roughLoopStart = 0.f;
-			}
-			else {
-				roughLoopStart = loopStart - leadUp;
-			}
+	if (GameState::Menus::IsInLearnASongPauseModes()) {
+		if (loopStart != 0.f || loopEnd != 0.f)
+			SongTimer::SetGreyNoteTimer(loopStart);
+		return;
+	}
 
-			// If we are paused, reset the grey note timer.
-			if (GameState::Menus::IsInLearnASongPauseModes()) {
-				// Resets grey note timer to loopStart. This makes it so notes in the loop are not deactivated.
-				// Deactivated notes are greyed out, and do not register with note detection.
-				// As an added bonus the game also automatically adds a bit of lead time so the player has some time to prepare.
-				if (SongTimer::GetGreyNoteTimer() != loopStart) {
-					SongTimer::SetGreyNoteTimer(loopStart);
-				}
-			}
-			// If not paused AND a full loop is armed, we are actively watching for the loop end. Ask for a
-			// tighter tick so the seek-back lands within a frame or two instead of up to one 250 ms tick;
-			// then seek once we reach the end. The request self-clears when the loop is cleared.
-			else if (loopStart != 0.f && loopEnd != 0.f) {
-				c.RequestFastTick();
-				// The timer can lag the seek by a few fast ticks, so seek once and wait to see it back before loopEnd.
-				// Retry after a while in case the seek didn't take.
-				constexpr auto kLoopSeekRetry = std::chrono::milliseconds(500);
-				const auto now = std::chrono::steady_clock::now();
-				if (SongTimer::SongTimer() < loopEnd) {
-					loopSeekAt.reset();
-				}
-				else if (!loopSeekAt || now - *loopSeekAt >= kLoopSeekRetry) {
-					Wwise::SoundEngine::SeekOnEvent(std::string("Play_" + GameState::GetSongKey()).c_str(), 0x1234, static_cast<AkTimeMs>(roughLoopStart * 1000), false);
-					loopSeekAt = now;
-				}
-			}
-		}
+	if (loopStart == 0.f || loopEnd == 0.f)
+		return;
+
+	c.RequestFastTick();
+	float songTime = 0.f;
+	if (!SongSession::TryGetSongTime(songTime))
+		return;
+
+	if (songTime < loopEnd) {
+		loopSeekAt.reset();
+		return;
 	}
-	else if (GameState::Menus::IsInModesWithAllowedFastRiffRepeater()) {
-		// Reset loopStart and loopEnd to 0.f as the user wants to do a loop with RR, or is changing some settings.
-		loopStart = 0.f;
-		loopEnd = 0.f;
-	}
+
+	// The clock can lag the seek. Retry if it is still past the end after 500 ms.
+	constexpr auto kLoopSeekRetry = std::chrono::milliseconds(500);
+	const auto now = std::chrono::steady_clock::now();
+	if (loopSeekAt && now - *loopSeekAt < kLoopSeekRetry)
+		return;
+
+	const float leadUp = static_cast<float>(c.Int(Setting::LoopingLeadUp)) / 1000.f;
+	const float seekFrom = std::max(0.f, loopStart - leadUp);
+	SeekSong(static_cast<AkTimeMs>(seekFrom * 1000.f), loopStart);
+	loopSeekAt = now;
 }
 
 void RiffRepeaterMod::PublishHud(ModContext& c) {
-	const bool speedVisible = (c.IsOn(Setting::RRSpeedAboveOneHundred) && RiffRepeater::loggedCurrentSongID &&
-		(GameState::Menus::IsInModesWithAllowedFastRiffRepeater() || GameState::Menus::IsOnScoreScreens())) ||
-		RiffRepeater::currentlyEnabled_Above100;
+	const bool speedAvailable = c.IsOn(Setting::RRSpeedAboveOneHundred) && RiffRepeater::loggedCurrentSongID;
+	const bool speedMenu = GameState::Menus::IsInModesWithAllowedFastRiffRepeater() || GameState::Menus::IsOnScoreScreens();
+	const bool speedVisible = !confirmingExit_ && ((speedAvailable && speedMenu) || RiffRepeater::currentlyEnabled_Above100);
 
 	HudText speedSnapshot;
 	speedSnapshot.visible = speedVisible;

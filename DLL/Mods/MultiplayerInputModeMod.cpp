@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "MultiplayerInputModeMod.hpp"
+#include "BothPlayersDisconnectedMod.hpp"
 
 #include "../LnpSiteCheck.hpp"
 
@@ -102,6 +103,7 @@ namespace {
 	uintptr_t g_sliderType = 0;
 	bool g_lnp = false;
 	bool g_resolved = false;
+	bool g_sharedReset = false;
 
 	bool ResolveSites() {
 		g_lnp = GameVersion::IsLearnAndPlay();
@@ -118,6 +120,12 @@ namespace {
 				ok = LnpSites::Matches(*spec.lnp);
 			} else {
 				g_at[i] = spec.septemberVa;
+				// On September the five-byte reset hook covers the force branch.
+				// Learn & Play keeps the native branch and uses the normal patch below.
+				if (i == ForceGate && BothPlayersDisconnected::OwnsPlayerTwoReset()) {
+					g_sharedReset = true;
+					continue;
+				}
 				std::vector<unsigned char> expected;
 				ok = LnpSites::Expand(spec.septemberBytes, 0, expected) && MemUtil::MatchesBytes(g_at[i], expected);
 			}
@@ -249,7 +257,14 @@ namespace {
 	void SetForceSuppressed(bool suppressed) {
 		if (g_forceSuppressed == suppressed)
 			return;
-		const bool ok = suppressed ? g_forceGate.Apply(g_at[ForceGate], Bytes("EB")) : g_forceGate.Restore(g_at[ForceGate]);
+		bool ok = true;
+		if (g_sharedReset) {
+			ok = BothPlayersDisconnected::OwnsPlayerTwoReset();
+			if (ok)
+				BothPlayersDisconnected::SuppressPlayerTwoReset(suppressed);
+		} else {
+			ok = suppressed ? g_forceGate.Apply(g_at[ForceGate], Bytes("EB")) : g_forceGate.Restore(g_at[ForceGate]);
+		}
 		if (ok) {
 			g_forceSuppressed = suppressed;
 			LOG_INFO("(MP INPUT) Player 2 cable force " << (suppressed ? "suppressed" : "restored") << std::endl);

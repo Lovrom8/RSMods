@@ -25,6 +25,7 @@ namespace GameState {
 	using namespace std::string_view_literals;
 
 	bool IsInSong();
+	// True when the active game is a split-screen session.
 	bool IsMultiplayer();
 	std::string CurrentSelectedUser();
 	std::string GetSongKey();
@@ -62,7 +63,6 @@ namespace GameState {
 	};
 
 	inline constexpr std::array tuningMenus = { // These are all the menus where you need to tune
-		"SelectionListDialog"sv,
 		"LearnASong_PreSongTuner"sv,
 		"LearnASong_PreSongTunerMP"sv,
 		"NonStopPlay_PreSongTuner"sv,
@@ -74,6 +74,8 @@ namespace GameState {
 		"UIMenu_TunerMP"sv,
 		"Guitarcade_Tuner"sv,
 		"Tuner"sv,
+		"TunerMP"sv,
+		"LearnASong_PauseTunerMP"sv,
 		"Duet_PreSongTuner"sv,
 		"H2H_PreSongTuner"sv,
 		"GETuner"sv,
@@ -82,11 +84,14 @@ namespace GameState {
 
 	inline constexpr std::array songMenus = { // These are all the menus where you would play guitar games.
 		"LearnASong_Game"sv,
+		"Split_Game"sv,
 		"NonStopPlay_Game"sv,
 		"ScoreAttack_Game"sv,
 		"LearnASong_Pause"sv,
 		"NonStopPlay_Pause"sv,
 		"ScoreAttack_Pause"sv,
+		"SplitDuet_Pause"sv,
+		"SplitH2H_Pause"sv,
 		"LearnASong_RiffRepeater"sv,
 		"RiffRepeater_AdvancedSettings"sv,
 		"SessionMode_Game"sv,
@@ -103,7 +108,6 @@ namespace GameState {
 	};
 
 	inline constexpr std::array preSongTuners = { // Tuning menus where we aren't in the song
-		"SelectionListDialog"sv,
 		"LearnASong_PreSongTuner"sv,
 		"LearnASong_PreSongTunerMP"sv,
 		"NonStopPlay_PreSongTuner"sv,
@@ -118,11 +122,14 @@ namespace GameState {
 
 	inline constexpr std::array songModes = { // These are all the menus where you would play guitar games.
 		"LearnASong_Game"sv,
+		"Split_Game"sv,
 		"NonStopPlay_Game"sv,
 		"ScoreAttack_Game"sv,
 		"LearnASong_Pause"sv,
 		"NonStopPlay_Pause"sv,
 		"ScoreAttack_Pause"sv,
+		"SplitDuet_Pause"sv,
+		"SplitH2H_Pause"sv,
 
 		// Riff Repeater (RR)
 		"RiffRepeater"sv,
@@ -132,6 +139,7 @@ namespace GameState {
 
 		// Misc menus
 		"Tuner"sv,
+		"LearnASong_PauseTunerMP"sv,
 		"MixerMenu"sv,
 		"HelpList"sv,
 		"SideList"sv,
@@ -144,6 +152,8 @@ namespace GameState {
 		"NonStopPlay_PreSongTunerMP"sv,
 		"SessionMode_PreSMTunerMP"sv,
 		"UIMenu_TunerMP"sv,
+		"TunerMP"sv,
+		"LearnASong_PauseTunerMP"sv,
 		"Duet_PreSongTuner"sv,
 		"H2H_PreSongTuner"sv
 	};
@@ -235,8 +245,8 @@ namespace GameState {
 		bool IsInTuningMenus();
 		bool IsInPreSongTuner();
 		bool IsInSongModes();
-		bool IsInScoreAttackModes();
-		bool IsInLearnASongModes();
+		bool IsInScoreAttackModes(std::string_view menu = currentMenu);
+		bool IsInLearnASongModes(std::string_view menu = currentMenu);
 		bool IsInLearnASongPauseModes();
 		bool IsInModesWithAllowedFastRiffRepeater();
 		bool IsInOnlineModes();

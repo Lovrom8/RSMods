@@ -1,6 +1,6 @@
 #include "../stdafx.h"
+#include "../SongSession.hpp"
 #include "SongAccuracyMod.hpp"
-#include "../SongTimer.hpp"
 #include "../NoteData.h"
 
 using Framework::ModContext;
@@ -21,32 +21,20 @@ bool SongAccuracyMod::IsEnabled(const ModContext& c) const {
 }
 
 float SongAccuracyMod::ReadAccuracy() {
-	const bool isLAS = GameState::Menus::IsInLearnASongModes();
-	const bool isSA = GameState::Menus::IsInScoreAttackModes();
+	if (!GameState::Menus::IsInLearnASongModes() && !GameState::Menus::IsInScoreAttackModes())
+		return 0.f;
 
-	uintptr_t addr = 0;
-	if (isLAS) {
-		addr = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_noteData, Offsets::ptr_noteDataOffsets);
-	}
-	else if (isSA) {
-		addr = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_scoreAttackNoteData, Offsets::ptr_scoreAttackNoteDataOffsets);
-	}
-	else {
-		return 0.0f;
+	// Head-to-Head and Duet use Score Attack players behind the split-screen menu.
+	const auto player = SongSession::GetCurrentPlayerPointer();
+	const bool scoreAttack = SongSession::IsScoreAttackPlayer(player);
+	const auto address = SongSession::GetNoteDataForPlayer(player, scoreAttack);
+	if (scoreAttack) {
+		ScoreAttackNoteData data;
+		return MemUtil::TryRead(address, data) ? data.getAccuracy() : 0.f;
 	}
 
-	if (!addr) return 0.0f;
-
-	if (isLAS) {
-		const LearnASongNoteData* data = reinterpret_cast<LearnASongNoteData*>(addr);
-		return data->getAccuracy();
-	}
-	else if (isSA) {
-		const ScoreAttackNoteData* data = reinterpret_cast<ScoreAttackNoteData*>(addr);
-		return data->getAccuracy();
-	}
-
-	return 0.0f;
+	LearnASongNoteData data;
+	return MemUtil::TryRead(address, data) ? data.getAccuracy() : 0.f;
 }
 
 void SongAccuracyMod::OnSongTick(ModContext& c) {
@@ -61,7 +49,7 @@ void SongAccuracyMod::Publish(ModContext& c) const {
 	Framework::HudText snapshot;
 	snapshot.visible = c.IsOn(Setting::DisplayCurrentAccuracy) &&
 		GameState::IsInSong() &&
-		SongTimer::SongTimer() != 0.f;
+		SongSession::GetSongTime() != 0.f;
 
 	if (snapshot.visible) {
 		const float accuracy = ReadAccuracy();

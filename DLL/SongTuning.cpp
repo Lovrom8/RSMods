@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "SongSession.hpp"
 #include "SongTuning.hpp"
 #include "LnpSiteCheck.hpp"
 #include <atomic>
@@ -6,6 +7,9 @@
 namespace Setting = Settings::Setting;
 
 namespace {
+	constexpr uintptr_t kChartTuningVector = 0x110;
+	constexpr int kMaxStringOffset = 24;
+
 	thread_local int lpPitchRoute = -1;
 	std::atomic<uintptr_t> lpPitchObjects[3]{};
 	std::atomic<bool> lpPitchHooksReady{ false };
@@ -108,39 +112,40 @@ namespace {
 	}
 }
 
-/// <summary>
-/// Get Tuning of all 6 strings (even on bass)
-/// </summary>
-/// <param name="verbose"> - Should we show the tuning in the console **DEBUG BUILD ONLY**</param>
-/// <returns>Current Tuning in a Byte[6] array, or nullopt if it couldn't be read. E Standard is all zeros, so zeros can't mean failure.</returns>
-std::optional<std::array<byte, 6>> SongTuning::GetCurrentTuning(bool verbose) {
-	uintptr_t addrTuning = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_tuning, Offsets::ptr_tuningOffsets, true);
-
-	if (!addrTuning) {
+std::optional<std::array<byte, 6>> SongTuning::GetCurrentTuning(bool verbose, unsigned playerIndex) {
+	const uintptr_t chart = SongSession::GetChart(playerIndex);
+	if (!chart || chart > UINTPTR_MAX - kChartTuningVector)
 		return std::nullopt;
+
+	struct TuningVector {
+		uintptr_t begin;
+		uintptr_t end;
+		uintptr_t capacity;
+	} vector{};
+	std::array<int16_t, 6> offsets{};
+	if (!MemUtil::TryRead(chart + kChartTuningVector, vector))
+		return std::nullopt;
+
+	const bool validSize = vector.end >= vector.begin && vector.end - vector.begin == sizeof(offsets);
+	const bool validStorage = vector.begin >= 0x10000 && vector.capacity >= vector.end;
+	if (!validSize || !validStorage || !MemUtil::TryRead(vector.begin, offsets))
+		return std::nullopt;
+
+	if (chart != SongSession::GetChart(playerIndex))
+		return std::nullopt;
+
+	std::array<byte, 6> tuning{};
+	for (size_t i = 0; i < tuning.size(); ++i) {
+		if (offsets[i] < -kMaxStringOffset || offsets[i] > kMaxStringOffset)
+			return std::nullopt;
+		tuning[i] = static_cast<byte>(offsets[i]);
 	}
 
-	auto tuningData = reinterpret_cast<Tuning*>(addrTuning);
-
-	std::array<byte, 6> allTunings = {
-		tuningData->lowE,
-		tuningData->strA,
-		tuningData->strD,
-		tuningData->strG,
-		tuningData->strB,
-		tuningData->highE
-	};
-
-	// Print tuning to console. **DEBUG BUILD ONLY**
-	if (verbose) 
-	{
-		for (int i = 0; i < 6; i++)
-		{
-			LOG_INFO("String" << i << " - " << static_cast<int>(allTunings[i]) << std::endl);
-		}
+	if (verbose) {
+		for (size_t i = 0; i < offsets.size(); ++i)
+			LOG_INFO("String" << i << " - " << offsets[i] << std::endl);
 	}
-
-	return allTunings;
+	return tuning;
 }
 
 namespace {
@@ -155,7 +160,6 @@ namespace {
 	constexpr uintptr_t off_tunerHasTuning = 0x1FC;		// The tuner only names the tuning from the ints above while this is nonzero.
 	constexpr uintptr_t tunerTickSlotIndex = 6;			// The tick's slot in the tuner menu's vtable.
 	constexpr ULONGLONG tunerTickFreshMs = 500;			// A tuner that hasn't ticked this recently isn't the open menu.
-	constexpr int maxStringOffset = 24;					// RSMods treats anything beyond two octaves as invalid.
 	constexpr int guitarClassBass = 2;					// The game's player guitar class: 1 Standard (guitar), 2 Bass, 0xFF unknown.
 
 	using TunerTickFn = int(__fastcall*)(void* self, void* edx);
@@ -324,7 +328,7 @@ Tuning SongTuning::GetTuningAtTuner(bool logFailures) {
 	int offsets[6]{};
 	for (int i = 0; i < 6; i++) {
 		offsets[i] = stringOffsets[i];
-		if (offsets[i] < -maxStringOffset || offsets[i] > maxStringOffset) {
+		if (offsets[i] < -kMaxStringOffset || offsets[i] > kMaxStringOffset) {
 			if (logFailures)
 				LOG_WARNING("Invalid Tuning: GetTuningAtTuner - string " << i << " offset " << offsets[i] << " is out of range" << std::endl);
 			return Tuning();
@@ -344,50 +348,27 @@ bool SongTuning::IsExtendedRangeSong(bool* resolved) {
 		return false;
 	}
 
-	uintptr_t addrTimerEnabled = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_timer, Offsets::ptr_timerBaseOffsets);
-
-	// The chain is unreadable outside a song and briefly during a transition, so report each outage
-	// once rather than on every retry.
-	static bool reportedPointer = false;
-	if (!addrTimerEnabled) {
-		if (!reportedPointer) {
-			reportedPointer = true;
-			LOG_WARNING("Invalid Pointer: IsExtendedRangeSong" << std::endl);
+	const auto currentTuning = GetCurrentTuning();
+	static bool reportedTuning = false;
+	if (!currentTuning) {
+		if (!reportedTuning) {
+			reportedTuning = true;
+			LOG_WARNING("Extended Range could not read the song tuning" << std::endl);
 		}
 		return false;
 	}
-	reportedPointer = false;
+	reportedTuning = false;
 
-	auto highestLowest = GetHighestLowestString();
-	int lowestTuning = highestLowest[1];
-
-	// Get the current tuning if available
-	auto currentTuning = GetCurrentTuning();
-
-	auto tuning = Tuning();
-	if (currentTuning) {
-		const auto& strings = *currentTuning;
-		tuning = Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
-	}
+	const auto& strings = *currentTuning;
+	auto tuning = Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
+	int lowestTuning = GetHighestLowestString(tuning)[1];
 
 	// When a charter makes a bad bass tuning, and leaves the last two strings blank, let's fix that.
 	if (Settings::IsOn(Setting::ExtendedRangeFixBassTuning)) {
 		tuning.strB = tuning.strG;
 		tuning.highE = tuning.strG;
 	}
-
-	bool dropTuning = IsSongInDrop(tuning);
-
-	// HighestLowest Tuning Pointer is invalid
-	static bool reportedTuning = false;
-	if (lowestTuning == 666) {
-		if (!reportedTuning) {
-			reportedTuning = true;
-			LOG_WARNING("Invalid Tuning: GetHighestLowestString -> IsExtendedRangeSong" << std::endl);
-		}
-		return false;
-	}
-	reportedTuning = false;
+	const bool dropTuning = IsSongInDrop(tuning);
 
 	// The reference must be readable before the bass fix can be decided.
 	bool referenceResolved = false;
@@ -489,54 +470,13 @@ bool SongTuning::IsExtendedRangeTuner(bool* resolved) {
 /// </summary>
 /// <returns>[0] - Highest, [1] - Lowest</returns>
 std::array<int, 2> SongTuning::GetHighestLowestString(bool bass) {
-	int highestTuning = 0;
-	int lowestTuning = 256;
-	int currentStringTuning = 0;
-
 	const auto currentTuning = GetCurrentTuning();
-	if (!currentTuning) {
+	if (!currentTuning)
 		return { 666, 666 };
-	}
-	const auto& songTuning = *currentTuning;
 
-	int numberOfStrings = (bass || (Settings::IsOn(Setting::ExtendedRangeFixBassTuning) && (songTuning[4] == 0 || songTuning[4] == 12) && (songTuning[5] == 0 || songTuning[5] == 12))) ? 4 : 6; // When a charter makes a bad bass tuning, and leaves the last two strings blank, let's fix that.
-
-	bool bassOctaveEffect = GetTrueTuning() == 220;
-
-	// Get Highest And Lowest Strings
-	for (int i = 0; i < numberOfStrings; i++) {
-
-		// Create a buffer so we can work on a value near 256, and not worry about the tunings at, and above, E Standard that start at 0 because the tuning number breaks the 256 limit of a unsigned char.
-		currentStringTuning = (int)songTuning[i];
-
-		if (bassOctaveEffect) // Is the song done in A220? If so, we need to lower the tunings so our math will still work.
-			currentStringTuning -= 12;
-
-		// 24 would be 2 octaves above E standard which is where RSMods cuts the tuning numbers at. Anything above maybe +3 should never be used, but for consistency we allow it.
-		if (currentStringTuning <= 24)
-			currentStringTuning += 256;
-
-		// Find the highest tuned string.
-		if (currentStringTuning > highestTuning)
-			highestTuning = currentStringTuning;
-
-		// Find the lowest tuned string.
-		if (currentStringTuning < lowestTuning)
-			lowestTuning = currentStringTuning;
-	}
-
-	if (bassOctaveEffect) { // Is the song done in A220? If so, we need to add the effect back to our highest / lowest tunings.
-		highestTuning += 12;
-		lowestTuning += 12;
-	}
-
-	// Change tuning number (255 = Eb Standard, 254 D Standard, etc) to drop number (-1 = Eb Standard, -2 D Standard, etc).
-	if (highestTuning != 0)
-		highestTuning -= 256;
-	if (lowestTuning != 0)
-		lowestTuning -= 256;
-
-	return { highestTuning, lowestTuning };
+	const auto& strings = *currentTuning;
+	const auto tuning = Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
+	return GetHighestLowestString(tuning, bass);
 }
 
 /// <summary>
@@ -639,14 +579,16 @@ int SongTuning::GetTrueTuning(bool* resolved) {
 		if (resolved) *resolved = true;
 		return static_cast<int>(floor(reference));
 	}
-	uintptr_t trueTunePointer = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_trueTuning, Offsets::ptr_trueTuningOffsets);
-
-	if (!trueTunePointer) {
-		return 440;
+	uintptr_t address = Offsets::baseHandle + Offsets::ptr_trueTuning;
+	for (const auto offset : Offsets::ptr_trueTuningOffsets) {
+		const uintptr_t object = SongSession::ReadPointer(address, 0);
+		if (!object || object > UINTPTR_MAX - offset)
+			return 440;
+		address = object + offset;
 	}
-	if (resolved) *resolved = true;
 
-	float rawTuningValue = *(float*)trueTunePointer;
-	auto trueTuning = static_cast<int>(floor(rawTuningValue));
-	return trueTuning;
+	if (!MemUtil::TryRead(address, reference) || !(reference > 20.0f && reference < 2000.0f))
+		return 440;
+	if (resolved) *resolved = true;
+	return static_cast<int>(floor(reference));
 }

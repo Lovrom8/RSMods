@@ -1,4 +1,5 @@
 #include "../stdafx.h"
+#include "../SongSession.hpp"
 #include "GuitarSpeak.hpp"
 
 namespace Setting = Settings::Setting;
@@ -13,17 +14,23 @@ Open source here: https://github.com/uklooney/G2RS
 /// </summary>
 /// <returns>Current Note (MIDI Number)</returns>
 byte GuitarSpeak::GetCurrentNote() {
-	uintptr_t noteBase = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_guitarSpeak, Offsets::ptr_guitarSpeakOffets);
-
-	if (!noteBase) { //TODO: check the address 
-		//LOG_ERROR("(GS) Note Address can't be found!" << std::endl);
-		return (BYTE)noNote;
+	uintptr_t noteBase = Offsets::baseHandle + Offsets::ptr_guitarSpeak;
+	for (const auto offset : Offsets::ptr_guitarSpeakOffets) {
+		const auto object = SongSession::ReadPointer(noteBase, 0);
+		if (!object || object > UINTPTR_MAX - offset)
+			return noNote;
+		noteBase = object + offset;
 	}
 
+	int instrument = 0;
+	const bool knownInstrument = noteBase <= UINTPTR_MAX - 0x11EC && MemUtil::TryRead(noteBase + 0x11EC, instrument);
+	if (!knownInstrument || (instrument != 1 && instrument != 2))
+		return noNote;
+
 	// The game keeps the note for bass at a different spot than for guitar. +0x11EC is 2 when it's listening for a bass.
-	// Reading the guitar note while playing bass gave wrong notes.
-	const bool bass = *(int*)(noteBase + 0x11EC) == 2;
-	return *(byte*)(noteBase + (bass ? 0x5F4 : 0x5FC));
+	byte note = noNote;
+	const uintptr_t noteOffset = instrument == 2 ? 0x5F4 : 0x5FC;
+	return MemUtil::TryRead(noteBase + noteOffset, note) ? note : noNote;
 }
 
 /// <summary>
@@ -56,13 +63,9 @@ void GuitarSpeak::RunGuitarSpeak(std::stop_token stop) {
 			FillKeyList();
 
 		// A local copy: GameState::currentMenu is MainThread's.
-		const std::string menu = GameState::GetCurrentMenu();
+		const std::string menu = GameState::ReadCurrentMenu();
 
-		// If someone wants to tune in the setting menu they skip the check
-		const bool tuning = Contains(menu, GameState::tuningMenus) && Settings::IsOff(Setting::GuitarSpeakWhileTuning);
-
-		// Paused while in Lessons, a song, or a calibration menu.
-		const bool paused = tuning || Contains(menu, GameState::lessonModes) || Contains(menu, GameState::songModes) || Contains(menu, GameState::calibrationMenus);
+		const bool paused = ShouldPause(menu, Settings::IsOn(Setting::GuitarSpeakWhileTuning), idle);
 
 		if (paused != idle) {
 			idle = paused;

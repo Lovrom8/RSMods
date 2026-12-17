@@ -3,6 +3,7 @@
 #include "Midi.hpp"
 
 #include <atomic>
+#include <cmath>
 
 using Framework::SettingDefs;
 using Framework::SettingDef;
@@ -116,11 +117,13 @@ SettingDefs MidiMod::Settings() const {
 
 namespace {
 	std::atomic<bool> gateActive = false, tunesInTuner = false;
+	std::atomic<bool> multiplayerFlow = false;
 
 	// The game's functions, through their Detours trampolines.
 	uintptr_t hasTuningChanged = 0, hasCentsOffsetChanged = 0;
 
 	constexpr double kOctaveDownCents = -1200.0;
+	constexpr int kMaxStringOffset = 24;
 
 	// The game's tuning objects: string0..string5 and CentOffset as numbers.
 	struct JsonNode {
@@ -186,8 +189,10 @@ namespace {
 				char key[] = "string0";
 				key[6] = static_cast<char>('0' + i);
 				double value = 0.0;
-				read = ReadNumber(tuning, key, &value);
-				out->offsets[i] = static_cast<int>(value);
+				const bool inRange = ReadNumber(tuning, key, &value) && value >= -kMaxStringOffset && value <= kMaxStringOffset;
+				read = inRange && std::trunc(value) == value;
+				if (read)
+					out->offsets[i] = static_cast<int>(value);
 			}
 			if (!ReadNumber(tuning, "CentOffset", &out->cents))
 				out->cents = 0.0;
@@ -201,7 +206,7 @@ namespace {
 			for (int& offset : out->offsets)
 				offset -= 12;
 		}
-		return read;
+		return read && std::isfinite(out->cents);
 	}
 
 	bool IsOctaveReference(double cents) {
@@ -209,7 +214,10 @@ namespace {
 	}
 
 	bool PedalPlaysCurrentTuning(unsigned player, GameTuning* current) {
-		return gateActive && tunesInTuner && player == 0 && ReadTuning(player, false, current) && Midi::PedalCoversTuning(current->offsets);
+		if (!gateActive || !tunesInTuner || player != 0 || multiplayerFlow || GameState::IsMultiplayer())
+			return false;
+
+		return ReadTuning(player, false, current) && Midi::PedalCoversTuning(current->offsets);
 	}
 
 	// Each is asked only once the game found a change since the player last tuned. When the pedal alone plays the new
@@ -217,11 +225,7 @@ namespace {
 	// cent offset other than A220, which only moves the chart's numbers, not the pitches.
 	bool __cdecl PedalPlaysTuningChange(unsigned player) {
 		GameTuning current;
-		if (!PedalPlaysCurrentTuning(player, &current))
-			return false;
-
-		LOG_INFO("(MIDI) No tuner needed: the pedal plays this tuning" << std::endl);
-		return true;
+		return PedalPlaysCurrentTuning(player, &current);
 	}
 
 	bool __cdecl PedalPlaysReferenceChange(unsigned player) {
@@ -356,6 +360,7 @@ void MidiMod::OnSettingsChanged(ModContext& c) {
 void MidiMod::OnEnabled(ModContext& c) {
 	InstallTunerGate();
 	tunesInTuner = c.When(Setting::AutoTuneForSongWhen) == When::Tuner;
+	multiplayerFlow = MidiTuning::IsMultiplayerFlow(GameState::currentMenu, false);
 	gateActive = true;
 }
 
@@ -363,6 +368,7 @@ void MidiMod::OnTick(ModContext& c) {
 	if (c.phase == GamePhase::Loading)
 		return;
 
+	multiplayerFlow = MidiTuning::IsMultiplayerFlow(GameState::currentMenu, multiplayerFlow.load());
 	ScanForMidiDevices(c);
 	Midi::ProcessMidiInputEvents();
 }
@@ -388,8 +394,16 @@ void MidiMod::ScanForMidiDevices(ModContext& c) {
 
 // While the pre-song tuner is up, tune the pedal from the tuner's tuning readout (When == Tuner only).
 void MidiMod::AutoTuneInTuner(ModContext& c) {
+	const bool preSong = GameState::Menus::IsInPreSongTuner();
+	if (preSong && GameState::Menus::IsInMultiplayerTunerMenus() && c.When(Setting::AutoTuneForSongWhen) == When::Tuner) {
+		CancelTunerRead();
+		Midi::tunerAutoTuneFailed = true;
+		Midi::alreadyAttemptedTuningInTuner = true;
+		return;
+	}
+
 	if (!tunerReadUntil) {
-		if (!GameState::Menus::IsInPreSongTuner() ||
+		if (!preSong ||
 			!c.IsOn(Setting::AutoTuneForSong) ||
 			c.When(Setting::AutoTuneForSongWhen) != When::Tuner ||
 			Midi::alreadyAttemptedTuningInTuner ||
@@ -425,7 +439,13 @@ void MidiMod::CancelTunerRead() {
 
 // In a song. Tune the pedal from the song's tuning the first time through, honouring the When setting.
 void MidiMod::OnSongTick(ModContext& c) {
-	CancelTunerRead(); // The song started mid-read; the song path tunes instead.
+	songExitPending = false;
+	CancelTunerRead();
+	if (GameState::Menus::IsInMultiplayerTunerMenus()) {
+		Midi::tunerAutoTuneFailed = true;
+		songTuneAt.reset();
+	}
+
 	AutoTuneInSong(c);
 	PublishHud(c);
 }
@@ -435,11 +455,21 @@ namespace {
 	// Leaving the tuner for these is starting the song, not backing out, so the tuned pedal stays as it is.
 	bool IsSongLaunchTransition() {
 		return GameState::currentMenu == "LearnASong_CalibrationMeter_PreGame" ||
-			GameState::currentMenu == "NonStopPlay_CalibrationMeter_PreGame";
+			GameState::currentMenu == "NonStopPlay_CalibrationMeter_PreGame" ||
+			GameState::currentMenu == "CalibrationMeter_MP";
 	}
 }
 
 void MidiMod::OnMenuTick(ModContext& c) {
+	// The same dialog can sit over a paused song or between the two multiplayer tuners.
+	if (MidiTuning::DeferSongExit(GameState::currentMenu)) {
+		PublishHud(c);
+		return;
+	}
+
+	if (songExitPending)
+		FinishSong();
+
 	if (!GameState::Menus::IsInPreSongTuner())
 		CancelTunerRead();
 
@@ -448,6 +478,7 @@ void MidiMod::OnMenuTick(ModContext& c) {
 		!GameState::Menus::IsInPreSongTuner() &&
 		!IsSongLaunchTransition()) {
 		RevertTuning();
+		Midi::tunerAutoTuneFailed = false;
 	}
 
 	AutoTuneInTuner(c);
@@ -457,8 +488,7 @@ void MidiMod::OnMenuTick(ModContext& c) {
 void MidiMod::OnDisabled(ModContext&) {
 	gateActive = false;
 	CancelTunerRead();
-	songTuneAt.reset();
-	RevertTuning();
+	FinishSong();
 	StopMidiIn();
 }
 
@@ -478,42 +508,57 @@ void MidiMod::StopMidiIn() {
 }
 
 void MidiMod::RevertTuning() {
-	if (!Midi::alreadyAutomatedTuningInThisSong &&
-		!Midi::alreadyAttemptedTuningInTuner) {
-		return;
-	}
+	if (Midi::alreadyAutomatedTuningInThisSong)
+		Midi::RevertAutomatedTuning();
 
-	Midi::RevertAutomatedTuning();
 	Midi::alreadyAttemptedTuningInTuner = false;
 	Midi::userWantsToUseAutoTuning = false;
 }
 
 void MidiMod::OnSongExit(ModContext&) {
-	songTuneAt.reset(); // Left before the song's tuning settled; nothing was sent to the pedal.
+	if (MidiTuning::DeferSongExit(GameState::currentMenu)) {
+		songExitPending = true;
+		return;
+	}
+
+	FinishSong();
+}
+
+void MidiMod::FinishSong() {
+	songExitPending = false;
+	songTuneAttempted = false;
+	songTuneAt.reset();
 	RevertTuning();
 	Midi::tunerAutoTuneFailed = false;
 }
 
 void MidiMod::AutoTuneInSong(ModContext& c) {
-	// The tuner and calibration screens are song modes with no song tuning to read.
-	if (GameState::Menus::IsInSongModeWithoutSong())
+	const bool paused = GameState::Menus::IsInLearnASongPauseModes() || GameState::currentMenu == "ScoreAttack_Pause";
+	if (paused || GameState::Menus::IsInSongModeWithoutSong() || songTuneAttempted)
 		return;
+
+	const auto when = c.When(Setting::AutoTuneForSongWhen);
+	const bool multiplayer = multiplayerFlow || GameState::IsMultiplayer();
+	const bool automatic = when == When::Tuner && MidiTuning::AllowSongFallback(multiplayer, Midi::tunerAutoTuneFailed);
+	const bool manual = when == When::Manual && Midi::userWantsToUseAutoTuning;
+	if (!automatic && !manual) {
+		songTuneAt.reset();
+		return;
+	}
 
 	if (songTuneAt) {
 		if (Clock::now() < *songTuneAt)
 			return; // The song's tuning isn't set yet.
 
 		songTuneAt.reset();
+		songTuneAttempted = true;
 		Midi::AutomateTuning();
 		return;
 	}
 
 	// When::Tuner falls back to tuning here when the song started without a tuner (same tuning as the last song). If the tuner
 	// was shown and couldn't be read, the player tuned by hand, so don't stack the pedal on top of that.
-	if (c.IsOn(Setting::AutoTuneForSong) &&
-		!Midi::alreadyAutomatedTuningInThisSong &&
-		((c.When(Setting::AutoTuneForSongWhen) == When::Tuner && !Midi::tunerAutoTuneFailed) ||
-			(c.When(Setting::AutoTuneForSongWhen) == When::Manual && Midi::userWantsToUseAutoTuning))) {
+	if (c.IsOn(Setting::AutoTuneForSong) && !Midi::alreadyAutomatedTuningInThisSong) {
 		songTuneAt = Clock::now() + SongTuningSettleTime;
 	}
 }

@@ -403,43 +403,55 @@ namespace Midi {
 		return description.str();
 	}
 
+	static bool ApplySongTuning(const std::array<byte, 6>& tuning, bool bass, const char* source) {
+		bool referenceResolved = false;
+		const int reference = SongTuning::GetTrueTuning(&referenceResolved);
+		if (!referenceResolved)
+			return false;
+
+		constexpr int maxStringOffset = 24;
+		std::array<int, 6> offsets{};
+		for (size_t string = 0; string < tuning.size(); ++string) {
+			const int value = tuning[string];
+			if (value > maxStringOffset && value < 256 - maxStringOffset)
+				return false;
+			offsets[string] = value <= maxStringOffset ? value : value - 256;
+		}
+
+		const bool unusedBassStrings = (tuning[4] == 0 || tuning[4] == 12) && (tuning[5] == 0 || tuning[5] == 12);
+		const bool fixBass = unusedBassStrings && Settings::IsOn(Setting::ExtendedRangeFixBassTuning);
+		int highest = *std::max_element(offsets.begin(), offsets.begin() + (bass || fixBass ? 4 : 6));
+		// The pedal doubles A220 back to A440, so subtract the octave from the chart's string offsets.
+		if (reference < 260)
+			highest -= 12;
+
+		selectedPedal.autoTuneFunction(highest + tuningOffset, static_cast<float>(reference));
+		alreadyAutomatedTuningInThisSong = true;
+		LOG_INFO("(MIDI) Triggered Mod: Automated Tuning (" << source << ") " << DescribeTuning(tuning, reference, bass) << std::endl);
+		return true;
+	}
+
 	/// <summary>
 	/// Send a command to the pedal to change to a specific setting based on the current song's tuning.
 	/// The game sets the song's tuning a moment after the song menu is reported, so MidiMod calls this once it has settled.
 	/// </summary>
 	void AutomateTuning() {
-		if (!alreadyAutomatedTuningInThisSong) {
-			alreadyAutomatedTuningInThisSong = true;
-
-			if (!selectedPedal.supportsDropTuning) {
-				LOG_ERROR("Your pedal doesn't support drop tuning." << std::endl);
-				return;
-			}
-
-			const bool bass = SongTuning::IsOnBassPath();
-			std::array<int, 2> highestLowestTuning = SongTuning::GetHighestLowestString(bass); // Bass has 4 strings; charts often leave 5 and 6 at 0.
-
-			int highestTuning = highestLowestTuning[0];
-			int lowestTuning = highestLowestTuning[1];
-
-			// Invalid pointer check
-			if (highestTuning == 666 && lowestTuning == 666) {
-				LOG_ERROR("(MIDI) Unable to read tuning in song." << std::endl);
-				return;
-			}
-
-			int TrueTuning_Hertz = SongTuning::GetTrueTuning();
-
-			// A220 is a -1200 cent offset: charts raise every string by 12 (B standard bass is 7) and drop the reference an
-			// octave. GetHighestLowestString's A220 adjustment cancels out and the pedal functions double A220 back to A440, so
-			// the octave has to come off here.
-			if (TrueTuning_Hertz < 260)
-				highestTuning -= 12;
-
-			selectedPedal.autoTuneFunction(highestTuning + tuningOffset, static_cast<float>(TrueTuning_Hertz));
-
-			LOG_INFO("(MIDI) Triggered Mod: Automated Tuning (Song) " << DescribeTuning(SongTuning::GetCurrentTuning().value_or(std::array<byte, 6>{}), TrueTuning_Hertz, bass) << std::endl);
+		if (!selectedPedal.supportsDropTuning) {
+			LOG_ERROR("(MIDI) Your pedal doesn't support drop tuning." << std::endl);
+			return;
 		}
+
+		bool pathResolved = false;
+		const auto path = SongTuning::GetPath(&pathResolved);
+		if (!pathResolved && GameState::IsMultiplayer()) {
+			LOG_WARNING("(MIDI) No tuning sent: player one's arrangement is unavailable" << std::endl);
+			return;
+		}
+
+		const bool bass = pathResolved ? path == SongTuning::Path::Bass : SongTuning::IsPlayerOnBass();
+		const auto strings = SongTuning::GetCurrentTuning();
+		if (!strings || !ApplySongTuning(*strings, bass, "Song"))
+			LOG_WARNING("(MIDI) No tuning sent: the song's strings or pitch reference are unavailable" << std::endl);
 	}
 
 	bool BeginTuningInTuner() {
@@ -462,38 +474,18 @@ namespace Midi {
 	/// the tuner has ticked, so MidiMod keeps trying for a while; on the last try an unreadable tuner counts as failed.
 	/// </summary>
 	bool TryTuningInTuner(bool lastTry) {
-		Tuning tunerTuning = SongTuning::GetTuningAtTuner(false);
-		if (tunerTuning.lowE == Tuning().lowE) {
-			if (!lastTry)
-				return false;
-			tunerTuning = SongTuning::GetTuningAtTuner(); // Once more, logging why it failed.
-		}
-
+		const Tuning tunerTuning = SongTuning::GetTuningAtTuner(lastTry);
+		const std::array<byte, 6> tunerStrings = { tunerTuning.lowE, tunerTuning.strA, tunerTuning.strD, tunerTuning.strG, tunerTuning.strB, tunerTuning.highE };
 		const bool bass = SongTuning::IsOnBassPath();
-		std::array<int, 2> highestLowestTuning = SongTuning::GetHighestLowestString(tunerTuning, bass);
-
-		int highestTuning = highestLowestTuning[0];
-		int lowestTuning = highestLowestTuning[1];
+		if (tunerTuning.lowE != Tuning().lowE && ApplySongTuning(tunerStrings, bass, "Tuner"))
+			return true;
+		if (!lastTry)
+			return false;
 
 		// Couldn't read the tuner. The player is now tuning by hand to what the tuner shows, so tuning the pedal once the
 		// song starts would stack on top of that. Leave this song alone.
-		if (highestTuning == 666 && lowestTuning == 666) {
-			tunerAutoTuneFailed = true;
-			LOG_ERROR("(MIDI) Cannot read tuning in tuner. Not automating tuning for this song, since it would stack on the manual tuning." << std::endl);
-			return true;
-		}
-
-		int TrueTuning_Hertz = SongTuning::GetTrueTuning();
-
-		// Same A220 adjustment as the song path (see AutomateTuning).
-		if (TrueTuning_Hertz < 260)
-			highestTuning -= 12;
-
-		selectedPedal.autoTuneFunction(highestTuning + tuningOffset, static_cast<float>(TrueTuning_Hertz));
-
-		const std::array<byte, 6> tunerStrings = { tunerTuning.lowE, tunerTuning.strA, tunerTuning.strD, tunerTuning.strG, tunerTuning.strB, tunerTuning.highE };
-		LOG_INFO("(MIDI) Triggered Mod: Automated Tuning (Tuner) " << DescribeTuning(tunerStrings, TrueTuning_Hertz, bass) << std::endl);
-		alreadyAutomatedTuningInThisSong = true;
+		tunerAutoTuneFailed = true;
+		LOG_WARNING("(MIDI) No tuning sent: the tuner's strings or pitch reference are unavailable" << std::endl);
 		return true;
 	}
 

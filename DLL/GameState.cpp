@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "SongSession.hpp"
 #include "GameState.hpp"
 #include "SongKeyPolicy.hpp"
 
@@ -51,6 +52,18 @@ namespace {
 		name.assign(bytes, length);
 		return true;
 	}
+
+	uintptr_t ReadActiveGameVTable() {
+		return SongSession::ReadPointer(SongSession::GetActiveGamePointer(), 0);
+	}
+
+	bool IsPlayingSplitLearnASong(std::string_view menu) {
+		if (menu != "Split_Game")
+			return false;
+
+		const auto vtable = ReadActiveGameVTable();
+		return vtable && vtable == Offsets::ptr_multiplayerLearnASongVTable;
+	}
 }
 
 /// <summary>
@@ -65,17 +78,8 @@ bool GameState::IsInSong() {
 	return Contains(GetCurrentMenu(), songModes);
 }
 
-/// <summary>
-/// Get the status of if the user is in multiplayer
-/// </summary>
-/// <returns>Is the user in multiplayer</returns>
 bool GameState::IsMultiplayer() {
-	// The chain is null until the game has set up its session, which counts as single player.
-	const uintptr_t multiplayer = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_multiplayer, Offsets::ptr_multiplayerOffsets);
-	if (!multiplayer)
-		return false;
-
-	return *reinterpret_cast<int*>(multiplayer) != 0;
+	return SongSession::IsSplitScreen(ReadActiveGameVTable());
 }
 
 /// <summary>
@@ -187,10 +191,12 @@ std::string GameState::ReadCurrentMenu() {
 /// </summary>
 /// <param name="enabled"> - Should we turn on colors or turn off?</param>
 void GameState::ToggleCB(bool enabled) {
-	uintptr_t addrTimer = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_timer, Offsets::ptr_timerBaseOffsets);
+	if (!SongSession::GetCurrentPlayerPointer())
+		return;
+
 	uintptr_t cbEnabledAddr = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_colorBlindMode, Offsets::ptr_colorBlindModeOffsets);
 
-	if (!addrTimer || !cbEnabledAddr) {
+	if (!cbEnabledAddr) {
 		// LOG_ERROR("Invalid Pointers: ToggleCB(" << std::boolalpha << enabled << ")" << std::endl); // Disabled because it causes log to get huge real quick
 		return;
 	}
@@ -203,7 +209,7 @@ void GameState::ToggleCB(bool enabled) {
 namespace GameState {
 	namespace Menus {
 		bool IsInMultiplayerTunerMenus() {
-			return Contains(currentMenu, learnASongModes);
+			return Contains(currentMenu, multiplayerTuners);
 		}
 
 		bool IsInScoreMenus() {
@@ -222,12 +228,20 @@ namespace GameState {
 			return Contains(currentMenu, songModes);
 		}
 
-		bool IsInScoreAttackModes() {
-			return Contains(currentMenu, scoreAttackModes);
+		bool IsInScoreAttackModes(std::string_view menu) {
+			if (Contains(menu, scoreAttackModes))
+				return true;
+
+			const bool splitScreenMenu = menu == "Split_Game"
+				|| menu == "SplitDuet_Pause" || menu == "SplitH2H_Pause";
+			if (!splitScreenMenu || !IsMultiplayer())
+				return false;
+
+			return SongSession::IsScoreAttackPlayer(SongSession::GetCurrentPlayerPointer());
 		}
 
-		bool IsInLearnASongModes() {
-			return Contains(currentMenu, learnASongModes);
+		bool IsInLearnASongModes(std::string_view menu) {
+			return Contains(menu, learnASongModes) || IsPlayingSplitLearnASong(menu);
 		}
 
 		bool IsInLearnASongPauseModes() {
@@ -235,7 +249,7 @@ namespace GameState {
 		}
 
 		bool IsInModesWithAllowedFastRiffRepeater() {
-			return Contains(currentMenu, fastRRModes);
+			return Contains(currentMenu, fastRRModes) || IsPlayingSplitLearnASong(currentMenu);
 		}
 
 		bool IsInOnlineModes() {
@@ -247,7 +261,7 @@ namespace GameState {
 		}
 
 		bool IsInLASPlayingModes() {
-			return Contains(currentMenu, learnASongPlaying);
+			return Contains(currentMenu, learnASongPlaying) || IsPlayingSplitLearnASong(currentMenu);
 		}
 
 		bool IsOnScoreScreens() {

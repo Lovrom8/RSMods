@@ -1,4 +1,5 @@
 #include "../../stdafx.h"
+#include "../../SongSession.hpp"
 #include "FYourFCEffect.hpp"
 
 namespace CrowdControl::Effects { // Kills user's current note streak
@@ -26,17 +27,7 @@ namespace CrowdControl::Effects { // Kills user's current note streak
 	{
 		LOG_INFO("FYourFC::Start()" << std::endl);
 
-		uintptr_t currentNoteStreak = 0;
-
-		if (GameState::Menus::IsInLearnASongModes()) {
-			currentNoteStreak = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_currentNoteStreak, Offsets::ptr_currentNoteStreakLASOffsets);
-		}
-		else if (GameState::Menus::IsInScoreAttackModes()) {
-			currentNoteStreak = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_currentNoteStreak, Offsets::ptr_currentNoteStreakSAOffsets);
-		}
-
-		if (currentNoteStreak != 0)
-			*(int32_t*)currentNoteStreak = 0;
+		SongSession::ResetNoteStreak(GameState::ReadCurrentMenu());
 
 		return Enums::EffectStatus::Success;
 	}

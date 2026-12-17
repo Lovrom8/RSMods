@@ -65,18 +65,29 @@ size_t RemoveHeadstockMod::GetCachedTextureCount() const {
 	return snap ? snap->size() : 0;
 }
 
-void RemoveHeadstockMod::UpdateHeadstockCacheForMenu() {
+void RemoveHeadstockMod::OnTick(ModContext& c) {
 	const std::string& currentMenu = GameState::currentMenu;
-	if (!GameState::Menus::IsInTuningMenus() || currentMenu == "MissionMenu") {
+	if (currentMenu == "SelectionListDialog")
+		return;
+
+	const bool inTuner = GameState::Menus::IsInTuningMenus();
+	const bool multiplayerTuner = inTuner && GameState::Menus::IsInMultiplayerTunerMenus();
+	auto mode = TunerMode::None;
+	if (inTuner)
+		mode = multiplayerTuner ? TunerMode::Multiplayer : TunerMode::SinglePlayer;
+
+	if (c.phase == GamePhase::Menu && !inTuner)
+		resetHeadstockCache.store(true, std::memory_order_relaxed);
+
+	const bool enteredTuner = inTuner && (previousMenu != currentMenu || tunerMode.load(std::memory_order_relaxed) != mode);
+	if (enteredTuner) {
+		ClearCachedTextures();
+		calculatedHeadstocks.store(false, std::memory_order_relaxed);
 		resetHeadstockCache.store(true, std::memory_order_relaxed);
 	}
 
-	if (previousMenu != currentMenu && GameState::Menus::IsInTuningMenus()) {
-		resetHeadstockCache.store(true, std::memory_order_relaxed);
-		ClearCachedTextures();
-		calculatedHeadstocks.store(false, std::memory_order_relaxed);
-	}
 	previousMenu = currentMenu;
+	tunerMode.store(mode, std::memory_order_relaxed);
 }
 
 void RemoveHeadstockMod::OnInitialize(ModContext& c) {
@@ -87,7 +98,7 @@ void RemoveHeadstockMod::OnInitialize(ModContext& c) {
 		if (!removeHeadstockInThisMenu.load(std::memory_order_relaxed))
 			return { DrawOutcome::Pass };
 
-		if (!GameState::Menus::IsInTuningMenus())
+		if (tunerMode.load(std::memory_order_relaxed) == TunerMode::None)
 			return { DrawOutcome::Pass };
 
 		if (IsExtraRemoved(tuningLetters, ctx.thicc) ||
@@ -124,7 +135,7 @@ void RemoveHeadstockMod::OnInitialize(ModContext& c) {
 				}
 			}
 
-			const size_t limit = GameState::Menus::IsInMultiplayerTunerMenus() ? 6 : 3;
+			const size_t limit = tunerMode.load(std::memory_order_relaxed) == TunerMode::Multiplayer ? 6 : 3;
 			if (GetCachedTextureCount() >= limit) {
 				calculatedHeadstocks.store(true, std::memory_order_relaxed);
 				resetHeadstockCache.store(false, std::memory_order_relaxed);
@@ -167,13 +178,10 @@ void RemoveHeadstockMod::OnSongExit(ModContext& c) {
 	SyncState(c);
 }
 
-void RemoveHeadstockMod::OnMenuTick(ModContext&) {
-	UpdateHeadstockCacheForMenu();
-}
-
 void RemoveHeadstockMod::OnDisabled(ModContext&) {
 	active = false;
 	removeHeadstockInThisMenu.store(false, std::memory_order_relaxed);
+	tunerMode.store(TunerMode::None, std::memory_order_relaxed);
 	resetHeadstockCache.store(true, std::memory_order_relaxed);
 	calculatedHeadstocks.store(false, std::memory_order_relaxed);
 	ClearCachedTextures();

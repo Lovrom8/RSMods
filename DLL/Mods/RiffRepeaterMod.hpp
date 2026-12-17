@@ -29,7 +29,7 @@ public:
 	Framework::SettingDefs Settings() const override;
 
 private:
-	static void Rewind(const Framework::ModContext& c);
+	void Rewind(const Framework::ModContext& c) const;
 	void SetLoopStart(const Framework::KeyEvent& event);
 	void SetLoopEnd(const Framework::KeyEvent& event);
 	static void ChangeSpeed(const Framework::ModContext& c, const Framework::KeyEvent& event);
@@ -38,13 +38,17 @@ private:
 	void UpdateLoopState(Framework::ModContext& c);
 	void ResolveSongID();
 	void ResetSongLookup();
+	void ResetRunState();
+	void ClearLoop();
+	bool SeekSong(AkTimeMs position, float greyNoteTime) const;
 
 	float loopStart = 0.f;
-	float roughLoopStart = 0.f;
 	float loopEnd = 0.f;
 	std::optional<std::chrono::steady_clock::time_point> loopSeekAt;  // Last seek back, until the timer is seen before loopEnd
 	bool linearPatchUnavailable_ = false;
 	bool linearPatchFaulted_ = false;
+	uintptr_t runPlayer_ = 0;
+	bool confirmingExit_ = false;
 	std::string songKey_;
 	std::optional<std::chrono::steady_clock::time_point> lookupStarted_;
 	std::chrono::steady_clock::time_point nextLookup_{};

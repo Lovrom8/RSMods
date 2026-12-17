@@ -1,10 +1,10 @@
 #include "../stdafx.h"
+#include "../SongSession.hpp"
 #include "MetronomeBeats.hpp"
 
 #include <cstring>
 
 #include "../MemUtil.hpp"
-#include "../Offsets.hpp"
 
 using Metronome::Beat;
 using Metronome::BeatMap;
@@ -53,10 +53,6 @@ namespace {
 
 	// Far above any real chart (a 10-minute song at 300 BPM has 3000 beats); more means the pointers are garbage.
 	constexpr size_t kMaxRecords = 20000;
-
-	uintptr_t ChartObject() {
-		return MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_chart, Offsets::ptr_chartOffsets, true);
-	}
 
 	std::optional<BeatVectorBounds> ReadVectorBounds(uintptr_t chart, uintptr_t vectorOffset) {
 		BeatVectorBounds bounds;
@@ -124,7 +120,7 @@ namespace {
 }
 
 std::optional<ChartBeats> BeatMapSource::PollChanges() {
-	const uintptr_t chart = ChartObject();
+	const uintptr_t chart = SongSession::GetChart();
 	const std::optional<BeatVectorBounds> bounds = chart ? ReadVectorBounds(chart, kBeatsVector) : std::nullopt;
 	if (!bounds || !HoldsRecords<BpmRecord>(*bounds) || bounds->begin == bounds->end) return std::nullopt;
 	if (*bounds == lastBounds) return std::nullopt;

@@ -1,7 +1,7 @@
 #include "../stdafx.h"
 #include "MetronomeMod.hpp"
 
-#include "../SongTimer.hpp"
+#include "../SongSession.hpp"
 #include "MetronomeAudioHook.hpp"
 #include "MetronomeWav.hpp"
 
@@ -166,7 +166,6 @@ void MetronomeMod::ToggleClicks() {
 // The chart can finish loading after the song starts, so OnSongTick keeps polling for it.
 void MetronomeMod::OnSongEnter(ModContext&) {
 	beatMapSource.Forget();
-	RefreshBeats();
 	WarnIfAudioUnhooked();
 }
 
@@ -201,8 +200,14 @@ void MetronomeMod::RefreshBeats() {
 }
 
 void MetronomeMod::OnSongTick(ModContext& c) {
-	RefreshBeats();
-	Metronome::AudioHook::SetChartTime(SongTimer::SongTimer());
+	float seconds = 0.f;
+	if (!GameState::Menus::IsInSongModeWithoutSong() && SongSession::TryGetSongTime(seconds)) {
+		RefreshBeats();
+		Metronome::AudioHook::SetChartTime(seconds);
+	}
+	else {
+		Metronome::AudioHook::ClearChartTime();
+	}
 	Metronome::AudioHook::LogStatus();
 
 	if (std::chrono::steady_clock::now() < songIndicatorHideTime)

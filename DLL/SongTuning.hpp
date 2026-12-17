@@ -6,7 +6,8 @@
 #include "Tuning.h"
 
 namespace SongTuning {
-	std::optional<std::array<byte, 6>> GetCurrentTuning(bool verbose = false); // nullopt when the read failed. E Standard is all zeros, so zeros are a real tuning.
+	// Returns nullopt until the player has a readable song chart. E Standard is all zeros.
+	std::optional<std::array<byte, 6>> GetCurrentTuning(bool verbose = false, unsigned playerIndex = 0);
 	// resolved is false while the tuning cannot be read yet, so the caller retries instead of deciding.
 	bool IsExtendedRangeSong(bool* resolved = nullptr);
 	std::array<int, 2> GetHighestLowestString(bool bass = false);

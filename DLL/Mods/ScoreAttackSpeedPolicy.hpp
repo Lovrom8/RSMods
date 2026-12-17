@@ -7,12 +7,17 @@
 
 namespace ScoreAttackSpeedPolicy {
 	inline bool IsLearnASongRunMenu(std::string_view menu) noexcept {
-		return menu == "LearnASong_Game" || menu == "LearnASong_Pause";
+		return menu == "LearnASong_Game" || menu == "Split_Game" || menu == "LearnASong_Pause";
+	}
+
+	inline bool SameRun(std::uintptr_t player, std::uintptr_t currentPlayer,
+		std::string_view key, std::string_view currentKey) noexcept {
+		return player && player == currentPlayer && !key.empty() && key == currentKey;
 	}
 
 	// Wwise can report small float drift at the default speed.
 	inline bool IsModifiedTimeStretch(float value) noexcept {
-		return std::isfinite(value) && (value <= 99.5f || value >= 100.5f);
+		return std::isfinite(value) && value > 0.f && (value <= 99.5f || value >= 100.5f);
 	}
 
 	class RunLatch {

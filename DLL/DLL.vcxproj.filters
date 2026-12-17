@@ -1027,6 +1027,9 @@
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\MissedNoteDotsChart.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1139,6 +1142,9 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="GameState.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SongSession.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="SongTimer.hpp">

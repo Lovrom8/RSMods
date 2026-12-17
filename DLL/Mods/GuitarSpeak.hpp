@@ -1,10 +1,23 @@
 #pragma once
 
+#include "../GameState.hpp"
 #include <array>
 #include <atomic>
 #include <stop_token>
 
 namespace GuitarSpeak {
+	inline bool ShouldPause(std::string_view menu, bool whileTuning, bool wasPaused) {
+		if (menu == "SelectionListDialog")
+			return wasPaused;
+		if (menu.empty() || menu == "where are we actually")
+			return true;
+
+		const bool tuner = Contains(menu, GameState::tuningMenus);
+		const bool blockTuner = tuner && (!whileTuning || Contains(menu, GameState::multiplayerTuners));
+		return blockTuner || Contains(menu, GameState::lessonModes)
+			|| Contains(menu, GameState::songModes) || Contains(menu, GameState::calibrationMenus);
+	}
+
 	byte GetCurrentNote();
 	std::string GetCurrentNoteName();
 	void RunGuitarSpeak(std::stop_token stop); // Blocks until stopped or the game closes; run it on its own thread.
@@ -19,7 +32,7 @@ namespace GuitarSpeak {
 	inline int timer = 50; // Milliseconds | Original value of 50ms
 	inline bool sendKeystrokesToRS2014 = true, newNote = false;
 	inline std::array<std::string, 96> strKeyList; // 12 notes in an octave, 8 octaves spanned (-1 <-> 6) || Limit C-1 <-> C7
-	inline int noNote = 0x0, endOfNote = 0xFF; // Used so we can call these instead of 0xFF and 0x0 in the file.
+	inline constexpr byte noNote = 0x0, endOfNote = 0xFF;
 
 	inline std::map<std::string, int> keyToVKey{
 		{"DELETE", VK_DELETE},	// Delete

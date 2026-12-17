@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "ShowSongTimerMod.hpp"
+#include "../SongSession.hpp"
 #include "../SongTimer.hpp"
 
 using Framework::ModContext;
@@ -75,7 +76,7 @@ void ShowSongTimerMod::OnSongTick(ModContext& c) {
 
 // Publish the current snapshot to the shared HUD.
 void ShowSongTimerMod::Publish(ModContext& c) const {
-	const float seconds = shown ? SongTimer::SongTimer() : 0.f;
+	const float seconds = shown ? SongSession::GetSongTime() : 0.f;
 
 	Framework::HudText snapshot;
 	snapshot.visible = shown && seconds != 0.f;

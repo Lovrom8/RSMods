@@ -52,13 +52,12 @@ void Offsets::Initialize() {
 
 	baseEnd = { {0x04F80000, baseHandle + MemUtil::GetTextSectionLength()  } };			// End of Rocksmith /* or close enough */
 	ptr_loft = { {0x00F5F56C, 0x00F6056C} };											// Memory | Scan for a float, rounded (default), of 10000. Grab all of them. Then in chunks set them to 1. Once the loft turns off, narrow down to the specific one. Pointer map to far offsets.
-	ptr_tuning = { {0x00F5F62C, 0x00F6062C} };											// Memory | Interpolated from Loft. +0x1000.
-	// LoftManager::SetLoftState (0x00775370) dispatches the selected state to the lights manager
+	// The game sends the selected loft state to the lighting system
 	// and then, at this site, to the post-effects manager. The site is +0x7A into the
 	// function on both builds.
 	// Code | 8b 4d 0c 8b 53 0c 8b 42 20 51 50 8b c7 e8 51 17 00 00 (the e8 is the site)
 	hook_loftPostFxSetState = { {0x007753EA, baseHandle + 0x00375B5A} };
-	// LoftPostEffectsManager::SetLoftState. EAX = requested state, [esp+4] = manager,
+	// Post-effects update. EAX = requested state, [esp+4] = manager,
 	// [esp+8] = immediate flag, RET 8.
 	// Code | 55 8b ec 53 8b 5d 08 83 7b 0c 00 56 57 8b f0
 	func_loftPostFxSetState = { {0x00776B40, baseHandle + 0x00377360} };
@@ -114,11 +113,21 @@ void Offsets::Initialize() {
 	ptr_nspPoolDispatch = { {0x004EEAD7, baseHandle + 0x000EF6D7 } };
 	ptr_nspPoolSongList = { {0x004EEB08, baseHandle + 0x000EF708 } };
 	ptr_nspPoolEmpty = { {0x004EEC6B, baseHandle + 0x000EF86B } };
-	ptr_multiplayer = { {0x00F5F57C, 0x00F6057C} };							// Memory | Copied from timer
 	ptr_currentMenu = { {0x135F62C, baseHandle + 0x00F6062C} };				// Memory | Look for menu names with offset matching ptr_currentMenuOffsets; probably easiest way is by x-refing FECalibrationMeter and finding the place where it dereferences the pointer at the beginning of the function
-	ptr_timer = { {0x00F5F62C, 0x00F6062C} };								// Memory | Start song, keep narrowing down with song time increasing. Eventually do pointer map with ptr_timerBaseOffsets.
-	ptr_timerRare = { {0x00F5F54C, 0x00F6054C} };							// Memory | Get ptr_timer, then subtract 0x30 from base address.
-	ptr_greyOutNoteTimer = { {0x00F5F62C, 0x00F6062C} };					// Memory | Copeied from loft
+
+	// Active song session
+	ptr_sessionRoot = { {0x0135F54C, baseHandle + 0x00F6054C} };
+	ptr_songPlayerVTable = { {0x011D1218, baseHandle + 0x00DD2A70} };
+	ptr_learnASongPlayerVTable = { {0x011D1430, baseHandle + 0x00DD2C60} };
+	ptr_scoreAttackPlayerVTable = { {0x011A0700, baseHandle + 0x00DA1F18} };
+	ptr_lessonPlayerVTable = { {0x011A0B70, baseHandle + 0x00DA2388} };
+	ptr_multiplayerSessionVTable = { {0x011D15A0, baseHandle + 0x00DD2DD0} };
+	ptr_multiplayerLearnASongVTable = { {0x011A0418, baseHandle + 0x00DA1C30} };
+	ptr_multiplayerHeadToHeadVTable = { {0x011A0470, baseHandle + 0x00DA1C88} };
+	ptr_multiplayerDuetVTable = { {0x011A04C8, baseHandle + 0x00DA1CE0} };
+	ptr_learnASongCountersVTable = { {0x0119F838, baseHandle + 0x00DA1048} };
+	ptr_scoreAttackCountersVTable = { {0x0119F9F8, baseHandle + 0x00DA1208} };
+
 	ptr_previewName = { {0x00F5F514, 0x00F60514} };							// Memory | Look for "Play_", add all results, then go scrolling through songs till you find an entry changing. Then pointer map with ptr_previewNameOffsets.
 	ptr_timeStretchCalculations = { {0x00409406, baseHandle + 0x009366 } };				// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (we want first byte)
 	ptr_timeStretchCalculationsJmpBck = { {0x00409441, baseHandle + 0x000093A1 } };		// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (0x3B bytes after first byte in mask)
@@ -133,7 +142,6 @@ void Offsets::Initialize() {
 	ptr_twoRTCBypass = { {0x007C0C5F, baseHandle + 0x003C1A2F} };			// Code | dc a3 90 01 00 00 dc ? ? ? ? ? df e0 f6 c4 41 (0x28 bytes after first byte in mask)
 	ptr_NonStopPlayPreSongTimer = { {0x1224410, baseHandle + 0x00E25CA8} };				// Static memory | 00 00 00 40 e1 fa 25 40
 	ptr_colorBlindMode = { {0x00F5F58C, 0x00F6058C} };						// Memory | Offset interpolated from others (old value +0x1000)
-	ptr_currentNoteStreak = { {0x00F5F62C, 0x00F6062C} };					// Memory | Copied from Tuning.
 	ptr_wavyNotesHook = { {0x007AE0AD, baseHandle + 0x003AF13D } };						// Code | 80 7c 24 0c 00 8b 45 0c d9 00 d9 5c 24 24 d9 40 04 (we want bytes d9 00)
 	ptr_wavyNotesJmpBck = { {0x007AE0D6, baseHandle + 0x003AF166 } };					// Code | 80 7c 24 0c 00 8b 45 0c d9 00 d9 5c 24 24 d9 40 04 (0x29 bytes after the first byte in mask)
 	ptr_OculusCrashJmp = { {0x00E7CFEF, baseHandle + 0x00A7C04F } };					// Code | 8b 95 ec fd ff ff 8b 02 8b 95 e8 fd ff ff 8b 34 90 8b 55 08 (opcode before this)
@@ -201,10 +209,7 @@ void Offsets::Initialize() {
 	patch_scrollSpeedLTTarget = { {0x0046A319, baseHandle + 0x006A7E9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 de e9 d9 5d e0 (first opcode)
 	patch_scrollSpeedGTTarget = { {0x0046A2E9, baseHandle + 0x006A7B9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 d8 43 20 (first opcode)
 
-	ptr_noteData = { {0x00F5F62C, 0x00F6062C} };
-	ptr_scoreAttackNoteData = { {0x00F5F62C, 0x00F6062C} };
 	func_wwiseOutputCallback = { {0x00EF6A80, 0} };											// Code | 55 8b ec 56 8b 75 1c 57 8d 7e 10 57 ff 15 (callback of the PortAudio output stream, stream+0xC). Learn & Play: found by signature at startup, untested.
-	ptr_chart = { {0x00F5F62C, 0x00F6062C} };							// Memory | Scan for the first two beats (10.0, then the second beat's time 16 bytes later), pointer map the vector. Learn & Play untested.
 
 	// Calibration meter volume sample count. Both sit in the block that sizes the volume-averaging ring
 	// buffer to the current framerate, even though the buffer is a fixed 100 floats per player.
@@ -366,11 +371,6 @@ namespace Offsets { // Addresses for pre-2021 patch are in the comments
 	std::vector<unsigned int> ptr_loft_nearOffsets{ 0x108, 0x14, 0x28, 0x7C };
 	std::vector<unsigned int> ptr_loft_farOffsets{ 0x108, 0x14, 0x28, 0x80 };
 
-	// Current Tuning
-	// uintptr_t ptr_tuning = 0x00F5C4FC; // Works in most cases EXCEPT disconnected mode.
-	// std::vector<unsigned int> ptr_tuningOffsets{ 0x10, 0x8, 0x44 }; // Works in most cases EXCEPT disconnected mode.
-	std::vector<unsigned int> ptr_tuningOffsets{ 0x68, 0x10, 0x28, 0x38, 0x78, 0x110, 0x0 };
-
 	// True Tuning
 	std::vector<unsigned int> ptr_trueTuningOffsets{ 0x10, 0x4, 0x135C };
 
@@ -406,9 +406,6 @@ namespace Offsets { // Addresses for pre-2021 patch are in the comments
 	const char* patch_ListNumbers = "\x5A\x5A\x90\x90\x90";
 	const char* patch_SprintfArgs = "\x04";
 
-	// Multiplayer
-	std::vector<unsigned int> ptr_multiplayerOffsets{ 0x24, 0x28, 0x14, 0x90, 0xC };
-
 	void Initialize();
 
 	// Current Menu
@@ -416,13 +413,6 @@ namespace Offsets { // Addresses for pre-2021 patch are in the comments
 	// std::vector<unsigned int> ptr_currentMenuOffsets{ 0x2C, 0x30, 0x8C, 0x0 }; // Old menu check, decided it loved to not work on some builds
 	std::vector<unsigned int> ptr_currentMenuOffsets{ 0x28, 0x8C, 0x0 }; // But the offsets stay the same, hurray!
 	std::vector<unsigned int> ptr_preMainMenuOffsets{ 0x28, 0x8C };
-
-	// Timer
-	std::vector<unsigned int> ptr_timerBaseOffsets{ 0xB0, 0x538, 0x8 };
-	std::vector<unsigned int> ptr_timerRareOffsets{ 0x20, 0x28, 0x0, 0x24, 0xC, 0x3B4 };
-
-	// Grey Out Note Timer
-	std::vector<unsigned int> ptr_greyOutNoteTimerOffsets{ 0x68, 0x10, 0x2C, 0x28, 0x3DC };
 
 	// Song Speed (Riff Repeater Speed! Not Scroll Speed)
 	std::vector<unsigned int> ptr_previewNameOffsets{ 0xBC, 0x0 };
@@ -448,10 +438,6 @@ namespace Offsets { // Addresses for pre-2021 patch are in the comments
 	// Colorblind Mode
 	std::vector<unsigned int> ptr_colorBlindModeOffsets{ 0x14, 0x24, 0x348 };
 
-	// Twitch Mods
-	std::vector<unsigned int> ptr_currentNoteStreakLASOffsets{ 0xB0, 0x18, 0x4, 0x84, 0x34 };
-	std::vector<unsigned int> ptr_currentNoteStreakSAOffsets{ 0xB0, 0x18, 0x4, 0x4C, 0x3C };
-
 	// Objects
 	 // 0x00F5C508
 	std::vector<unsigned int> ptr_rootObjectOffsets{ 0xAC, 0x20, 0x24, 0x24, 0x0 };
@@ -459,9 +445,5 @@ namespace Offsets { // Addresses for pre-2021 patch are in the comments
 	// Faster dynamic density / scroll speed change
 	const char* patch_scrollSpeedChange = "\xD9\xE8\x90";
 
-	std::vector<unsigned int> ptr_noteDataOffsets{ 0xB0, 0x18, 0x4, 0x84, 0x0 };
-	std::vector<unsigned int> ptr_scoreAttackNoteDataOffsets{ 0xB0, 0x18, 0x4, 0x4C, 0x0 };
-	std::vector<unsigned int> ptr_chartOffsets{ 0xB0, 0x78, 0x0 }; // Song object, then the chart object it points to.
 }
-
 

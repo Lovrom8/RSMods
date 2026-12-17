@@ -17,8 +17,13 @@ namespace {
 	const std::uintptr_t kReset = kMode.september2022Va + 5;
 	const std::uintptr_t kKeep = kExit.september2022Va;
 
+	bool resetHookInstalled = false;
+	volatile bool suppressReset = false;
+
 	__declspec(naked) void CheckPlayerTwoMode() {
 		__asm {
+			cmp byte ptr [suppressReset], 0
+			jne keepMode
 			test byte ptr [ebp - 1], kResetMask
 			jz keepMode
 			jmp dword ptr [kReset]
@@ -88,7 +93,22 @@ namespace {
 			ExactPattern(MakeBytes(0x38, 0x5D, 0xFF, 0x74, 0x41)), UnavailablePattern<5>()
 		}, jump);
 		InstallPair(menu, mode);
+		resetHookInstalled = true;
 	}
+}
+
+bool BothPlayersDisconnected::OwnsPlayerTwoReset() {
+	if (!resetHookInstalled)
+		return false;
+
+	std::array<std::uint8_t, 5> jump{};
+	return Framework::InstructionPatch::BuildRelativeJump(DisconnectedPolicy::kMode.september2022Va,
+		reinterpret_cast<std::uintptr_t>(&CheckPlayerTwoMode), jump)
+		&& MemUtil::MatchesBytes(DisconnectedPolicy::kMode.september2022Va, jump);
+}
+
+void BothPlayersDisconnected::SuppressPlayerTwoReset(bool suppress) {
+	suppressReset = suppress;
 }
 
 Framework::SettingDefs BothPlayersDisconnected::Settings() const {

@@ -48,13 +48,9 @@ namespace Offsets {
 	extern std::vector<unsigned int> ptr_loft_nearOffsets;
 	extern std::vector<unsigned int> ptr_loft_farOffsets;
 
-	// Current Tuning
-	inline VersioningStruct<uintptr_t> ptr_tuning;
-
 	// Ultrawide: Riff Repeater post-effects state substitution (Mods/UltrawideRRDim.cpp).
-	inline VersioningStruct<uintptr_t> hook_loftPostFxSetState;   // CALL rel32 inside LoftManager::SetLoftState
-	inline VersioningStruct<uintptr_t> func_loftPostFxSetState;   // LoftPostEffectsManager::SetLoftState, the call's target
-	extern std::vector<unsigned int> ptr_tuningOffsets;
+	inline VersioningStruct<uintptr_t> hook_loftPostFxSetState;   // Relative call that updates the loft effects
+	inline VersioningStruct<uintptr_t> func_loftPostFxSetState;   // Target of the post-effects call
 
 	// True Tuning
 	inline VersioningStruct<uintptr_t> ptr_trueTuning;
@@ -134,10 +130,6 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_nspSongListLabelsLoop, ptr_nspSongListLabelsLoopTop, ptr_nspSongListLabelsLoopExit;
 	inline VersioningStruct<uintptr_t> ptr_nspPoolSongListSwitch, ptr_nspPoolDispatch, ptr_nspPoolSongList, ptr_nspPoolEmpty;
 
-	// Multiplayer
-	inline VersioningStruct<uintptr_t> ptr_multiplayer;
-	extern std::vector<unsigned int> ptr_multiplayerOffsets;
-
 	void Initialize();
 
 	// Current Menu
@@ -147,15 +139,18 @@ namespace Offsets {
 	extern std::vector<unsigned int> ptr_currentMenuOffsets; // But the offsets stay the same, hurray!
 	extern std::vector<unsigned int> ptr_preMainMenuOffsets;
 
-	// Timer
-	inline VersioningStruct<uintptr_t> ptr_timer;
-	extern std::vector<unsigned int> ptr_timerBaseOffsets;
-	inline VersioningStruct<uintptr_t> ptr_timerRare;
-	extern std::vector<unsigned int> ptr_timerRareOffsets;
-
-	// Grey Out Note Timer
-	inline VersioningStruct<uintptr_t> ptr_greyOutNoteTimer;
-	extern std::vector<unsigned int> ptr_greyOutNoteTimerOffsets;
+	// Active song session
+	inline VersioningStruct<uintptr_t> ptr_sessionRoot;
+	inline VersioningStruct<uintptr_t> ptr_songPlayerVTable;
+	inline VersioningStruct<uintptr_t> ptr_learnASongPlayerVTable;
+	inline VersioningStruct<uintptr_t> ptr_scoreAttackPlayerVTable;
+	inline VersioningStruct<uintptr_t> ptr_lessonPlayerVTable;
+	inline VersioningStruct<uintptr_t> ptr_multiplayerSessionVTable;
+	inline VersioningStruct<uintptr_t> ptr_multiplayerLearnASongVTable;
+	inline VersioningStruct<uintptr_t> ptr_multiplayerHeadToHeadVTable;
+	inline VersioningStruct<uintptr_t> ptr_multiplayerDuetVTable;
+	inline VersioningStruct<uintptr_t> ptr_learnASongCountersVTable;
+	inline VersioningStruct<uintptr_t> ptr_scoreAttackCountersVTable;
 
 	// Song Speed (Riff Repeater Speed! Not Scroll Speed)
 	inline VersioningStruct<uintptr_t> ptr_previewName;
@@ -191,9 +186,6 @@ namespace Offsets {
 	extern std::vector<unsigned int> ptr_colorBlindModeOffsets;
 
 	// Twitch Mods
-	inline VersioningStruct<uintptr_t> ptr_currentNoteStreak;
-	extern std::vector<unsigned int> ptr_currentNoteStreakLASOffsets;
-	extern std::vector<unsigned int> ptr_currentNoteStreakSAOffsets;
 	inline VersioningStruct<uintptr_t> ptr_wavyNotesHook;
 	inline VersioningStruct<uintptr_t> ptr_wavyNotesJmpBck;
 
@@ -395,16 +387,6 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_packageShaderScanCall;
 	inline VersioningStruct<uintptr_t> ptr_psarcVtable;
 	inline VersioningStruct<uintptr_t> ptr_securityCookie;
-
-	extern std::vector<unsigned int> ptr_noteDataOffsets;
-	extern std::vector<unsigned int> ptr_scoreAttackNoteDataOffsets;
-
-	inline VersioningStruct<uintptr_t> ptr_noteData;
-	inline VersioningStruct<uintptr_t> ptr_scoreAttackNoteData;
-
-	// The playing arrangement's chart object, which keeps each SNG section (beats, phrases, events...) as a std::vector.
-	inline VersioningStruct<uintptr_t> ptr_chart;
-	extern std::vector<unsigned int> ptr_chartOffsets;
 
 	// Wwise's PortAudio output callback: copies the next rendered slot of Wwise's output ring into the device buffer.
 	inline VersioningStruct<uintptr_t> func_wwiseOutputCallback;
