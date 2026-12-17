@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RSMods.ASIO;
+using RSMods.Core;
 using RSMods.Data;
 
 namespace RSMods.Services;
@@ -12,9 +13,6 @@ namespace RSMods.Services;
 /// </summary>
 internal sealed class AsioSettingsService
 {
-    // RS_ASIO only runs with all three beside the game: Rocksmith loads avrt.dll, which loads RS_ASIO.dll, which reads RS_ASIO.ini.
-    private static readonly string[] RequiredFiles = ["avrt.dll", "RS_ASIO.dll", AsioSettings.DefaultFileName];
-
     private AsioSettings? _settings;
 
     public AsioSettings Get() => _settings ??= new AsioSettings(
@@ -22,7 +20,7 @@ internal sealed class AsioSettingsService
 
     /// <summary>The RS_ASIO files missing from the Rocksmith folder; empty when it is fully installed.</summary>
     public IReadOnlyList<string> FindMissingFiles() =>
-        RequiredFiles.Where(file => !File.Exists(Path.Combine(Constants.RSFolder, file))).ToList();
+        RsAsioInstall.FindMissing(Constants.RSFolder);
 
     public IReadOnlyList<string> FindDeviceNames()
     {

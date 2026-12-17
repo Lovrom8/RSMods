@@ -11,11 +11,6 @@ namespace Setting = Settings::Setting;
 // RS_ASIO owns the engine sample rate when installed: its GameSampleRate patches output and input as one
 // fail-closed transaction at this mod's hook site. Hooking first makes RS_ASIO's byte check fail, so output
 // runs at this rate while input stays at 48000 and the guitar reads as unplugged. Leave the rate to RS_ASIO.
-static bool RsAsioInstalled() {
-	std::error_code error;
-	return std::filesystem::exists(PathNextToGame(L"RS_ASIO.dll"), error);
-}
-
 // RS_ASIO treats a missing, zero or unparsable GameSampleRate as the native 48000.
 static int RsAsioGameSampleRate() {
 	CSimpleIniA ini;

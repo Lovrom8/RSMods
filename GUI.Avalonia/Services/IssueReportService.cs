@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using RS2014_Mod_Installer.Core;
+using RSMods.Core;
 using RSMods.Core.Util;
 using RSMods.Data;
 
@@ -17,9 +18,8 @@ internal sealed class IssueReportService(AsioSettingsService asio)
 {
     public string Url()
     {
-        string[] asioFiles = ["avrt.dll", "RS_ASIO.dll", "RS_ASIO.ini"];
-        IReadOnlyList<string> missing = string.IsNullOrEmpty(Constants.RSFolder) ? asioFiles : asio.FindMissingFiles();
-        string[] present = asioFiles
+        IReadOnlyList<string> missing = asio.FindMissingFiles();
+        string[] present = RsAsioInstall.RequiredFiles
             .Where(file => !missing.Contains(file, StringComparer.OrdinalIgnoreCase))
             .ToArray();
 
