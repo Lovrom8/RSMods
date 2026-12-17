@@ -287,6 +287,9 @@
     <ClCompile Include="Mods\TwoRTCBypassMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\MultiplayerInputModeMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\VoiceOverControl.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -977,6 +980,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\TwoRTCBypassMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\MultiplayerInputModeMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\VoiceOverControl.hpp">

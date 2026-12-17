@@ -358,6 +358,9 @@
     <ClCompile Include="Mods\TwoRTCBypassMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\MultiplayerInputModeMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\VoiceOverControl.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -635,6 +638,7 @@
     <ClInclude Include="Mods\TrueTuning.hpp" />
     <ClInclude Include="Mods\TwitchMod.hpp" />
     <ClInclude Include="Mods\TwoRTCBypassMod.hpp" />
+    <ClInclude Include="Mods\MultiplayerInputModeMod.hpp" />
     <ClInclude Include="Mods\VoiceOverControl.hpp" />
     <ClInclude Include="Mods\VoiceOverControlMod.hpp" />
     <ClInclude Include="Mods\VolumeControl.hpp" />

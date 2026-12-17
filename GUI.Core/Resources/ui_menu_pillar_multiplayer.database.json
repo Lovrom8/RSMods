@@ -1,0 +1,495 @@
+{ "Static" : { "UI" : { "Menus" : { "Entries" :
+{
+	"MP_Options" :
+	{
+		"Controller" :
+		{
+			"ClassName" : "MP_Options",
+			"Id" : "MP_Options",
+			"Alias" : "mp_options",
+			"StageBuilder" : true,
+			"BackStage" : "MainMenu",
+			"Childs" :
+			[
+				"PanelBib"
+			]
+		},
+		"View" :
+		{
+			"MovieName" : "MP_Options",
+			"ItemTemplate":
+			{
+				"SortOrder" : 1,
+				"Label" : "#",
+				"States" : {},
+				"Change" : {}
+			},
+			"ChangeTemplate":
+			{
+				"Delete" : false,
+				"New" : false,
+				"Focused" : false,
+				"Unlocked" : false,
+				"Loading" : false
+			},
+			"StatesTemplate":
+			{
+				"Default" : false,
+				"Focus" : false,
+				"Loading" : false,
+				"Locked" : false
+			},
+			"Definition" :
+			{
+				"Title" : "$[23159]MULTIPLAYER",
+				"SubTitle" : "$[31658]OPTIONS",
+				"IntensityMeterP1":
+				{
+					"ID": "IntensityMeterP1",
+					"Component": "IntensityMeter",
+					"Width": 1125,
+					"Height": 85,
+					"AbscissaMin": 0,
+					"AbscissaMax": 5,
+					"OrdinateMin": 0,
+					"OrdinateMax": 100,
+					"BandPlaying": true,
+					"Chart0":
+					{
+						"lineColor": 14013901,
+						"lineThickness": 2,
+						"lineAlpha": 100,
+						"minOffset": 0,
+						"node":
+						{
+						}
+					},
+					"Chart1":
+					{
+						"lineColor": 14013901,
+						"lineThickness": 2,
+						"lineAlpha": 100,
+						"minOffset": 0,
+						"node":
+						{
+						}
+					},
+					"Chart2":
+					{
+						"lineColor": 14013901,
+						"lineThickness": 2,
+						"lineAlpha": 100,
+						"minOffset": 0,
+						"node":
+						{
+						}
+					}
+				},
+				"IntensityMeterP2":
+				{
+					"ID": "IntensityMeterP2",
+					"Component": "IntensityMeter",
+					"Width": 1125,
+					"Height": 85,
+					"AbscissaMin": 0,
+					"AbscissaMax": 5,
+					"OrdinateMin": 0,
+					"OrdinateMax": 100,
+					"BandPlaying": true,
+					"Chart0":
+					{
+						"lineColor": 16743936,
+						"lineThickness": 2,
+						"lineAlpha": 100,
+						"minOffset": 0,
+						"node":
+						{
+						}
+					},
+					"Chart1":
+					{
+						"lineColor": 16743936,
+						"lineThickness": 2,
+						"lineAlpha": 100,
+						"minOffset": 0,
+						"node":
+						{
+						}
+					},
+					"Chart2":
+					{
+						"lineColor": 16743936,
+						"lineThickness": 2,
+						"lineAlpha": 100,
+						"minOffset": 0,
+						"node":
+						{
+						}
+					}
+				},
+				"Buttons" :
+				{
+					"NameP1":
+					{
+						"ID" : "NameP1",
+						"Label" : "$[23113]PLAYER 1",
+						"State" : "up",
+						"SortOrder" : 0,
+						"Focusable" : false,
+						"OnSelect" :
+						{
+							"id" : "ChangeMenu",
+							"StageId" : "ProfileSelect",
+							"DrivingPlayer" : 0
+						}
+					},
+					"InstrumentP1":
+					{
+						"ID" : "InstrumentP1",
+						"Label" : "$[23116]PATH",
+						"State" : "up",
+						"SortOrder" : 1,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 3],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[23124]Lead",
+							"$[23125]Rhythm",
+							"$[23127]Bass (Standard)",
+							"$[23126]Bass (Emulated)"
+						]
+					},
+					"HandP1":
+					{
+						"ID" : "HandP1",
+						"Label" : "$[23117]HAND",
+						"State" : "up",
+						"SortOrder" : 2,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 1],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[23128]Right",
+							"$[23129]Left"
+						]
+					},
+					"HeadStockP1":
+					{
+						"ID" : "HeadStockP1",
+						"Label" : "$[23118]HEADSTOCK",
+						"State" : "up",
+						"SortOrder" : 3,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 1],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"3+3/2+2 (set by code)",
+							"6-Inline/4-Inline (set by code)"
+						]
+					},
+					"StringsP1":
+					{
+						"ID" : "StringsP1",
+						"Label" : "$[23119]INVERT STRINGS",
+						"State" : "up",
+						"SortOrder" : 4,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 1],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[23132]NO",
+							"$[23133]YES"
+						]
+					},
+					"InputModeP1":
+					{
+						"ID" : "InputModeP1",
+						"Label" : "$[36750]INPUT",
+						"State" : "up",
+						"SortOrder" : 5,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 3],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[36751]NORMAL",
+							"$[36752]MICROPHONE",
+							"$[36753]DISCONNECTED",
+							"$[37305]Direct Connect"
+						]
+					},
+					"AvailableInputsP1":
+					{
+						"ID" : "AvailableInputsP1",
+						"Label" : "$[37309]Available Inputs",
+						"Component" : "RSButton",
+						"State" : "up",
+						"SortOrder" : 6
+					},
+					"NameP2":
+					{
+						"ID" : "NameP2",
+						"Label" : "$[23114]PLAYER 2",
+						"State" : "up",
+						"SortOrder" : 7,
+						"Focusable" : false,
+						"OnSelect" :
+						{
+							"id" : "ChangeMenu",
+							"StageId" : "ProfileSelect",
+							"DrivingPlayer" : 1
+						}
+					},
+					"InstrumentP2":
+					{
+						"ID" : "InstrumentP2",
+						"Label" : "$[23116]PATH",
+						"State" : "up",
+						"SortOrder" : 8,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 3],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[23124]Lead",
+							"$[23125]Rhythm",
+							"$[23127]Bass (Standard)",
+							"$[23126]Bass (Emulated)"
+						]
+					},
+					"HandP2":
+					{
+						"ID" : "HandP2",
+						"Label" : "$[23117]HAND",
+						"State" : "up",
+						"SortOrder" : 9,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 1],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[23128]Right",
+							"$[23129]Left"
+						]
+					},
+					"HeadStockP2":
+					{
+						"ID" : "HeadStockP2",
+						"Label" : "$[23118]HEADSTOCK",
+						"State" : "up",
+						"SortOrder" : 10,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 1],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"3+3/2+2 (set by code)",
+							"6-Inline/4-Inline (set by code)"
+						]
+					},
+					"StringsP2":
+					{
+						"ID" : "StringsP2",
+						"Label" : "$[23119]INVERT STRINGS",
+						"State" : "up",
+						"SortOrder" : 11,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 1],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[23132]NO",
+							"$[23133]YES"
+						]
+					},
+					"InputModeP2":
+					{
+						"ID" : "InputModeP2",
+						"Label" : "$[36750]INPUT",
+						"State" : "up",
+						"SortOrder" : 12,
+						"Component" : "RSSlider",
+						"Notched" : true,
+						"AcceptedRange" : [0, 3],
+						"XScale" : 100,
+						"YScale" : 50,
+						"ValueText" :
+						[
+							"$[36751]NORMAL",
+							"$[36752]MICROPHONE",
+							"$[36753]DISCONNECTED",
+							"$[37305]Direct Connect"
+						]
+					},
+					"AvailableInputsP2":
+					{
+						"ID" : "AvailableInputsP2",
+						"Label" : "$[37309]Available Inputs",
+						"Component" : "RSButton",
+						"State" : "up",
+						"SortOrder" : 13
+					},
+					"cableswap":
+					{
+						"ID" : "cableswap",
+						"Label" : "$[23109]Switch Connections",
+						"Component" : "RSButton",
+						"State" : "up",
+						"SortOrder" : 14,
+						"OnSelect" :
+						{
+							"CableSwap" : true
+						}
+					},
+					"ready":
+					{
+						"ID" : "ready",
+						"Label" : "$[23110]Continue",
+						"Component" : "RSButton",
+						"State" : "up",
+						"States" : { "Default" : true },
+						"SortOrder" : 15,
+						"OnSelect" :
+						{
+							"id" : "ChangeMenu",
+							"StageId" : "MP_Main",
+							"AutoSave" : true
+						}
+					}
+				}
+			}
+		}
+	},
+	"MP_Main" :
+	{
+		"Controller" :
+		{
+			"ClassName" : "MP_Main",
+			"Id" : "MP_Main",
+			"Alias" : "mp_main",
+			"BackStage" : "MP_Options",
+			"StageBuilder" : true,
+			"Childs" :
+			[
+				"PanelBib"
+			]
+		},
+		"View" :
+		{
+			"MovieName" : "MP_Main",
+			"ItemTemplate":
+			{
+				"SortOrder" : 1,
+				"Label" : "#",
+				"States" : {},
+				"Change" : {}
+			},
+			"ChangeTemplate":
+			{
+				"Delete" : false,
+				"New" : false,
+				"Focused" : false,
+				"Unlocked" : false,
+				"Loading" : false
+			},
+			"StatesTemplate":
+			{
+				"Default" : false,
+				"Focus" : false,
+				"Loading" : false,
+				"Locked" : false
+			},
+			"Definition" :
+			{
+				"Title" : "$[23159]MULTIPLAYER",
+				"SubTitle" : "$[35784]MAIN MENU",
+				"Buttons" :
+				{
+					"playSong":
+					{
+						"ID" : "playSong",
+						"Label" : "$[23151]Play Song (Two-Player)",
+						"State" : "up",
+						"States" : { "Default" : true },
+						"SortOrder" : 0,
+						"OnSelect" :
+						{
+							"id" : "ChangeMenu",
+							"StageId" : "LearnASong_Songs"
+						}
+					},
+					"playNonStopMP":
+					{
+						"ID" : "playNonStopMP",
+						"Label" : "$[22959]NON STOP PLAY",
+						"State" : "up",
+						"SortOrder" : 1,
+						"OnSelect" :
+						{
+							"id" : "ChangeMenu",
+							"StageId" : "NonStopPlay_Main"
+						}
+					},
+					"playSessionModeMP":
+					{
+						"ID" : "playSessionModeMP",
+						"Label" : "$[23152]Play Session Mode",
+						"State" : "up",
+						"SortOrder" : 2,
+						"OnSelect" :
+						{
+							"id" : "LaunchSessionMode",
+							"StageId" :"SessionMode_BandSettings"
+						}
+					},
+					"playH2H":
+					{
+						"ID" : "playH2H",
+						"Label" : "$[23155]Play Head-to-Head",
+						"State" : "up",
+						"SortOrder" : 3,
+						"OnSelect" :
+						{
+							"id" : "ChangeMenu",
+							"StageId" : "H2H_Songs"
+						}
+					},
+					"playDuet":
+					{
+						"ID" : "playDuet",
+						"Label" : "$[23154]Play Duet",
+						"State" : "up",
+						"SortOrder" : 4,
+						"OnSelect" :
+						{
+							"id" : "ChangeMenu",
+							"StageId" : "Duet_Songs"
+						}
+					}
+				}
+			}
+		}
+	}
+} } } } }

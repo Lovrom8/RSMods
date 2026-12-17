@@ -96,12 +96,22 @@ namespace RSMods.SetAndForget
             Modify(cache => cache.Inject(
                 Constants.MainMenuJson_CustomPath, Constants.Cache7_7zPath, Constants.MainMenuJson_InternalPath));
 
-        public void AddDirectConnectModeOption() =>
+        /// <summary>
+        /// Adds Direct Connect to the input modes, and an Input slider and Available Inputs button for each
+        /// player on the Multiplayer Options screen. The DLL makes those rows work and leaves the screen stock
+        /// without them. The screen's movie lives only in static.psarc, which a copy in cache.psarc does not
+        /// override, so it is replaced there.
+        /// </summary>
+        public void AddDirectConnectModeOption()
+        {
             Modify(cache =>
             {
                 cache.Inject(Constants.ExtendedMenuJson_CustomPath, Constants.Cache7_7zPath, Constants.ExtendedMenuJson_InternalPath);
                 cache.Inject(Constants.DirectConnectStartupJson_CustomPath, Constants.Cache7_7zPath, Constants.DirectConnectStartupJson_InternalPath);
+                cache.Inject(Constants.MultiplayerMenuJson_CustomPath, Constants.Cache7_7zPath, Constants.MultiplayerMenuJson_InternalPath);
             });
+            _static.Replace(Constants.MultiplayerMenuGFX_CustomPath, Constants.MultiplayerMenuGFX_InternalPath);
+        }
 
         /// <summary>
         /// Replaces the Learn a Song options movie with one that shows a scroll bar and the visible range
@@ -181,6 +191,8 @@ namespace RSMods.SetAndForget
             EnsureResource(Constants.ExtendedMenuJson_CustomPath, "ui_menu_pillar_mission.database.json");
             EnsureResource(Constants.MainMenuJson_CustomPath, "ui_menu_pillar_main.database.json");
             EnsureResource(Constants.DirectConnectStartupJson_CustomPath, "ui_menu_pillar_startup.database.json");
+            EnsureResource(Constants.MultiplayerMenuJson_CustomPath, "ui_menu_pillar_multiplayer.database.json");
+            EnsureResource(Constants.MultiplayerMenuGFX_CustomPath, "mp_options.gfx");
             EnsureResource(Constants.WwiseInitBnk_CustomPath, "init.bnk");
         }
 

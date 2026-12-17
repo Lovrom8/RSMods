@@ -203,4 +203,30 @@ namespace LnpSites {
 	inline constexpr uint32_t kPitchManagerGlobal = 0xF6057C;
 	inline constexpr Span kPitchReference = { 0xDD930, "55 8B EC 83 E4 F8 83 EC 10 83 7D 08 00 53 57 74 31 DB 45 08 83 EC 08 DC 35 @E25D10 D9 5C 24 14 D9 44 24 14 D9 5C 24 04 D9 05 @D99904 D9 1C 24 E8 C9 7D 00 00 DC 0D @E25D08 83 C4 08 EB 06 D9 05 @E25D00 33 C0 D9 9E 5C 13 00 00" };
 	inline constexpr Span kPitchRoute = { 0xEA020, "55 8B EC 56 83 F9 05 74 4E 33 C0 EB 03 8D 49 00 39 0C 85 @F587B0 74 09 40 83 F8 0A 7C F1 5E 5D C3 83 F8 FF 74 30 85 C9 75 0A A1 @F6057C 8B 40 10 EB 0E 83 F9 02 75 1D 8B 0D @F6057C 8B 41 14 85 C0 74 10 8B 70 04 85 F6 74 09 8B 55 08 52 E8 B9 38 FF FF 5E 5D C3" };
+
+	// Multiplayer per-player input mode: options screen, mode accessors, the device picker, cable swap.
+	inline constexpr Span kMpInputSetMode = { 0x463F60, "51 56 8B F0 32 C0 57 80 F9 04 73 36" };
+	inline constexpr Span kMpInputGetMode = { 0x463FB0, "55 8B EC 83 EC 08 A1 @F614CC 53 56 57 50 8B 45 08" };
+	inline constexpr Span kMpInputForceGate = { 0x2708E1, "74 3E E8" };
+	inline constexpr Span kMpInputScreenBuild = { 0x26C630, "55 8B EC 83 E4 F8 83 EC 2C" };
+	inline constexpr Span kMpInputRefreshPlayer = { 0x26C880, "55 8B EC 83 E4 C0 81 EC F4 00 00 00" };
+	inline constexpr Span kMpInputIconsTick = { 0x365840, "55 8B EC 83 E4 F8 56 57 8B F1 E8" };
+	inline constexpr Span kMpInputRowActivate = { 0x26F780, "55 8B EC 83 E4 F8 83 EC 3C" };
+	inline constexpr Span kMpInputScreenBack = { 0x26F960, "55 8B EC 83 E4 F8 83 EC 24" };
+	inline constexpr Span kMpInputSwapCables = { 0x270420, "55 8B EC 83 EC 10 53 56 57" };
+	inline constexpr Span kMpInputFindComponent = { 0x1CA490, "55 8B EC 83 EC 08 53 56 8B F0" };
+	inline constexpr Span kMpInputSliderSetValue = { 0x1C5730, "55 8B EC 83 E4 C0 83 EC 3C" };
+	inline constexpr Span kMpInputSliderRedraw = { 0x1C5450, "55 8B EC 83 E4 C0 83 EC 34 53 8B 5D 08" };
+	inline constexpr Span kMpInputSwapGate = { 0x27043F, "3A D8 0F 85 94 02 00 00" };
+	inline constexpr Span kMpInputSwapRowGate = { 0x26C154, "3A D8 75 39" };
+	inline constexpr Span kMpInputPickerSlotLookup = { 0x3C4250, "83 F9 05 74 11 33 C0 39 0C 85" };
+	inline constexpr Span kMpInputPickerSlotSite = { 0x2220FD, "0F 85 74 00 00 00 33 C9" };
+	inline constexpr Span kMpInputPickerFilterPlayer = { 0x2224C5, "6A 00 E8" };
+	inline constexpr Span kMpInputPickerMeter = { 0x222AA9, "33 C9 E8 E0 7A EC FF D9 7C 24 5C 0F B7 44 24 5C" };
+	inline constexpr Span kMpInputPickerCloseSlot = { 0xDB4768, "@2A9190" };
+	inline constexpr Span kMpInputPickerAssignId = { 0x221BBA, "00 00 00 00 83 F8 FF" };
+	inline constexpr Span kMpInputPickerReleaseId = { 0x221BA7, "00 74 09 40 83 F8 0A" };
+	inline constexpr Span kMpInputPickerModePlayer = { 0x2211C0, "00 C6 86 20 03 00 00" };
+	inline constexpr Span kMpInputShowDialog = { 0x1CEA30, "55 8B EC A1 @F6062C 53 8B 5D 08" };
+	inline constexpr Span kMpInputPickerName = { 0xDB25C4, "41 76 61 69 6C 61 62 6C 65 49 6E 70 75 74 73 00" };
 }

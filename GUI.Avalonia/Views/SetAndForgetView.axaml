@@ -74,7 +74,7 @@
                         <Grid Classes="action" ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="actionname" Text="Direct Connect mode" />
-                                <TextBlock Classes="hint" Text="Unlocks the hidden input mode: Microphone Mode with tone simulation on." />
+                                <TextBlock Classes="hint" Text="Unlocks the hidden input mode: Microphone Mode with tone simulation on. Also gives each player their own input mode in Multiplayer." />
                             </StackPanel>
                             <Button
                                 AutomationProperties.Name="Apply Direct Connect mode"

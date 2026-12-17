@@ -55,6 +55,11 @@ namespace RSMods.Data
         public static string ExtendedMenuJson_InternalPath { get { return Path.Combine("manifests", "ui_menu_pillar_mission.database.json"); } }
         public static string DirectConnectStartupJson_CustomPath { get { return Path.Combine(CustomModsFolder, "ui_menu_pillar_startup.database.json"); } }
         public static string DirectConnectStartupJson_InternalPath { get { return Path.Combine("manifests", "ui_menu_pillar_startup.database.json"); } }
+        public static string MultiplayerMenuJson_CustomPath { get { return Path.Combine(CustomModsFolder, "ui_menu_pillar_multiplayer.database.json"); } }
+        public static string MultiplayerMenuJson_InternalPath { get { return Path.Combine("manifests", "ui_menu_pillar_multiplayer.database.json"); } }
+        // Multiplayer Options screen movie, re-laid out to fit an Input slider and an Available Inputs button per player.
+        public static string MultiplayerMenuGFX_CustomPath { get { return Path.Combine(CustomModsFolder, "mp_options.gfx"); } }
+        public static string MultiplayerMenuGFX_InternalPath { get { return Path.Combine("gfxassets", "views", "mp_options.gfx"); } }
         public static string MainMenuJson_CustomPath { get { return Path.Combine(CustomModsFolder, "ui_menu_pillar_main.database.json"); } }
         public static string MainMenuJson_InternalPath { get { return Path.Combine("manifests", "ui_menu_pillar_main.database.json"); } }
         public static string ToneManager_InternalPath { get { return Path.Combine("manifests", "tonemanager.database.json"); } }
