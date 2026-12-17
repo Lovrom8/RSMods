@@ -232,7 +232,7 @@ void Offsets::Initialize() {
 	ptr_saFillPhraseDifficulties = { {0x0043C6C0, baseHandle + 0x0003C8B0} };		// Code | Fills the cache
 	ptr_saGetPhraseDifficulty = { {0x0043C610, baseHandle + 0x0003C860} };			// Code | Reads one cached difficulty
 	ptr_saConstructed = { {0x0046D2F8, baseHandle + 0x0006D688} };					// Code | 8b 7c 24 10 eb 02, right after the score attack setup creates the component
-	ptr_saConstructedJmpBck = { {0x0046D300, baseHandle + 0x0006D68E} };
+	ptr_saConstructedJmpBck = { {0x0046D300, baseHandle + 0x0006D690} };
 
 	// Phrase banner limit. Same code on both builds.
 	ptr_phraseBannerBuild = { {0x0081C050, baseHandle + 0x0041C700} };				// Code | 55 8b ec 83 e4 f8 83 ec 3c 53 8b 5d 0c 8b 4b 0c 2b 4b 08 (builds the banner)
