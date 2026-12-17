@@ -37,6 +37,7 @@ int main() {
 		kUplayListTick, kUplayConnectSkip, kUplayProfileServiceSlot, kUplayProfileServiceGetter, kUplayHideDialog,
 		kUplayDialogManagerHide, kUplayWin32Skip, kRdvMetadataEntry, kRdvMetadataNoop, kDlcStorePrefetch,
 		kDlcInstalledCheck, kFrameBudgetLoad, kFrameBudgetThirty, kBootLoftLight, kSetViewFrustum, kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
+		kBootCacheTimer, kBootAudioRelease, kBootMenuCleanup, kBootPhaseRead, kBootMountStepRead,
 		kSongListTickSlot, kSongListTick, kSongListRefreshFlagRead,
 		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
@@ -103,6 +104,12 @@ int main() {
 		const int32_t rel = static_cast<int32_t>(b[at + 1] | b[at + 2] << 8 | b[at + 3] << 16 | static_cast<uint32_t>(b[at + 4]) << 24);
 		return span.rva + static_cast<uint32_t>(at) + 5 + static_cast<uint32_t>(rel);
 	};
+	// The timer's JNZ and its NOP JMP replacement share the same displacement and end address.
+	Check(Expand(kBootCacheTimer.bytes, 0, out) && out.size() == 15 && out[9] == 0x0F && out[10] == 0x85
+		&& target(kBootCacheTimer, 10) == kBootAudioRelease.rva, "boot timer skips to the audio release");
+	Check(Expand(kBootMenuCleanup.bytes, 0x00A20000, out) && out.size() == 18
+		&& out[10] == 0x64 && out[11] == 0x05 && out[12] == 0x98 && out[13] == 0x01,
+		"menu cleanup preloader pointer follows the load address");
 	Check(target(kMapperAddReferenceCall, 0) == kMapperAddReference.rva, "AddReference call target");
 	Check(target(kUplayHideDialog, 17) == kUplayDialogManagerHide.rva, "hideDialog call target");
 	Check(target(kRrDimCall, 0) == kRrDimTarget.rva, "RR Dim call target");
