@@ -17,6 +17,28 @@ namespace {
 	};
 	constexpr size_t introCleanupCallOperand = 15;
 
+	// Skipping the intro starts the three-second boot timer before the UI has
+	// finished importing its movies. Keep the timer and boot audio release,
+	// but let OnInit_Menu own cache teardown after OnInit_Intro succeeds.
+	bool KeepIntroCaches() {
+		constexpr unsigned char timer[] = {
+			0x80, 0x7E, 0x2F, 0x00, 0xD9, 0xEE, 0xDD, 0x5E, 0x38,
+			0x0F, 0x85, 0x56, 0x02, 0x00, 0x00
+		};
+		constexpr unsigned char release[] = { 0x85, 0xFF, 0x0F, 0x84, 0xBC, 0x04, 0x00, 0x00 };
+		constexpr unsigned char menu[] = {
+			0x38, 0x43, 0x2F, 0x0F, 0x85, 0x6B, 0x02, 0x00, 0x00,
+			0xA1, 0x64, 0xF5, 0x35, 0x01, 0xC6, 0x43, 0x2F, 0x01
+		};
+		// JNZ -> NOP JMP with the same end address and rel32. This leaves
+		// +0x2F clear until the existing phase 3 cleanup sets it.
+		constexpr unsigned char skip[] = { 0x90, 0xE9 };
+		return MemUtil::MatchesBytes(0x005A4464, timer)
+			&& MemUtil::MatchesBytes(0x005A46C9, release)
+			&& MemUtil::MatchesBytes(0x005A5A32, menu)
+			&& MemUtil::PatchAdr(reinterpret_cast<LPVOID>(0x005A446D), skip, sizeof(skip));
+	}
+
 	// Defer root-stage integration until boot phase +0x48 reaches 3 to avoid a startup stall.
 	// IntegrateRootStage takes its manager in ESI and returns with plain ret.
 	uintptr_t integrateRootStage = 0;
@@ -188,6 +210,14 @@ void BootIntro::Remove() {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(INTRO) Intro state table or root stage bytes mismatch; no changes made" << std::endl);
 		return;
+	}
+	if (GameVersion::IsSeptember2022()) {
+		if (!KeepIntroCaches()) {
+			MemUtil::FailBootPatchBundle();
+			LOG_WARNING("(INTRO) Cache lifetime guard unavailable, leaving the intro intact" << std::endl);
+			return;
+		}
+		LOG_INFO("(INTRO) Preload cache cleanup deferred to the menu phase" << std::endl);
 	}
 	integrateRootStageOriginal = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(reinterpret_cast<PBYTE>(integrateRootStage),
 		reinterpret_cast<PBYTE>(&IntegrateRootStageHook), sizeof(integrateRootStageExpected)));
