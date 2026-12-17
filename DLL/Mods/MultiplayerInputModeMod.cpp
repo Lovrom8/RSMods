@@ -393,6 +393,9 @@ namespace {
 
 	// Input icon panel: its tick repaints only while this cached byte differs from the live input.
 	constexpr unsigned int kIconsCachedInput = 0x1E0;
+	constexpr unsigned int kIconsState = 0x10C;
+	constexpr unsigned int kIconsStateIdle = 0x12;
+	constexpr unsigned int kIconsStateChanged = 0xF;
 
 	using SliderCallback = void(__cdecl*)(void* slider, void* userData);
 
@@ -653,12 +656,29 @@ namespace {
 
 	// Runs every frame the icon panel ticks: keep it free on the ordinary path. The panel pointer is
 	// the one the game is passing right now and is never stored.
+	//
+	// Nothing in the game ever rewrites the panel's cached input byte after construction, so the
+	// mismatch we create must last for exactly this one call: left in place, the panel repaints every
+	// time it goes idle, which flickers the whole input legend.
 	uintptr_t __fastcall IconsTickHook(void* panel, void*) {
-		if (g_iconsStale && panel) {
-			*(static_cast<unsigned char*>(panel) + kIconsCachedInput) = 0xFF; // a value it never caches
+		if (!g_iconsStale || !panel)
+			return g_origIconsTick(panel);
+
+		auto* base = static_cast<unsigned char*>(panel);
+		auto* state = reinterpret_cast<unsigned int*>(base + kIconsState);
+		// The repaint only happens when the panel is idle; poking at any other time does nothing.
+		if (*state != kIconsStateIdle)
+			return g_origIconsTick(panel);
+
+		unsigned char& cached = base[kIconsCachedInput];
+		const unsigned char saved = cached;
+		cached = static_cast<unsigned char>(~saved); // differs from whatever it compares against
+		const uintptr_t result = g_origIconsTick(panel);
+		cached = saved;
+		// The repaint marks the panel changed; if something else left it non-idle first, try next tick.
+		if (*state == kIconsStateChanged)
 			g_iconsStale = false;
-		}
-		return g_origIconsTick(panel);
+		return result;
 	}
 
 	uintptr_t __stdcall SwapCablesHook(void* screen) {
