@@ -36,14 +36,13 @@ Not in v1:
 - **The freeze bar is close.** `plugin-distribution.md` asks for about two months without a breaking change to
   the mod-facing headers. Since the audio chain rework on 2026-10-18, changes there have been additions only: a
   HUD anchor, menu window flags, a mod's setup program, legacy-setting fallbacks.
-- **The second bar isn't met yet.** It asks for at least two outside authors who want to ship binaries.
-  Cheesewizard is one. The other recent outside contributions (Metronome, ultrawide, Missed Note Dots) merged
-  in-tree.
+- **The second bar is met.** It asks for at least two outside authors who want to ship binaries, and more than
+  Cheesewizard have asked to.
 
 ## Decisions to take first
 
-1. **Go or wait.** Start now with Drop Pedal as the only consumer, or wait for a second author. Starting now means
-   freezing `mods`, `settings`, `commands`, `hud` and `audio` v1 on one consumer's needs.
+1. **Go or wait: go** (2026-12-17). More than one outside author wants to ship binaries, so v1 is frozen at its
+   first release rather than on one consumer's needs.
 2. **Where plugins live.** Proposed: `RSMods/Plugins/<Id>/` beside the game executable, one folder per plugin
    holding its DLL, its manifest fragment and its own files. Resolved relative to the game executable, never the
    current directory.
@@ -331,13 +330,15 @@ returns 0. That works, but only in the game, and only in `RSMods_debug.txt`. The
   in `DLL/Plugin/include`.
 - **Minors aren't recorded.** A plugin checks fields with `Has` and copes; only a missing major stops it.
 
-Open:
-- A plugin that asks for `hud` v2 and falls back to v1 records v2 when dumped against a host that has it, and would
-  be refused on an older host it can actually run on. Recording only the last major asked for under each name would
-  fix that case, if it comes up.
-- The SDK fetches every table it knows in `RSModsPluginMain`, so an SDK plugin records all of them, used or not.
-  That is harmless while they all ship in the same release. An interface added to the SDK later has to be fetched
-  on first use, or the SDK needs a way for a plugin to say which it needs.
+Optional interfaces and fallbacks:
+- **`queryInterface` is the unrecorded lookup.** It returns what `getInterface` would but never records it. A plugin
+  that can fall back from `hud` v2 queries v2 and asks for v1 through `getInterface`, so it is recorded as needing
+  v1 only. Recording the last major asked for wouldn't do: dumped against a host with v2, such a plugin never asks
+  for v1. `RSHost` gained it before v1 shipped, so no plugin has to check for it.
+- **The SDK queries `rsmods.imgui`,** which it copes without, and asks for the rest of the v1 set. Every host with
+  `rsmods.mods` v1 has all of that set, since it ships in one release, so recording it costs nothing.
+- **An interface the SDK wraps after v1** goes through `queryInterface`, with a way for the plugin to name the ones
+  it needs. That waits until there is such an interface.
 
 ### 11. Moving note detection's reference: `rsmods.detection`
 
@@ -392,10 +393,11 @@ Not in it:
 site and the Learn & Play layout, so the first Steam boot's `RSMods_debug.txt` has to show "Hooked the reference
 builder", and a Learn & Play boot that the tuner still reads its reference.
 
+The pre-song tuner reads the stamp once, as it opens, so a shift set after it opens moves detection but not the
+tuner's targets until it reopens. The contract says to set the shift before the tuner opens, which is what Drop
+Pedal does, from the chart's tuning. Making an open tuner follow would mean finding where it keeps its targets.
+
 Open:
-- Whether a shift should apply to the pre-song tuner already open. The tuner reads the stamp once, so a shift set
-  after it opens moves detection but not the tuner's targets until it reopens. Drop Pedal sets its shift before the
-  tuner opens, from the chart's tuning.
 - Player 2's identification is a heuristic. A misidentified object fails the plausibility check and is skipped, but
   the second player then plays at the authored reference until the next arrangement.
 

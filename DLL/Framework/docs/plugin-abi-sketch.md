@@ -82,6 +82,8 @@ typedef struct {
 	RSStr    hostVersion; // "RSMods 1.2.3.4", for logs only; never branch on it
 	// Exactly this major of the named interface, or NULL. Any thread, any time after RSModsPluginMain starts.
 	const RSInterfaceHeader* (RSCALL *getInterface)(RSStr name, uint32_t version);
+	// As getInterface, but not recorded as required: for an optional interface or a fallback's newer major.
+	const RSInterfaceHeader* (RSCALL *queryInterface)(RSStr name, uint32_t version);
 } RSHost;
 
 // The single export. Fetch interfaces, register mods, return 1. Return 0 to refuse loading, after logging why.

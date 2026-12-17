@@ -170,7 +170,7 @@ namespace {
 		return nullptr;
 	}
 
-	const RSHost kHost{ sizeof(RSHost), RS_STR("RSMods test host"), &GetInterface };
+	const RSHost kHost{ sizeof(RSHost), RS_STR("RSMods test host"), &GetInterface, &GetInterface };
 
 	// Stands in for the host's context, which the SDK only passes through.
 	RSCtx FakeContext() {

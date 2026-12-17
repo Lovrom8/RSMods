@@ -208,7 +208,8 @@ namespace RSModsSdk {
 		[[nodiscard]] std::optional<SongInfo> Song() const;
 
 		// MainThread, for a mod that claims "tuning-controller". Detection expects `player`'s notes `cents` higher
-		// than the chart, until set again; 0 when the mod stops being Active. False when the host refuses.
+		// than the chart, until set again; 0 when the mod stops being Active. Set it before the pre-song tuner
+		// opens, which takes its targets once. False when the host refuses.
 		bool ShiftDetection(std::uint32_t player, std::int32_t cents) const {
 			return host_.detection && host_.detection->setShift(ctx_, player, cents) == RSOk;
 		}
@@ -334,6 +335,12 @@ namespace RSModsSdk {
 			return reinterpret_cast<const Table*>(host.getInterface(Str(name), version));
 		}
 
+		// For an interface the SDK copes without, so it isn't recorded as one the plugin needs.
+		template <typename Table>
+		const Table* FetchOptional(const RSHost& host, std::string_view name, std::uint32_t version) {
+			return reinterpret_cast<const Table*>(host.queryInterface(Str(name), version));
+		}
+
 		inline Interfaces FetchInterfaces(const RSHost& host) {
 			Interfaces interfaces;
 			interfaces.mods = Fetch<RSModsV1>(host, RS_MODS_INTERFACE, RS_MODS_VERSION);
@@ -341,7 +348,7 @@ namespace RSModsSdk {
 			interfaces.commands = Fetch<RSCommandsV1>(host, RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION);
 			interfaces.hud = Fetch<RSHudV1>(host, RS_HUD_INTERFACE, RS_HUD_VERSION);
 			interfaces.audio = Fetch<RSAudioV1>(host, RS_AUDIO_INTERFACE, RS_AUDIO_VERSION);
-			interfaces.imgui = Fetch<RSImGuiV1>(host, RS_IMGUI_INTERFACE, RS_IMGUI_VERSION);
+			interfaces.imgui = FetchOptional<RSImGuiV1>(host, RS_IMGUI_INTERFACE, RS_IMGUI_VERSION);
 			interfaces.game = Fetch<RSGameV1>(host, RS_GAME_INTERFACE, RS_GAME_VERSION);
 			interfaces.detection = Fetch<RSDetectionV1>(host, RS_DETECTION_INTERFACE, RS_DETECTION_VERSION);
 			return interfaces;

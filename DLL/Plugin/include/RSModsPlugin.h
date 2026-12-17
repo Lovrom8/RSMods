@@ -69,8 +69,12 @@ typedef struct {
 typedef struct {
 	uint32_t structSize;
 	RSStr hostVersion; /* "RSMods 2.0.0.0", for logs only; never branch on it */
-	/* Exactly this major of the named interface, or NULL. Any thread, from RSModsPluginMain on. */
+	/* Exactly this major of the named interface, or NULL. Any thread, from RSModsPluginMain on. One returned during
+	 * RSModsPluginMain is recorded as required, so a host without it skips the plugin before loading it. */
 	const RSInterfaceHeader* (RSCALL *getInterface)(RSStr name, uint32_t version);
+	/* As getInterface, but never recorded: for an interface the plugin copes without, or a newer major it falls
+	 * back from. Ask for the major it can't do without through getInterface. */
+	const RSInterfaceHeader* (RSCALL *queryInterface)(RSStr name, uint32_t version);
 } RSHost;
 
 /* The plugin's single export, defined as:

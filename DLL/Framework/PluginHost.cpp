@@ -803,20 +803,26 @@ namespace Framework::PluginHost {
 				g_granted.push_back(std::move(granted));
 		}
 
+		const RSInterfaceHeader* RSCALL QueryInterface(RSStr name, uint32_t version) {
+			const RSInterfaceHeader* table = Find(View(name), version);
+			if (table == &kGame.hdr)
+				g_gameWanted = true;
+
+			return table;
+		}
+
 		const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
-			const std::string_view wanted = View(name);
-			const RSInterfaceHeader* table = Find(wanted, version);
+			const RSInterfaceHeader* table = QueryInterface(name, version);
 
 			const bool recording = std::this_thread::get_id() == g_recordingThread.load();
 			if (table && recording)
-				Record(wanted, version);
-			if (table == &kGame.hdr)
-				g_gameWanted = true;
+				Record(View(name), version);
+
 			return table;
 		}
 
 		// Static, since a plugin may keep the pointer.
-		RSHost g_host{ sizeof(RSHost), {}, &GetInterface };
+		RSHost g_host{ sizeof(RSHost), {}, &GetInterface, &QueryInterface };
 	}
 
 	void ProvideImGui(const ImGuiAccess& access) {

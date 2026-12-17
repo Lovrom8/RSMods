@@ -224,6 +224,12 @@ namespace {
 		return 1;
 	}
 
+	// Needs rsmods.mods, and only queries rsmods.hud, as a plugin falling back from a newer major would.
+	int32_t RSCALL QueryingPluginMain(const RSHost* host) {
+		host->getInterface(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION);
+		return host->queryInterface(RS_STR(RS_HUD_INTERFACE), RS_HUD_VERSION) != nullptr ? 1 : 0;
+	}
+
 	bool Granted(std::string_view name, std::uint32_t version) {
 		const std::vector<PluginHost::InterfaceVersion>& granted = PluginHost::LastGranted();
 		return std::ranges::find(granted, PluginHost::InterfaceVersion{ std::string(name), version }) != granted.end();
@@ -329,6 +335,10 @@ TEST_F(PluginHostIsolated, Interfaces) {
 		<< "a call from another thread isn't recorded";
 	EXPECT_TRUE(Interface(RS_HUD_INTERFACE, RS_HUD_VERSION) && PluginHost::LastGranted().size() == 1)
 		<< "a call after RSModsPluginMain isn't recorded";
+
+	const bool queried = PluginHost::RunPluginMain(&QueryingPluginMain, "QueryingPlugin", "RSMods test host");
+	EXPECT_TRUE(queried && Granted(RS_MODS_INTERFACE, 1) && PluginHost::LastGranted().size() == 1)
+		<< "a queried interface is returned but not recorded";
 
 	EXPECT_TRUE(PluginHost::Offers(RS_MODS_INTERFACE, 1) && PluginHost::Offers(RS_AUDIO_INTERFACE, 1))
 		<< "Offers knows its interfaces";
