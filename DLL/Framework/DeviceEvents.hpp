@@ -48,6 +48,14 @@ namespace Framework {
 			IDirect3DVertexShader9* shader;
 		};
 
+		// Pre-call: a handler may set `replacement` to bind another shader than the one the game asked for.
+		// VertexShaderBound still reports the game's shader.
+		struct VertexShaderBinding {
+			IDirect3DDevice9* device;
+			IDirect3DVertexShader9* shader;
+			IDirect3DVertexShader9* replacement = nullptr;
+		};
+
 		struct PixelShaderBound {
 			IDirect3DDevice9* device;
 			IDirect3DPixelShader9* shader;
@@ -205,6 +213,7 @@ namespace Framework {
 	struct DeviceChannels {
 		DeviceChannel<DeviceEvent::TextureBound> textureBound{ "TextureBound handler" };
 		DeviceChannel<DeviceEvent::RenderTargetBound> renderTargetBound{ "RenderTargetBound handler" };
+		DeviceChannel<DeviceEvent::VertexShaderBinding> vertexShaderBinding{ "VertexShaderBinding handler" };
 		DeviceChannel<DeviceEvent::VertexShaderBound> vertexShaderBound{ "VertexShaderBound handler" };
 		DeviceChannel<DeviceEvent::PixelShaderBound> pixelShaderBound{ "PixelShaderBound handler" };
 		DeviceChannel<DeviceEvent::VertexShaderConstants> vertexShaderConstants{ "VertexShaderConstants handler" };
@@ -231,6 +240,7 @@ namespace Framework {
 		void ForEach(Fn&& fn) {
 			fn(textureBound);
 			fn(renderTargetBound);
+			fn(vertexShaderBinding);
 			fn(vertexShaderBound);
 			fn(pixelShaderBound);
 			fn(vertexShaderConstants);

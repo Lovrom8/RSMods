@@ -22,6 +22,26 @@
     <ClCompile Include="FrameProfiler.cpp" />
     <ClCompile Include="SamplingProfiler.cpp" />
     <ClCompile Include="DirectInputComposite.cpp" />
+    <ClCompile Include="Mods\AnchorPassSpeedup.cpp">
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\PhraseBanner.cpp">
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\ChartPrepSpeedup.cpp">
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\LyricsRenderSpeedup.cpp">
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\DxvkFrameBudget.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -154,30 +174,6 @@
     </ClCompile>
     <ClCompile Include="Framework\RenderThreadLog.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    <ClCompile Include="Mods\AnchorPassSpeedup.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="Mods\PhraseBanner.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="Mods\ChartPrepSpeedup.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="Mods\LyricsRenderSpeedup.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="Mods\ProfileBackups.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="Framework\DrawRegistry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -497,6 +493,12 @@
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug with Wwise Logging|Win32'">../stdafx.h</PrecompiledHeaderFile>
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClInclude Include="Mods\AnchorPassSpeedup.hpp" />
+    <ClInclude Include="Mods\PhraseBanner.hpp" />
+    <ClInclude Include="Mods\PhraseBanner\phrase_bars_vtf.h" />
+    <ClInclude Include="Mods\PhraseBanner\phrase_progress_vtf.h" />
+    <ClInclude Include="Mods\ChartPrepSpeedup.hpp" />
+    <ClInclude Include="Mods\LyricsRenderSpeedup.hpp" />
     <ClInclude Include="Mods\UltrawideRRDim.hpp" />
     <ClInclude Include="Mods\UltrawideMod.hpp" />
     <ClInclude Include="Mods\UltrawideState.hpp" />
@@ -635,15 +637,6 @@
     <ClInclude Include="Mods\GuitarSpeak.hpp" />
     <ClInclude Include="Mods\GuitarSpeakMod.hpp" />
     <ClInclude Include="Mods\LaunchOnExternalMonitor.hpp" />
-    <ClInclude Include="Mods\AnchorPassSpeedup.hpp" />
-    <ClInclude Include="Mods\PhraseBanner.hpp" />
-    <ClInclude Include="Mods\PhraseBanner\phrase_bars_vtf.h" />
-    <ClInclude Include="Mods\PhraseBanner\phrase_progress_vtf.h" />
-    <ClInclude Include="Mods\ChartPrepSpeedup.hpp" />
-    <ClInclude Include="Mods\LyricsRenderSpeedup.hpp" />
-    <ClInclude Include="Mods\ProfileBackups.hpp" />
-    <ClInclude Include="Mods\ProfileSaveStreaming.hpp" />
-    <ClInclude Include="Mods\DisableControllers.hpp" />
     <ClInclude Include="Mods\Loft.hpp" />
     <ClInclude Include="Mods\LoftMod.hpp" />
     <ClInclude Include="Mods\MicrophoneVolumeOverrideMod.hpp" />

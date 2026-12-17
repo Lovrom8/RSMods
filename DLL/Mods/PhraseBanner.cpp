@@ -1,8 +1,11 @@
 #include "../stdafx.h"
 #include "PhraseBanner.hpp"
 #include "../MemUtil.hpp"
+#include "../Framework/Framework.hpp"
+#include "VerifiedSites.hpp"
 #include <algorithm>
 #include <mutex>
+#include <stdexcept>
 #include <unordered_map>
 #include "PhraseBanner/phrase_bars_vtf.h"
 #include "PhraseBanner/phrase_progress_vtf.h"
@@ -72,9 +75,9 @@ namespace PhraseBanner {
 	typedef void(__stdcall* tBuild)(void* banner, void* buildData);
 	typedef void(__stdcall* tWritePhraseHeight)(void* banner, uint32_t index, void* phrase);
 
-	tBuild oBuild = nullptr;
+	void* oBuild = nullptr;										// tBuild
 	void* oWriteAllPhrases = nullptr;						// EDI = banner
-	tWritePhraseHeight oWritePhraseHeight = nullptr;
+	void* oWritePhraseHeight = nullptr;						// tWritePhraseHeight
 	void* oWritePhraseState = nullptr;				// ECX = phrase, EDX = index, ESI = banner, stack: int state, float time
 	void* oRender = nullptr;							// EAX = banner
 
@@ -188,7 +191,7 @@ namespace PhraseBanner {
 
 	void __stdcall WritePhraseHeightHook(uint8_t* banner, uint32_t index, void* phrase) {
 		if (runningOnScratch) {
-			oWritePhraseHeight(banner, index, phrase);
+			reinterpret_cast<tWritePhraseHeight>(oWritePhraseHeight)(banner, index, phrase);
 			return;
 		}
 
@@ -197,7 +200,7 @@ namespace PhraseBanner {
 		uint8_t* scratch = PrepareScratch(state, banner);
 
 		runningOnScratch = true;
-		oWritePhraseHeight(scratch, 0, phrase);
+		reinterpret_cast<tWritePhraseHeight>(oWritePhraseHeight)(scratch, 0, phrase);
 		runningOnScratch = false;
 
 		const float height = reinterpret_cast<Slot*>(scratch)[0].y;
@@ -242,7 +245,7 @@ namespace PhraseBanner {
 		if (count > (ready ? maxPhrases : gameMaxPhrases))
 			return;
 
-		oBuild(banner, buildData);
+		reinterpret_cast<tBuild>(oBuild)(banner, buildData);
 	}
 
 	// All phrases: EDI = banner, no stack arguments, ret. The game's version changes EAX, ECX and EDX.
@@ -456,29 +459,50 @@ namespace PhraseBanner {
 		vertexTextureBound = false; // A reset unbinds every texture
 	}
 
-	void Install() {
-		// Whole instructions, none relative (see the prologues next to the offsets).
-		oWriteAllPhrases = MemUtil::TrampHook(reinterpret_cast<PBYTE>(Offsets::ptr_phraseBannerWriteAllPhrases.Get()), reinterpret_cast<PBYTE>(WriteAllPhrasesHook), 6);
-		oWritePhraseHeight = reinterpret_cast<tWritePhraseHeight>(MemUtil::TrampHook(reinterpret_cast<PBYTE>(Offsets::ptr_phraseBannerWritePhraseHeight.Get()), reinterpret_cast<PBYTE>(WritePhraseHeightHook), 9));
-		oWritePhraseState = MemUtil::TrampHook(reinterpret_cast<PBYTE>(Offsets::ptr_phraseBannerWritePhraseState.Get()), reinterpret_cast<PBYTE>(WritePhraseStateHook), 6);
-		oRender = MemUtil::TrampHook(reinterpret_cast<PBYTE>(Offsets::ptr_phraseBannerRender.Get()), reinterpret_cast<PBYTE>(RenderHook), 6);
+	bool Install() {
+		if (installed)
+			return true;
 
-		if (!oWriteAllPhrases || !oWritePhraseHeight || !oWritePhraseState || !oRender) {
-			// The build limit is still in place, so the hooks that did go in only ever see banners that fit.
+		// All or nothing: the hooks and the build limit work together, and a banner the hooks never saw must keep the game's limit.
+		VerifiedSites::Group sites("PHRASE BANNER");
+
+		sites.Gateway("phraseBannerWriteAllPhrases", Offsets::ptr_phraseBannerWriteAllPhrases, { "55 8b ec 83 ec 60" }, WriteAllPhrasesHook, oWriteAllPhrases);
+		sites.Gateway("phraseBannerWritePhraseHeight", Offsets::ptr_phraseBannerWritePhraseHeight, { "55 8b ec dd 05 88 45 22 01", "55 8b ec dd 05 @E25E20" }, WritePhraseHeightHook, oWritePhraseHeight);
+		sites.Gateway("phraseBannerWritePhraseState", Offsets::ptr_phraseBannerWritePhraseState, { "55 8b ec 51 d9 e8" }, WritePhraseStateHook, oWritePhraseState);
+		sites.Gateway("phraseBannerRender", Offsets::ptr_phraseBannerRender, { "55 8b ec 83 ec 10" }, RenderHook, oRender);
+		sites.Gateway("phraseBannerBuild", Offsets::ptr_phraseBannerBuild, { "55 8b ec 83 e4 f8" }, BuildHook, oBuild);
+		sites.Patch("phraseBannerBuildLimitJump", Offsets::ptr_phraseBannerBuildLimitJump, { "0f 87 8d 01 00 00" }, { 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 });
+		sites.Check("phraseBannerScreenWidth", Offsets::ptr_phraseBannerScreenWidth, { "55 8b ec 83 ec 48" });
+
+		if (!sites.Install("Phrase banner hooks")) {
 			LOG_ERROR("(PHRASE BANNER) Couldn't hook the banner, keeping the 100 phrase limit" << std::endl);
-			return;
-		}
-
-		oBuild = reinterpret_cast<tBuild>(MemUtil::TrampHook(reinterpret_cast<PBYTE>(Offsets::ptr_phraseBannerBuild.Get()), reinterpret_cast<PBYTE>(BuildHook), 6));
-		if (!oBuild) {
-			LOG_ERROR("(PHRASE BANNER) Couldn't hook the banner build, keeping the 100 phrase limit" << std::endl);
-			return;
+			return false;
 		}
 
 		// BuildHook applies the limit from now on (100 until our shaders are ready, then 4095).
-		MemUtil::PatchAdr(Offsets::ptr_phraseBannerBuildLimitJump, "\x90\x90\x90\x90\x90\x90", 6);
-
 		installed = true;
 		LOG_INFO("(PHRASE BANNER) Installed" << std::endl);
+		return true;
 	}
 }
+
+bool PhraseBannerMod::IsEnabled(const Framework::ModContext&) const {
+	return GameVersion::Current() != Framework::GameVersion::Build::Unknown;
+}
+
+void PhraseBannerMod::OnInitialize(Framework::ModContext& c) {
+	if (!PhraseBanner::Install())
+		throw std::runtime_error("Phrase banner patches could not be installed");
+
+	// Our shader goes in place of the game's, while everyone else still sees the game's.
+	c.Draw().OnVertexShaderBinding([](Framework::DeviceEvent::VertexShaderBinding& e) {
+		IDirect3DVertexShader9* shader = PhraseBanner::OnSetVertexShader(e.device, e.shader);
+		if (shader != e.shader)
+			e.replacement = shader;
+	});
+
+	// Shader pointers can be reused after a reset, so forget what we classified.
+	c.Draw().RegisterDeviceReset([](IDirect3DDevice9*) { PhraseBanner::OnDeviceReset(); });
+}
+
+static Framework::ModRegistrar<PhraseBannerMod> _phraseBannerModReg;

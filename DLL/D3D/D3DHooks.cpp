@@ -1,7 +1,6 @@
 #include "../stdafx.h"
 #include "D3DHooks.hpp"
 #include "../Framework/Framework.hpp"
-#include "../Mods/PhraseBanner.hpp"
 
 namespace DeviceEvent = Framework::DeviceEvent;
 using Framework::DrawContext;
@@ -186,9 +185,10 @@ HRESULT APIENTRY D3DHooks::Hook_SetVertexShader(LPDIRECT3DDEVICE9 pDevice, IDire
 	if (veShader != NULL)
 		vShader = veShader;
 
-	// Subscribers track the original game shader even when the banner uses a replacement.
-	auto* shader = PhraseBanner::OnSetVertexShader(pDevice, veShader);
-	const HRESULT result = oSetVertexShader(pDevice, shader);
+	// A mod may bind another shader. Subscribers below still see the game's.
+	DeviceEvent::VertexShaderBinding binding{ pDevice, veShader };
+	Framework::Draw().Device().vertexShaderBinding.Dispatch(binding);
+	const HRESULT result = oSetVertexShader(pDevice, binding.replacement ? binding.replacement : veShader);
 	if (SUCCEEDED(result)) {
 		DeviceEvent::VertexShaderBound e{ pDevice, veShader };
 		Framework::Draw().Device().vertexShaderBound.Dispatch(e);
@@ -251,7 +251,6 @@ HRESULT APIENTRY D3DHooks::Hook_Reset(IDirect3DDevice9* pDevice, D3DPRESENT_PARA
 	if (SUCCEEDED(ResetReturn)) {
 		ImGui_ImplDX9_CreateDeviceObjects();
 		Framework::Draw().RunDeviceReset(pDevice);
-		PhraseBanner::OnDeviceReset();
 	}
 
 	return ResetReturn;

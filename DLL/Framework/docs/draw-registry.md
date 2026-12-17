@@ -533,6 +533,9 @@ c.Draw().OnRenderTargetBound(...);  OnVertexShaderBound(...);  OnPixelShaderBoun
 // Pre-call and mutable: rewrite the arguments, or set e.suppress to drop the call.
 c.Draw().OnVertexShaderConstants([](DeviceEvent::VertexShaderConstants& e) { /* e.data = ... */ });
 c.Draw().OnStretchRect([](DeviceEvent::StretchRect& e) { /* e.destRect = ... */ });
+
+// Pre-call: set e.replacement to bind another shader. OnVertexShaderBound still reports e.shader, the game's.
+c.Draw().OnVertexShaderBinding([](DeviceEvent::VertexShaderBinding& e) { /* e.replacement = ... */ });
 ```
 
 - **Observe::WhileEnabled** (default) or **Observe::Always**. Use `Always` for mirrors of bound state

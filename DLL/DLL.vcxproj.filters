@@ -75,6 +75,18 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Mods\AnchorPassSpeedup.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\PhraseBanner.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\ChartPrepSpeedup.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\LyricsRenderSpeedup.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\UltrawideRRDim.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -458,27 +470,6 @@
     <ClCompile Include="Wwise\Logging.cpp">
       <Filter>Wwise</Filter>
     </ClCompile>
-    <ClCompile Include="Mods\AnchorPassSpeedup.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
-    <ClCompile Include="Mods\PhraseBanner.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
-    <ClCompile Include="Mods\ChartPrepSpeedup.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
-    <ClCompile Include="Mods\LyricsRenderSpeedup.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
-    <ClCompile Include="Mods\BugPrevention.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
-    <ClCompile Include="Mods\ProfileBackups.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
-    <ClCompile Include="Mods\ProfileSaveStreaming.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
     <ClCompile Include="Tests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -601,6 +592,24 @@
   <ItemGroup>
     <ClInclude Include="EngineString.hpp">
       <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\AnchorPassSpeedup.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\PhraseBanner.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\PhraseBanner\phrase_bars_vtf.h">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\PhraseBanner\phrase_progress_vtf.h">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\ChartPrepSpeedup.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\LyricsRenderSpeedup.hpp">
+      <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\UltrawideRRDim.hpp">
       <Filter>Mods\Headers</Filter>
@@ -1131,33 +1140,6 @@
     </ClInclude>
     <ClInclude Include="Wwise\PluginRegistration.hpp">
       <Filter>Wwise\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\AnchorPassSpeedup.hpp">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\PhraseBanner.hpp">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\PhraseBanner\phrase_bars_vtf.h">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\PhraseBanner\phrase_progress_vtf.h">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\ChartPrepSpeedup.hpp">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\LyricsRenderSpeedup.hpp">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\BugPrevention.hpp">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\ProfileBackups.hpp">
-      <Filter>Mods\Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="Mods\ProfileSaveStreaming.hpp">
-      <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Tests.hpp">
       <Filter>Main Headers</Filter>
