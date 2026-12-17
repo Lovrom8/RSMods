@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../AspectRatio.hpp"
+
 #include <atomic>
 #include <unordered_map>
 #include <utility>
@@ -15,6 +17,8 @@ namespace UltrawideState {
 	inline std::atomic<bool> inVideoPlayer = false; // The video player composites at its own aspect.
 	inline float clipXScale = 1.0f; // (16/9) / the display aspect: how far the interface has to be squeezed back in.
 	inline std::unordered_map<void*, std::pair<UINT, UINT>> renderTargetTextures; // Render thread only: every texture that has been a render target, with its size. Scene-aspect ones mark post-processing draws; off-aspect ones (text strips) mark 16:9 UI.
+	// Render thread only. An empty source means the game renders at native size.
+	inline AspectRatio::SceneSource sceneSource;
 	inline bool backBufferValid = false;
 	inline UINT backBufferWidth = 0;
 	inline UINT backBufferHeight = 0;

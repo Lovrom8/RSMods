@@ -149,8 +149,11 @@ namespace UltrawideShaders {
 			if (target == UltrawideState::renderTargetTextures.end())
 				return Sampled::Textures;
 
-			return AspectRatio::SameAspect(target->second.first, target->second.second,
-				UltrawideState::backBufferWidth, UltrawideState::backBufferHeight)
+			// Post-processing textures follow the render resolution, including the downsampled passes.
+			const auto [width, height] = target->second;
+			const bool displayAspect = AspectRatio::SameAspect(width, height,
+				UltrawideState::backBufferWidth, UltrawideState::backBufferHeight);
+			return displayAspect || UltrawideState::sceneSource.MatchesTexture(width, height)
 				? Sampled::SceneTarget
 				: Sampled::StripTarget;
 		}
@@ -247,6 +250,8 @@ namespace UltrawideShaders {
 			}
 		}
 
+		unsigned int CanvasWidth() const { return canvasWidth; }
+
 		bool Confined() const { return viewportChanged || scissorChanged; }
 
 		void RestoreAfter(Framework::DrawContext& ctx) const {
@@ -293,12 +298,19 @@ namespace UltrawideShaders {
 				return;
 			}
 
-			const unsigned int surfaceWidth = UltrawideState::backBufferWidth;
+			// Sub-movies and their scissors share the whole scene's coordinate space.
+			// Overlays drawn after the copy can still use the entire backbuffer.
+			canvasWidth = UltrawideState::renderTargetWidth;
+			if (canvasWidth == UltrawideState::backBufferWidth
+				&& UltrawideState::renderTargetHeight == UltrawideState::backBufferHeight) {
+				canvasWidth = UltrawideState::sceneSource.WidthForViewport(canvasWidth,
+					savedViewport.X + savedViewport.Width, savedViewport.Y + savedViewport.Height);
+			}
 
 			D3DVIEWPORT9 remapped = savedViewport;
 			int left = static_cast<int>(savedViewport.X);
 			int right = static_cast<int>(savedViewport.X + savedViewport.Width);
-			AspectRatio::RemapHorizontal(left, right, surfaceWidth, scale);
+			AspectRatio::RemapHorizontal(left, right, canvasWidth, scale);
 			remapped.X = static_cast<DWORD>(left);
 			remapped.Width = static_cast<DWORD>(right - left);
 
@@ -316,7 +328,7 @@ namespace UltrawideShaders {
 				RECT remappedScissor = savedScissor;
 				int scissorLeft = static_cast<int>(savedScissor.left);
 				int scissorRight = static_cast<int>(savedScissor.right);
-				AspectRatio::RemapHorizontal(scissorLeft, scissorRight, surfaceWidth, scale);
+				AspectRatio::RemapHorizontal(scissorLeft, scissorRight, canvasWidth, scale);
 				remappedScissor.left = scissorLeft;
 				remappedScissor.right = scissorRight;
 
@@ -328,6 +340,7 @@ namespace UltrawideShaders {
 		IDirect3DDevice9* device;
 		unsigned int primitiveCount;
 
+		unsigned int canvasWidth = 0;
 		bool viewportChanged = false;
 		D3DVIEWPORT9 savedViewport{};
 

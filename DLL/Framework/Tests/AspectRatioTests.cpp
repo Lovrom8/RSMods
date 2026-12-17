@@ -224,6 +224,35 @@ static void Test_RemapHorizontal() {
 	Expect(left == 0 && right == 1920, "at 16:9 the remap is the identity");
 }
 
+static void Test_ScaledScene() {
+	// A 1280x720 viewport inside a 3440x1440 backbuffer. The game enlarges the
+	// upper-left rectangle after the viewport and scissor corrections have run.
+	const auto scene = AspectRatio::CompositeSource({ 0, 0, 1280, 720 }, 3440, 1440);
+	const auto scale = AspectRatio::ClipXScale(3440, 1440);
+	const auto width = scene.WidthForViewport(3440, 1280, 720);
+	Expect(width == 1280, "confine inside the source of the final stretch");
+	int left = 0;
+	int right = 1280;
+	AspectRatio::RemapHorizontal(left, right, width, scale);
+	Expect(left == 164 && right == 1116, "the scaled interface stays centered in the rendered area");
+	ExpectNear(left * 3440.0f / width, 440.0f, 1.0f, "the final left edge lands at the display margin");
+	ExpectNear(right * 3440.0f / width, 3000.0f, 1.0f, "the final right edge lands at the display margin");
+
+	left = 0;
+	right = 640;
+	AspectRatio::RemapHorizontal(left, right, scene.WidthForViewport(3440, 640, 720), scale);
+	Expect(left == 164 && right == 640, "a half-width scissor uses the whole scene as its reference");
+	Expect(scene.WidthForViewport(3440, 3440, 1440) == 3440, "display overlays keep their output coordinates");
+	Expect(scene.MatchesTexture(1280, 720) && scene.MatchesTexture(320, 180), "post-processing uses the render aspect");
+	Expect(!scene.MatchesTexture(1144, 88), "text strips remain interface content");
+
+	const auto native = AspectRatio::CompositeSource({ 0, 0, 3440, 1440 }, 3440, 1440);
+	Expect(native.WidthForViewport(3440, 640, 720) == 3440, "native sub-movies keep the full display as reference");
+	Expect(!native.MatchesTexture(1280, 720), "native rendering clears the scaled texture classification");
+	Expect(AspectRatio::CompositeSource({ 1, 0, 1280, 720 }, 3440, 1440) == native, "ignore an offset crop");
+	Expect(AspectRatio::CompositeSource({ 0, 0, 3840, 2160 }, 3440, 1440) == native, "ignore an oversized source");
+}
+
 static void Test_WidenLetterbox() {
 	AspectRatio::Rect widened{};
 
@@ -255,6 +284,7 @@ int main() {
 	Test_CameraProjectionNames();
 	Test_LayoutsFromRealConstantTables();
 	Test_RemapHorizontal();
+	Test_ScaledScene();
 	Test_WidenLetterbox();
 
 	if (g_failures == 0) {

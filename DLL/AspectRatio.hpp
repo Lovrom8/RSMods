@@ -91,6 +91,35 @@ namespace AspectRatio {
 		return true;
 	}
 
+	// The game can render into the top-left part of the backbuffer and then enlarge
+	// that rectangle to the display. UI and post-processing run before this copy.
+	struct SceneSource {
+		unsigned int width = 0;
+		unsigned int height = 0;
+
+		bool operator==(const SceneSource&) const = default;
+
+		unsigned int WidthForViewport(unsigned int targetWidth, unsigned int right, unsigned int bottom) const {
+			return right <= width && bottom <= height ? width : targetWidth;
+		}
+
+		bool MatchesTexture(unsigned int w, unsigned int h) const {
+			return w <= width && h <= height && SameAspect(w, h, width, height);
+		}
+	};
+
+	inline SceneSource CompositeSource(const Rect& source, unsigned int width, unsigned int height) {
+		if (source.left != 0 || source.top != 0 || source.right <= 0 || source.bottom <= 0)
+			return {};
+
+		const auto w = static_cast<unsigned int>(source.right);
+		const auto h = static_cast<unsigned int>(source.bottom);
+		if (w > width || h > height || (w == width && h == height))
+			return {};
+
+		return { w, h };
+	}
+
 	inline void RemapHorizontal(int& left, int& right, unsigned int surfaceWidth, float scale) {
 		const float band = (static_cast<float>(surfaceWidth) - static_cast<float>(surfaceWidth) * scale) * 0.5f;
 
