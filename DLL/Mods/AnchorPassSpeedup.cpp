@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "AnchorPassSpeedup.hpp"
 #include "../MemUtil.hpp"
+#include "VerifiedSites.hpp"
 
 /// <summary>
 /// When a song loads, Rocksmith runs a pass over every difficulty level (0x0055DDC0 on the September 2022 build) that
@@ -759,12 +760,6 @@ namespace AnchorPassSpeedup {
 		}
 	}
 
-	struct HookSite {
-		VersioningStruct<uintptr_t>& address;
-		int length; // Bytes of game code the hook replaces
-		void* hook;
-	};
-
 	// ---------------------------------------------------------------------------------------------------------------
 	// Anchor loop per phrase iteration (0x0055E0D2). The game walks the anchors with a cursor that only moves on when an
 	// anchor is handled, but loops a fixed number of times: once per anchor in the level. When the anchor at the cursor
@@ -797,32 +792,29 @@ namespace AnchorPassSpeedup {
 		}
 	}
 
-	/// Points the rel32 of a 6 byte Jcc at our code.
-	void RedirectBranch(VersioningStruct<uintptr_t>& branch, void* target) {
-		const uintptr_t at = branch.Get();
-		const int32_t relative = static_cast<int32_t>(reinterpret_cast<uintptr_t>(target) - (at + 6));
-		MemUtil::PatchAdr(reinterpret_cast<LPVOID>(at + 2), &relative, sizeof(relative));
-	}
-
 	void Install() {
-		RedirectBranch(Offsets::ptr_anchorPassSkipBeforePhrase, endAnchorLoop);
-		RedirectBranch(Offsets::ptr_anchorPassSkipAfterPhrase, endAnchorLoopPopTwo);
-		RedirectBranch(Offsets::ptr_anchorPassSkipAtPhraseEnd, endAnchorLoop);
+		VerifiedSites::Group sites("ANCHOR PASS");
 
-		HookSite sites[] = {
-			{ Offsets::ptr_anchorPassPhraseScan,		7, phraseScanHook },
-			{ Offsets::ptr_anchorPassPhraseScanDone,	6, phraseScanDoneHook },
-			{ Offsets::ptr_anchorPassNoteScan,			6, noteScanHook },
-			{ Offsets::ptr_anchorPassNoteScanDone,		7, noteScanDoneHook },
-			{ Offsets::ptr_anchorPassLookahead,			6, lookaheadHook },
-			{ Offsets::ptr_anchorPassLookaheadDone,		7, lookaheadDoneHook },
-		};
+		// The three branches that skip an anchor belonging to a later phrase iteration.
+		sites.Branch("anchorPassSkipBeforePhrase", Offsets::ptr_anchorPassSkipBeforePhrase, { "0f 8a ec 11 00 00" }, endAnchorLoop);
+		sites.Branch("anchorPassSkipAfterPhrase", Offsets::ptr_anchorPassSkipAfterPhrase, { "0f 85 c9 11 00 00" }, endAnchorLoopPopTwo);
+		sites.Branch("anchorPassSkipAtPhraseEnd", Offsets::ptr_anchorPassSkipAtPhraseEnd, { "0f 85 ba 11 00 00" }, endAnchorLoop);
+		sites.Hook("anchorPassPhraseScan", Offsets::ptr_anchorPassPhraseScan, { "c6 85 ac fe ff ff 00" }, phraseScanHook);
+		sites.Hook("anchorPassPhraseScanDone", Offsets::ptr_anchorPassPhraseScanDone, { "8b b5 98 fe ff ff" }, phraseScanDoneHook);
+		sites.Hook("anchorPassNoteScan", Offsets::ptr_anchorPassNoteScan, { "8b 85 08 ff ff ff" }, noteScanHook);
+		sites.Hook("anchorPassNoteScanDone", Offsets::ptr_anchorPassNoteScanDone, { "80 bd 1e ff ff ff 00" }, noteScanDoneHook);
+		sites.Hook("anchorPassLookahead", Offsets::ptr_anchorPassLookahead, { "8b 85 98 fe ff ff" }, lookaheadHook);
+		sites.Hook("anchorPassLookaheadDone", Offsets::ptr_anchorPassLookaheadDone, { "80 bd 1f ff ff ff 00" }, lookaheadDoneHook);
+		sites.Check("anchorPassPhraseScanJmpBck", Offsets::ptr_anchorPassPhraseScanJmpBck, { "75 41 dd d8 8b b5" });
+		sites.Check("anchorPassPhraseScanDoneJmpBck", Offsets::ptr_anchorPassPhraseScanDoneJmpBck, { "8b 56 08 3b 56 10" });
+		sites.Check("anchorPassNoteScanJmpBck", Offsets::ptr_anchorPassNoteScanJmpBck, { "8b 70 30 3b bd 04" });
+		sites.Check("anchorPassNoteScanDoneJmpBck", Offsets::ptr_anchorPassNoteScanDoneJmpBck, { "0f 85 b8 01 00 00" });
+		sites.Check("anchorPassLookaheadJmpBck", Offsets::ptr_anchorPassLookaheadJmpBck, { "8b 30 8b 40 04 8b" });
+		sites.Check("anchorPassLookaheadDoneJmpBck", Offsets::ptr_anchorPassLookaheadDoneJmpBck, { "0f 84 17 0d 00 00" });
+		sites.Check("anchorPassRemoveAnchor", Offsets::ptr_anchorPassRemoveAnchor, { "c6 85 1d ff ff ff 01" });
+		sites.Check("anchorPassAnchorLoopNext", Offsets::ptr_anchorPassAnchorLoopNext, { "8b 4e 04 2b 0e 8b 9d b8" });
 
-		for (const HookSite& site : sites) {
-			MemUtil::PlaceHook(site.address, site.hook, site.length);
-			FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(site.address.Get()), site.length);
-		}
-
-		LOG_INFO("(ANCHOR PASS) Installed song load speedup for huge charts" << std::endl);
+		if (sites.Install("Song load speedup for huge charts"))
+			LOG_INFO("(ANCHOR PASS) Installed song load speedup for huge charts" << std::endl);
 	}
 }

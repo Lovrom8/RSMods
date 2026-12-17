@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "LyricsRenderSpeedup.hpp"
 #include "../MemUtil.hpp"
+#include "VerifiedSites.hpp"
 
 /// <summary>
 /// Every frame, the lyrics renderer's update (0x0082E2B0 on the September 2022 build) finds the first glyph in each display
@@ -199,8 +200,13 @@ namespace LyricsRenderSpeedup {
 	}
 
 	void Install() {
-		MemUtil::PlaceHook(Offsets::ptr_lyricsGlyphWalk, glyphWalkHook, 6);
-		FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(Offsets::ptr_lyricsGlyphWalk.Get()), 6);
-		LOG_INFO("(LYRICS) Installed per-frame lyrics speedup" << std::endl);
+		VerifiedSites::Group sites("LYRICS");
+
+		sites.Hook("lyricsGlyphWalk", Offsets::ptr_lyricsGlyphWalk, { "dd 05 70 45 22 01", "dd 05 @E25E08" }, glyphWalkHook);
+		sites.Check("lyricsGlyphWalkJmpBck", Offsets::ptr_lyricsGlyphWalkJmpBck, { "89 7d f0 8b be b8" });
+		sites.Check("lyricsGlyphWalkDone", Offsets::ptr_lyricsGlyphWalkDone, { "f6 05 c4 cf 38 01 01", "f6 05 @F8DFC4 01" });
+
+		if (sites.Install("Per-frame lyrics speedup"))
+			LOG_INFO("(LYRICS) Installed per-frame lyrics speedup" << std::endl);
 	}
 }

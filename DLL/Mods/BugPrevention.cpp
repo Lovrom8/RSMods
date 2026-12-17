@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include "../LnpSiteCheck.hpp"
 #include "../SitePatchGroup.hpp"
+#include "VerifiedSites.hpp"
 #include "../VersioningStruct.h"
 #include "../AudioOutputPolicy.hpp"
 #include "../GameFolderPath.hpp"
@@ -468,15 +469,20 @@ namespace BugPrevention {
 			extendedTable.push_back(key.c_str());
 
 		const uintptr_t newTable = reinterpret_cast<uintptr_t>(extendedTable.data());
-		size_t moved = 0;
-		for (BYTE* reference : references)
-			moved += MemUtil::PatchAdr(reference, &newTable, sizeof(newTable)) ? 1 : 0;
-
-		if (moved != references.size()) {
-			LOG_ERROR("(BUG PREVENTION) Only moved " << moved << " of " << references.size() << " index key table references" << std::endl);
-			return false;
+		// Every reference holds the old table address now; each is checked again as it is written.
+		const auto* oldBytes = reinterpret_cast<const unsigned char*>(&oldTable);
+		const auto* newBytes = reinterpret_cast<const unsigned char*>(&newTable);
+		VerifiedSites::Group sites("BUG PREVENTION");
+		for (BYTE* reference : references) {
+			sites.PatchRaw("index key table reference", reinterpret_cast<uintptr_t>(reference),
+				std::vector<unsigned char>(oldBytes, oldBytes + sizeof(oldTable)),
+				std::vector<unsigned char>(newBytes, newBytes + sizeof(newTable)));
 		}
 
+		if (!sites.Install("Index key table fix"))
+			return false;
+
+		const size_t moved = references.size();
 		LOG_INFO("(BUG PREVENTION) Fixed index key table overflow (" << moved << " references moved)" << std::endl);
 		return true;
 	}
@@ -554,13 +560,14 @@ namespace BugPrevention {
 	/// instead of crashing in strchr. Songs past 101 phrase iterations still get wrong lookups, but won't crash here.
 	/// </summary>
 	void GuardJsonPathLookups() {
-		constexpr int hookLength = 6; // push ebp / mov ebp, esp / sub esp, 0x14
-		const bool findHooked = MemUtil::PlaceHook(Offsets::ptr_jsonFindByPath, jsonFindByPathHook, hookLength);
-		const bool resolveHooked = MemUtil::PlaceHook(Offsets::ptr_jsonResolveByPath, jsonResolveByPathHook, hookLength);
-		FlushInstructionCache(GetCurrentProcess(), (void*)Offsets::ptr_jsonFindByPath.Get(), hookLength);
-		FlushInstructionCache(GetCurrentProcess(), (void*)Offsets::ptr_jsonResolveByPath.Get(), hookLength);
+		VerifiedSites::Group sites("BUG PREVENTION");
 
-		if (findHooked && resolveHooked)
+		sites.Hook("jsonFindByPath", Offsets::ptr_jsonFindByPath, { "55 8b ec 83 ec 14" }, jsonFindByPathHook);
+		sites.Hook("jsonResolveByPath", Offsets::ptr_jsonResolveByPath, { "55 8b ec 83 ec 14" }, jsonResolveByPathHook);
+		sites.Check("jsonFindByPathJmpBck", Offsets::ptr_jsonFindByPathJmpBck, { "a1 40 b2 25 01", "a1 @E5C240" });
+		sites.Check("jsonResolveByPathJmpBck", Offsets::ptr_jsonResolveByPathJmpBck, { "a1 40 b2 25 01", "a1 @E5C240" });
+
+		if (sites.Install("JSON key guard"))
 			LOG_WARNING("(BUG PREVENTION) Index key table not moved, using JSON key guard instead" << std::endl);
 		else
 			LOG_ERROR("(BUG PREVENTION) Failed index key table fix and JSON key guard" << std::endl);
@@ -585,15 +592,29 @@ namespace BugPrevention {
 	/// zeroed or holds the full count, and every read is only used as a 32 bit number.
 	/// </summary>
 	void FixLyricsGlyphCountOverflow() {
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountConstructor, "\x89\x90\x9C\x00\x00\x00\x90", 7);		// mov [eax+9C], edx
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountReset, "\x89\x87\x9C\x00\x00\x00\x90", 7);			// mov [edi+9C], eax
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountAdd, "\x01\x90\x9C\x00\x00\x00\x90", 7);			// add [eax+9C], edx
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountPositions, "\x8B\x8B\x9C\x00\x00\x00\x90", 7);		// mov ecx, [ebx+9C]
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountTexCoords0, "\x8B\x83\x9C\x00\x00\x00\x90", 7);	// mov eax, [ebx+9C]
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountTexCoords1, "\x8B\x83\x9C\x00\x00\x00\x90", 7);	// mov eax, [ebx+9C]
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountIndices, "\x8B\x83\x9C\x00\x00\x00\x90", 7);		// mov eax, [ebx+9C]
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountIndexLoopStart, "\x3B\x8B\x9C\x00\x00\x00\x90", 7);	// cmp ecx, [ebx+9C]
-		MemUtil::PatchAdr(Offsets::ptr_lyricsGlyphCountIndexLoop, "\x8B\xBB\x9C\x00\x00\x00\x90", 7);		// mov edi, [ebx+9C]
+		VerifiedSites::Group sites("BUG PREVENTION");
+
+		// mov [eax+9C], edx
+		sites.Patch("lyricsGlyphCountConstructor", Offsets::ptr_lyricsGlyphCountConstructor, { "66 89 90 9c 00 00 00" }, { 0x89, 0x90, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// mov [edi+9C], eax
+		sites.Patch("lyricsGlyphCountReset", Offsets::ptr_lyricsGlyphCountReset, { "66 89 87 9c 00 00 00" }, { 0x89, 0x87, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// add [eax+9C], edx
+		sites.Patch("lyricsGlyphCountAdd", Offsets::ptr_lyricsGlyphCountAdd, { "66 01 90 9c 00 00 00" }, { 0x01, 0x90, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// mov ecx, [ebx+9C]
+		sites.Patch("lyricsGlyphCountPositions", Offsets::ptr_lyricsGlyphCountPositions, { "0f b7 8b 9c 00 00 00" }, { 0x8B, 0x8B, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// mov eax, [ebx+9C]
+		sites.Patch("lyricsGlyphCountTexCoords0", Offsets::ptr_lyricsGlyphCountTexCoords0, { "0f b7 83 9c 00 00 00" }, { 0x8B, 0x83, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// mov eax, [ebx+9C]
+		sites.Patch("lyricsGlyphCountTexCoords1", Offsets::ptr_lyricsGlyphCountTexCoords1, { "0f b7 83 9c 00 00 00" }, { 0x8B, 0x83, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// mov eax, [ebx+9C]
+		sites.Patch("lyricsGlyphCountIndices", Offsets::ptr_lyricsGlyphCountIndices, { "0f b7 83 9c 00 00 00" }, { 0x8B, 0x83, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// cmp ecx, [ebx+9C]
+		sites.Patch("lyricsGlyphCountIndexLoopStart", Offsets::ptr_lyricsGlyphCountIndexLoopStart, { "66 3b 8b 9c 00 00 00" }, { 0x3B, 0x8B, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+		// mov edi, [ebx+9C]
+		sites.Patch("lyricsGlyphCountIndexLoop", Offsets::ptr_lyricsGlyphCountIndexLoop, { "0f b7 bb 9c 00 00 00" }, { 0x8B, 0xBB, 0x9C, 0x00, 0x00, 0x00, 0x90 });
+
+		if (!sites.Install("Lyrics glyph count fix"))
+			return;
 
 		LOG_INFO("(BUG PREVENTION) Fixed lyrics glyph count overflow" << std::endl);
 	}
@@ -772,13 +793,21 @@ namespace BugPrevention {
 	/// lookups read from there, so every phrase iteration still gets its real difficulty.
 	/// </summary>
 	void FixPhraseDifficultyCacheOverflow() {
-		MemUtil::PlaceHook(Offsets::ptr_ddFillPhraseDifficulties, ddFillPhraseDifficultiesHook, 7);
-		MemUtil::PlaceHook(Offsets::ptr_ddGetPhraseDifficulty, ddGetPhraseDifficultyHook, 7);
-		MemUtil::PlaceHook(Offsets::ptr_ddResolvePhraseDifficulty, ddResolvePhraseDifficultyHook, 7);
-		MemUtil::PlaceHook(Offsets::ptr_ddConstructed, ddConstructedHook, 6);
-		MemUtil::PlaceHook(Offsets::ptr_saFillPhraseDifficulties, saFillPhraseDifficultiesHook, 7);
-		MemUtil::PlaceHook(Offsets::ptr_saGetPhraseDifficulty, saGetPhraseDifficultyHook, 7);
-		MemUtil::PlaceHook(Offsets::ptr_saConstructed, saConstructedHook, 6);
+		VerifiedSites::Group sites("BUG PREVENTION");
+
+		sites.Hook("ddFillPhraseDifficulties", Offsets::ptr_ddFillPhraseDifficulties, { "55 8b ec 51 8b 45 08" }, ddFillPhraseDifficultiesHook);
+		sites.Hook("ddGetPhraseDifficulty", Offsets::ptr_ddGetPhraseDifficulty, { "55 8b ec 80 79 14 00" }, ddGetPhraseDifficultyHook);
+		sites.Hook("ddResolvePhraseDifficulty", Offsets::ptr_ddResolvePhraseDifficulty, { "55 8b ec 80 79 14 00" }, ddResolvePhraseDifficultyHook);
+		sites.Hook("ddConstructed", Offsets::ptr_ddConstructed, { "5f 8b c6 5b 59 5d" }, ddConstructedHook);
+		sites.Hook("saFillPhraseDifficulties", Offsets::ptr_saFillPhraseDifficulties, { "55 8b ec 51 8b 45 08" }, saFillPhraseDifficultiesHook);
+		sites.Hook("saGetPhraseDifficulty", Offsets::ptr_saGetPhraseDifficulty, { "55 8b ec 80 79 14 00" }, saGetPhraseDifficultyHook);
+		sites.Hook("saConstructed", Offsets::ptr_saConstructed, { "8b 7c 24 10 eb 02" }, saConstructedHook);
+		sites.Check("ddConstructedJmpBck", Offsets::ptr_ddConstructedJmpBck, { "c2 04 00 cc cc cc" });
+		sites.Check("saConstructedJmpBck", Offsets::ptr_saConstructedJmpBck, { "51 8b c4 89 30 85" });
+		sites.Check("phraseDifficultyCompute", Offsets::ptr_phraseDifficultyCompute, { "56 57 8b f9 8b 48" });
+
+		if (!sites.Install("Phrase difficulty cache fix"))
+			return;
 
 		LOG_INFO("(BUG PREVENTION) Fixed phrase difficulty cache overflow" << std::endl);
 	}

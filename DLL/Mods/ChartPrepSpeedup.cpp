@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "ChartPrepSpeedup.hpp"
 #include "../MemUtil.hpp"
+#include "VerifiedSites.hpp"
 #include <array>
 #include <functional>
 #include <limits>
@@ -2171,45 +2172,73 @@ namespace ChartPrepSpeedup {
 		}
 	}
 
-	struct HookSite {
-		VersioningStruct<uintptr_t>& address;
-		int length; // Bytes of game code the hook replaces
-		void* hook;
-	};
+	// FLD float ptr [10000.0f] -> FLD float ptr [noNextAnchor], so a chart past 10,000 seconds still finds its anchors.
+	std::vector<unsigned char> LimitOperand() {
+		const float* limit = &noNextAnchor;
+		std::vector<unsigned char> bytes{ 0xD9, 0x05 };
+		const auto* operand = reinterpret_cast<const unsigned char*>(&limit);
+		bytes.insert(bytes.end(), operand, operand + sizeof(limit));
+		return bytes;
+	}
 
 	void Install() {
-		HookSite sites[] = {
-			{ Offsets::ptr_chartPrepAnchors,			5, anchorsHook },
-			{ Offsets::ptr_chartPrepAnchorsDone,		6, anchorsDoneHook },
-			{ Offsets::ptr_chartPrepNoteAnchors,		6, noteAnchorsHook },
-			{ Offsets::ptr_chartPrepNoteAnchorsDone,	6, noteAnchorsDoneHook },
-			{ Offsets::ptr_chartPrepEmptyLoop,			6, emptyLoopHook },
-			{ Offsets::ptr_chartPrepNoteShapes,			6, noteShapesHook },
-			{ Offsets::ptr_chartPrepNoteShapesDone,		6, noteShapesDoneHook },
-			{ Offsets::ptr_chartPrepNoteLinks,			6, noteLinksHook },
-			{ Offsets::ptr_chartPrepNoteLinksDone,		6, noteLinksDoneHook },
-			{ Offsets::ptr_chartPrepSpans,				6, spansHook },
-			{ Offsets::ptr_chartPrepSpansDone,			6, spansDoneHook },
-			{ Offsets::ptr_chartPrepSections,			6, sectionsHook },
-			{ Offsets::ptr_chartPrepSectionsDone,		6, sectionsDoneHook },
-			{ Offsets::ptr_handShapeScan,				6, handShapeScanHook },
-			{ Offsets::ptr_prerollNoteSearch,			5, prerollNoteSearchHook },
-			{ Offsets::ptr_splitSpanLoop,				7, splitSpanLoopHook },
-			{ Offsets::ptr_anchorPhraseStarts,			8, anchorPhraseStartsHook },
-			{ Offsets::ptr_anchorZoneWalkA,				8, zoneWalkAHook },
-			{ Offsets::ptr_anchorZoneWalkB,				8, zoneWalkBHook },
-		};
+		VerifiedSites::Group sites("CHART PREP");
 
-		for (const HookSite& site : sites) {
-			MemUtil::PlaceHook(site.address, site.hook, site.length);
-			FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(site.address.Get()), site.length);
-		}
+		sites.Hook("chartPrepAnchors", Offsets::ptr_chartPrepAnchors, { "8b 4e 44 d9 ee" }, anchorsHook);
+		sites.Hook("chartPrepAnchorsDone", Offsets::ptr_chartPrepAnchorsDone, { "8b 5d d4 8b 43 40" }, anchorsDoneHook);
+		sites.Hook("chartPrepNoteAnchors", Offsets::ptr_chartPrepNoteAnchors, { "8b 7b 40 3b 7b 44" }, noteAnchorsHook);
+		sites.Hook("chartPrepNoteAnchorsDone", Offsets::ptr_chartPrepNoteAnchorsDone, { "8b 4b 68 2b 4b 64" }, noteAnchorsDoneHook);
+		sites.Hook("chartPrepEmptyLoop", Offsets::ptr_chartPrepEmptyLoop, { "8b 4b 44 2b 4b 40" }, emptyLoopHook);
+		sites.Hook("chartPrepNoteShapes", Offsets::ptr_chartPrepNoteShapes, { "8b 7d d4 8b 47 40" }, noteShapesHook);
+		sites.Hook("chartPrepNoteShapesDone", Offsets::ptr_chartPrepNoteShapesDone, { "8b 5f 40 89 5d ec" }, noteShapesDoneHook);
+		sites.Hook("chartPrepNoteLinks", Offsets::ptr_chartPrepNoteLinks, { "8b 47 64 89 45 dc" }, noteLinksHook);
+		sites.Hook("chartPrepNoteLinksDone", Offsets::ptr_chartPrepNoteLinksDone, { "8b 5f 38 2b 5f 34" }, noteLinksDoneHook);
+		sites.Hook("chartPrepSpans", Offsets::ptr_chartPrepSpans, { "8b 47 40 89 45 ec" }, spansHook);
+		sites.Hook("chartPrepSpansDone", Offsets::ptr_chartPrepSpansDone, { "8b 8f f8 00 00 00" }, spansDoneHook);
+		sites.Hook("chartPrepSections", Offsets::ptr_chartPrepSections, { "8b 4d d4 89 45 dc" }, sectionsHook);
+		sites.Hook("chartPrepSectionsDone", Offsets::ptr_chartPrepSectionsDone, { "8b 51 44 2b 51 40" }, sectionsDoneHook);
+		sites.Hook("handShapeScan", Offsets::ptr_handShapeScan, { "8b 8d 48 f6 ff ff" }, handShapeScanHook);
+		sites.Hook("prerollNoteSearch", Offsets::ptr_prerollNoteSearch, { "8b 72 30 dd d8" }, prerollNoteSearchHook);
+		sites.Hook("splitSpanLoop", Offsets::ptr_splitSpanLoop, { "d9 44 31 04 d9 5d e0" }, splitSpanLoopHook);
+		sites.Hook("anchorPhraseStarts", Offsets::ptr_anchorPhraseStarts, { "c7 44 24 38 00 00 00 00" }, anchorPhraseStartsHook);
+		sites.Hook("anchorZoneWalkA", Offsets::ptr_anchorZoneWalkA, { "3b f7 0f 84 90 00 00 00" }, zoneWalkAHook);
+		sites.Hook("anchorZoneWalkB", Offsets::ptr_anchorZoneWalkB, { "3b f7 0f 84 8b 00 00 00" }, zoneWalkBHook);
 
-		// FLD float ptr [0x0113D5C0] -> FLD float ptr [noNextAnchor]
-		const float* limit = &noNextAnchor;
-		for (VersioningStruct<uintptr_t>* load : { &Offsets::ptr_anchorEndSearchLimit, &Offsets::ptr_lastPhraseEndLimit })
-			MemUtil::PatchAdr(reinterpret_cast<LPVOID>(load->Get() + 2), &limit, sizeof(limit));
+		sites.Patch("anchorEndSearchLimit", Offsets::ptr_anchorEndSearchLimit, { "d9 05 c0 d5 13 01", "d9 05 @D3D560" }, LimitOperand());
+		sites.Patch("lastPhraseEndLimit", Offsets::ptr_lastPhraseEndLimit, { "d9 05 c0 d5 13 01", "d9 05 @D3D560" }, LimitOperand());
 
-		LOG_INFO("(CHART PREP) Installed song load speedup for huge charts" << std::endl);
+		sites.Check("anchorPhraseStartsDone", Offsets::ptr_anchorPhraseStartsDone, { "8b 7b 40 8b 4b 44" });
+		sites.Check("anchorPhraseStartsJmpBck", Offsets::ptr_anchorPhraseStartsJmpBck, { "8b 54 24 20 3b d0" });
+		sites.Check("anchorZoneWalkADone", Offsets::ptr_anchorZoneWalkADone, { "3a 5c 24 12 75 55" });
+		sites.Check("anchorZoneWalkAEmpty", Offsets::ptr_anchorZoneWalkAEmpty, { "d9 44 24 18 eb 02" });
+		sites.Check("anchorZoneWalkAJmpBck", Offsets::ptr_anchorZoneWalkAJmpBck, { "d9 44 24 28 d9 06" });
+		sites.Check("anchorZoneWalkBDone", Offsets::ptr_anchorZoneWalkBDone, { "3a 5c 24 12 75 11" });
+		sites.Check("anchorZoneWalkBEmpty", Offsets::ptr_anchorZoneWalkBEmpty, { "80 7c 24 13 00 75" });
+		sites.Check("anchorZoneWalkBJmpBck", Offsets::ptr_anchorZoneWalkBJmpBck, { "d9 44 24 3c d9 06" });
+		sites.Check("chartPrepAnchorsDoneJmpBck", Offsets::ptr_chartPrepAnchorsDoneJmpBck, { "89 45 f0 3b 43 44" });
+		sites.Check("chartPrepAnchorsJmpBck", Offsets::ptr_chartPrepAnchorsJmpBck, { "2b 4e 40 b8 1f 85" });
+		sites.Check("chartPrepEmptyLoopDone", Offsets::ptr_chartPrepEmptyLoopDone, { "8b 43 40 89 45 e8" });
+		sites.Check("chartPrepEmptyLoopJmpBck", Offsets::ptr_chartPrepEmptyLoopJmpBck, { "b8 1f 85 eb 51 f7" });
+		sites.Check("chartPrepNoteAnchorsDoneJmpBck", Offsets::ptr_chartPrepNoteAnchorsDoneJmpBck, { "b8 ab aa aa 2a f7" });
+		sites.Check("chartPrepNoteAnchorsJmpBck", Offsets::ptr_chartPrepNoteAnchorsJmpBck, { "74 56 8b 77 30 3b" });
+		sites.Check("chartPrepNoteLinksDoneJmpBck", Offsets::ptr_chartPrepNoteLinksDoneJmpBck, { "33 c0 c1 fb 04 89" });
+		sites.Check("chartPrepNoteLinksJmpBck", Offsets::ptr_chartPrepNoteLinksJmpBck, { "3b 47 68 0f 84 f5" });
+		sites.Check("chartPrepNoteShapesDoneJmpBck", Offsets::ptr_chartPrepNoteShapesDoneJmpBck, { "3b 5f 44 74 50 dd" });
+		sites.Check("chartPrepNoteShapesJmpBck", Offsets::ptr_chartPrepNoteShapesJmpBck, { "89 45 e0 3b 47 44" });
+		sites.Check("chartPrepSectionsDoneJmpBck", Offsets::ptr_chartPrepSectionsDoneJmpBck, { "b8 1f 85 eb 51 f7" });
+		sites.Check("chartPrepSectionsJmpBck", Offsets::ptr_chartPrepSectionsJmpBck, { "89 45 e8 8d 49 00" });
+		sites.Check("chartPrepSpansDoneJmpBck", Offsets::ptr_chartPrepSpansDoneJmpBck, { "2b 8f f4 00 00 00" });
+		sites.Check("chartPrepSpansJmpBck", Offsets::ptr_chartPrepSpansJmpBck, { "3b 47 44 0f 84 ea" });
+		sites.Check("handShapeNext", Offsets::ptr_handShapeNext, { "8b 8d 34 f6 ff ff" });
+		sites.Check("handShapeRepeatLoop", Offsets::ptr_handShapeRepeatLoop, { "d9 47 0c d8 d9 df" });
+		sites.Check("handShapeScanJmpBck", Offsets::ptr_handShapeScanJmpBck, { "89 8d 5c f6 ff ff" });
+		sites.Check("prerollAnchorFound", Offsets::ptr_prerollAnchorFound, { "8a 4e 10 3a 4b 10" });
+		sites.Check("prerollNextAnchor", Offsets::ptr_prerollNextAnchor, { "83 c3 1c 3b 5d bc" });
+		sites.Check("prerollNoteSearchJmpBck", Offsets::ptr_prerollNoteSearchJmpBck, { "8b 7a 34 3b f7 0f" });
+		sites.Check("splitSpanLoopDone", Offsets::ptr_splitSpanLoopDone, { "8b f3 2b 75 d0 b8" });
+		sites.Check("splitSpanLoopJmpBck", Offsets::ptr_splitSpanLoopJmpBck, { "d9 45 e0 d8 d1 df" });
+
+		if (sites.Install("Song load speedup for huge charts"))
+			LOG_INFO("(CHART PREP) Installed song load speedup for huge charts" << std::endl);
 	}
 }
