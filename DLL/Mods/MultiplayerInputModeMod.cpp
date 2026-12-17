@@ -50,6 +50,9 @@ namespace {
 		PickerModePlayer,     // player number for the mode write on accept
 		ShowDialog,           // EDI = &name, [esp] = out, [esp+4] = params, caller cleans 8
 		PickerName,           // the picker dialog's name literal
+		PlayerTwoReset,       // no args, AL = whether it acted; caches player 2's mode, then sets it to 0
+		SongDisconnectedCall, // CALL rel32 to the "any player disconnected" test, in the song screen's data build
+		ConnectServiceRef,    // CMP [service singleton],0 inside that test; the multiplayer test is its slot 0x78
 		SiteCount
 	};
 
@@ -85,6 +88,9 @@ namespace {
 		{ "picker mode player", 0x00620410, "00 C6 86 20 03 00 00", &LnpSites::kMpInputPickerModePlayer },
 		{ "show dialog", 0x005CD890, "55 8B EC A1 2C F6 35 01 53 8B 5D 08", &LnpSites::kMpInputShowDialog },
 		{ "picker name", 0x011B0D54, "41 76 61 69 6C 61 62 6C 65 49 6E 70 75 74 73 00", &LnpSites::kMpInputPickerName },
+		{ "player 2 reset", 0x0066FA80, "55 8B EC 83 EC 0C 8B 15 CC 04 36 01 53 56 57 B8 01 00 00 00", &LnpSites::kMpInputPlayerTwoReset },
+		{ "song screen disconnected test", 0x00642079, "E8 42 20 22 00 88 44 24 47", &LnpSites::kMpInputSongDisconnectedCall },
+		{ "connect service", 0x0086411A, "83 3D 90 4E 37 01 00", &LnpSites::kMpInputConnectServiceRef },
 	} };
 
 	// Compared against a menu component's type chain to recognise a slider. Data, so no byte check;
@@ -310,6 +316,25 @@ namespace {
 		return result != 0;
 	}
 
+	// The game's own multiplayer-entry step for player 2: stores player 2's mode (put back by the game
+	// when the screen is left) and sets player 2 to 0. Does nothing when player 2 is already on 0.
+	// Its gate is our force gate, so it is run with that gate restored.
+	void RunPlayerTwoReset() {
+		using ResetFn = bool(__cdecl*)();
+		reinterpret_cast<ResetFn>(g_at[PlayerTwoReset])();
+	}
+
+	// The game's own multiplayer test, as the "any player disconnected" test uses it.
+	bool IsMultiplayerSession() {
+		void* const* singleton = *reinterpret_cast<void* const* const*>(g_at[ConnectServiceRef] + 2);
+		void* service = singleton ? *singleton : nullptr;
+		if (!service)
+			return false;
+		using TestFn = bool(__thiscall*)(void* self, int which);
+		const auto test = reinterpret_cast<TestFn>((*reinterpret_cast<void***>(service))[0x78 / 4]);
+		return test(service, 1);
+	}
+
 	// The engine's 0x18-byte string: 16-byte inline buffer (or heap pointer), finish, end of storage.
 	// Inline exactly when end of storage == object + 0x10. Only used for names that fit inline, so
 	// these never allocate and need no destructor.
@@ -401,6 +426,8 @@ namespace {
 	unsigned char g_lastMode[2] = { MPI::Unset, MPI::Unset };
 	bool g_suppressWrite = false;
 	bool g_rowsPresent = false;
+	// True until the screen is first claimed, and again after each exit through its back action.
+	bool g_freshVisit = true;
 	// False after OnDisabled: every hook falls straight through to stock.
 	bool g_active = false;
 	volatile bool g_iconsStale = false;
@@ -554,6 +581,25 @@ namespace {
 			g_rowsPresent = true;
 			LOG_INFO("(MP INPUT) Multiplayer input rows found; per-player input mode enabled" << std::endl);
 		}
+
+		// A new visit starts player 2 on 0, exactly as stock: player 2's profile otherwise keeps its own
+		// single-player mode, which the game restores into it on every exit and may be disconnected.
+		// Whether stock already ran the reset this visit depends on the gate's state at the time, so
+		// run it here; it is a no-op when player 2 is already on 0. Rebuilds within a visit (returning
+		// from a song) keep the player's choice.
+		if (g_freshVisit) {
+			g_freshVisit = false;
+			SetForceSuppressed(false);
+			if (!g_forceSuppressed) {
+				RunPlayerTwoReset();
+				unsigned char mode = GetPlayerMode(MPI::PlayerTwo);
+				if (mode > MPI::DirectConnect)
+					mode = MPI::RealToneCable;
+				SetSliderValue(g_slider[MPI::PlayerTwo], mode);
+				g_lastMode[MPI::PlayerTwo] = mode;
+				MarkInputChanged();
+			}
+		}
 		SetForceSuppressed(true);
 		SetSwapUnrestricted(true);
 		if (!g_pickerCloseHooked) {
@@ -639,8 +685,35 @@ namespace {
 		RestorePicker();
 		ForgetScreen();
 		// The force and swap gates stay: they belong to the asset being installed, not to this screen
-		// being open, and the force runs before our build hook could suppress it again.
-		return g_origBack(screen);
+		// being open. The next visit runs the player 2 reset itself (see ClaimRows).
+		const uintptr_t result = g_origBack(screen);
+		g_freshVisit = true;
+		return result;
+	}
+
+	// The song screen shows a "disconnected mode" note when any player is disconnected. Its
+	// multiplayer layout has no room for it and draws it over the arrangement headers, and stock
+	// never lets a multiplayer player be disconnected; with per-player modes one can be, so the note
+	// is left out in multiplayer. Single player is untouched.
+	using DisconnectedTestFn = bool(__cdecl*)();
+	DisconnectedTestFn g_origDisconnectedTest = nullptr;
+	PatchSite g_songDisconnectedCall;
+
+	bool __cdecl SongScreenDisconnectedTest() {
+		if (g_active && IsMultiplayerSession())
+			return false;
+		return g_origDisconnectedTest();
+	}
+
+	bool HookSongDisconnectedTest() {
+		const uintptr_t site = g_at[SongDisconnectedCall];
+		const int32_t originalRel = *reinterpret_cast<const int32_t*>(site + 1);
+		g_origDisconnectedTest = reinterpret_cast<DisconnectedTestFn>(site + 5 + originalRel);
+		const int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&SongScreenDisconnectedTest) - (site + 5));
+		std::vector<unsigned char> call(5);
+		call[0] = 0xE8;
+		std::memcpy(&call[1], &rel, sizeof(rel));
+		return g_songDisconnectedCall.Apply(site, call);
 	}
 
 	// Runs every frame the icon panel ticks: keep it free on the ordinary path. The panel pointer is
@@ -730,6 +803,8 @@ namespace {
 void MultiplayerInputModeMod::OnEnabled(ModContext&) {
 	if (g_hooked) {
 		g_active = true;
+		if (!HookSongDisconnectedTest())
+			LOG_WARNING("(MP INPUT) Song screen disconnected note not suppressed in multiplayer" << std::endl);
 		return;
 	}
 	if (!g_resolved) {
@@ -746,6 +821,8 @@ void MultiplayerInputModeMod::OnEnabled(ModContext&) {
 	Hook(ScreenBack, reinterpret_cast<void*>(&ScreenBackHook), g_origBack);
 	Hook(IconsTick, reinterpret_cast<void*>(&IconsTickHook), g_origIconsTick);
 	Hook(SwapCables, reinterpret_cast<void*>(&SwapCablesHook), g_origSwap);
+	if (!HookSongDisconnectedTest())
+		LOG_WARNING("(MP INPUT) Song screen disconnected note not suppressed in multiplayer" << std::endl);
 	g_hooked = true;
 	g_active = true;
 	LOG_INFO("(MP INPUT) Installed on " << (g_lnp ? "Learn & Play" : "Sept 2022") << std::endl);
@@ -760,6 +837,8 @@ void MultiplayerInputModeMod::OnDisabled(ModContext&) {
 	SetSwapUnrestricted(false);
 	SetForceSuppressed(false);
 	UnhookPickerClose();
+	if (!g_songDisconnectedCall.Restore(g_at[SongDisconnectedCall]))
+		LOG_ERROR("(MP INPUT) Could not restore the song screen disconnected test" << std::endl);
 }
 
 static Framework::ModRegistrar<MultiplayerInputModeMod> _multiplayerInputModeReg;

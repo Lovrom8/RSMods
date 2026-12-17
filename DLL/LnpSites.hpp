@@ -228,4 +228,7 @@ namespace LnpSites {
 	inline constexpr Span kMpInputPickerModePlayer = { 0x2211C0, "00 C6 86 20 03 00 00" };
 	inline constexpr Span kMpInputShowDialog = { 0x1CEA30, "55 8B EC A1 @F6062C 53 8B 5D 08" };
 	inline constexpr Span kMpInputPickerName = { 0xDB25C4, "41 76 61 69 6C 61 62 6C 65 49 6E 70 75 74 73 00" };
+	inline constexpr Span kMpInputPlayerTwoReset = { 0x2708D0, "51 53 57 6A 01 32 DB E8" };
+	inline constexpr Span kMpInputSongDisconnectedCall = { 0x242DB9, "E8 F2 12 22 00 88 44 24 47" };
+	inline constexpr Span kMpInputConnectServiceRef = { 0x4640BF, "83 3D @F75E90 00" };
 }
