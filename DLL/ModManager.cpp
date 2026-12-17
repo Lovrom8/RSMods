@@ -104,6 +104,7 @@ namespace ModManager {
 	/// so the audio patches have to be in before then to stop the crash on machines with many audio endpoints.
 	/// </summary>
 	void ApplyAlwaysOnBugPrevention() {
+		BugPrevention::PreventToneBankRace();
 		BugPrevention::PreventPnPCrash();
 		BugPrevention::PreventPortAudioInDeviceCrash();
 		BugPrevention::PreventExtraAudioDevicesCrash();

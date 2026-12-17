@@ -9,6 +9,7 @@
 #include "../../../Mods/InputGainMod.hpp"
 #include "../../../Mods/GuitarSpeak.hpp"
 #include "../../../Mods/MidiMod.hpp"
+#include "../../../Mods/ToneBankQueue.hpp"
 
 namespace {
 	std::atomic<bool> g_countingAllocations{ false };
@@ -1212,9 +1213,53 @@ static void TestSongSession(VersionType version) {
 	assert(VirtualFree(page, 0, MEM_RELEASE));
 }
 
+// Stand in for the game's vector append, checking both its register and stack arguments.
+static __declspec(naked) void RecordBankRequest() {
+	__asm {
+		mov edx, [esp + 4]
+		mov [eax], edx
+		ret 4
+	}
+}
+
+static __declspec(naked) void __cdecl SubmitBankRequest(unsigned*, unsigned*) {
+	__asm {
+		push ebp
+		mov ebp, esp
+		sub esp, 28h
+		push ebx
+		push [ebp + 8]
+		push 1234h
+		mov eax, [ebp + 0Ch]
+		push 5678h
+		call ToneBankQueue::AppendIfPending
+		pop ecx
+		cmp ecx, 1234h
+		je balanced
+		int 3
+	balanced:
+		mov esp, ebp
+		pop ebp
+		ret
+	}
+}
+
+static void TestToneBankQueue() {
+	ToneBankQueue::appendRequest = reinterpret_cast<uintptr_t>(&RecordBankRequest);
+	for (unsigned state = 0; state <= 3; ++state) {
+		unsigned bank[] = { 7, state };
+		unsigned request = 0;
+		SubmitBankRequest(bank, &request);
+		assert(bank[0] == 7);
+		assert(bank[1] == (state == 2 ? 2u : 1u));
+		assert(request == (state == 2 ? 0u : 0x5678u));
+	}
+}
+
 int main(int argc, char** argv) {
 	if (argc == 1) {
 		Offsets::Initialize();
+		TestToneBankQueue();
 		TestMultiplayerTransitions();
 		TestSongSession(VersionType::RemasteredSeptember2022);
 		TestSongSession(VersionType::LPDecember2024);

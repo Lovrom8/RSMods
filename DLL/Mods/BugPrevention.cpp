@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "BugPrevention.hpp"
+#include "ToneBankQueue.hpp"
 #include "../MemUtil.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "../SitePatchGroup.hpp"
@@ -52,6 +53,45 @@ namespace {
 }
 
 namespace BugPrevention {
+	// A fast bank callback can finish before LoadSoundBank marks the request pending.
+	// Writing pending over loaded then leaves the first gear (and main menu) waiting
+	// forever. Publish the state and enqueue together under the game's existing lock.
+	void PreventToneBankRace() {
+		const bool lp = GameVersion::IsLearnAndPlay();
+		if (!lp && !GameVersion::IsSeptember2022())
+			return;
+
+		const uintptr_t load = lp ? LnpSites::At(0x3D6330) : 0x007D58B0;
+		const uintptr_t add = load + 0x1A0;
+		const uintptr_t appendCall = add + 0xB2;
+
+		// Verify the bank entry register, the sole call to AddAsyncRequest, its
+		// frame layout and the locked vector push before using the saved ESI.
+		if (!MemUtil::MatchesBytes(load + 0x17, MakeBytes(0x8B, 0xF0, 0x8B, 0x46, 0x04))
+			|| !MemUtil::MatchesBytes(load + 0x72, MakeBytes(0xE8, 0x29, 0x01, 0x00, 0x00))
+			|| !MemUtil::MatchesBytes(add, MakeBytes(0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x28))
+			|| !MemUtil::MatchesBytes(add + 0x16, MakeBytes(0x53, 0x8D, 0x4D, 0xD8, 0x89, 0x55, 0xEC, 0x56))
+			|| !MemUtil::MatchesBytes(add + 0xA5, MakeBytes(0xFF, 0x46, 0x1C, 0x8D, 0x4D, 0xD8,
+				0x89, 0x46, 0x18, 0x51, 0x8D, 0x47, 0x5C))) {
+			LOG_WARNING("(BUG PREVENTION) Tone bank queue layout mismatch" << std::endl);
+			return;
+		}
+
+		ToneBankQueue::appendRequest = lp ? LnpSites::At(0x3D7DE0) : 0x007D7320;
+		auto call = MakeBytes(0xE8, 0, 0, 0, 0);
+		const auto displacement = reinterpret_cast<uintptr_t>(&ToneBankQueue::AppendIfPending) - (appendCall + call.size());
+		memcpy(call.data() + 1, &displacement, sizeof(displacement));
+		const auto enqueue = MakeSite("tone bank queue append", appendCall, VersionedPattern<5>{
+			ExactPattern(MakeBytes(0xE8, 0x19, 0x18, 0x00, 0x00)),
+			ExactPattern(MakeBytes(0xE8, 0x59, 0x18, 0x00, 0x00))
+		}, call);
+
+		const auto store = ExactPattern(MakeBytes(0xC7, 0x46, 0x04, 0x01, 0x00, 0x00, 0x00));
+		const auto pending = MakeSite("tone bank pending state", load + 0x51, VersionedPattern<7>{ store, store },
+			MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90));
+		InstallSites("Tone bank queue", CaptureSites(ReadSite, enqueue, pending));
+	}
+
 	void DeferDlcOwnershipQueries() {
 		// Leave each LocalDLC entry unqueried so IsOwned checks it on demand.
 		constexpr Framework::GameVersion::Site site{ "Init installed query", 0x008DBB74, LnpSites::kDlcInstalledCheck.rva };
