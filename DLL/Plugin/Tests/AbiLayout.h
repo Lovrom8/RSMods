@@ -134,9 +134,12 @@ RS_LAYOUT(offsetof(RSInputProcessor, prepare) == 4);
 RS_LAYOUT(offsetof(RSInputProcessor, process) == 8);
 RS_LAYOUT(offsetof(RSInputProcessor, latencyFrames) == 12);
 
-RS_LAYOUT(sizeof(RSAudioV1) == 16);
+RS_LAYOUT(sizeof(RSAudioV1) == 28);
 RS_LAYOUT(offsetof(RSAudioV1, addProcessor) == 8);
 RS_LAYOUT(offsetof(RSAudioV1, tapLive) == 12);
+RS_LAYOUT(offsetof(RSAudioV1, prepareTap) == 16);
+RS_LAYOUT(offsetof(RSAudioV1, processTap) == 20);
+RS_LAYOUT(offsetof(RSAudioV1, releaseTap) == 24);
 
 RS_LAYOUT(sizeof(RSMenuDesc) == 40);
 RS_LAYOUT(offsetof(RSMenuDesc, id) == 4);

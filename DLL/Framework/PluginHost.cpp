@@ -77,6 +77,31 @@ namespace Framework::PluginHost {
 			return failed;
 		}
 
+		// --- rsmods.audio tap holders ---
+
+		static_assert(RS_MAX_AUDIO_INPUTS == kMaxAudioInputs);
+
+		// The plugin mod feeding each input and the channel count it prepared. Written on MainThread and by the tap's
+		// own release; read on that input's audio thread.
+		struct TapHolder {
+			std::atomic<const IMod*> mod{ nullptr };
+			std::atomic<std::uint32_t> channelCount{ 0 };
+		};
+
+		std::array<TapHolder, kMaxAudioInputs> g_tapHolders;
+
+		// Closes `input` only if `mod` holds it, so a mod can't close another's input.
+		void ReleaseTapIfHeld(const IMod* mod, std::uint32_t input) {
+			const IMod* expected = mod;
+			if (g_tapHolders[input].mod.compare_exchange_strong(expected, nullptr))
+				AudioInput().ReleaseTap(input);
+		}
+
+		void ReleaseTapsHeldBy(const IMod* mod) {
+			for (std::uint32_t input = 0; input < kMaxAudioInputs; ++input)
+				ReleaseTapIfHeld(mod, input);
+		}
+
 		struct InitializingScope {
 			explicit InitializingScope(const IMod* mod) {
 				g_initializing = mod;
@@ -110,6 +135,10 @@ namespace Framework::PluginHost {
 				return std::vector<std::string_view>(claims_.begin(), claims_.end());
 			}
 
+			bool Claims(std::string_view resource) const {
+				return std::ranges::find(claims_, resource) != claims_.end();
+			}
+
 			bool IsEnabled(const ModContext& ctx) const override {
 				if (!desc_.isEnabled)
 					return true;
@@ -129,7 +158,13 @@ namespace Framework::PluginHost {
 			void OnShutdown(ModContext& ctx) override { Call(desc_.onShutdown, ctx, "onShutdown"); }
 			void OnSettingsChanged(ModContext& ctx) override { Call(desc_.onSettingsChanged, ctx, "onSettingsChanged"); }
 			void OnEnabled(ModContext& ctx) override { Call(desc_.onEnabled, ctx, "onEnabled"); }
-			void OnDisabled(ModContext& ctx) override { Call(desc_.onDisabled, ctx, "onDisabled"); }
+
+			// A tap stops with its mod, as its HUD lines do, before the plugin's own hook runs.
+			void OnDisabled(ModContext& ctx) override {
+				ReleaseTapsHeldBy(this);
+				Call(desc_.onDisabled, ctx, "onDisabled");
+			}
+
 			void OnTick(ModContext& ctx) override { Call(desc_.onTick, ctx, "onTick"); }
 			void OnMenuTick(ModContext& ctx) override { Call(desc_.onMenuTick, ctx, "onMenuTick"); }
 			void OnSongEnter(ModContext& ctx) override { Call(desc_.onSongEnter, ctx, "onSongEnter"); }
@@ -461,6 +496,76 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		constexpr std::string_view kInputTapClaim = "audio-input-tap";
+
+		// Why `mod` may not prepare `input`, or nullptr when it may.
+		const char* TapRefusal(const PluginMod& mod, std::uint32_t input) {
+			if (!mod.Claims(kInputTapClaim))
+				return "it doesn't claim audio-input-tap";
+			if (!Registry().IsOwnerAvailable(&mod))
+				return "it isn't Active";
+
+			const IMod* holder = g_tapHolders[input].mod.load();
+			if (holder && holder != &mod)
+				return "another mod holds the input";
+
+			return nullptr;
+		}
+
+		RSResult RSCALL PrepareTap(RSMod handle, uint32_t input, const RSCaptureFormat* fmt, uint32_t* latencyFrames) {
+			return Guarded("audio.prepareTap", RSErr, [&] {
+				const auto* mod = reinterpret_cast<const PluginMod*>(handle);
+				const bool complete = mod && fmt && fmt->structSize >= sizeof(RSCaptureFormat) && latencyFrames;
+				if (!complete || input >= kMaxAudioInputs) {
+					LOG_ERROR("[Plugins] audio.prepareTap needs a mod, an input below " << kMaxAudioInputs
+						<< ", a full format and somewhere for the latency" << std::endl);
+					return RSErr;
+				}
+
+				if (const char* refusal = TapRefusal(*mod, input)) {
+					LOG_ERROR("[Plugins] " << mod->Id() << " can't tap input " << input << ": " << refusal << std::endl);
+					return RSErr;
+				}
+
+				// The holder is cleared while the stream re-prepares, so the audio thread never sees the new
+				// channel count with the old stream.
+				g_tapHolders[input].mod.store(nullptr);
+				const CaptureFormat format{ fmt->sampleRate, fmt->channelCount, fmt->maxFrames };
+				const std::uint32_t latency = AudioInput().PrepareTap(input, format);
+				if (!AudioInput().TapLive(input)) {
+					AudioInput().ReleaseTap(input);
+					return RSErr;
+				}
+
+				g_tapHolders[input].channelCount.store(fmt->channelCount);
+				g_tapHolders[input].mod.store(mod);
+				*latencyFrames = latency;
+				return RSOk;
+			});
+		}
+
+		// No Guarded: it would log, and nothing here throws.
+		int32_t RSCALL ProcessTap(RSMod handle, uint32_t input, float* const* channels, uint32_t channelCount,
+			uint32_t frames) {
+			if (input >= kMaxAudioInputs)
+				return 0;
+
+			const TapHolder& holder = g_tapHolders[input];
+			const bool held = handle && holder.mod.load() == reinterpret_cast<const PluginMod*>(handle);
+			if (!held || channelCount != holder.channelCount.load())
+				return 0;
+
+			return AudioInput().ProcessTap(input, channels, frames) ? 1 : 0;
+		}
+
+		void RSCALL ReleaseTap(RSMod handle, uint32_t input) {
+			Guarded("audio.releaseTap", 0, [&] {
+				if (handle && input < kMaxAudioInputs)
+					ReleaseTapIfHeld(reinterpret_cast<const PluginMod*>(handle), input);
+				return 0;
+			});
+		}
+
 		// --- rsmods.imgui ---
 
 		constexpr std::uint32_t kKnownMenuFlags = RSMenuStandalone | RSMenuPlayerFacing;
@@ -532,7 +637,8 @@ namespace Framework::PluginHost {
 		const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString };
 		const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, &BindKey };
 		const RSHudV1 kHud{ { sizeof(RSHudV1), RS_HUD_VERSION }, &SetHud };
-		const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive };
+		const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive, &PrepareTap,
+			&ProcessTap, &ReleaseTap };
 		// imguiVersionNum is filled in by ProvideImGui.
 		RSImGuiV1 g_imguiTable{ { sizeof(RSImGuiV1), RS_IMGUI_VERSION }, 0, &ImGuiContext, &ImGuiAllocators,
 			&RegisterMenu, &RegisterOverlay, &RegisterFonts };

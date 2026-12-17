@@ -41,6 +41,23 @@ typedef struct {
 	RSResult (RSCALL *addProcessor)(RSCtx ctx, const RSInputProcessor* vt, void* self, int32_t order);
 	/* Any thread. Whether the tap feeds `input`; -1 = any input. */
 	int32_t (RSCALL *tapLive)(int32_t input);
+
+	/* The tap: a mod that reads the game's capture streams feeds each buffer through the chain. Only a mod that
+	 * claims "audio-input-tap" may be one, so no input has two. `mod` is the handle registerMod returned, since the
+	 * tap runs on threads that have no RSCtx. A tap serialises its own prepare and release of one input. */
+
+	/* MainThread, while `mod` is Active. Opens `input`'s stream, or re-prepares an open one for a new format, and
+	 * stores the chain's total latency in frames, constant until the stream is released. RSErr when `mod` doesn't
+	 * claim "audio-input-tap" or isn't Active, or the input or format is unusable; the input is then closed. */
+	RSResult (RSCALL *prepareTap)(RSMod mod, uint32_t input, const RSCaptureFormat* fmt, uint32_t* latencyFrames);
+	/* `input`'s audio thread: never allocates, locks, logs or fails. Planar float in [-1, 1], `channelCount` as
+	 * prepared, edited in place; `frames` may exceed maxFrames. Returns nonzero if any sample changed; zero, with
+	 * the buffer untouched, while `mod` doesn't hold the input or the channel count differs. */
+	int32_t (RSCALL *processTap)(RSMod mod, uint32_t input, float* const* channels, uint32_t channelCount,
+		uint32_t frames);
+	/* Any thread but `input`'s audio thread. Closes `input`'s stream, after any processTap in flight returns.
+	 * Nothing happens if `mod` doesn't hold it. The host also releases a mod's inputs when it stops being Active. */
+	void (RSCALL *releaseTap)(RSMod mod, uint32_t input);
 } RSAudioV1;
 
 #ifdef __cplusplus

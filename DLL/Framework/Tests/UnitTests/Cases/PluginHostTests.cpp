@@ -16,6 +16,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -40,6 +41,13 @@ namespace {
 		bool bindFromTick = true;
 		bool processorFromInitialize = false;
 		bool failNextTick = false;
+		bool untappedRefused = false;
+		bool tapRefusedInInitialize = false;
+		bool tapWanted = true;
+		bool failTapTick = false;
+		std::optional<std::uint32_t> tapLatency;
+		RSModsSdk::InputTap tap;
+		RSModsSdk::InputTap untapped;
 		const RSHost* host = nullptr;
 	} g_observed;
 
@@ -96,6 +104,31 @@ namespace {
 			ctx.SetHud("line", { .anchor = RSHudTopLeft, .text = "plugin hosted" });
 			ctx.SetHud("bad", { .anchor = static_cast<RSHudAnchor>(99), .text = "plugin hosted" });
 			g_observed.bindFromTick = ctx.BindKey("PluginHostedKey", &CountPress);
+
+			g_observed.untapped = ctx.Tap();
+			g_observed.untappedRefused = !ctx.Tap().Prepare(1, { 0, 48000, 1, 64 });
+		}
+	};
+
+	// Feeds input 0 as a capture hook would, preparing from its tick.
+	class TapMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "TapMod"; }
+		std::vector<std::string_view> ClaimsExclusive() const override { return { "audio-input-tap" }; }
+
+		void OnInitialize(Context& ctx) override {
+			g_observed.tap = ctx.Tap();
+			g_observed.tapRefusedInInitialize = !g_observed.tap.Prepare(0, { 0, 48000, 1, 64 });
+		}
+
+		void OnTick(Context&) override {
+			if (g_observed.failTapTick)
+				throw std::runtime_error("tap tick failed");
+			if (!g_observed.tapWanted)
+				return;
+
+			g_observed.tapWanted = false;
+			g_observed.tapLatency = g_observed.tap.Prepare(0, { 0, 48000, 1, 64 });
 		}
 	};
 
@@ -137,9 +170,10 @@ namespace {
 		static EditorMod editor;
 		static SetupProgramMod setupProgram;
 		static FailingEnabledMod failingEnabled;
+		static TapMod tap;
 
 		g_observed.host = host;
-		return RSModsSdk::Start(host, { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled }) ? 1 : 0;
+		return RSModsSdk::Start(host, { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap }) ? 1 : 0;
 	}
 
 	int32_t RSCALL RefusingPluginMain(const RSHost*) {
@@ -284,7 +318,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 3u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 4u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -307,19 +341,34 @@ TEST_F(PluginHostIsolated, Menu) {
 	EXPECT_FALSE(g_observed.bindFromTick) << "a key can't bind outside onInitialize";
 }
 
-// 5. Audio: once the tap prepares, the plugin's processor edits the input.
+// 5. Audio: TapMod feeds input 0 through the chain, where PluginHostedMod's processor edits it.
 TEST_F(PluginHostIsolated, Audio) {
-	const CaptureFormat format{ 48000, 1, 64 };
-	AudioInput().PrepareTap(0, format);
-	Pass(GamePhase::Menu);
-
+	const RSModsSdk::InputTap& tap = g_observed.tap;
 	std::array<float, 64> samples{};
 	samples.fill(1.0f);
 	float* channels[] = { samples.data() };
-	const bool changed = AudioInput().ProcessTap(0, channels, static_cast<std::uint32_t>(samples.size()));
+	const auto frames = static_cast<std::uint32_t>(samples.size());
+	EXPECT_TRUE(g_observed.tapRefusedInInitialize) << "a tap can't prepare from onInitialize";
+	EXPECT_TRUE(g_observed.untappedRefused && !AudioInput().TapLive(1)) << "a mod without the audio-input-tap claim can't tap";
+	EXPECT_TRUE(g_observed.tapLatency == 0u && AudioInput().TapLive(0)) << "the tap prepares from its tick";
 	EXPECT_EQ(g_observed.prepared, 1) << "the processor is prepared";
-	EXPECT_TRUE(changed && samples[0] == 0.5f) << "the processor runs on the input";
-	AudioInput().ReleaseTap(0);
+	EXPECT_TRUE(!g_observed.untapped.Process(0, channels, 1, frames) && samples[0] == 1.0f)
+		<< "another mod's handle doesn't feed the input";
+	EXPECT_TRUE(!tap.Process(0, channels, 2, frames) && samples[0] == 1.0f) << "another channel count leaves the buffer alone";
+	EXPECT_TRUE(tap.Process(0, channels, 1, frames) && samples[0] == 0.5f) << "the processor runs on the tapped input";
+
+	g_observed.untapped.Release(0);
+	EXPECT_TRUE(AudioInput().TapLive(0)) << "another mod can't release it";
+	tap.Release(0);
+	EXPECT_TRUE(!AudioInput().TapLive(0) && !tap.Process(0, channels, 1, frames)) << "released, the input is off";
+
+	g_observed.tapWanted = true;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(g_observed.tapLatency == 0u && AudioInput().TapLive(0)) << "it prepares again";
+	g_observed.failTapTick = true;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(StatusOf("TapMod") == ModStatusKind::Faulted && !AudioInput().TapLive(0))
+		<< "a tap that stops being Active is released";
 }
 
 // 6. Song

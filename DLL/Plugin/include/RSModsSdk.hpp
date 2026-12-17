@@ -118,6 +118,32 @@ namespace RSModsSdk {
 		virtual std::uint32_t LatencyFrames(std::uint32_t /*input*/) const noexcept { return 0; }
 	};
 
+	// A mod's side of feeding the guitar input through the chain, for a mod that claims "audio-input-tap". Unlike
+	// Context it carries no hook context, so copy it out of a hook and use it from the capture threads for as long as
+	// the game runs. The mod serialises its own Prepare and Release of one input.
+	class InputTap {
+	public:
+		InputTap() = default;
+		InputTap(const RSAudioV1* audio, RSMod mod)
+			: audio_(audio), mod_(mod) {}
+
+		// MainThread, while the mod is Active. The chain's latency in frames, or nullopt when the host refuses, in
+		// which case the input is closed.
+		[[nodiscard]] std::optional<std::uint32_t> Prepare(std::uint32_t input, const RSCaptureFormat& format) const;
+
+		// The input's audio thread. Planar float edited in place, with the channel count it was prepared with.
+		// Returns whether any sample changed; false, with the buffer untouched, while the mod doesn't hold the input.
+		bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
+			std::uint32_t frames) const noexcept;
+
+		// Any thread but the input's audio thread.
+		void Release(std::uint32_t input) const;
+
+	private:
+		const RSAudioV1* audio_ = nullptr;
+		RSMod mod_ = nullptr;
+	};
+
 	// What a hook gets. Valid only during the hook: the host's context dies when it returns.
 	class Context {
 	public:
@@ -168,6 +194,9 @@ namespace RSModsSdk {
 
 		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it.
 		bool AddProcessor(InputProcessor& processor, int order = 0) const;
+
+		// This mod's tap, to keep and use outside the hook.
+		[[nodiscard]] InputTap Tap() const { return InputTap(host_.audio, mod_); }
 
 		// MainThread. Nullopt while the game loads, or on a host without rsmods.game.
 		[[nodiscard]] std::optional<GameState> State() const;
@@ -450,6 +479,29 @@ namespace RSModsSdk {
 			return false;
 
 		return host_.audio->addProcessor(ctx_, &Detail::kProcessorTable, &processor, order) == RSOk;
+	}
+
+	inline std::optional<std::uint32_t> InputTap::Prepare(std::uint32_t input, const RSCaptureFormat& format) const {
+		if (!audio_)
+			return std::nullopt;
+
+		RSCaptureFormat sized = format;
+		sized.structSize = sizeof(sized);
+		std::uint32_t latency = 0;
+		if (audio_->prepareTap(mod_, input, &sized, &latency) != RSOk)
+			return std::nullopt;
+
+		return latency;
+	}
+
+	inline bool InputTap::Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
+		std::uint32_t frames) const noexcept {
+		return audio_ && audio_->processTap(mod_, input, channels, channelCount, frames) != 0;
+	}
+
+	inline void InputTap::Release(std::uint32_t input) const {
+		if (audio_)
+			audio_->releaseTap(mod_, input);
 	}
 
 	// Fetches the host's interfaces and registers `mods`, which must live as long as the game. A mod the host refuses

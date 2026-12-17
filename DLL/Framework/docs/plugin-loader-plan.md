@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6 and 8 to 10 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6, 8 to 10 and 12 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -233,8 +233,7 @@ Done with Cheesewizard, who maintains it.
 
 - **What he changes:** his external-mod source moves to the SDK. The sketch's "What maps" table says that part is
   mechanical. His cable-engine detours stay his own hooks.
-- **What we add:** his ASIO tap feeds the audio chain, and v1 has no tap side. The sketch's planned minor version
-  of `rsmods.audio` (`prepareTap`, `processTap`, `releaseTap`) adds it.
+- **What we add:** his ASIO tap feeds the audio chain through the tap side of `rsmods.audio` (step 12).
 - **What the current source needs** (`Cheesewizard/RocksmithAudioBridge`, branch `feature/avalonia-consolidated`,
   read 2026-12-16). Drop Pedal is built into the RSMods DLL there as an external mod, from a submodule of this
   repository with five patches applied.
@@ -339,6 +338,47 @@ Open:
 - The SDK fetches every table it knows in `RSModsPluginMain`, so an SDK plugin records all of them, used or not.
   That is harmless while they all ship in the same release. An interface added to the SDK later has to be fetched
   on first use, or the SDK needs a way for a plugin to say which it needs.
+
+### 12. A plugin feeding the input chain: the tap side of `rsmods.audio`
+
+Audio Bridge's capture tap is what puts the guitar through the chain at all: it hooks the game's capture stream,
+binds each stream to a player, and hands every buffer to `AudioInput().ProcessTap`. A plugin that can add a
+processor but can't be a tap would have processors and no audio. Since v1 isn't released, the tap goes into
+`RSAudioV1` itself rather than a later minor version: `prepareTap`, `processTap` and `releaseTap` after `tapLive`,
+in `DLL/Plugin/include/RSModsAudio.h`.
+
+How the host does it:
+- **An `RSMod`, not an `RSCtx`.** The tap runs on the game's capture thread and the thread that opens streams, where
+  no hook context exists. The handle `registerMod` returned lasts as long as the game.
+- **The claim decides who taps.** Two taps on one input would run the same processors from two threads. Only a mod
+  claiming `audio-input-tap`, the claim `audio-input.md` already asks a source tap to make, may prepare, and the
+  registry keeps a second claimant from being Active.
+- **The holder is an atomic per input.** `prepareTap` stores the mod and its channel count, `releaseTap` clears
+  them, and `processTap` compares both before calling `ProcessTap`. That is two loads and two compares on the audio
+  thread, and `ProcessTap`'s own in-flight count keeps a release safe.
+- **Only while Active.** `prepareTap` runs on MainThread and refuses a mod that isn't Active. A mod becomes Active
+  only after every mod's `onInitialize`, so the chain is complete before the first prepare fixes it, which the
+  in-tree tap only promises in a comment.
+- **Leaving Active releases.** When the holding mod stops being Active, by a fault or the player's switch, the host
+  releases its inputs before the plugin's `onDisabled`, as `rsmods.hud` clears its lines. A tap still calling
+  `processTap` gets zero and passes its buffer through.
+- **A refused prepare closes the input.** The chain keeps an open stream's latency, so a failed re-prepare releases
+  the stream rather than leaving it open and not live.
+- **Nothing new on the audio side.** A processor's faults are still collected by `TakeFaults` on MainThread;
+  `processTap` doesn't go through `Guarded`, which logs.
+- **The SDK** wraps it as `RSModsSdk::InputTap`, from `Context::Tap()`: a copy of the mod's handle and the audio
+  table that the mod keeps and uses from the capture threads, with `Prepare` returning the latency or nothing.
+- **Tests:** `PluginHostTests` covers the refusals (from `onInitialize`, without the claim, another mod's handle, a
+  different channel count), a buffer through the chain, release, and release on a fault. The frozen conformance
+  plugins are unaffected: they check only that the host's table is at least as large as theirs.
+
+What maps from Audio Bridge's `CaptureTap`: `PrepareRoute` becomes `InputTap::Prepare` from its tick, with the
+result as the success check instead of `TapLive`; the `GetBuffer` hook calls `InputTap::Process` with its one mono
+channel; `ReleaseRoute` and the release on rebinding call `InputTap::Release`. Its hooks on PortAudio's unmarshal
+and on `IAudioCaptureClient::GetBuffer` stay its own, like the cable-engine detours, and its tap mod declares
+`audio-input-tap`.
+
+**Done (2026-12-17), portable side; not yet built with MSVC.**
 
 ## Risks
 
