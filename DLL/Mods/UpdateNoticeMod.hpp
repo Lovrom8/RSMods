@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "../Framework/Framework.hpp"
+#include "GameNotification.hpp"
 
 // Tells the player when RSMods or RS_ASIO has a newer GitHub release.
 //   - Worker thread: waits for RS_ASIO to load, asks GitHub for the latest releases over WinHTTP and
@@ -45,6 +46,8 @@ private:
 
 	bool started_ = false;
 	bool shown_ = false;
+	// The panel on screen, so it can be taken down when the player leaves the main menu.
+	std::optional<GameNotification::Handle> notice_;
 	int attempts_ = 0;
 	std::optional<std::chrono::steady_clock::time_point> menuReadyAt_;
 };

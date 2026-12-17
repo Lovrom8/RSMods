@@ -50,8 +50,12 @@ namespace {
 	// Type 0x11, the upper-right news panel: a header and a body that do not block the menu.
 	constexpr int kMessageType = 0x11;
 	constexpr char kMessageTitle[] = "Update available";
-	// Long enough to read two lines with two components and find the releases page.
-	constexpr float kMessageSeconds = 20.0f;
+	// Long enough to read the header and one or two short lines; the panel is a passing hint, not a dialog.
+	constexpr float kMessageSeconds = 6.0f;
+
+	// The news panel is a global overlay, so it would follow the player into other screens; it belongs
+	// to the main menu only.
+	constexpr char kNoticeMenu[] = "MainMenu";
 
 	// The menu becomes ready while the title screen is still fading out; wait so the notice lands
 	// when the player is looking at the menu.
@@ -148,8 +152,21 @@ UpdateNoticeMod::~UpdateNoticeMod() {
 }
 
 void UpdateNoticeMod::OnMenuTick(ModContext&) {
-	if (shown_)
+	if (shown_) {
+		// Take the panel down as soon as the player leaves the main menu instead of letting it ride
+		// over the next screen until its timer runs out.
+		if (!notice_)
+			return;
+		if (GameState::currentMenu != kNoticeMenu) {
+			GameNotification::Dismiss(*notice_);
+			LOG_INFO("(UPDATE NOTICE) dismissed on leaving the main menu (now " << GameState::currentMenu << ")" << std::endl);
+			notice_.reset();
+		}
+		else if (const auto active = GameNotification::IsActive(*notice_); !active || !*active) {
+			notice_.reset();
+		}
 		return;
+	}
 	if (!started_) {
 		// A setup dialog counts as a menu, so wait for the main menu before touching the network.
 		if (EnumerationDrain::MainMenuReadySeconds() <= 0.0)
@@ -176,7 +193,7 @@ void UpdateNoticeMod::OnMenuTick(ModContext&) {
 		text = *message_;
 	}
 
-	// The 12 s lifetime would run out behind the loading transition, so wait for the menu.
+	// The short lifetime would run out behind the loading transition, so wait for the menu.
 	if (EnumerationDrain::MainMenuReadySeconds() <= 0.0)
 		return;
 	const auto now = std::chrono::steady_clock::now();
@@ -185,8 +202,13 @@ void UpdateNoticeMod::OnMenuTick(ModContext&) {
 	if (now - *menuReadyAt_ < kShowDelayAfterMenuReady)
 		return;
 
-	if (GameNotification::Show(kMessageTitle, text.c_str(), kMessageSeconds, kMessageType)) {
+	// Only on the main menu itself: not the profile picker, a setup dialog or a screen the player moved on to.
+	if (GameState::currentMenu != kNoticeMenu)
+		return;
+
+	if (auto handle = GameNotification::Show(kMessageTitle, text.c_str(), kMessageSeconds, kMessageType)) {
 		shown_ = true;
+		notice_ = std::move(*handle);
 		LOG_INFO("(UPDATE NOTICE) shown: " << kMessageTitle << ": " << text << std::endl);
 	}
 	else if (++attempts_ >= kMaxShowAttempts) {
