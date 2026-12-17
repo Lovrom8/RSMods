@@ -31,7 +31,6 @@ namespace {
 		GetMode,              // 2022: EAX = player. L&P: cdecl(player). Result in AL, 4 when unset.
 		ForceGate,            // conditional jump over the player 2 force; 0x74 -> 0xEB
 		ScreenBuild,          // thiscall(screen, token) -> pointer, RET 4
-		RefreshPlayer,        // thiscall(screen, player), RET 4
 		IconsTick,            // thiscall(panel) -> int; repaints input icons when its cache byte is stale
 		RowActivate,          // thiscall(screen)
 		ScreenBack,           // thiscall(screen)
@@ -67,7 +66,6 @@ namespace {
 		{ "get mode", 0x00863F40, "55 8B EC 83 EC 0C 8B 15 CC 04 36 01 53 56 57 B3 04", &LnpSites::kMpInputGetMode },
 		{ "player 2 force gate", 0x0066FAD9, "74 41 E8", &LnpSites::kMpInputForceGate },
 		{ "screen build", 0x0066B970, "55 8B EC 83 E4 F8 83 EC 2C", &LnpSites::kMpInputScreenBuild },
-		{ "player refresh", 0x0066BBC0, "55 8B EC 83 E4 C0 81 EC F4 00 00 00", &LnpSites::kMpInputRefreshPlayer },
 		{ "input icons tick", 0x00764CB0, "55 8B EC 83 E4 F8 56 57 8B F1 E8", &LnpSites::kMpInputIconsTick },
 		{ "row activate", 0x0066E940, "55 8B EC 83 E4 F8 83 EC 3C", &LnpSites::kMpInputRowActivate },
 		{ "screen back", 0x0066EB20, "55 8B EC 83 E4 F8 83 EC 24", &LnpSites::kMpInputScreenBack },
@@ -384,8 +382,6 @@ namespace {
 	constexpr unsigned int kSliderUserData = 0xBC;
 
 	// Screen layout.
-	constexpr unsigned int kScreenState = 0x10C;
-	constexpr unsigned int kScreenStateChanged = 0xF;
 	constexpr unsigned int kScreenFocusedRow = 0x1FC;  // engine string: id of the row just activated
 	constexpr unsigned int kScreenRowsBegin = 0x220;   // vector of engine strings: row ids
 	constexpr unsigned int kScreenRowsEnd = 0x224;
@@ -431,18 +427,11 @@ namespace {
 		g_suppressWrite = was;
 	}
 
-	// Rebuild one player's half of the screen from their profile, as the game does after a profile
-	// option changes, then flag the input icons for one repaint.
-	void RefreshPlayerHalf(unsigned int player) {
-		void* screen = g_stockUserData[player];
-		if (player > 1 || !screen)
-			return;
-		using Refresh = void(__thiscall*)(void* screen, unsigned int player);
-		const bool was = g_suppressWrite;
-		g_suppressWrite = true; // the refresh drives sliders, which re-enters our callback
-		reinterpret_cast<Refresh>(g_at[RefreshPlayer])(screen, player);
-		g_suppressWrite = was;
-		*reinterpret_cast<unsigned int*>(static_cast<char*>(screen) + kScreenState) = kScreenStateChanged;
+	// Only the input icons describe the input mode, and they belong to the icon panel. The screen's
+	// own per-player refresh must not be re-run here: it moves every stock slider in that half, whose
+	// callbacks rewrite the player's guitar options (including the shared route) and flag the guitar
+	// for a rebuild on the next confirm press - a rebuild stock never makes at this point.
+	void MarkInputChanged() {
 		g_iconsStale = true;
 	}
 
@@ -466,7 +455,7 @@ namespace {
 
 		const bool written = SetPlayerMode(player, static_cast<unsigned char>(value));
 		g_lastMode[player] = static_cast<unsigned char>(value);
-		RefreshPlayerHalf(player);
+		MarkInputChanged();
 		LOG_INFO("(MP INPUT) P" << (player + 1) << " input mode -> " << value << (written ? "" : " (rejected)") << std::endl);
 	}
 
@@ -479,7 +468,7 @@ namespace {
 				SetSliderValue(g_slider[player], mode);
 				g_lastMode[player] = mode;
 			}
-			RefreshPlayerHalf(player);
+			MarkInputChanged();
 		}
 	}
 

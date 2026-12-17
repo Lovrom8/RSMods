@@ -209,7 +209,6 @@ namespace LnpSites {
 	inline constexpr Span kMpInputGetMode = { 0x463FB0, "55 8B EC 83 EC 08 A1 @F614CC 53 56 57 50 8B 45 08" };
 	inline constexpr Span kMpInputForceGate = { 0x2708E1, "74 3E E8" };
 	inline constexpr Span kMpInputScreenBuild = { 0x26C630, "55 8B EC 83 E4 F8 83 EC 2C" };
-	inline constexpr Span kMpInputRefreshPlayer = { 0x26C880, "55 8B EC 83 E4 C0 81 EC F4 00 00 00" };
 	inline constexpr Span kMpInputIconsTick = { 0x365840, "55 8B EC 83 E4 F8 56 57 8B F1 E8" };
 	inline constexpr Span kMpInputRowActivate = { 0x26F780, "55 8B EC 83 E4 F8 83 EC 3C" };
 	inline constexpr Span kMpInputScreenBack = { 0x26F960, "55 8B EC 83 E4 F8 83 EC 24" };
