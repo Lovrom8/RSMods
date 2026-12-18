@@ -187,13 +187,39 @@ namespace {
 		container->Release();
 	}
 
+	// The last scene copy tells us which part of the backbuffer the game draws into.
+	// Keep observing it while disabled so a live toggle uses the current render size.
+	void TrackCompositeSource(const DeviceEvent::StretchRect& e, const D3DSURFACE_DESC& dest) {
+		using namespace UltrawideState;
+		if (!backBufferValid || dest.Width != backBufferWidth || dest.Height != backBufferHeight)
+			return;
+
+		AspectRatio::SceneSource source{};
+		if (const auto* rect = e.sourceRect) {
+			source = AspectRatio::CompositeSource({ rect->left, rect->top, rect->right, rect->bottom },
+				backBufferWidth, backBufferHeight);
+		}
+		if (source == sceneSource)
+			return;
+
+		IDirect3DSurface9* back = nullptr;
+		if (FAILED(e.device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) || !back)
+			return;
+		const bool fromBackBuffer = e.source == back;
+		back->Release();
+		if (!fromBackBuffer)
+			return;
+
+		sceneSource = source;
+		UltrawideShaders::TextureStages::Invalidate();
+	}
+
 	// Widens the game's 16:9 letterbox composite. The video player composites its frame through the
 	// same path at its own aspect; leave it.
 	void WidenLetterbox(DeviceEvent::StretchRect& e) {
 		RegisterCopyTarget(e.dest);
 
-		if (!UltrawideState::active.load(std::memory_order_relaxed) || UltrawideState::inVideoPlayer.load(std::memory_order_relaxed)
-			|| !e.destRect || !e.dest)
+		if (!e.destRect || !e.dest || UltrawideState::inVideoPlayer.load(std::memory_order_relaxed))
 			return;
 
 		D3DSURFACE_DESC destinationDescription{};
@@ -203,11 +229,16 @@ namespace {
 		const AspectRatio::Rect destination{ e.destRect->left, e.destRect->top, e.destRect->right, e.destRect->bottom };
 		AspectRatio::Rect widened{};
 
-		if (AspectRatio::WidenLetterbox(destination, destinationDescription.Width, destinationDescription.Height, widened)) {
-			static RECT widenedRect; // Render thread; only has to outlive this dispatch.
-			widenedRect = { widened.left, widened.top, widened.right, widened.bottom };
-			e.destRect = &widenedRect;
-		}
+		if (!AspectRatio::WidenLetterbox(destination, destinationDescription.Width, destinationDescription.Height, widened))
+			return;
+
+		TrackCompositeSource(e, destinationDescription);
+		if (!UltrawideState::active.load(std::memory_order_relaxed))
+			return;
+
+		static RECT widenedRect; // Render thread; only has to outlive this dispatch.
+		widenedRect = { widened.left, widened.top, widened.right, widened.bottom };
+		e.destRect = &widenedRect;
 	}
 
 	Framework::DrawResult ConfineDraw(Framework::DrawContext& ctx) {
@@ -216,7 +247,7 @@ namespace {
 		scope.RestoreAfter(ctx); // Registered before the full-stage restore, so it runs after it.
 
 		// Full-stage bitmaps: the dim plate and the title backdrop are widened over the whole
-		// backbuffer, the backdrops dropped under the sign-in dialogs. Confined draws only, so
+		// scene, the backdrops dropped under the sign-in dialogs. Confined draws only, so
 		// inert at 16:9.
 		if (ctx.path != Framework::DrawPath::Indexed)
 			return { Framework::DrawOutcome::Pass };
@@ -227,7 +258,7 @@ namespace {
 			return { Framework::DrawOutcome::Hide };
 		case UltrawideFullStage::Decision::Stretch:
 		case UltrawideFullStage::Decision::StretchWide:
-			UltrawideFullStage::StretchViewport(ctx.device, UltrawideState::backBufferWidth,
+			UltrawideFullStage::StretchViewport(ctx.device, scope.CanvasWidth(),
 				decision == UltrawideFullStage::Decision::Stretch);
 			ctx.AfterDraw([device = ctx.device] { UltrawideFullStage::Restore(device); });
 			return { Framework::DrawOutcome::Show };
@@ -264,6 +295,8 @@ void UltrawideMod::OnInitialize(ModContext& c) {
 	// keyed by raw pointer. Runs whether or not the mod is enabled.
 	c.Draw().RegisterDeviceReset([](IDirect3DDevice9*) {
 		UltrawideState::backBufferValid = false;
+		UltrawideState::sceneSource = {};
+		UltrawideState::renderTargetIsScene = false;
 		UltrawideState::renderTargetTextures.clear();
 		UltrawideShaders::Forget();
 		UltrawideShaders::TextureStages::Forget();

@@ -9,7 +9,7 @@
 //
 //   - the modal dim plate (carbon pattern, DXT5, one 10-primitive Scaleform batch) behind
 //     every dialog: tinted the centre only, the extensions stayed bright. Widened to the
-//     full backbuffer (viewport and scissor), fade kept.
+//     full scene (viewport and scissor), fade kept.
 //   - the Scaleform title bitmap (logo, DXT5, 10 primitives) and the white boot quad under
 //     it (X8R8G8B8, 2 primitives, the game's own shader): left the extensions black on the
 //     title screen. On the title screen the title bitmap is scaled uniformly (viewport,
@@ -129,25 +129,25 @@ namespace UltrawideFullStage {
 	inline float savedRow1[4]{};
 	inline bool rowScaled = false;
 
-	// Widens the confined viewport and scissor back to the whole backbuffer for this one draw,
-	// which scales x by backbuffer / band; with `uniform` the y row of the ortho in c1 is
+	// Widens the confined viewport and scissor back to the whole scene for this one draw,
+	// which scales x by scene width / band; with `uniform` the y row of the ortho in c1 is
 	// scaled by the same factor so the image grows about the centre and overflows top and
 	// bottom instead of being pulled wide. The DrawScope's restore puts the viewport back,
 	// Restore() the scissor and the row; Restore() must run first.
-	inline void StretchViewport(IDirect3DDevice9* device, unsigned int backBufferWidth, bool uniform) {
+	inline void StretchViewport(IDirect3DDevice9* device, unsigned int canvasWidth, bool uniform) {
 		D3DVIEWPORT9 viewport{};
 		if (FAILED(device->GetViewport(&viewport)) || viewport.Width == 0)
 			return;
-		const float k = static_cast<float>(backBufferWidth) / static_cast<float>(viewport.Width);
+		const float k = static_cast<float>(canvasWidth) / static_cast<float>(viewport.Width);
 		viewport.X = 0;
-		viewport.Width = backBufferWidth;
+		viewport.Width = canvasWidth;
 		device->SetViewport(&viewport);
 		DWORD scissorOn = 0;
 		if (SUCCEEDED(device->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissorOn)) && scissorOn
 			&& SUCCEEDED(device->GetScissorRect(&savedScissor))) {
 			RECT wide = savedScissor;
 			wide.left = 0;
-			wide.right = static_cast<LONG>(backBufferWidth);
+			wide.right = static_cast<LONG>(canvasWidth);
 			device->SetScissorRect(&wide);
 			scissorWidened = true;
 		}
