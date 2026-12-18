@@ -131,13 +131,13 @@ void Offsets::Initialize() {
 	ptr_previewName = { {0x00F5F514, 0x00F60514} };							// Memory | Look for "Play_", add all results, then go scrolling through songs till you find an entry changing. Then pointer map with ptr_previewNameOffsets.
 	ptr_timeStretchCalculations = { {0x00409406, baseHandle + 0x009366 } };				// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (we want first byte)
 	ptr_timeStretchCalculationsJmpBck = { {0x00409441, baseHandle + 0x000093A1 } };		// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (0x3B bytes after first byte in mask)
-	// Score Attack finish eligibility is mapped only for the September 2022 build.
-	ptr_scoreAttackEligibilityCall = { {0x00458360, 0} };
-	ptr_scoreAttackOnPlayFinished = { {0x00459C50, 0} };
-	// Learn a Song mastery serialization is mapped only for the September 2022 build.
-	ptr_learnASongMasteryCall = { {0x0044E6EA, 0} };
-	ptr_learnASongMasteryWriter = { {0x0044EB90, 0} };
-	ptr_learnASongMasteryResume = { {0x0044E6F0, 0} };
+	// Score Attack finish eligibility: 53 e8 ? ? ? ? 8b 53 10 after the 80 bb 8c 01 00 00 00 eligibility test
+	ptr_scoreAttackEligibilityCall = { {0x00458360, baseHandle + 0x00058200} };
+	ptr_scoreAttackOnPlayFinished = { {0x00459C50, baseHandle + 0x00059AF0} };
+	// Learn a Song mastery serialization: 56 e8 ? ? ? ? 8b c6 after 80 7e 11 00 75 1d 56 e8
+	ptr_learnASongMasteryCall = { {0x0044E6EA, baseHandle + 0x0004E4FA} };
+	ptr_learnASongMasteryWriter = { {0x0044EB90, baseHandle + 0x0004E9A0} };
+	ptr_learnASongMasteryResume = { {0x0044E6F0, baseHandle + 0x0004E500} };
 	ptr_selectedProfileName = { {0x00F5F62C, 0x00F6062C} };					// Memory | Copied from Tuning.
 	ptr_twoRTCBypass = { {0x007C0C5F, baseHandle + 0x003C1A2F} };			// Code | dc a3 90 01 00 00 dc ? ? ? ? ? df e0 f6 c4 41 (0x28 bytes after first byte in mask)
 	ptr_NonStopPlayPreSongTimer = { {0x1224410, baseHandle + 0x00E25CA8} };				// Static memory | 00 00 00 40 e1 fa 25 40

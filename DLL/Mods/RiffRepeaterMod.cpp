@@ -125,14 +125,14 @@ namespace {
 	// Installed during mod startup, before the game can enter a Score Attack run.
 	void InstallScoreAttackFinishHook() {
 		const std::uintptr_t address = Offsets::ptr_scoreAttackEligibilityCall.GetValue();
-		if (!GameVersion::IsSeptember2022() || !address) {
-			LOG_WARNING("(RIFF REPEATER) Score Attack speed protection is available only on the verified 2022 executable" << std::endl);
+		if (!address) {
+			LOG_WARNING("(RIFF REPEATER) Score Attack speed protection is not mapped on this executable" << std::endl);
 			return;
 		}
 
 		const VersionedPattern<9> expected{
 			ExactPattern(kScoreAttackFinishBytes),
-			UnavailablePattern<9>()
+			ExactPattern(kScoreAttackFinishBytes)
 		};
 		const auto site = MakeSite("Score Attack eligibility call", address, expected,
 			ScoreAttackFinishReplacement(address));
@@ -142,14 +142,14 @@ namespace {
 	// The original mov at +6 stays intact for both hook paths.
 	void InstallLearnASongMasteryHook() {
 		const std::uintptr_t address = Offsets::ptr_learnASongMasteryCall.GetValue();
-		if (!GameVersion::IsSeptember2022() || !address) {
-			LOG_WARNING("(RIFF REPEATER) Learn a Song mastery protection is available only on the verified 2022 executable" << std::endl);
+		if (!address) {
+			LOG_WARNING("(RIFF REPEATER) Learn a Song mastery protection is not mapped on this executable" << std::endl);
 			return;
 		}
 
 		const VersionedPattern<8> expected{
 			ExactPattern(kLearnASongMasteryBytes),
-			UnavailablePattern<8>()
+			ExactPattern(kLearnASongMasteryBytes)
 		};
 		const auto site = MakeSite("Learn a Song mastery writer", address, expected,
 			LearnASongMasteryReplacement(address));
