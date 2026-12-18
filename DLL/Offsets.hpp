@@ -307,6 +307,9 @@ namespace Offsets {
 	// Non-Exclusive Fullscreen: the renderer and the offset of its display flags (0x80 non-exclusive, 0x04 exclusive).
 	inline VersioningStruct<uintptr_t> ptr_renderer;
 	inline constexpr unsigned int rendererDisplayFlagsOffset = 0x910;
+	// The renderer's IDirect3DDevice9*, and the instruction that passes its address to CreateDevice.
+	inline VersioningStruct<uintptr_t> ptr_rendererDeviceSite;
+	inline constexpr unsigned int rendererDeviceOffset = 0x15C;
 
 	// MonoToStereoChannel: the audio input's stereo-to-mono conversions, and the loaded Rocksmith.ini settings.
 	inline VersioningStruct<uintptr_t> func_stereoToMono8;
