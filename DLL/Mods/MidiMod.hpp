@@ -8,6 +8,18 @@
 #include "../GameState.hpp"
 
 namespace MidiTuning {
+	// A pitch pedal cannot undo a manual drop on just one string.
+	inline bool UniformChange(const int* previous, const int* current, bool bass) {
+		if (!previous)
+			return false;
+		const int shift = current[0] - previous[0];
+		for (int i = 1; i < (bass ? 4 : 6); ++i) {
+			if (current[i] - previous[i] != shift)
+				return false;
+		}
+		return true;
+	}
+
 	// The multiplayer options screen appears before a split-screen game exists.
 	inline bool IsMultiplayerFlow(std::string_view menu, bool previous) {
 		if (menu == "MP_Main" || menu == "MP_Options" || menu == "Split_Game")

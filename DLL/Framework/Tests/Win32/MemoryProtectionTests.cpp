@@ -1002,6 +1002,17 @@ static void TestMultiplayerTransitions() {
 	assert(!ShouldPause("MainMenu", true, true));
 
 	using namespace MidiTuning;
+	const int standard[6]{};
+	const int dropD[6]{ -2 };
+	const int flat[6]{ -1, -1, -1, -1, -1, -1 };
+	const int bassFlat[6]{ -1, -1, -1, -1 };
+	assert(!UniformChange(nullptr, standard, false));
+	assert(!UniformChange(dropD, standard, false));
+	assert(!UniformChange(standard, dropD, true));
+	assert(UniformChange(standard, flat, false));
+	assert(UniformChange(bassFlat, standard, true));
+	assert(!UniformChange(bassFlat, standard, false));
+
 	assert(IsMultiplayerFlow("MP_Options", false));
 	assert(IsMultiplayerFlow("LearnASong_Songs", true));
 	assert(IsMultiplayerFlow("LearnASong_PreSongTunerMP", false));

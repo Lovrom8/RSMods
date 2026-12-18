@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "MidiMod.hpp"
 #include "Midi.hpp"
+#include "../SongTuning.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -220,20 +221,15 @@ namespace {
 		return ReadTuning(player, false, current) && Midi::PedalCoversTuning(current->offsets);
 	}
 
-	// Each is asked only once the game found a change since the player last tuned. When the pedal alone plays the new
-	// tuning, the guitar itself hasn't changed. The game still requires the tuner after a reboot, for a capo, and for a
-	// cent offset other than A220, which only moves the chart's numbers, not the pitches.
+	// Preserve the native result if the previous tuning is unknown or needs a manual change.
 	bool __cdecl PedalPlaysTuningChange(unsigned player) {
-		GameTuning current;
-		return PedalPlaysCurrentTuning(player, &current);
-	}
-
-	bool __cdecl PedalPlaysReferenceChange(unsigned player) {
 		GameTuning current, previous;
-		if (!PedalPlaysCurrentTuning(player, &current) || !ReadTuning(player, true, &previous))
+		if (!PedalPlaysCurrentTuning(player, &current))
 			return false;
 
-		return IsOctaveReference(current.cents) && IsOctaveReference(previous.cents);
+		const int* prior = ReadTuning(player, true, &previous) ? previous.offsets : nullptr;
+		return MidiTuning::UniformChange(prior, current.offsets, SongTuning::IsOnBassPath())
+			&& IsOctaveReference(current.cents) && IsOctaveReference(previous.cents);
 	}
 
 	__declspec(naked) void HasTuningChanged() {
@@ -260,7 +256,7 @@ namespace {
 			test al, al
 			jz done
 			push ecx
-			call PedalPlaysReferenceChange
+			call PedalPlaysTuningChange
 			add esp, 4
 			xor al, 1
 		done:
