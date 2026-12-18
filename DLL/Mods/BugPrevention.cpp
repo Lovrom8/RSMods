@@ -235,6 +235,9 @@ namespace BugPrevention {
 
 	namespace {
 		bool RsAsioOwnsAudioOutput() {
+			if (!RsAsioInstalled())
+				return false;
+
 			CSimpleIniA ini;
 			if (ini.LoadFile(PathNextToGame(L"RS_ASIO.ini").c_str()) < 0)
 				return false;

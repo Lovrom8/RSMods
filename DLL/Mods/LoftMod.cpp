@@ -43,7 +43,7 @@ void LoftMod::OnInitialize(ModContext& c) {
 
 void LoftMod::OnDisabled(ModContext&) {
 	if (loftOff) {
-		Loft::ToggleLoft();
+		Loft::SetLoftOff(false);
 		loftOff = false;
 	}
 
@@ -53,7 +53,7 @@ void LoftMod::OnDisabled(ModContext&) {
 void LoftMod::OnSongTick(ModContext& c) {
 	if (c.When(Setting::ToggleLoftWhen) == When::Song) {
 		if (!loftOff) {
-			Loft::ToggleLoft();
+			Loft::SetLoftOff(true);
 		}
 		loftOff = true;
 	}
@@ -64,7 +64,7 @@ void LoftMod::OnSongTick(ModContext& c) {
 void LoftMod::OnMenuTick(ModContext& c) {
 	if (c.When(Setting::ToggleLoftWhen) == When::Song) {
 		if (loftOff) {
-			Loft::ToggleLoft();
+			Loft::SetLoftOff(false);
 			loftOff = false;
 		}
 		
@@ -79,7 +79,7 @@ void LoftMod::ApplyAlwaysOn(ModContext& c) {
 	const When when = c.When(Setting::ToggleLoftWhen);
 	if (when == When::Manual) {
 		if (loftOff) {
-			Loft::ToggleLoft();
+			Loft::SetLoftOff(false);
 			loftOff = false;
 		}
 		GreenScreenWallMod::SetLessonWall(false);
@@ -89,13 +89,13 @@ void LoftMod::ApplyAlwaysOn(ModContext& c) {
 	// Lesson videos require the loft; GreenScreenWall preserves the no-loft appearance.
 	if (GameState::LessonMode && when != When::Manual) {
 		if (loftOff)
-			Loft::ToggleLoft();
+			Loft::SetLoftOff(false);
 		loftOff = false;
 		GreenScreenWallMod::SetLessonWall(true);
 	}
 
 	if (!loftOff && !GameState::LessonMode && when == When::Startup) {
-		Loft::ToggleLoft();
+		Loft::SetLoftOff(true);
 		loftOff = true;
 		GreenScreenWallMod::SetLessonWall(false);
 	}

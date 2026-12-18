@@ -24,6 +24,20 @@ namespace Loft {
 	}
 
 	/// <summary>
+	/// Hide or show the background / "map" without reading its current state.
+	/// </summary>
+	void SetLoftOff(bool off) {
+		uintptr_t farAddr = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_loft, Offsets::ptr_loft_farOffsets);
+
+		if (!farAddr) {
+			LOG_ERROR("Invalid Pointer: SetLoftOff()" << std::endl);
+			return;
+		}
+
+		*(float*)farAddr = off ? 1.f : 10000.f;
+	}
+
+	/// <summary>
 	/// Shake the camera around randomly.
 	/// </summary>
 	/// <param name="enable"> - Should we turn it on, or off?</param>

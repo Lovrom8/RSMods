@@ -58,6 +58,15 @@ if ($pdbs.Count -gt 0) {
     Write-Host "Removed $($pdbs.Count) debug symbol file(s) from the payload."
 }
 
+# The runtime pack also drops its debugger and crash-dump helpers (mscordaccore, mscordbi, createdump) beside
+# the exe. They are only used when attaching a debugger or writing dumps, not to run the configurator.
+$debugHelpers = @(Get-ChildItem -File $outputDir -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like 'mscordaccore*.dll' -or $_.Name -in @('mscordbi.dll', 'createdump.exe') })
+if ($debugHelpers.Count -gt 0) {
+    $debugHelpers | Remove-Item -Force
+    Write-Host "Removed $($debugHelpers.Count) runtime debugger helper file(s) from the payload."
+}
+
 # --- Validate the published file set -------------------------------------------------------------
 
 # Files that MUST exist for the configurator to run. Relative to $outputDir, using forward slashes.

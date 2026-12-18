@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <algorithm>
 #include <array>
 #include "GameFolderPath.hpp"
 #include "ModManager.hpp"
@@ -7,55 +8,105 @@
 namespace Setting = Settings::Setting;
 
 namespace {
-	typedef IDirect3D9* (WINAPI* tDirect3DCreate9)(UINT SDKVersion);
+	using DeviceVTable = std::array<void*, 119>;
+
+	bool IsExecutable(const void* address) {
+		constexpr DWORD executable = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+		MEMORY_BASIC_INFORMATION region{};
+		return address && VirtualQuery(address, &region, sizeof(region)) == sizeof(region)
+			&& region.State == MEM_COMMIT && (region.Protect & executable) && !(region.Protect & PAGE_GUARD);
+	}
 
 	/// <summary>
-	/// Read the IDirect3DDevice9 vTable out of a throwaway device.
-	/// Copies the function pointers to a std::array so dummy device can be released immediately without leaks.
+	/// Copies the vTable of the device the game created itself. Nothing is created, so d3d9's focus-window
+	/// handling for the game's window stays as it is without the mod.
+	/// </summary>
+	/// <returns>False when the build has no checked site, the site differs, or no valid device showed up in time.</returns>
+	bool ReadGameDeviceVTable(DeviceVTable& vTable) {
+		static constexpr unsigned char deviceSite[] = { 0x8D, 0xBB, 0x5C, 0x01, 0x00, 0x00, 0x57 };
+		const uintptr_t site = Offsets::ptr_rendererDeviceSite.GetValue();
+		if (!site) {
+			LOG_INFO("(D3D) This build has no checked renderer device site" << std::endl);
+			return false;
+		}
+		if (!MemUtil::MatchesBytes(site, deviceSite)) {
+			LOG_WARNING("(D3D) Renderer device site at 0x" << std::hex << site << std::dec << " does not match" << std::endl);
+			return false;
+		}
+
+		// The renderer may create its device after d3d9.dll is loaded, so wait for it.
+		const ULONGLONG start = GetTickCount64();
+		do {
+			uintptr_t renderer = 0, device = 0, table = 0;
+			if (MemUtil::TryRead(Offsets::ptr_renderer.GetValue(), renderer) && renderer
+				&& MemUtil::TryRead(renderer + Offsets::rendererDeviceOffset, device) && device
+				&& MemUtil::TryRead(device, table) && table
+				&& MemUtil::TryReadBytes(table, vTable.data(), sizeof(vTable))
+				&& std::all_of(vTable.begin(), vTable.end(), IsExecutable)) {
+				LOG_INFO("(D3D) Read the vTable from the game's device after " << GetTickCount64() - start << " ms" << std::endl);
+				return true;
+			}
+			Sleep(50);
+		} while (GetTickCount64() - start < 30000);
+
+		LOG_WARNING("(D3D) The game's device did not show up within 30 s" << std::endl);
+		vTable.fill(nullptr);
+		return false;
+	}
+
+	/// <summary>
+	/// Last resort: reads the vTable out of a throwaway device on a hidden window of our own, never the desktop.
+	/// On native d3d9 this can still change how the game's window reacts to losing focus.
 	/// </summary>
 	/// <param name="d3d9Module"> - Handle of the d3d9.dll the game loaded.</param>
-	/// <returns>std::array of device vTable function pointers, or empty array if failed.</returns>
-	std::array<void*, 119> GetD3D9DeviceVTable(HMODULE d3d9Module) {
-		std::array<void*, 119> vTable{};
+	/// <returns>False if no device could be created.</returns>
+	bool ReadDummyDeviceVTable(HMODULE d3d9Module, DeviceVTable& vTable) {
+		typedef IDirect3D9* (WINAPI* tDirect3DCreate9)(UINT SDKVersion);
 
 		// Resolve the entry point out of the module the game already loaded, rather than importing it.
-		// That keeps us from pulling d3d9.dll into the process earlier than the game would itself.
 		tDirect3DCreate9 direct3DCreate9 = (tDirect3DCreate9)GetProcAddress(d3d9Module, "Direct3DCreate9");
-
 		if (!direct3DCreate9) {
 			LOG_ERROR("d3d9.dll does not export Direct3DCreate9." << std::endl);
-			return vTable;
+			return false;
 		}
 
 		IDirect3D9* d3d9 = direct3DCreate9(D3D_SDK_VERSION);
-
 		if (!d3d9) {
 			LOG_ERROR("Direct3DCreate9 failed." << std::endl);
-			return vTable;
+			return false;
+		}
+
+		HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr);
+		if (!window) {
+			LOG_ERROR("Could not create a window for the D3D9 dummy device." << std::endl);
+			d3d9->Release();
+			return false;
 		}
 
 		D3DPRESENT_PARAMETERS presentParameters{};
 		presentParameters.Windowed = TRUE;
 		presentParameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-		presentParameters.hDeviceWindow = GetDesktopWindow();
+		presentParameters.hDeviceWindow = window;
 
 		IDirect3DDevice9* dummyDevice = NULL;
-		HRESULT result = d3d9->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, presentParameters.hDeviceWindow, D3DCREATE_HARDWARE_VERTEXPROCESSING, &presentParameters, &dummyDevice);
+		HRESULT result = d3d9->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &presentParameters, &dummyDevice);
 
 		if (FAILED(result)) {
-			result = d3d9->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, presentParameters.hDeviceWindow, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &presentParameters, &dummyDevice);
+			result = d3d9->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &presentParameters, &dummyDevice);
 		}
 
 		// DXVK's NULLREF support is unreliable, so it is only worth trying once HAL has already failed.
 		if (FAILED(result)) {
 			LOG_WARNING("Could not create a HAL device (0x" << std::hex << result << std::dec << "). Retrying with NULLREF." << std::endl);
-			result = d3d9->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_NULLREF, presentParameters.hDeviceWindow, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &presentParameters, &dummyDevice);
+			result = d3d9->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_NULLREF, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &presentParameters, &dummyDevice);
 		}
 
+		bool found = false;
 		if (SUCCEEDED(result) && dummyDevice) {
 			void** rawVTable = *(void***)dummyDevice;
 			if (rawVTable) {
 				memcpy(vTable.data(), rawVTable, sizeof(vTable));
+				found = true;
 			}
 			dummyDevice->Release();
 		}
@@ -64,7 +115,22 @@ namespace {
 		}
 
 		d3d9->Release();
+		DestroyWindow(window);
+		return found;
+	}
 
+	/// <summary>
+	/// Finds the IDirect3DDevice9 vTable, preferring the game's own device.
+	/// </summary>
+	/// <returns>std::array of device vTable function pointers, or empty array if failed.</returns>
+	DeviceVTable GetD3D9DeviceVTable(HMODULE d3d9Module) {
+		DeviceVTable vTable{};
+		if (ReadGameDeviceVTable(vTable))
+			return vTable;
+
+		LOG_WARNING("(D3D) Falling back to a dummy device for the vTable" << std::endl);
+		if (!ReadDummyDeviceVTable(d3d9Module, vTable))
+			vTable.fill(nullptr);
 		return vTable;
 	}
 

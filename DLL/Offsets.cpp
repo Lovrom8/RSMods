@@ -246,6 +246,8 @@ void Offsets::Initialize() {
 	func_profileSongs = { {0x0056D9D0, baseHandle + 0x0016F170} };			// Code | The e8 at the end of the pattern above (finds the profile's songs - profile id in EAX, out pointer on the stack)
 	// Static Memory | a1 ? ? ? ? 8d 4e 3c 51 (the a1, in the display settings getter)
 	ptr_renderer = { {0x01360AF0, baseHandle + 0x00F61AF0} };
+	// Code | 8d bb 5c 01 00 00 57 (lea edi, [ebx+0x15C]; push edi - the CreateDevice out parameter in NiDX9Renderer::Initialize). Learn & Play is not mapped.
+	ptr_rendererDeviceSite = { {0x00BCB8A4, 0} };
 	// Four stereo-to-mono conversions in a row, 0x30 apart: 8-bit, 16-bit, 32-bit (and 24-bit), float. cdecl (to, from, frames).
 	func_stereoToMono8 = { {0x00E712F0, baseHandle + 0x00A70320} };
 	func_stereoToMono16 = { {0x00E71320, baseHandle + 0x00A70350} };
