@@ -15,15 +15,18 @@ namespace {
 		return std::string(reader.GetValue(iniSection, iniName, "off")) == "on";
 	}
 
-	// Each 2022 span ends at the call to the mode and instrument key selector.
+	// The stack cookie global the prologues load at +7.
+	constexpr uintptr_t kCookie2022 = 0x0125B240;
+	constexpr uintptr_t kCookieLnpRva = 0x00E5C240;
+
+	// Each span ends at the call to the mode and instrument key selector. Learn & Play has the same
+	// bytes apart from the relocated stack cookie operand.
 	template <size_t N>
-	uintptr_t CheckedFunction(const char* name, uintptr_t va, const std::array<uint8_t, N>& bytes) {
-		using namespace Framework::InstructionPatch;
-		const VersionedPattern<N> patterns{ ExactPattern(bytes), UnavailablePattern<N>() };
-		const auto& pattern = GameVersion::IsSeptember2022() ? patterns.september2022 : patterns.learnAndPlay;
-		if (!pattern.available)
-			return 0;
-		return GameVersion::CheckedSite("INPUT GAIN", { name, va, 0 }, pattern.bytes.data(), pattern.mask.data(), N);
+	uintptr_t CheckedFunction(const char* name, uintptr_t va, uintptr_t lnpRva, std::array<uint8_t, N> bytes) {
+		const uintptr_t cookie = GameVersion::IsLearnAndPlay() ? GameVersion::ModuleBase() + kCookieLnpRva : kCookie2022;
+		for (size_t i = 0; i < 4; ++i)
+			bytes[7 + i] = static_cast<uint8_t>(cookie >> (8 * i));
+		return GameVersion::CheckedSite("INPUT GAIN", { name, va, lnpRva }, bytes.data(), nullptr, N);
 	}
 }
 
@@ -52,14 +55,14 @@ void InputGainMod::OnProfileLoaded() {
 	}
 
 	using Framework::InstructionPatch::MakeBytes;
-	const auto getGain = CheckedFunction("GetNormalizedMicGain", 0x00866E10, MakeBytes(
+	const auto getGain = CheckedFunction("GetNormalizedMicGain", 0x00866E10, 0x00466D30, MakeBytes(
 		0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x2C, 0xA1, 0x40, 0xB2, 0x25, 0x01, 0x33, 0xC5, 0x89, 0x45, 0xFC,
 		0xD9, 0xEE, 0x53, 0x56, 0xD9, 0x5D, 0xE0, 0x57, 0x8B, 0xF9, 0x8D, 0x75, 0xE4, 0x89, 0x7D, 0xD8,
 		0xE8, 0x1B, 0xFF, 0xFF, 0xFF));
-	const auto getOverride = CheckedFunction("IsMicGainOverridden", 0x00867030, MakeBytes(
+	const auto getOverride = CheckedFunction("IsMicGainOverridden", 0x00867030, 0x00466F50, MakeBytes(
 		0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x38, 0xA1, 0x40, 0xB2, 0x25, 0x01, 0x33, 0xC5, 0x89, 0x45, 0xFC,
 		0x56, 0x57, 0x8B, 0xF9, 0x8D, 0x75, 0xCC, 0xC6, 0x45, 0xCB, 0x00, 0xE8, 0x00, 0xFD, 0xFF, 0xFF));
-	const auto clearGain = CheckedFunction("ClearNormalizedMicGain", 0x008671D0, MakeBytes(
+	const auto clearGain = CheckedFunction("ClearNormalizedMicGain", 0x008671D0, 0x004670F0, MakeBytes(
 		0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x28, 0xA1, 0x40, 0xB2, 0x25, 0x01, 0x33, 0xC5, 0x89, 0x45, 0xFC,
 		0x56, 0x57, 0x33, 0xFF, 0x8D, 0x75, 0xE4, 0xE8, 0x64, 0xFB, 0xFF, 0xFF));
 	if (!getGain || !getOverride || !clearGain) {
