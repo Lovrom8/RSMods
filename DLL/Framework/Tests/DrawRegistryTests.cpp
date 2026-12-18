@@ -421,6 +421,28 @@ int main() {
 		Check("RemoveMod unpublishes device handlers at once", calls.empty());
 	}
 
+	// A shader binding handler can swap the shader the game asked for, and the game's own shader stays in the event.
+	{
+		using Framework::Observe;
+		using Framework::DeviceEvent::VertexShaderBinding;
+		DrawRegistry reg;
+		auto& channel = reg.Device().vertexShaderBinding;
+		auto* asked = reinterpret_cast<IDirect3DVertexShader9*>(static_cast<std::uintptr_t>(0x2000));
+		auto* swapped = reinterpret_cast<IDirect3DVertexShader9*>(static_cast<std::uintptr_t>(0x3000));
+
+		channel.Register(&modA, Observe::WhileEnabled, [&](VertexShaderBinding& e) { e.replacement = swapped; });
+		reg.RebuildActive([](const IMod*) { return true; });
+
+		VertexShaderBinding e{ nullptr, asked };
+		channel.Dispatch(e);
+		Check("shader binding handler swaps the shader", e.replacement == swapped && e.shader == asked);
+
+		VertexShaderBinding untouched{ nullptr, asked };
+		reg.RemoveMod(&modA);
+		channel.Dispatch(untouched);
+		Check("shader binding keeps the game's shader without a handler", untouched.replacement == nullptr);
+	}
+
 	// RemoveMod unpublishes interceptors and frame callbacks at once, like device handlers: a faulted mod
 	// must stop drawing before the end-of-tick rebuild.
 	{

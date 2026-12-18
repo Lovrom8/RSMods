@@ -180,6 +180,12 @@ namespace ModManager {
 		BugPrevention::PreventControllerAxisOverflow();
 		BugPrevention::PreventInvalidInputTreeRootCrash();
 		BugPrevention::FixCalibrationSampleCount();
+		BugPrevention::FixIndexKeyTableOverflow();
+		BugPrevention::FixLyricsGlyphCountOverflow();
+		BugPrevention::FixPhraseDifficultyCacheOverflow();
+		AnchorPassSpeedup::Install();
+		ChartPrepSpeedup::Install();
+		LyricsRenderSpeedup::Install();
 	}
 
 	/// <summary>

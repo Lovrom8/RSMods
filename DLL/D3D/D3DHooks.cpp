@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "D3DHooks.hpp"
 #include "../Framework/Framework.hpp"
+
 namespace DeviceEvent = Framework::DeviceEvent;
 using Framework::DrawContext;
 using Framework::DrawResult;
@@ -184,7 +185,10 @@ HRESULT APIENTRY D3DHooks::Hook_SetVertexShader(LPDIRECT3DDEVICE9 pDevice, IDire
 	if (veShader != NULL)
 		vShader = veShader;
 
-	const HRESULT result = oSetVertexShader(pDevice, veShader);
+	// A mod may bind another shader. Subscribers below still see the game's.
+	DeviceEvent::VertexShaderBinding binding{ pDevice, veShader };
+	Framework::Draw().Device().vertexShaderBinding.Dispatch(binding);
+	const HRESULT result = oSetVertexShader(pDevice, binding.replacement ? binding.replacement : veShader);
 	if (SUCCEEDED(result)) {
 		DeviceEvent::VertexShaderBound e{ pDevice, veShader };
 		Framework::Draw().Device().vertexShaderBound.Dispatch(e);

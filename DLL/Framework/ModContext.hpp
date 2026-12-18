@@ -128,6 +128,9 @@ namespace Framework {
 		void OnRenderTargetBound(std::function<void(DeviceEvent::RenderTargetBound&)> fn, Observe when = Observe::WhileEnabled) const {
 			draw.Device().renderTargetBound.Register(mod, when, std::move(fn));
 		}
+		void OnVertexShaderBinding(std::function<void(DeviceEvent::VertexShaderBinding&)> fn, Observe when = Observe::WhileEnabled) const {
+			draw.Device().vertexShaderBinding.Register(mod, when, std::move(fn));
+		}
 		void OnVertexShaderBound(std::function<void(DeviceEvent::VertexShaderBound&)> fn, Observe when = Observe::WhileEnabled) const {
 			draw.Device().vertexShaderBound.Register(mod, when, std::move(fn));
 		}
