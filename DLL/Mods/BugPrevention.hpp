@@ -3,6 +3,7 @@
 namespace BugPrevention {
 	void SkipDlcStorePrefetch();
 	void DeferDlcOwnershipQueries();
+	void PreventToneBankRace();
 	void PreventStuckTone();
 	void PreventPnPCrash();
 	void AllowComplexPasswords();

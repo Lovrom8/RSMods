@@ -576,6 +576,7 @@
     <ClInclude Include="Mods\AlternativeSampleRateMod.hpp" />
     <ClInclude Include="Mods\AudioDevices.hpp" />
     <ClInclude Include="Mods\BugPrevention.hpp" />
+    <ClInclude Include="Mods\ToneBankQueue.hpp" />
     <ClInclude Include="Mods\CalibrationMod.hpp" />
     <ClInclude Include="DottedSlider.hpp" />
     <ClInclude Include="AudioOutputPolicy.hpp" />

@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "BootIntro.hpp"
 #include "../LnpSiteCheck.hpp"
+#include "../Framework/InstructionPatch.hpp"
 
 #include <atomic>
 #include <span>
@@ -16,6 +17,34 @@ namespace {
 		0xC7, 0x43, 0x60, 0x05, 0x00, 0x00, 0x00
 	};
 	constexpr size_t introCleanupCallOperand = 15;
+
+	uintptr_t CheckedBootSite(const char* name, uintptr_t septemberAddress,
+		std::span<const unsigned char> expected, const LnpSites::Span& learnAndPlay) {
+		if (GameVersion::IsLearnAndPlay())
+			return LnpSites::Matches(learnAndPlay) ? LnpSites::At(learnAndPlay) : 0;
+		return GameVersion::CheckedSite("INTRO", { name, septemberAddress, 0 }, expected.data(), nullptr, expected.size());
+	}
+
+	// Skipping the intro starts the three-second timer while the UI still needs the preload caches.
+	// Let the timer expire and release boot audio, leaving the caches for OnInit_Menu to remove.
+	bool KeepIntroCaches() {
+		using Framework::InstructionPatch::MakeBytes;
+		const uintptr_t timer = CheckedBootSite("cache timer", 0x005A4464,
+			MakeBytes(0x80, 0x7E, 0x2F, 0x00, 0xD9, 0xEE, 0xDD, 0x5E, 0x38, 0x0F, 0x85, 0x56, 0x02, 0x00, 0x00),
+			LnpSites::kBootCacheTimer);
+		const uintptr_t release = CheckedBootSite("boot audio release", 0x005A46C9,
+			MakeBytes(0x85, 0xFF, 0x0F, 0x84, 0xBC, 0x04, 0x00, 0x00), LnpSites::kBootAudioRelease);
+		const uintptr_t menu = CheckedBootSite("menu cache cleanup", 0x005A5A32,
+			MakeBytes(0x38, 0x43, 0x2F, 0x0F, 0x85, 0x6B, 0x02, 0x00, 0x00, 0xA1, 0x64, 0xF5, 0x35, 0x01,
+				0xC6, 0x43, 0x2F, 0x01), LnpSites::kBootMenuCleanup);
+		if (!timer || !release || !menu)
+			return false;
+
+		// Change JNZ to NOP JMP, retaining the displacement to the audio service release.
+		constexpr uintptr_t branchOffset = 9;
+		constexpr auto skip = MakeBytes(0x90, 0xE9);
+		return MemUtil::PatchAdr(reinterpret_cast<LPVOID>(timer + branchOffset), skip.data(), skip.size());
+	}
 
 	// Defer root-stage integration until boot phase +0x48 reaches 3 to avoid a startup stall.
 	// IntegrateRootStage takes its manager in ESI and returns with plain ret.
@@ -165,14 +194,10 @@ void BootIntro::Remove() {
 	const uintptr_t unspawnRel = Offsets::startupUnspawnEntity
 		- (introStateFourCleanup + introCleanupCallOperand + sizeof(uint32_t));
 	memcpy(introStateFourCleanupExpected + introCleanupCallOperand, &unspawnRel, sizeof(uint32_t));
-	const uintptr_t bootPhaseRead = GameVersion::IsLearnAndPlay()
-		? (LnpSites::Matches(LnpSites::kBootPhaseRead) ? LnpSites::At(LnpSites::kBootPhaseRead) : 0)
-		: GameVersion::CheckedSite("INTRO", { "boot phase read", 0x005A4B8D, 0 }, bootPhaseReadExpected, nullptr,
-			sizeof(bootPhaseReadExpected));
-	const uintptr_t bootMountStepRead = GameVersion::IsLearnAndPlay()
-		? (LnpSites::Matches(LnpSites::kBootMountStepRead) ? LnpSites::At(LnpSites::kBootMountStepRead) : 0)
-		: GameVersion::CheckedSite("INTRO", { "boot package step read", 0x005A5CB6, 0 }, bootMountStepReadExpected, nullptr,
-			sizeof(bootMountStepReadExpected));
+	const uintptr_t bootPhaseRead = CheckedBootSite("boot phase read", 0x005A4B8D, bootPhaseReadExpected,
+		LnpSites::kBootPhaseRead);
+	const uintptr_t bootMountStepRead = CheckedBootSite("boot package step read", 0x005A5CB6, bootMountStepReadExpected,
+		LnpSites::kBootMountStepRead);
 	if (!bootPhaseRead || !bootMountStepRead) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(INTRO) Boot phase read at +0x" << std::hex << off_bootPhase << " or package step read at +0x"
@@ -189,6 +214,12 @@ void BootIntro::Remove() {
 		LOG_WARNING("(INTRO) Intro state table or root stage bytes mismatch; no changes made" << std::endl);
 		return;
 	}
+	if (!KeepIntroCaches()) {
+		MemUtil::FailBootPatchBundle();
+		LOG_WARNING("(INTRO) Cache lifetime guard unavailable, leaving the intro intact" << std::endl);
+		return;
+	}
+	LOG_INFO("(INTRO) Preload cache cleanup deferred to the menu phase" << std::endl);
 	integrateRootStageOriginal = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(reinterpret_cast<PBYTE>(integrateRootStage),
 		reinterpret_cast<PBYTE>(&IntegrateRootStageHook), sizeof(integrateRootStageExpected)));
 	if (!integrateRootStageOriginal) {

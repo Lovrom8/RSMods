@@ -160,6 +160,12 @@ namespace LnpSites {
 	inline constexpr Span kFrameBudgetLoad = { 0x1A598F, "DD 05 @E25CC0 8B 46 04 DD 98 B0 00 00 00" };
 	inline constexpr Span kFrameBudgetThirty = { 0xE25CC0, "00 00 00 00 00 00 3E 40" };
 
+	// OnInit clears the boot timer before branching past cache teardown to the audio service release.
+	// OnInit_Menu checks and sets the same teardown flag before it remounts the content packages.
+	inline constexpr Span kBootCacheTimer = { 0x1A5A24, "80 7E 2F 00 D9 EE DD 5E 38 0F 85 56 02 00 00" };
+	inline constexpr Span kBootAudioRelease = { 0x1A5C89, "85 FF 0F 84 BC 04 00 00" };
+	inline constexpr Span kBootMenuCleanup = { 0x1A6FF2, "38 43 2F 0F 85 6B 02 00 00 A1 @F60564 C6 43 2F 01" };
+
 	// RSBootService::OnInit's phase switch: it reads the phase at +0x48 and rejects values above 3.
 	// BootIntro holds the title's root stage until that phase reaches 3.
 	inline constexpr Span kBootPhaseRead = { 0x1A614D, "8B 46 48 83 F8 03 77 45" };
