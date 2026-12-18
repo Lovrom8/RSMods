@@ -158,7 +158,10 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 		}
 	}
 
-	if (Settings::IsOn(Setting::PreventMidSongPause) && D3DHooks::cachedIsInSong) {
+	// D3D9 minimizes an exclusive fullscreen window and restores the desktop mode when it sees the real
+	// deactivation, so in that mode focus messages pass through unchanged.
+	if (Settings::IsOn(Setting::PreventMidSongPause) && D3DHooks::cachedIsInSong
+		&& !QualityOfLife::IsExclusiveFullscreen()) {
 		switch (msg) {
 			case WM_NCACTIVATE:
 			case WM_ACTIVATEAPP:

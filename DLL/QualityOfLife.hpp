@@ -9,5 +9,6 @@ namespace QualityOfLife {
 	void LowerNoteDetectionFloor();
 	void RetryFastLoadUponSoftLock();
 	void FixNonExclusiveFullscreen();
+	bool IsExclusiveFullscreen();
 	void SupportMonoToStereoChannel();
 }

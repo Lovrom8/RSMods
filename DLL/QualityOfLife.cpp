@@ -476,6 +476,13 @@ namespace QualityOfLife {
 	}
 
 	/// <summary>
+	/// True while the renderer is in exclusive fullscreen (Fullscreen=2 in Rocksmith.ini). Safe from any thread.
+	/// </summary>
+	bool IsExclusiveFullscreen() {
+		return ReadDisplayMode() == DisplayMode::Exclusive;
+	}
+
+	/// <summary>
 	/// Rocksmith.ini's MonoToStereoChannel only works on Mac. On Windows the game opens a stereo guitar input
 	/// as mono and always keeps the left channel, so a guitar in an interface's second input is silent. The
 	/// four stereo-to-mono conversions are replaced with ones that keep the channel the setting asks for:
