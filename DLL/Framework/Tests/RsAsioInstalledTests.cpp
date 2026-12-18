@@ -26,13 +26,29 @@ namespace {
 			++failures;
 		fs::remove_all(folder, error);
 	}
+
+	// Windows ignores case in file names, and so does macOS by default; Linux does not.
+	bool FolderIgnoresCase(const fs::path& root) {
+		const fs::path folder = root / "probe";
+		std::error_code error;
+		fs::remove_all(folder, error);
+		fs::create_directories(folder);
+		std::ofstream(folder / "probe.txt").put('x');
+
+		const bool ignoresCase = fs::exists(folder / "PROBE.TXT", error);
+		fs::remove_all(folder, error);
+		return ignoresCase;
+	}
 }
 
 int main() {
 	std::cout << "RsAsioInstalled tests\n";
 	const fs::path root = fs::temp_directory_path() / "rsmods_rsasio_installed_tests";
 	Check("all three files present", { "avrt.dll", "RS_ASIO.dll", "RS_ASIO.ini" }, true, root);
-	Check("names match case-insensitively", { "AVRT.DLL", "rs_asio.dll", "rs_asio.INI" }, true, root);
+	if (FolderIgnoresCase(root))
+		Check("names match case-insensitively", { "AVRT.DLL", "rs_asio.dll", "rs_asio.INI" }, true, root);
+	else
+		std::cout << "  SKIP  names match case-insensitively (the temp folder is case-sensitive)\n";
 	Check("ini alone is not installed", { "RS_ASIO.ini" }, false, root);
 	Check("renamed disabled DLLs plus ini are not installed",
 		{ "avrt.dll.rsasiodisabled", "RS_ASIO.dll.rsasiodisabled", "RS_ASIO.ini" }, false, root);
