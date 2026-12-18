@@ -336,7 +336,7 @@ void Offsets::Initialize() {
 	patch_scrollSpeedLTTarget = { {0x0046A319, baseHandle + 0x006A7E9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 de e9 d9 5d e0 (first opcode)
 	patch_scrollSpeedGTTarget = { {0x0046A2E9, baseHandle + 0x006A7B9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 d8 43 20 (first opcode)
 
-	func_wwiseOutputCallback = { {0x00EF6A80, 0} };											// Code | 55 8b ec 56 8b 75 1c 57 8d 7e 10 57 ff 15 (callback of the PortAudio output stream, stream+0xC). Learn & Play: found by signature at startup, untested.
+	func_wwiseOutputCallback = { {0x00EF6A80, baseHandle + 0x00AF6840} };											// Code | 55 8b ec 56 8b 75 1c 57 8d 7e 10 57 ff 15 (callback of the PortAudio output stream, stream+0xC).
 
 	// Calibration meter volume sample count. Both sit in the block that sizes the volume-averaging ring
 	// buffer to the current framerate, even though the buffer is a fixed 100 floats per player.
