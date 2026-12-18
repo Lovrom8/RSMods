@@ -729,6 +729,7 @@
     <ClInclude Include="QualityOfLife.hpp" />
     <ClInclude Include="Resolution.h" />
     <ClInclude Include="RSColor.h" />
+    <ClInclude Include="RsAsioFiles.hpp" />
     <ClInclude Include="Scrapped.hpp" />
     <ClInclude Include="SongSession.hpp" />
     <ClInclude Include="SongTimer.hpp" />

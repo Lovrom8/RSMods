@@ -1,6 +1,6 @@
 // The RS_ASIO install rule: avrt.dll, RS_ASIO.dll and RS_ASIO.ini under exactly those names.
 
-#include "../../GameFolderPath.hpp"
+#include "../../RsAsioFiles.hpp"
 
 #include <fstream>
 #include <iostream>

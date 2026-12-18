@@ -24,7 +24,7 @@ int Run() {
 		const std::string relative = path.lexically_relative(dll).generic_string();
 		if (!entry.is_regular_file() || (path.extension() != ".cpp" && path.extension() != ".hpp" && path.extension() != ".h")
 			|| relative.starts_with("Lib/") || relative.starts_with("Framework/Tests/") || relative.starts_with("ExternalMods/")
-			|| relative == "GameFolderPath.hpp")
+			|| relative == "GameFolderPath.hpp" || relative == "RsAsioFiles.hpp")
 			continue;
 
 		++files;

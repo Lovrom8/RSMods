@@ -1,5 +1,7 @@
 #pragma once
 
+#include "RsAsioFiles.hpp"
+
 #include <Windows.h>
 #include <filesystem>
 #include <iterator>
@@ -13,18 +15,6 @@ inline std::filesystem::path PathNextToGame(const wchar_t* fileName) {
 	if (!length || length >= std::size(executable))
 		return fileName;
 	return std::filesystem::path(executable).replace_filename(fileName);
-}
-
-// RS_ASIO is installed only when the folder holds avrt.dll, RS_ASIO.dll and RS_ASIO.ini under exactly these names
-// (a renamed .rsasiodisabled copy does not count, and neither does an ini alone). avrt.dll alone proves nothing:
-// other software ships one too.
-inline bool RsAsioFilesInstalled(const std::filesystem::path& folder) {
-	std::error_code error;
-	for (const wchar_t* name : { L"avrt.dll", L"RS_ASIO.dll", L"RS_ASIO.ini" }) {
-		if (!std::filesystem::is_regular_file(folder / name, error))
-			return false;
-	}
-	return true;
 }
 
 // The one "is RS_ASIO installed" decision. A loaded RS_ASIO.dll is the strongest signal; before it loads (RS_ASIO

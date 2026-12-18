@@ -1299,6 +1299,9 @@
     <ClInclude Include="GameFolderPath.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="RsAsioFiles.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="QualityOfLife.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>

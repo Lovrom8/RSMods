@@ -133,7 +133,7 @@ $Tests = @(
     @{ Name = 'GameFolderPathTests';    Sources = @() },  # scans DLL sources for .ini names
     @{ Name = 'InputGainPolicyTests';   Sources = @() },  # header-only DLL/InputGainPolicy.hpp
     @{ Name = 'AudioOutputPolicyTests'; Sources = @() },  # header-only DLL/AudioOutputPolicy.hpp
-    @{ Name = 'RsAsioInstalledTests'; Sources = @() },  # header-only DLL/GameFolderPath.hpp
+    @{ Name = 'RsAsioInstalledTests'; Sources = @() },  # header-only DLL/RsAsioFiles.hpp
     @{ Name = 'ExtendedRangePolicyTests'; Sources = @() },  # header-only DLL/ExtendedRangePolicy.hpp
     @{ Name = 'CalibrationPolicyTests'; Sources = @() },
     @{ Name = 'InputTrimPolicyTests'; Sources = @() },
