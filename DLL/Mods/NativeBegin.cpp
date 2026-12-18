@@ -43,8 +43,11 @@ namespace {
 		int state = 0;
 		unsigned char input = 0;
 		// Learn & Play leaves the title scene standing when Begin starts before the title is input-ready,
-		// so wait for 0x12 there. The 2022 fast boot has always begun from the hidden title and is unaffected.
-		const bool hiddenAllowed = GameVersion::IsSeptember2022();
+		// so wait for 0x12 there. 2022 does the same when the stock profile selector follows, so it begins
+		// from the hidden title only when Profile Auto Load will complete sign-in.
+		const bool hiddenAllowed = GameVersion::IsSeptember2022()
+			&& Settings::IsOn(Settings::Setting::ProfileAutoLoad)
+			&& MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::ProfileAutoLoad);
 		const bool ready = Read(title, vtable) && vtable == titleVtable
 			&& Read(title + off_state, state) && (state == stateInputReady || (state == stateLoadedHidden && hiddenAllowed))
 			&& Read(title + off_inputEnabled, input) && input != 0;
