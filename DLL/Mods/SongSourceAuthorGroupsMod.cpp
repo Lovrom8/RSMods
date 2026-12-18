@@ -473,13 +473,16 @@ namespace {
 	// --- Install: the three SOURCE (index 10) slots, and the game code the branches call and rejoin ---
 
 	// The comparator in SOURCE's registry record and the index 10 entries of the divider and row text
-	// jump tables, each with the stock pointer it must hold before anything is written.
-	constexpr uintptr_t kComparatorSlot = 0x011995F8;
-	constexpr uintptr_t kDividerSlot = 0x00659394;
-	constexpr uintptr_t kRowTextSlot = 0x00654C00;
-	constexpr unsigned char kStockComparator[] = { 0x40, 0x60, 0x57, 0x00 };
-	constexpr unsigned char kStockDivider[] = { 0xDF, 0x91, 0x65, 0x00 };
-	constexpr unsigned char kStockRowText[] = { 0xAE, 0x41, 0x65, 0x00 };
+	// jump tables, each with the stock pointer it must hold before anything is written. September 2022 VA,
+	// then Learn & Play RVA; the stock pointer is the 2022 VA or the Learn & Play RVA plus the module base.
+	struct PointerSlot {
+		const char* name;
+		uintptr_t september2022Slot, learnAndPlaySlot;
+		uintptr_t september2022Stock, learnAndPlayStock;
+	};
+	constexpr PointerSlot kComparatorSlot{ "SOURCE comparator", 0x011995F8, 0x00D995A8, 0x00576040, 0x00177670 };
+	constexpr PointerSlot kDividerSlot{ "SOURCE divider branch", 0x00659394, 0x0025A1B4, 0x006591DF, 0x00259FFF };
+	constexpr PointerSlot kRowTextSlot{ "SOURCE row text branch", 0x00654C00, 0x00255A10, 0x006541AE, 0x00254FBE };
 
 	// Checked but never written, so a moved epilogue or string routine fails the install instead of
 	// sending the game to the wrong instruction.
@@ -495,6 +498,9 @@ namespace {
 	unsigned char comparatorBytes[sizeof(void*)]{};
 	unsigned char dividerBytes[sizeof(void*)]{};
 	unsigned char rowTextBytes[sizeof(void*)]{};
+	unsigned char stockComparator[sizeof(void*)]{};
+	unsigned char stockDivider[sizeof(void*)]{};
+	unsigned char stockRowText[sizeof(void*)]{};
 
 	MemUtil::PreparedPatchSet patches;
 
@@ -523,26 +529,31 @@ bool SongSourceAuthorGroupsMod::IsEnabled(const ModContext& c) const {
 void SongSourceAuthorGroupsMod::OnEnabled(ModContext&) {
 	if (installed)
 		return;
-	if (!GameVersion::IsSeptember2022()) {
-		LOG_INFO("(SOURCE AUTHORS) Only the September 2022 build is mapped; author groups are off" << std::endl);
+	if (!GameVersion::IsSeptember2022() && !GameVersion::IsLearnAndPlay()) {
+		LOG_INFO("(SOURCE AUTHORS) This build is not mapped; author groups are off" << std::endl);
 		return;
 	}
 
 	// Resolve and check everything we call, rejoin and overwrite. Nothing is written until all of it matches.
-	const auto site = [](const char* name, uintptr_t address, std::span<const unsigned char> bytes) {
-		return GameVersion::CheckedSite("SOURCE AUTHORS", { name, address, 0 },
+	const auto site = [](const char* name, uintptr_t address, uintptr_t lnpRva, std::span<const unsigned char> bytes) {
+		return GameVersion::CheckedSite("SOURCE AUTHORS", { name, address, lnpRva },
 			bytes.data(), nullptr, bytes.size());
 	};
-	constructFromCStr = site("string from c-str", 0x004079A0, kConstructBytes);
-	assignRange = site("string assign range", 0x00407840, kAssignRangeBytes);
-	assignCopy = site("heading string assign", 0x00407580, kAssignCopyBytes);
-	destroyString = site("string destroy", 0x0085C810, kDestroyBytes);
-	dividerWrote = site("heading written", 0x00659344, kDividerWroteBytes);
-	dividerSame = site("heading not needed", 0x00659357, kDividerSameBytes);
-	rowTextBack = site("row text done", 0x00653DD3, kRowTextBackBytes);
-	const uintptr_t comparatorSlot = site("SOURCE comparator", kComparatorSlot, kStockComparator);
-	const uintptr_t dividerSlot = site("SOURCE divider branch", kDividerSlot, kStockDivider);
-	const uintptr_t rowTextSlot = site("SOURCE row text branch", kRowTextSlot, kStockRowText);
+	const auto pointerSite = [&site](const PointerSlot& slot, unsigned char (&stock)[sizeof(void*)]) {
+		StorePointer(stock, GameVersion::IsLearnAndPlay()
+			? GameVersion::ModuleBase() + slot.learnAndPlayStock : slot.september2022Stock);
+		return site(slot.name, slot.september2022Slot, slot.learnAndPlaySlot, stock);
+	};
+	constructFromCStr = site("string from c-str", 0x004079A0, 0x000078F0, kConstructBytes);
+	assignRange = site("string assign range", 0x00407840, 0x00007790, kAssignRangeBytes);
+	assignCopy = site("heading string assign", 0x00407580, 0x000074D0, kAssignCopyBytes);
+	destroyString = site("string destroy", 0x0085C810, 0x00555910, kDestroyBytes);
+	dividerWrote = site("heading written", 0x00659344, 0x0025A164, kDividerWroteBytes);
+	dividerSame = site("heading not needed", 0x00659357, 0x0025A177, kDividerSameBytes);
+	rowTextBack = site("row text done", 0x00653DD3, 0x00254BE3, kRowTextBackBytes);
+	const uintptr_t comparatorSlot = pointerSite(kComparatorSlot, stockComparator);
+	const uintptr_t dividerSlot = pointerSite(kDividerSlot, stockDivider);
+	const uintptr_t rowTextSlot = pointerSite(kRowTextSlot, stockRowText);
 	if (!constructFromCStr || !assignRange || !assignCopy || !destroyString || !dividerWrote || !dividerSame
 		|| !rowTextBack || !comparatorSlot || !dividerSlot || !rowTextSlot) {
 		LOG_WARNING("(SOURCE AUTHORS) Game code didn't match; author groups are off" << std::endl);
@@ -554,11 +565,11 @@ void SongSourceAuthorGroupsMod::OnEnabled(ModContext&) {
 	StorePointer(rowTextBytes, reinterpret_cast<uintptr_t>(&RowTextBranch));
 	const MemUtil::PreparedPatchRequest requests[] = {
 		{ reinterpret_cast<LPVOID>(comparatorSlot), MemUtil::PreparedPatchKind::PointerStore,
-			kStockComparator, 0, 0, false, comparatorBytes, sizeof(void*), 0 },
+			stockComparator, 0, 0, false, comparatorBytes, sizeof(void*), 0 },
 		{ reinterpret_cast<LPVOID>(dividerSlot), MemUtil::PreparedPatchKind::PointerStore,
-			kStockDivider, 0, 0, false, dividerBytes, sizeof(void*), 0 },
+			stockDivider, 0, 0, false, dividerBytes, sizeof(void*), 0 },
 		{ reinterpret_cast<LPVOID>(rowTextSlot), MemUtil::PreparedPatchKind::PointerStore,
-			kStockRowText, 0, 0, false, rowTextBytes, sizeof(void*), 0 },
+			stockRowText, 0, 0, false, rowTextBytes, sizeof(void*), 0 },
 	};
 	if (!patches.Prepare(requests)) {
 		patches.Report("SOURCE AUTHORS");
