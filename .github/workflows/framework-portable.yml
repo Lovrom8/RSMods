@@ -32,8 +32,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            cxx: g++
           # Memory bugs can pass by luck on one platform and fail on another
           - os: ubuntu-24.04
             cxx: g++
