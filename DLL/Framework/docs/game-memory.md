@@ -1,0 +1,58 @@
+# Testing game reads (`GameMemory`)
+
+Code that follows the game's pointers reads through `Framework::GameMemory`, so the unit tests can run it
+against a fake game (`FakeGameMemory`). How to write such a read and its test is in
+`Tests/UnitTests/CONVERTING.md`, "Code that reads the game". This note covers what those tests can and can't
+show, and when converting code is worth doing.
+
+## What the tests show
+
+They show how our code reacts to each state of the game we can describe: a chart with six strings, a vector
+of the wrong size, a null or freed pointer, a chain that breaks halfway, a tuner whose vtable doesn't match,
+a pitch outside the audible range. Most of the value is in these rejection paths. In the game they come up
+only on a crash or an odd menu state, and they're almost impossible to reproduce on purpose.
+
+They also protect a refactor. As long as the read is unchanged, its tests keep passing.
+
+## What they can't show
+
+- **Whether an offset is right.** The fake is laid out from the same constants the code reads, so a wrong
+  offset passes. Only a game boot and `RSMods_debug.txt` show that the reads find real objects. The same
+  applies to vtables, chain bases and the Learn and Play RVAs.
+- **Whether our picture of the game is right.** A fake object is what we believe the game's object looks
+  like. If that belief is wrong (a field moves on another code path, a vector is sometimes empty, two players
+  share a component), the tests encode the mistake. A test that only lays out what the code expects and
+  checks that the code finds it adds little.
+- **Timing and concurrency.** The fake is still while the game isn't. The game thread can free or reuse an
+  object between two steps of a chain. `LiveMemory()` turns a read of an unmapped page into a failed read,
+  but memory that was freed and reused stays mapped and reads as plausible values. The checks in the reads
+  (vtables, ranges, owner pointers) are what limit that, and the fake can test those checks, not the race.
+- **The live reader itself.** `LiveMemory()` is a thin wrapper over `MemUtil::TryReadBytes`, whose SEH guard
+  only exists on Windows. It isn't in the portable tests.
+- **Writes, hooks and patches.** The seam is read-only. `SongSession::ResetNoteStreak`, every patch and every
+  hook still go through `MemUtil` and `PreparedPatchSet`, with their own tests
+  (`BuildMemoryProtectionTests.ps1`) and the game boot.
+- **Cost.** Each read is now a virtual call. Per frame that should be small next to the reads themselves,
+  but it hasn't been measured, so it isn't a claim.
+
+## Keeping the reads honest
+
+- A header in `GameReads/` includes nothing from Windows, `MemUtil.hpp` or `Offsets.hpp`. `BuildAndRun.sh`
+  builds it on macOS, which is what keeps it portable. Addresses from `Offsets` are passed in.
+- Game pointers are `GameAddress` (four bytes) on every host, so a 64-bit test build reads the same layout
+  as the 32-bit DLL.
+- Prefer a test that states a fact about the game ("a split-screen session has two players at 0x30 and
+  0x34") or a failure we've seen, over one that restates the code line by line.
+
+## When to convert
+
+Converting moves the read into `GameReads/` and leaves a thin wrapper in the mod. It's worth doing when:
+
+- you're already changing the read,
+- the read has a bug that's hard to reproduce in the game, or
+- it has several rejection paths that are hard to reach in the game.
+
+Code that reads one value at a fixed chain and uses it once gains little. A whole-tree conversion would
+change many working reads at once with only a game boot to check them, so the tree converts one file at a
+time. SongTuning and SongSession are converted; the rest of the DLL still reads through `MemUtil` directly,
+and both styles are expected for a while.
