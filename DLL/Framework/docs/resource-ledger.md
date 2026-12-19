@@ -44,6 +44,6 @@ glitch, not a crash.
 ## Key files
 
 - `Framework/ResourceLedger.hpp` / `.cpp` - the ledger class and `Ledger()` singleton
-- `Framework/Tests/ResourceLedgerTests.cpp` - unit tests (standalone, no `windows.h`)
+- `Framework/Tests/UnitTests/Cases/ResourceLedgerTests.cpp` - unit tests (no `windows.h`)
 - `CC/CCEffect.hpp` / `.cpp` - non-virtual `Start`/`Stop` wrappers that own claim/release
 - `Framework/ModRegistry.cpp` - `Tick` seeds from ledger; `Shutdown` releases

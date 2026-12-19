@@ -111,7 +111,7 @@ c.Menu().RegisterFonts([this] {
 
 ## Testing
 
-`MenuRegistry` is unit-tested in isolation in [DLL/Framework/Tests/MenuRegistryTests.cpp](../Tests/MenuRegistryTests.cpp). It verifies:
+`MenuRegistry` is unit-tested in isolation in [DLL/Framework/Tests/UnitTests/Cases/MenuRegistryTests.cpp](../Tests/UnitTests/Cases/MenuRegistryTests.cpp). It verifies:
 - Registration, upserting, and retrieval of multiple entries.
 - Stable sort ordering (`order asc`, then `title asc`).
 - Safe drawer execution.

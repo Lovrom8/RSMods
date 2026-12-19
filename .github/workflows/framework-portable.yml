@@ -11,6 +11,7 @@ on:
       - DLL/Lib/Json/**
       - '**/mods.manifest.json'
       - DLL/Mods/Metronome*
+      - Deps/googletest/**
       - .github/workflows/framework-portable.yml
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - DLL/Lib/Json/**
       - '**/mods.manifest.json'
       - DLL/Mods/Metronome*
+      - Deps/googletest/**
       - .github/workflows/framework-portable.yml
 
 permissions:

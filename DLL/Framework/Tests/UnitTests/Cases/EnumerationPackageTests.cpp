@@ -13,7 +13,7 @@
 #include <thread>
 
 // This case owns EnumerationPreparation.cpp: it compiles the file textually, in its test configuration (the
-// same two defines the old BuildEnumerationTests.ps1 build set here). No other case and not FrameworkLib may
+// two defines below). No other case and not FrameworkLib may
 // compile or include it, or its hooks and globals would be defined twice in the one link.
 #define ENUMERATION_HOOK_ABI_TEST
 #define ENUMERATION_PREPARATION_TEST

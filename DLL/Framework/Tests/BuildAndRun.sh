@@ -1,44 +1,59 @@
 #!/bin/sh
-# Builds and runs the Framework unit tests with g++ or clang++, proving the core builds without MSVC or Windows.
-# BuildAndRun.ps1 is the MSVC counterpart. Needs a C++20 compiler with std::format (g++ 13, Xcode 15).
+# Builds and runs the framework unit tests (UnitTests/) with g++ or clang++, proving the core builds without MSVC or
+# Windows. BuildAndRun.ps1 is the MSVC counterpart. Needs a C++20 compiler with std::format (g++ 13, Xcode 15).
+# Cases guarded by _WIN32 or _M_IX86 compile out here.
 #
 # Run locally:   sh DLL/Framework/Tests/BuildAndRun.sh     (CXX=clang++ picks the compiler)
 
 set -u
 
-cxx="${CXX:-c++}"
 tests="$(cd "$(dirname "$0")" && pwd)"
+unit="$tests/UnitTests"
 framework="$(dirname "$tests")"
-mods="$(dirname "$framework")/Mods"
-out="$tests/bin/portable"
+dll="$(dirname "$framework")"
+gtest="$(dirname "$dll")/Deps/googletest/googletest"
+out="$unit/bin/portable"
 mkdir -p "$out/obj"
+rm -f "$out"/obj/*.o "$out/UnitTests"
 
-flags="-std=c++20 -pthread ${CXXFLAGS:-}"
+CXX="${CXX:-c++}"
+CXXFLAGS="-std=c++20 -pthread ${CXXFLAGS:-}"
+export CXX CXXFLAGS dll gtest unit out
 
-echo "=== Building the framework with $cxx ==="
-status=0
-for src in "$framework"/*.cpp "$mods"/MetronomeSongClock.cpp "$mods"/MetronomeClickMixer.cpp "$mods"/MetronomeCountIn.cpp "$mods"/MetronomeWav.cpp; do
-    $cxx $flags -c "$src" -o "$out/obj/$(basename "$src" .cpp).o" || { echo "BUILD FAILED: $src"; status=1; }
-done
-[ "$status" -eq 0 ] || exit 1
+jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 
-rm -f "$out/libframework.a"
-ar rcs "$out/libframework.a" "$out"/obj/*.o
+# The same sources as GTest.vcxproj, FrameworkLib.vcxproj and UnitTests.vcxproj. Test sources get Pch.h forced in,
+# as MSVC's /FI does; the library sources don't.
+compile() {
+    printf '%s\0' "$@" | xargs -0 -n 1 -P "$jobs" sh -c '
+        src="$1"
+        dir="$(basename "$(dirname "$src")")"
+        obj="$out/obj/$dir-$(basename "$src" | sed "s/\.[a-z]*$//").o"
+        pch=""
+        case "$dir" in UnitTests|Cases) pch=1 ;; esac
+        echo "$(basename "$src")"
+        $CXX $CXXFLAGS -I"$dll" -I"$gtest/include" -I"$gtest" ${pch:+-include "$unit/Pch.h"} -c "$src" -o "$obj" \
+            || { echo "BUILD FAILED: $src"; exit 1; }
+    ' sh
+}
 
-failed=""
-for test in "$tests"/*Tests.cpp; do
-    name="$(basename "$test" .cpp)"
-    echo "=== $name ==="
-    if ! $cxx $flags "$test" "$out/libframework.a" -o "$out/$name"; then
-        failed="$failed $name(build)"
-        continue
-    fi
-    "$out/$name" || failed="$failed $name(run)"
-done
+echo "=== Building the unit tests with $CXX ==="
+if ! compile "$gtest/src/gtest-all.cc" "$framework"/*.cpp \
+    "$dll/Mods/MetronomeSongClock.cpp" "$dll/Mods/MetronomeClickMixer.cpp" \
+    "$dll/Mods/MetronomeCountIn.cpp" "$dll/Mods/MetronomeWav.cpp" \
+    "$unit/Main.cpp" "$unit"/Cases/*.cpp; then
+    echo "FRAMEWORK TESTS FAILED: build"
+    exit 1
+fi
 
-echo
-if [ -n "$failed" ]; then
-    echo "FRAMEWORK TESTS FAILED:$failed"
+if ! $CXX $CXXFLAGS "$out"/obj/*.o -o "$out/UnitTests"; then
+    echo "FRAMEWORK TESTS FAILED: link"
+    exit 1
+fi
+
+echo "=== Running the unit tests ==="
+if ! "$out/UnitTests"; then
+    echo "FRAMEWORK TESTS FAILED"
     exit 1
 fi
 echo "ALL FRAMEWORK TESTS PASSED"

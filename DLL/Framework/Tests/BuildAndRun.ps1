@@ -1,15 +1,10 @@
 #!/usr/bin/env pwsh
-# Builds and runs the Framework unit tests.
-#
-# Each *Tests.cpp is a standalone console program with its own main() that
-# returns 0 on success and non-zero on failure. The framework is host-agnostic
-# (no windows.h / stdafx), so each test compiles against only the handful of
-# framework translation units it actually uses.
+# Builds and runs the framework unit tests: UnitTests\UnitTests.vcxproj (Google Test), Release|Win32.
 #
 # Run locally:   pwsh DLL/Framework/Tests/BuildAndRun.ps1 [-DumpManifest [-ManifestPath <file>]]
 # CI entrypoint: appveyor.yml (the `test_script` step runs this script on the develop branch).
 #
-# Exits non-zero if any test fails to build or reports test failures.
+# Exits non-zero if the tests fail to build or any test fails.
 
 param (
     [switch]$DumpManifest,
@@ -21,9 +16,6 @@ param (
 $ErrorActionPreference = 'Stop'
 
 $TestsDir  = $PSScriptRoot
-$Framework = Split-Path $TestsDir -Parent            # ...\DLL\Framework
-$OutDir    = Join-Path $TestsDir 'bin'
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $candidateDlls = @(
     (Join-Path $TestsDir '..\..\Installer\Resources\xinput1_3.dll'),
@@ -91,109 +83,29 @@ if ($VerifyManifest) {
     }
 }
 
-# Extra framework translation units each test must link against (besides its own .cpp).
-$Tests = @(
-    @{ Name = 'ConflictResolverTests';  Sources = @() },  # header-only resolver
-    @{ Name = 'ResourceLedgerTests';    Sources = @('ResourceLedger.cpp') },
-    @{ Name = 'HookWatchdogTests';      Sources = @('HookWatchdog.cpp') },
-    @{ Name = 'StallMonitorTests';      Sources = @('StallMonitor.cpp') },
-    @{ Name = 'RenderThreadLogTests';   Sources = @('RenderThreadLog.cpp') },
-    @{ Name = 'AspectRatioTests';      Sources = @() },  # header-only aspect math
-    @{ Name = 'InputCaptureTests';      Sources = @() },  # header-only mouse filters
-    @{ Name = 'CompositeGamepadPolicyTests'; Sources = @() },
-    @{ Name = 'CrowdControlStartupTests'; Sources = @() },
-    @{ Name = 'ControlServerWaitTests'; Sources = @() },
-    @{ Name = 'CommandRouterTests';     Sources = @('CommandRouter.cpp', 'CommandCollisionDiagnostics.cpp', 'StallMonitor.cpp') },
-    @{ Name = 'MainThreadInboxTests';   Sources = @('MainThreadInbox.cpp') },
-    @{ Name = 'HudRegistryTests';       Sources = @('HudRegistry.cpp') },
-    @{ Name = 'MenuRegistryTests';      Sources = @('MenuRegistry.cpp') },
-    @{ Name = 'DrawRegistryTests';      Sources = @('DrawRegistry.cpp') },
-    @{ Name = 'AudioInputTests';        Sources = @('AudioInput.cpp') },
-    @{ Name = 'SettingsSchemaTests';    Sources = @('SettingsSchema.cpp') },
-    @{ Name = 'SettingsStoreTests';     Sources = @('SettingsStore.cpp', 'SettingsSchema.cpp', 'KeyNames.cpp', 'ModContext.cpp') },
-    @{ Name = 'SettingsManifestTests';  Sources = @('SettingsManifest.cpp', 'SettingsSchema.cpp', 'SettingsStore.cpp') },
-    @{ Name = 'HeadlessHostTests';      Sources = @('ModRegistry.cpp', 'ModContext.cpp', 'SettingsStore.cpp', 'KeyNames.cpp', 'ResourceLedger.cpp', 'HookWatchdog.cpp', 'StallMonitor.cpp', 'CommandRouter.cpp', 'MainThreadInbox.cpp', 'CommandCollisionDiagnostics.cpp', 'HudRegistry.cpp', 'MenuRegistry.cpp', 'DrawRegistry.cpp', 'AudioInput.cpp', 'SettingsSchema.cpp') },
-    @{ Name = 'FpsCounterReadoutTests'; Sources = @() },  # header-only timing and formatting logic
-    @{ Name = 'MetronomeTests';         Sources = @('..\Mods\MetronomeSongClock.cpp', '..\Mods\MetronomeClickMixer.cpp', '..\Mods\MetronomeCountIn.cpp', '..\Mods\MetronomeWav.cpp') },  # host-agnostic metronome logic
-    @{ Name = 'CacheFileTests';         Sources = @() },  # header-only cache file sections
-    @{ Name = 'ShaderScanTests'; Sources = @() },
-    @{ Name = 'TitleFadeBytesTests'; Sources = @() },
-    @{ Name = 'GameVersionTests';       Sources = @('GameVersion.cpp') },
-    @{ Name = 'ProxyLazyLoadTests';     Sources = @(); Dir = 'Win32' },  # Windows-only, kept out of the portable glob
-    @{ Name = 'InstructionPatchTests'; Sources = @() },
-    @{ Name = 'MemoryPatchTransactionTests'; Sources = @(); Dir = 'Win32' },
-    @{ Name = 'ThreadExecutionPolicyTests'; Sources = @() },
-    @{ Name = 'TrampolinePolicyTests'; Sources = @() },
-    @{ Name = 'BootPatchBundlePolicyTests'; Sources = @() },
-    @{ Name = 'ProfilePatchPolicyTests'; Sources = @() },
-    @{ Name = 'LnpSitesTests';          Sources = @() },
-    @{ Name = 'IniPatchTests';          Sources = @() },  # header-only DLL/IniPatch.hpp
-    @{ Name = 'SongKeyPolicyTests';     Sources = @() },  # header-only DLL/SongKeyPolicy.hpp
-    @{ Name = 'TuningLabelPolicyTests'; Sources = @() },  # header-only DLL/TuningLabelPolicy.hpp
-    @{ Name = 'TuningPromptPolicyTests'; Sources = @() },  # header-only DLL/TuningPromptPolicy.hpp
-    @{ Name = 'ScoreAttackSpeedPolicyTests'; Sources = @() },
-    @{ Name = 'GameFolderPathTests';    Sources = @() },  # scans DLL sources for .ini names
-    @{ Name = 'InputGainPolicyTests';   Sources = @() },  # header-only DLL/InputGainPolicy.hpp
-    @{ Name = 'AudioOutputPolicyTests'; Sources = @() },  # header-only DLL/AudioOutputPolicy.hpp
-    @{ Name = 'RsAsioInstalledTests'; Sources = @() },  # header-only DLL/RsAsioFiles.hpp
-    @{ Name = 'ExtendedRangePolicyTests'; Sources = @() },  # header-only DLL/ExtendedRangePolicy.hpp
-    @{ Name = 'CalibrationPolicyTests'; Sources = @() },
-    @{ Name = 'InputTrimPolicyTests'; Sources = @() },
-    @{ Name = 'InstrumentPolicyTests'; Sources = @() },
-    @{ Name = 'EnumerationWatchPolicyTests'; Sources = @() },
-    @{ Name = 'UpdateNoticeTests';      Sources = @() },  # header-only version compare and message text
-    @{ Name = 'StateMachineTests';      Sources = @('ModRegistry.cpp', 'ResourceLedger.cpp', 'HookWatchdog.cpp', 'StallMonitor.cpp', 'CommandRouter.cpp', 'MainThreadInbox.cpp', 'CommandCollisionDiagnostics.cpp', 'HudRegistry.cpp', 'MenuRegistry.cpp', 'DrawRegistry.cpp', 'AudioInput.cpp', 'SettingsSchema.cpp') }
-)
-
-# Locate the MSVC developer environment (matches the DLL's v143 toolset).
+# Locate MSBuild (matches the DLL's v143 toolset).
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found; install Visual Studio with the 'Desktop development with C++' workload." }
-$vsPath = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $vsPath) { throw "No Visual Studio install with the C++ toolset found." }
-$vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
-if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found at $vcvars" }
+$msbuild = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+if (-not $msbuild) { throw "No Visual Studio install with MSBuild and the C++ toolset found." }
 
-$failed = @()
-foreach ($t in $Tests) {
-    $name = $t.Name
-    $exe  = Join-Path $OutDir "$name.exe"
-    $testDir = if ($t.Dir) { Join-Path $TestsDir $t.Dir } else { $TestsDir }
-    $srcs = @((Join-Path $testDir "$name.cpp")) +($t.Sources | ForEach-Object { Join-Path $Framework $_ })
-    $srcArgs = ($srcs | ForEach-Object { "`"$_`"" }) -join ' '
+$project = Join-Path $TestsDir 'UnitTests\UnitTests.vcxproj'
+$exe     = Join-Path $TestsDir 'UnitTests\bin\Win32\Release\UnitTests.exe'
 
-    Write-Host "=== Building $name ===" -ForegroundColor Cyan
-    # Keep intermediate objects in the output directory.
-    # Under Windows PowerShell 5.1 with ErrorActionPreference=Stop, any line a native exe
-    # writes to stderr is turned into a terminating error, but the tests deliberately log to
-    # stderr (LOG_ERROR) when exercising fault paths, so keep Stop scoped to cmdlets only.
-    # vcvars is silenced on both streams (>nul 2>nul): on some machines it emits a stray
-    # "vswhere.exe is not recognized" to stderr while still setting up the toolset correctly.
-    # cl runs as a separate `&&` command, so its diagnostics are unaffected; a genuine vcvars
-    # failure still surfaces as a missing `cl` and a non-zero exit below.
-    $build = "call `"$vcvars`" >nul 2>nul && cl /Fo:`"$OutDir/`" /nologo /std:c++20 /EHsc /W3 $srcArgs /Fe:`"$exe`""
-    & { $ErrorActionPreference = 'Continue'; & cmd /c $build }
-    if ($LASTEXITCODE -ne 0) { Write-Host "BUILD FAILED: $name" -ForegroundColor Red; $failed += "$name (build)"; continue }
-
-    Write-Host "=== Running $name ===" -ForegroundColor Cyan
-    & { $ErrorActionPreference = 'Continue'; & $exe }
-    if ($LASTEXITCODE -ne 0) { Write-Host "TESTS FAILED: $name" -ForegroundColor Red; $failed += "$name (run)" }
-}
-
-Write-Host "=== Building and running CacheStoreTests (Win32) ===" -ForegroundColor Cyan
-& { $ErrorActionPreference = 'Continue'; & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $TestsDir 'Win32\BuildCacheStoreTests.ps1') }
-if ($LASTEXITCODE -ne 0) { Write-Host "TESTS FAILED: CacheStoreTests" -ForegroundColor Red; $failed += "CacheStoreTests" }
-
-# Inline assembly tests require a separate Win32 build.
-Write-Host "=== Building and running EnumerationPackageTests (Win32) ===" -ForegroundColor Cyan
-& { $ErrorActionPreference = 'Continue'; & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $TestsDir 'Win32\BuildEnumerationTests.ps1') }
-if ($LASTEXITCODE -ne 0) { Write-Host "TESTS FAILED: EnumerationPackageTests" -ForegroundColor Red; $failed += "EnumerationPackageTests" }
-
-Write-Host ""
-if ($failed.Count -gt 0) {
-    Write-Host "FRAMEWORK TESTS FAILED: $($failed -join ', ')" -ForegroundColor Red
+# Under Windows PowerShell 5.1 with ErrorActionPreference=Stop, any line a native exe writes to stderr
+# becomes a terminating error, but the tests deliberately log to stderr when exercising fault paths.
+Write-Host "=== Building UnitTests (Release|Win32) ===" -ForegroundColor Cyan
+& { $ErrorActionPreference = 'Continue'; & $msbuild $project /m /nologo /v:minimal /p:Configuration=Release /p:Platform=Win32 }
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "FRAMEWORK TESTS FAILED: build" -ForegroundColor Red
     exit 1
 }
-& { $ErrorActionPreference = 'Continue'; & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $TestsDir 'Win32\BuildMemoryProtectionTests.ps1') }
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+Write-Host "=== Running UnitTests ===" -ForegroundColor Cyan
+& { $ErrorActionPreference = 'Continue'; & $exe }
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "FRAMEWORK TESTS FAILED" -ForegroundColor Red
+    exit 1
+}
 Write-Host "ALL FRAMEWORK TESTS PASSED" -ForegroundColor Green
 exit 0

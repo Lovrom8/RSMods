@@ -1,4 +1,4 @@
-# Builds the native DLL and runs the Windows-only suites, which AppVeyor does for develop only.
+# Builds the native DLL and runs the unit tests with MSVC, which AppVeyor does for develop only.
 # The regenerated mods.manifest.json is uploaded as an artifact, so a change made on macOS can
 # commit the manifest the DLL actually writes.
 name: DLL (Windows)
@@ -51,18 +51,6 @@ jobs:
           name: mods.manifest.json
           path: ${{ runner.temp }}/manifest/mods.manifest.json
           if-no-files-found: error
-
-      # The Win32 suites run before the manifest check so a stale manifest doesn't hide their result.
-      - name: Test memory protection
-        run: ./DLL/Framework/Tests/Win32/BuildMemoryProtectionTests.ps1
-
-      - name: Test cache store
-        if: ${{ !cancelled() }}
-        run: ./DLL/Framework/Tests/Win32/BuildCacheStoreTests.ps1
-
-      - name: Test DLC enumeration
-        if: ${{ !cancelled() }}
-        run: ./DLL/Framework/Tests/Win32/BuildEnumerationTests.ps1
 
       - name: Verify manifest currency
         if: ${{ !cancelled() }}

@@ -90,7 +90,7 @@ calls never wait on audio.
 
 ## Tests
 
-`Tests/AudioInputTests.cpp`: order, the fixed chain, latency totals, inactive pass-through, removal
+`Tests/UnitTests/Cases/AudioInputTests.cpp`: order, the fixed chain, latency totals, inactive pass-through, removal
 before and after the chain is fixed, a failed `Prepare`, release and re-prepare, independent inputs,
 out-of-range indices, waiting for an in-flight buffer, the latency hold, aborts, split buffers, refused
-formats and the change flag. `Tests/StateMachineTests.cpp` checks that an abort faults the mod.
+formats and the change flag. `Tests/UnitTests/Cases/StateMachineTests.cpp` checks that an abort faults the mod.

@@ -30,28 +30,23 @@ is about Debug.
 Tests:
 
 ```sh
-pwsh DLL/Framework/Tests/BuildAndRun.ps1         # MSVC framework tests, Windows only
-sh DLL/Framework/Tests/BuildAndRun.sh            # portable framework tests (g++/clang++)
+pwsh DLL/Framework/Tests/BuildAndRun.ps1         # framework unit tests with MSVC, Windows only
+sh DLL/Framework/Tests/BuildAndRun.sh            # framework unit tests with g++/clang++
 dotnet test GUI.Core.Tests/GUI.Core.Tests.csproj
 dotnet test Installer.Core.Tests/Installer.Core.Tests.csproj
 ```
 
-`BuildAndRun.ps1` finds MSVC through vswhere, builds each test in its `$Tests` list and runs it.
-`BuildAndRun.sh` builds every `DLL/Framework/Tests/*Tests.cpp`, so a test that includes `Windows.h`
-belongs in `DLL/Framework/Tests/Win32/`.
+The framework tests are one Google Test executable. `BuildAndRun.ps1` finds MSBuild through vswhere,
+builds `DLL/Framework/Tests/UnitTests/UnitTests.vcxproj` (Release|Win32) and runs
+`UnitTests/bin/Win32/Release/UnitTests.exe`. `BuildAndRun.sh` compiles the same sources with g++ or
+clang++; cases that include `Windows.h` are wrapped in `#if defined(_WIN32)` and compile out there.
 
-Three Windows-only suites are not in that `$Tests` list and CI does not run them. Run the one that
-covers the change by hand:
-
-```sh
-pwsh DLL/Framework/Tests/Win32/BuildMemoryProtectionTests.ps1   # MemUtil, a patch site or a hook
-pwsh DLL/Framework/Tests/Win32/BuildCacheStoreTests.ps1         # the cache file or its sections
-pwsh DLL/Framework/Tests/Win32/BuildEnumerationTests.ps1        # the DLC scan
-```
-
-`BuildMemoryProtectionTests.ps1` executes the production stubs with stack canaries, so it catches a
-broken stub that compiles and passes every other test. A change to `MemUtil`, a patch site or a hook
-is not done until it passes.
+Run part of it with a filter, e.g. `UnitTests.exe --gtest_filter=CacheStoreSteps.*`. The memory
+protection suites execute the production stubs with stack canaries, so they catch a broken stub that
+compiles and passes every other test. A change to `MemUtil`, a patch site or a hook is not done until
+they pass: run the whole exe, or one mode per run with
+`UnitTests.exe --gtest_filter=MemoryProtection<Mode>Isolated.*`. Never filter on `MemoryProtection*`,
+which runs every mode in one process.
 
 For a complete local check follow CI's order (`appveyor.yml`, `build_script`): test GUI.Core,
 publish the configurator, create the payload, test Installer.Core, test the mod framework, build
