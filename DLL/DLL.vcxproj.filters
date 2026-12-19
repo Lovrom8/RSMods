@@ -36,6 +36,9 @@
     <Filter Include="Libs">
       <UniqueIdentifier>{6987efde-b923-4637-af53-2105f5971db0}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Game Reads">
+      <UniqueIdentifier>{0f6efe89-73e3-45d8-be93-20f2d3f45ece}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Main Headers">
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
       <Extensions>h;hh;hpp;hxx;hm;inl;inc;xsd</Extensions>
@@ -503,6 +506,9 @@
     <ClCompile Include="SongTuning.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameDumps.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="GameState.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -651,6 +657,9 @@
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="MemUtil.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GameDumps.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="FrameProfiler.hpp">
@@ -1278,6 +1287,12 @@
     <ClInclude Include="Framework\BootPatchBundlePolicy.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\GameMemory.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\GameMemoryDump.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\Framework.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
@@ -1322,6 +1337,15 @@
     </ClInclude>
     <ClInclude Include="SongKeyPolicy.hpp">
       <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\RecordedReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\SongSessionReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\SongTuningReads.hpp">
+      <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameFolderPath.hpp">
       <Filter>Main Headers</Filter>

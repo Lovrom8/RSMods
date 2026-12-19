@@ -510,6 +510,18 @@ bool MemUtil::TryReadBytes(uintptr_t source, void* destination, size_t size) {
 	}
 }
 
+const Framework::GameMemory& MemUtil::LiveMemory() {
+	class LiveGameMemory final : public Framework::GameMemory {
+	public:
+		bool ReadBytes(Framework::GameAddress address, void* out, size_t size) const override {
+			return TryReadBytes(address, out, size);
+		}
+	};
+
+	static const LiveGameMemory memory{};
+	return memory;
+}
+
 bool MemUtil::MatchesBytes(uintptr_t address, std::span<const unsigned char> expected) {
 	for (size_t i = 0; i < expected.size(); ++i) {
 		unsigned char actual = 0;
