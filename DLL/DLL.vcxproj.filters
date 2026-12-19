@@ -871,6 +871,9 @@
     <ClInclude Include="Mods\EnumerationPackage.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\EnumerationPackageFilter.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\EnumerationOwnership.inc">
       <Filter>Mods\Headers</Filter>
     </ClInclude>

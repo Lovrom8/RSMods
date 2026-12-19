@@ -616,6 +616,7 @@
     <ClInclude Include="Mods\EnumerationStagePatches.inc" />
     <ClInclude Include="Mods\EnumerationPreparation.hpp" />
     <ClInclude Include="Mods\EnumerationPackage.hpp" />
+    <ClInclude Include="Mods\EnumerationPackageFilter.hpp" />
     <ClInclude Include="Mods\EnumerationOwnership.inc" />
     <ClInclude Include="Mods\EnumerationOwnership.hpp" />
     <ClInclude Include="Mods\EnumerationMapperRestore.inc" />
