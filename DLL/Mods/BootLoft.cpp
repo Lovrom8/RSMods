@@ -5,9 +5,6 @@
 
 namespace {
 	uintptr_t kBootLoftLightSite = 0;
-	constexpr unsigned char kBootLoftLightExpected[] = {
-		0x83, 0x7F, 0x14, 0x00, 0x75, 0x0C, 0x6A, 0x00, 0x6A, 0x00, 0x53, 0x33, 0xC0, 0xE8, 0x5A, 0x00, 0x00, 0x00
-	};
 	uintptr_t kBootLoftLightCall = 0;
 	uintptr_t loftSetState = 0;
 	bool bootLoftLightDone = false;
@@ -30,13 +27,11 @@ namespace {
 		}
 	}
 	void InstallLight() {
-		kBootLoftLightSite = GameVersion::IsLearnAndPlay()
-			? LnpSites::At(LnpSites::kBootLoftLight)
-			: GameVersion::CheckedSite("LOFT LIGHT", { "first light set", 0x00775304, 0 },
-                kBootLoftLightExpected, nullptr, sizeof(kBootLoftLightExpected));
-        if (!kBootLoftLightSite) {
+		kBootLoftLightSite = GameVersion::CheckedSite("LOFT LIGHT", "first light set",
+			SeptSites::kBootLoftLight, LnpSites::kBootLoftLight);
+		if (!kBootLoftLightSite) {
 			MemUtil::FailBootPatchBundle();
-			LOG_WARNING("(LOFT LIGHT) Boot light byte span mismatch at 0x00775304; no changes made" << std::endl);
+			LOG_WARNING("(LOFT LIGHT) Boot light byte span mismatch; no changes made" << std::endl);
 			return;
 		}
 		kBootLoftLightCall = kBootLoftLightSite + 13;
@@ -125,16 +120,16 @@ void BootLoft::Install() {
         return;
     }
     InstallLight();
-    constexpr unsigned char expected[] = { 0x55, 0x8B, 0xEC, 0x51, 0xD9, 0x42, 0x10 };
-    const auto site = lnp ? LnpSites::At(LnpSites::kSetViewFrustum)
-        : GameVersion::CheckedSite("LOFT", { "SetViewFrustum", 0x009D90C0, 0 },
-            expected, nullptr, sizeof(expected));
+    // push ebp; mov ebp,esp; push ecx; fld [edx+10h], the same on both builds.
+    constexpr size_t frustumStolenBytes = 7;
+    const auto site = GameVersion::CheckedSite("LOFT", "SetViewFrustum",
+        SeptSites::kSetViewFrustum, LnpSites::kSetViewFrustum);
     if (!site) {
         MemUtil::FailBootPatchBundle();
         return;
     }
     frustumTrampoline = MemUtil::TrampHook(reinterpret_cast<PBYTE>(site),
-        reinterpret_cast<PBYTE>(&FrustumHook), sizeof(expected));
+        reinterpret_cast<PBYTE>(&FrustumHook), frustumStolenBytes);
     installed = frustumTrampoline != nullptr;
     if (lnp && installed)
         LOG_INFO("(LOFT) SetViewFrustum hook installed" << std::endl);

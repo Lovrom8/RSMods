@@ -1,6 +1,5 @@
 #include "../stdafx.h"
 #include "BootIntro.hpp"
-#include "../LnpSiteCheck.hpp"
 #include "../Framework/InstructionPatch.hpp"
 
 #include <atomic>
@@ -18,25 +17,16 @@ namespace {
 	};
 	constexpr size_t introCleanupCallOperand = 15;
 
-	uintptr_t CheckedBootSite(const char* name, uintptr_t septemberAddress,
-		std::span<const unsigned char> expected, const LnpSites::Span& learnAndPlay) {
-		if (GameVersion::IsLearnAndPlay())
-			return LnpSites::Matches(learnAndPlay) ? LnpSites::At(learnAndPlay) : 0;
-		return GameVersion::CheckedSite("INTRO", { name, septemberAddress, 0 }, expected.data(), nullptr, expected.size());
-	}
-
 	// Skipping the intro starts the three-second timer while the UI still needs the preload caches.
 	// Let the timer expire and release boot audio, leaving the caches for OnInit_Menu to remove.
 	bool KeepIntroCaches() {
 		using Framework::InstructionPatch::MakeBytes;
-		const uintptr_t timer = CheckedBootSite("cache timer", 0x005A4464,
-			MakeBytes(0x80, 0x7E, 0x2F, 0x00, 0xD9, 0xEE, 0xDD, 0x5E, 0x38, 0x0F, 0x85, 0x56, 0x02, 0x00, 0x00),
-			LnpSites::kBootCacheTimer);
-		const uintptr_t release = CheckedBootSite("boot audio release", 0x005A46C9,
-			MakeBytes(0x85, 0xFF, 0x0F, 0x84, 0xBC, 0x04, 0x00, 0x00), LnpSites::kBootAudioRelease);
-		const uintptr_t menu = CheckedBootSite("menu cache cleanup", 0x005A5A32,
-			MakeBytes(0x38, 0x43, 0x2F, 0x0F, 0x85, 0x6B, 0x02, 0x00, 0x00, 0xA1, 0x64, 0xF5, 0x35, 0x01,
-				0xC6, 0x43, 0x2F, 0x01), LnpSites::kBootMenuCleanup);
+		const uintptr_t timer = GameVersion::CheckedSite("INTRO", "cache timer",
+			SeptSites::kBootCacheTimer, LnpSites::kBootCacheTimer);
+		const uintptr_t release = GameVersion::CheckedSite("INTRO", "boot audio release",
+			SeptSites::kBootAudioRelease, LnpSites::kBootAudioRelease);
+		const uintptr_t menu = GameVersion::CheckedSite("INTRO", "menu cache cleanup",
+			SeptSites::kBootMenuCleanup, LnpSites::kBootMenuCleanup);
 		if (!timer || !release || !menu)
 			return false;
 
@@ -52,9 +42,6 @@ namespace {
 	constexpr unsigned char integrateRootStageExpected[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x50 };
 	constexpr uintptr_t off_bootPhase = 0x48;
 	constexpr int bootPhaseIntroDone = 3;
-	// The phase switch that reads +0x48: mov eax,[esi+48h]; cmp eax,3; ja. Same bytes at the same place on
-	// both builds, so a build that moved the field fails the check and the hold never installs.
-	constexpr unsigned char bootPhaseReadExpected[] = { 0x8B, 0x46, 0x48, 0x83, 0xF8, 0x03, 0x77, 0x45 };
 
 	// Phase 3 starts by dropping the boot-time file copies and then mounts the content packages again, one per
 	// frame, counting the step at +0x28 (-1, then 0..9). Until that finishes, files that live only in a package
@@ -64,8 +51,6 @@ namespace {
 	// So the root stage also waits for the step to pass the last package.
 	constexpr uintptr_t off_bootMountStep = 0x28;
 	constexpr int bootMountStepDone = 10;
-	// The step switch: mov eax,[ebx+28h]; inc eax; cmp eax,0Ah; ja default. Same bytes on both builds.
-	constexpr unsigned char bootMountStepReadExpected[] = { 0x8B, 0x43, 0x28, 0x40, 0x83, 0xF8, 0x0A, 0x0F, 0x87 };
 
 	// Keep the splash at GRRenderContext+0xCC active until ReleaseSplash clears flag bit 0.
 	uintptr_t splashSite = 0;
@@ -194,10 +179,11 @@ void BootIntro::Remove() {
 	const uintptr_t unspawnRel = Offsets::startupUnspawnEntity
 		- (introStateFourCleanup + introCleanupCallOperand + sizeof(uint32_t));
 	memcpy(introStateFourCleanupExpected + introCleanupCallOperand, &unspawnRel, sizeof(uint32_t));
-	const uintptr_t bootPhaseRead = CheckedBootSite("boot phase read", 0x005A4B8D, bootPhaseReadExpected,
-		LnpSites::kBootPhaseRead);
-	const uintptr_t bootMountStepRead = CheckedBootSite("boot package step read", 0x005A5CB6, bootMountStepReadExpected,
-		LnpSites::kBootMountStepRead);
+	// Both switches read their field at the offset the hold polls, so a build that moved either fails the check.
+	const uintptr_t bootPhaseRead = GameVersion::CheckedSite("INTRO", "boot phase read",
+		SeptSites::kBootPhaseRead, LnpSites::kBootPhaseRead);
+	const uintptr_t bootMountStepRead = GameVersion::CheckedSite("INTRO", "boot package step read",
+		SeptSites::kBootMountStepRead, LnpSites::kBootMountStepRead);
 	if (!bootPhaseRead || !bootMountStepRead) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(INTRO) Boot phase read at +0x" << std::hex << off_bootPhase << " or package step read at +0x"

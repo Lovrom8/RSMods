@@ -1359,6 +1359,12 @@
     <ClInclude Include="SitePatchGroup.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="SeptSites.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SiteText.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Keybindings.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
