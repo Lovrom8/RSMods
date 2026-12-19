@@ -71,6 +71,7 @@ public sealed class FirstRunDefaultsTests : IDisposable
         var keys = ManifestKeybinds.Audio(_manifest, ini);
         var mute = keys.Single(k => k.DisplayName == $"Mute / Unmute Player {player} (in song)");
         Assert.Empty(mute.GetKey());
+        Assert.False(ini.TryGetString("[Audio Keybindings]", $"MutePlayer{player}InSongKey", out _));
         mute.SetKey("VK_F5");
         Assert.Equal("VK_F5", ini.GetString("[Audio Keybindings]", $"MutePlayer{player}InSongKey"));
         Assert.Equal(legacyKey, ini.GetString("[Audio Keybindings]", oldName));

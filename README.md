@@ -295,7 +295,9 @@ All keybinds use [Virtual-Key names](https://docs.microsoft.com/en-us/windows/wi
 Visual key reference: ![Virtual keys](https://i.imgur.com/lpNv3yG.png). Stream Deck users often use `VK_F13`–`VK_F24`.
 
 ### `[Audio Keybindings]`
-Same VKey format. Require `VolumeControl = on`. Use Control with the key to decrease volume. Step size is `VolumeControlInterval`.
+Same VKey format. Mixer and volume adjustment keys require `VolumeControl = on`. Use Control with the key to decrease volume. Step size is `VolumeControlInterval`.
+
+Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them set in an earlier version. The old bindings are ignored. A popup shows each change.
 
 | Key | DLL fallback | Info |
 | --- | ------------ | ---- |
@@ -315,7 +317,7 @@ Same VKey format. Require `VolumeControl = on`. Use Control with the key to decr
 | Key | Default | Values | Info |
 | --- | ------- | ------ | ---- |
 | `ToggleLoft` | `off` | on/off | Black out venue loft / background. |
-| `VolumeControl` | `off` | on/off | Enable audio keybinds. |
+| `VolumeControl` | `off` | on/off | Enable mixer and volume adjustment keys. |
 | `ShowSongTimer` | `off` | on/off | Enable song timer. |
 | `ForceReEnumeration` | `off` | `off` / `manual` / `automatic` | Re-scan DLC for new songs. |
 | `RainbowStrings` | `off` | on/off | Rainbow string colors. |
