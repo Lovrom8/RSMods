@@ -161,9 +161,10 @@ namespace SongTuningReads {
 		if (!object || !knownRoute || !IsLiveLpPitchObject(memory, managerGlobal, route, object))
 			return std::nullopt;
 
+		// Checked again after the fields, so fields read while the manager swapped in another object are rejected.
 		const auto fields = memory.Read<std::array<int32_t, 3>>(object + kLpPitchFields);
 		const auto hertz = memory.Read<float>(object + kLpPitchReference);
-		if (!fields || !hertz)
+		if (!fields || !hertz || !IsLiveLpPitchObject(memory, managerGlobal, route, object))
 			return std::nullopt;
 
 		const auto [guitarClass, ceiling, floorNote] = *fields;

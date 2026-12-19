@@ -254,3 +254,10 @@ TEST(SongTuningReads, TunerReplacedWhileItsTuningIsRead) {
 	EXPECT_EQ(ReadTunerTuning(built, kTuner, kTunerVtable).status, TunerRead::Status::Unreadable)
 		<< "the tuner was built in another menu's place after that menu's fields were read";
 }
+
+TEST(SongTuningReads, LearnAndPlayObjectSwappedWhileItsFieldsAreRead) {
+	FakeGameMemory game = LearnAndPlay(kGuitar, kBass);
+	game.ChangeAfterReading(kLeadPitch + kLpPitchReference, [&game] { game.PutPointer(kLeadRoute + 4, kBassPitch); });
+	EXPECT_FALSE(ReadLpPitchReference(game, kManagerGlobal, 0, kLeadPitch))
+		<< "the manager swapped in another object while the captured one's fields were read";
+}
