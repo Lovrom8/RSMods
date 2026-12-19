@@ -36,8 +36,8 @@ SettingDefs VolumeDisplayMod::Settings() const {
 		AudioKey(Setting::Key::VoiceOverVolume, "Voice-Over Volume", "0"),
 		AudioKey(Setting::Key::SFXVolume, "SFX Volume", "S"),
 		AudioKey(Setting::Key::DisplayMixer, "Display Mixer", "P"),
-		AudioKey(Setting::Key::MutePlayer1, "Mute / Unmute Player 1", "X"),
-		AudioKey(Setting::Key::MutePlayer2, "Mute / Unmute Player 2", "C"),
+		AudioKey(Setting::Key::MutePlayer1, "Mute / Unmute Player 1 (in song)", ""),
+		AudioKey(Setting::Key::MutePlayer2, "Mute / Unmute Player 2 (in song)", ""),
 		AudioKey(Setting::Key::ChangedSelectedVolume, "Change Selected Volume", "B"),
 	};
 }
@@ -46,13 +46,17 @@ void VolumeDisplayMod::OnInitialize(ModContext& c) {
 	auto commands = c.Commands();
 	const auto volumeEnabled = [](const ModContext& context, const KeyEvent&) { return context.IsOn(Setting::VolumeControlEnabled); };
 
+	const auto canMute = [](const ModContext& context, const KeyEvent&) {
+		return context.IsOn(Setting::VolumeControlEnabled) && PlayerMute::CanToggle(GameState::GetCurrentMenu());
+	};
+
 	commands.BindSetting(Setting::Key::MutePlayer1, KeyEdge::Up,
 		Availability::Active,
-		[this](ModContext&, const KeyEvent&) { ToggleMute(false); }, volumeEnabled, "Mute Player 1");
+		[this](ModContext&, const KeyEvent&) { ToggleMute(false); }, canMute, "Mute Player 1");
 
 	commands.BindSetting(Setting::Key::MutePlayer2, KeyEdge::Up,
 		Availability::Active,
-		[this](ModContext&, const KeyEvent&) { ToggleMute(true); }, volumeEnabled, "Mute Player 2");
+		[this](ModContext&, const KeyEvent&) { ToggleMute(true); }, canMute, "Mute Player 2");
 
 	commands.BindSetting(Setting::Key::DisplayMixer, KeyEdge::Up,
 		Availability::Active,
@@ -88,7 +92,7 @@ void VolumeDisplayMod::ToggleMute(bool player2) {
 		VolumeControl::MutePlayer(player2);
 	}
 
-	RaisePopup(player2 ? 3 : 2); // Player 2 / Player 1 rows in `channels`.
+	mutePopups[player2].Show(player2, muted, std::chrono::steady_clock::now());
 }
 
 void VolumeDisplayMod::ChangeVolume(const ModContext& c, const KeyEvent& event, int index) {
@@ -123,6 +127,14 @@ void VolumeDisplayMod::OnSongTick(ModContext& c) {
 
 // Published at order 0, above the mixer band.
 void VolumeDisplayMod::SyncPopup(ModContext& c) {
+	const auto now = std::chrono::steady_clock::now();
+	for (int i = 0; i < 2; ++i) {
+		Framework::HudText popup;
+		popup.text = mutePopups[i].Text(now);
+		popup.visible = !popup.text.empty();
+		c.Hud().Set(i == 0 ? "mute-player1" : "mute-player2", { Framework::HudAnchor::TopLeft, 1 + i }, std::move(popup));
+	}
+
 	const bool enabled = c.IsOn(Setting::VolumeControlEnabled);
 
 	if (enabled && showPopup && PopupExpired()) {

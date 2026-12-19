@@ -683,6 +683,7 @@
     <ClInclude Include="Mods\VoiceOverControl.hpp" />
     <ClInclude Include="Mods\VoiceOverControlMod.hpp" />
     <ClInclude Include="Mods\VolumeControl.hpp" />
+    <ClInclude Include="Mods\PlayerMute.hpp" />
     <ClInclude Include="Mods\VolumeDisplayMod.hpp" />
     <ClInclude Include="Mods\MetronomeMod.hpp" />
     <ClInclude Include="Mods\MetronomeBeats.hpp" />

@@ -720,14 +720,14 @@
     "entryTitle": null
   },
   {
-    "key": "MutePlayer1Key",
+    "key": "MutePlayer1InSongKey",
     "ini": {
       "section": "Audio Keybindings",
-      "name": "MutePlayer1Key"
+      "name": "MutePlayer1InSongKey"
     },
     "type": "Key",
-    "default": "X",
-    "label": "Mute / Unmute Player 1",
+    "default": "",
+    "label": "Mute / Unmute Player 1 (in song)",
     "hint": "",
     "category": "Audio Keybindings",
     "min": null,
@@ -744,14 +744,14 @@
     "entryTitle": null
   },
   {
-    "key": "MutePlayer2Key",
+    "key": "MutePlayer2InSongKey",
     "ini": {
       "section": "Audio Keybindings",
-      "name": "MutePlayer2Key"
+      "name": "MutePlayer2InSongKey"
     },
     "type": "Key",
-    "default": "C",
-    "label": "Mute / Unmute Player 2",
+    "default": "",
+    "label": "Mute / Unmute Player 2 (in song)",
     "hint": "",
     "category": "Audio Keybindings",
     "min": null,

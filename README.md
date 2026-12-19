@@ -307,8 +307,8 @@ Same VKey format. Require `VolumeControl = on`. Use Control with the key to decr
 | `VoiceOverVolumeKey` | `0` | Voice-over volume. |
 | `SFXVolumeKey` | `S` | SFX volume. |
 | `DisplayMixerKey` | `P` | Show selected volume / mixer display. |
-| `MutePlayer1Key` | `X` | Mute / unmute player 1. |
-| `MutePlayer2Key` | `C` | Mute / unmute player 2. |
+| `MutePlayer1InSongKey` | Unbound | Mute / unmute player 1 during a song, even with Volume Control off. |
+| `MutePlayer2InSongKey` | Unbound | Mute / unmute player 2 during a song, even with Volume Control off. |
 | `ChangedSelectedVolumeKey` | `B` | Cycle which volume the volume keys adjust. |
 
 ### `[Toggle Switches]`
