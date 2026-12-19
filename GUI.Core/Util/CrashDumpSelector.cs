@@ -10,7 +10,7 @@ namespace RSMods.Core.Util;
 public sealed record CrashDumpFile(string Label, string Path, string Name, long Length, DateTime ModifiedUtc);
 
 /// <summary>
-/// Every dump found by name, the ones that go into the archive, and the newest WER dump
+/// Every dump found by name, the one that goes into the archive, and the newest crash dump
 /// that was left out for size.
 /// </summary>
 public sealed record CrashDumpSelection(
@@ -21,7 +21,8 @@ public sealed record CrashDumpSelection(
 
 public static class CrashDumpSelector
 {
-    public const long MaxLocalDumpBytes = 64L * 1024 * 1024;
+    public const long MaxDumpBytes = 16L * 1024 * 1024;
+    public const long SameCrashWindowSeconds = 120;
     public const string GameLabel = "Game folder";
     public const string LocalDumpsLabel = "LocalDumps";
 
@@ -38,16 +39,26 @@ public static class CrashDumpSelector
         CrashDumpFile? skipped = null;
 
         CrashDumpFile? minidump = Newest(game.Where(file => IsGameMinidump(file.Name)));
-        if (minidump is not null)
-            included.Add(minidump);
-
         CrashDumpFile? werDump = Newest(local.Where(file => IsWerDump(file.Name)));
-        if (werDump is not null)
+        CrashDumpFile? newest = Newest(new[] { minidump, werDump }.OfType<CrashDumpFile>());
+        CrashDumpFile? selected = newest;
+
+        if (minidump is not null && werDump is not null && SameCrash(minidump, werDump))
         {
-            if (werDump.Length <= MaxLocalDumpBytes)
-                included.Add(werDump);
+            selected = minidump.Length <= werDump.Length ? minidump : werDump;
+        }
+
+        if (selected is not null && selected.Length <= MaxDumpBytes)
+            included.Add(selected);
+        else if (selected is not null)
+        {
+            CrashDumpFile? fallbackMinidump = minidump is not null && minidump != selected
+                ? minidump
+                : null;
+            if (fallbackMinidump is not null && fallbackMinidump.Length <= MaxDumpBytes)
+                included.Add(fallbackMinidump);
             else
-                skipped = werDump;
+                skipped = selected;
         }
 
         return new CrashDumpSelection(game.Concat(local).ToList(), included, skipped, notes);
@@ -67,6 +78,9 @@ public static class CrashDumpSelector
         .OrderByDescending(file => file.ModifiedUtc)
         .ThenBy(file => file.Name, StringComparer.Ordinal)
         .FirstOrDefault();
+
+    private static bool SameCrash(CrashDumpFile first, CrashDumpFile second) =>
+        Math.Abs((first.ModifiedUtc - second.ModifiedUtc).TotalSeconds) <= SameCrashWindowSeconds;
 
     private static List<CrashDumpFile> List(string? folder, string label, List<string> notes)
     {

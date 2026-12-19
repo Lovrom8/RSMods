@@ -325,8 +325,7 @@ public sealed class BugReportLogCollector
     private static string BuildDumpList(CrashDumpSelection dumps, IReadOnlyCollection<BinaryEntry> included)
     {
         var output = new StringBuilder();
-        output.AppendLine("Included: the newest game crash minidump and the newest Rocksmith2014.exe WER dump of at most " +
-            $"{CrashDumpSelector.MaxLocalDumpBytes} bytes, under dumps/. Other dumps are listed by name only.");
+        output.AppendLine("Includes at most one dump for the newest crash under dumps/. Other dumps are listed by name only.");
         output.AppendLine(DumpNotRedactedNotice);
         if (dumps.All.Count == 0)
         {
@@ -341,7 +340,7 @@ public sealed class BugReportLogCollector
             string state = includedPaths.Contains(dump.Path)
                 ? "included"
                 : dumps.SkippedTooLarge is not null && dumps.SkippedTooLarge.Path == dump.Path
-                    ? $"not included, skipped as too large ({dump.Length} bytes, limit {CrashDumpSelector.MaxLocalDumpBytes}); ask the player for it"
+                    ? $"not included, too large ({dump.Length} bytes); ask the player for it"
                     : "name only";
             output.AppendLine($"{dump.Label}: {EscapeField(dump.Name)} ({dump.Length} bytes) [{state}]");
         }

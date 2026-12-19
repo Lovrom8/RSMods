@@ -4,43 +4,51 @@ namespace RSMods.Core.Tests;
 
 public sealed class CrashDumpSelectorTests
 {
-    private static string Write(string folder, string name, int length, DateTime modifiedUtc)
+    private static void Write(string folder, string name, long length, DateTime modifiedUtc)
     {
         string path = Path.Combine(folder, name);
-        File.WriteAllBytes(path, new byte[length]);
+        using (var stream = new FileStream(path, FileMode.Create))
+            stream.SetLength(length);
         File.SetLastWriteTimeUtc(path, modifiedUtc);
-        return path;
     }
 
     private static readonly DateTime Base = new(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void Newest_minidump_by_modified_time_wins_not_by_name()
+    public void Newest_dump_wins_across_types()
     {
         using var directory = new TemporaryDirectory();
         string game = Directory.CreateDirectory(directory.File("game")).FullName;
-        Write(game, "rocksmith2014_9_crash_9.mdmp", 10, Base);
-        Write(game, "rocksmith2014_1_crash_1.mdmp", 10, Base.AddHours(1));
-        Write(game, "other.mdmp", 10, Base.AddHours(5));
+        string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
+        Write(game, "rocksmith2014_1_crash_1.mdmp", 10, Base);
+        Write(local, "Rocksmith2014.exe.2.dmp", 10, Base.AddMinutes(3));
 
-        CrashDumpSelection selection = CrashDumpSelector.Select(game, null);
+        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
 
-        CrashDumpFile only = Assert.Single(selection.Included);
-        Assert.Equal("rocksmith2014_1_crash_1.mdmp", only.Name);
-        Assert.Equal(3, selection.All.Count);
+        Assert.Equal("Rocksmith2014.exe.2.dmp", Assert.Single(selection.Included).Name);
         Assert.Null(selection.SkippedTooLarge);
     }
 
     [Fact]
-    public void Newest_wer_dump_wins_and_the_size_cap_is_inclusive()
+    public void Same_crash_within_120_seconds_keeps_only_the_smaller_dump()
+    {
+        using var directory = new TemporaryDirectory();
+        string game = Directory.CreateDirectory(directory.File("game")).FullName;
+        string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
+        Write(game, "rocksmith2014_1_crash_1.mdmp", 10, Base);
+        Write(local, "Rocksmith2014.exe.2.dmp", 20, Base.AddSeconds(120));
+
+        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
+
+        Assert.Equal("rocksmith2014_1_crash_1.mdmp", Assert.Single(selection.Included).Name);
+    }
+
+    [Fact]
+    public void Newest_dump_at_16_MiB_is_included()
     {
         using var directory = new TemporaryDirectory();
         string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
-        Write(local, "Rocksmith2014.exe.1.dmp", 5, Base.AddHours(2));
-        string atCap = Path.Combine(local, "Rocksmith2014.exe.2.dmp");
-        using (var stream = new FileStream(atCap, FileMode.Create))
-            stream.SetLength(CrashDumpSelector.MaxLocalDumpBytes);
-        File.SetLastWriteTimeUtc(atCap, Base.AddHours(3));
+        Write(local, "Rocksmith2014.exe.2.dmp", CrashDumpSelector.MaxDumpBytes, Base);
 
         CrashDumpSelection selection = CrashDumpSelector.Select(null, local);
 
@@ -49,23 +57,62 @@ public sealed class CrashDumpSelectorTests
     }
 
     [Fact]
-    public void A_wer_dump_one_byte_over_the_cap_is_skipped_and_not_replaced_by_an_older_one()
+    public void Oversized_newest_wer_falls_back_to_minidump()
     {
         using var directory = new TemporaryDirectory();
+        string game = Directory.CreateDirectory(directory.File("game")).FullName;
         string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
-        Write(local, "Rocksmith2014.exe.1.dmp", 5, Base);
-        string over = Path.Combine(local, "Rocksmith2014.exe.2.dmp");
-        using (var stream = new FileStream(over, FileMode.Create))
-            stream.SetLength(CrashDumpSelector.MaxLocalDumpBytes + 1);
-        File.SetLastWriteTimeUtc(over, Base.AddHours(1));
+        Write(game, "rocksmith2014_1_crash_1.mdmp", 10, Base);
+        Write(local, "Rocksmith2014.exe.2.dmp", CrashDumpSelector.MaxDumpBytes + 1, Base.AddMinutes(3));
 
-        CrashDumpSelection selection = CrashDumpSelector.Select(null, local);
+        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
+
+        Assert.Equal("rocksmith2014_1_crash_1.mdmp", Assert.Single(selection.Included).Name);
+        Assert.Null(selection.SkippedTooLarge);
+    }
+
+    [Fact]
+    public void Oversized_newest_dump_falls_back_to_newest_minidump_even_when_older()
+    {
+        using var directory = new TemporaryDirectory();
+        string game = Directory.CreateDirectory(directory.File("game")).FullName;
+        string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
+        Write(game, "rocksmith2014_1_crash_1.mdmp", 10, Base);
+        Write(local, "Rocksmith2014.exe.2.dmp", CrashDumpSelector.MaxDumpBytes + 1, Base.AddMinutes(3));
+
+        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
+
+        Assert.Equal("rocksmith2014_1_crash_1.mdmp", Assert.Single(selection.Included).Name);
+    }
+
+    [Fact]
+    public void If_no_dump_fits_it_is_marked_too_large()
+    {
+        using var directory = new TemporaryDirectory();
+        string game = Directory.CreateDirectory(directory.File("game")).FullName;
+        string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
+        Write(game, "rocksmith2014_1_crash_1.mdmp", CrashDumpSelector.MaxDumpBytes + 1, Base);
+        Write(local, "Rocksmith2014.exe.2.dmp", CrashDumpSelector.MaxDumpBytes + 1, Base.AddMinutes(3));
+
+        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
 
         Assert.Empty(selection.Included);
-        Assert.NotNull(selection.SkippedTooLarge);
         Assert.Equal("Rocksmith2014.exe.2.dmp", selection.SkippedTooLarge!.Name);
-        Assert.Equal(CrashDumpSelector.MaxLocalDumpBytes + 1, selection.SkippedTooLarge.Length);
         Assert.Equal(2, selection.All.Count);
+    }
+
+    [Fact]
+    public void Same_crash_keeps_smaller_wer_when_it_is_smaller()
+    {
+        using var directory = new TemporaryDirectory();
+        string game = Directory.CreateDirectory(directory.File("game")).FullName;
+        string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
+        Write(game, "rocksmith2014_1_crash_1.mdmp", 20, Base);
+        Write(local, "Rocksmith2014.exe.2.dmp", 10, Base.AddSeconds(30));
+
+        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
+
+        Assert.Equal("Rocksmith2014.exe.2.dmp", Assert.Single(selection.Included).Name);
     }
 
     [Fact]
@@ -81,36 +128,5 @@ public sealed class CrashDumpSelectorTests
         Assert.Null(selection.SkippedTooLarge);
         Assert.Empty(selection.Notes);
         Assert.Empty(CrashDumpSelector.Select(null, "").All);
-    }
-
-    [Fact]
-    public void Both_kinds_present_are_both_included()
-    {
-        using var directory = new TemporaryDirectory();
-        string game = Directory.CreateDirectory(directory.File("game")).FullName;
-        string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
-        Write(game, "Rocksmith2014_x_CRASH_y.MDMP", 10, Base);
-        Write(local, "Rocksmith2014.exe.7.dmp", 10, Base);
-        Write(local, "unrelated.dmp", 10, Base.AddHours(9));
-
-        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
-
-        string[] expected = ["Rocksmith2014.exe.7.dmp", "Rocksmith2014_x_CRASH_y.MDMP"];
-        Assert.Equal(expected, selection.Included.Select(file => file.Name).Order(StringComparer.Ordinal).ToArray());
-        Assert.DoesNotContain(selection.All, file => file.Name == "unrelated.dmp");
-    }
-
-    [Fact]
-    public void Only_a_minidump_present_includes_just_that()
-    {
-        using var directory = new TemporaryDirectory();
-        string game = Directory.CreateDirectory(directory.File("game")).FullName;
-        string local = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
-        Write(game, "rocksmith2014_1_crash_1.mdmp", 10, Base);
-
-        CrashDumpSelection selection = CrashDumpSelector.Select(game, local);
-
-        Assert.Equal("rocksmith2014_1_crash_1.mdmp", Assert.Single(selection.Included).Name);
-        Assert.Null(selection.SkippedTooLarge);
     }
 }

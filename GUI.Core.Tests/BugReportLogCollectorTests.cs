@@ -61,10 +61,9 @@ public sealed class BugReportLogCollectorTests
         Assert.DoesNotContain(entryNames, name => name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(entryNames, name => name.EndsWith(".psarc", StringComparison.OrdinalIgnoreCase));
         Assert.Contains("dumps/rocksmith2014_2026_crash_1.mdmp", entryNames);
-        Assert.Contains("dumps/Rocksmith2014.exe.123.dmp", entryNames);
+        Assert.DoesNotContain("dumps/Rocksmith2014.exe.123.dmp", entryNames);
         Assert.DoesNotContain("dumps/Rocksmith2014.exe.dmp", entryNames);
         Assert.Equal("mini-dump-content", ReadEntry(archive.GetEntry("dumps/rocksmith2014_2026_crash_1.mdmp")!));
-        Assert.Equal("local-dump-content", ReadEntry(archive.GetEntry("dumps/Rocksmith2014.exe.123.dmp")!));
 
         string allText = string.Join("\n", archive.Entries
             .Where(entry => !entry.FullName.StartsWith("dumps/", StringComparison.Ordinal))
@@ -87,7 +86,7 @@ public sealed class BugReportLogCollectorTests
         string dumps = ReadEntry(archive.GetEntry("dump-files.txt")!);
         Assert.Contains("Game folder: Rocksmith2014.exe.dmp (12 bytes) [name only]", dumps);
         Assert.Contains("Game folder: rocksmith2014_2026_crash_1.mdmp (17 bytes) [included]", dumps);
-        Assert.Contains("LocalDumps: Rocksmith2014.exe.123.dmp (18 bytes) [included]", dumps);
+        Assert.Contains("LocalDumps: Rocksmith2014.exe.123.dmp (18 bytes) [name only]", dumps);
         Assert.Contains(BugReportLogCollector.DumpNotRedactedNotice, dumps);
         Assert.Equal(string.Join(Environment.NewLine,
         new[]
