@@ -76,7 +76,8 @@ namespace RSMods
             JObject? stats = profile["Stats"] as JObject;
 
             return new ProfileStatistics(
-                Number(stats, "TimePlayed"),
+                // The game's "Total Playing Time" is TimePlayedAndLesson; TimePlayed only covers songs.
+                Number(stats, "TimePlayedAndLesson") ?? Number(stats, "TimePlayed"),
                 Count(stats, "NumSongsMastered"),
                 Count(stats, "LessonsCompletedCnt"),
                 Count(stats, "ConsecutiveDays"),
