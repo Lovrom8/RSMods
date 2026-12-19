@@ -2,14 +2,17 @@
 #if defined(_WIN32)
 
 #include "Mods/CacheStore.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace {
 	using Framework::CacheFile::kEnumeration;
 	using Framework::CacheFile::kVfs;
+	using TestHelpers::WriteBytes;
 
 	const std::map<uint32_t, uint32_t> versions = { { kEnumeration, 1 }, { kVfs, 1 } };
 	const std::vector<unsigned char> oldEnumeration = { 1, 2, 3 };
@@ -17,13 +20,6 @@ namespace {
 
 	bool Exists(const std::wstring& path) {
 		return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
-	}
-
-	void Put(const std::wstring& path, const std::vector<unsigned char>& bytes) {
-		const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-		DWORD written = 0;
-		WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
-		CloseHandle(file);
 	}
 
 	void Clear(const std::wstring& folder) {
@@ -35,28 +31,26 @@ namespace {
 	// The steps share one cache folder and build on each other's files, in the order they are written.
 	class CacheStoreSteps : public testing::Test {
 	protected:
+		static inline std::unique_ptr<TestHelpers::TempDir> dir;
 		static inline std::wstring folder;
 		std::vector<unsigned char> payload;
 
 		static void SetUpTestSuite() {
-			wchar_t temp[MAX_PATH]{};
-			GetTempPathW(MAX_PATH, temp);
-			folder = std::wstring(temp) + L"RSModsCacheStoreTests" + std::to_wstring(GetCurrentProcessId()) + L"\\";
-			CreateDirectoryW(folder.c_str(), nullptr);
-			Clear(folder);
+			dir = std::make_unique<TestHelpers::TempDir>("RSModsCacheStoreTests");
+			folder = dir->Path().wstring() + L"\\";
 		}
 
 		static void TearDownTestSuite() {
-			Clear(folder);
-			RemoveDirectoryW(folder.c_str());
+			dir.reset();
 		}
 	};
+
 }
 
 TEST_F(CacheStoreSteps, MigratesOldFiles) {
-	Put(folder + L"RSMods_enumeration.cache", oldEnumeration);
-	Put(folder + L"RSMods_vfs.cache", oldVfs);
-	Put(folder + L"RSMods_vfs.cache.tmp", { 0 });
+	EXPECT_TRUE(WriteBytes(folder + L"RSMods_enumeration.cache", oldEnumeration));
+	EXPECT_TRUE(WriteBytes(folder + L"RSMods_vfs.cache", oldVfs));
+	EXPECT_TRUE(WriteBytes(folder + L"RSMods_vfs.cache.tmp", { 0 }));
 	CacheStore store;
 	const auto result = store.Load(folder, "game A", versions);
 	EXPECT_TRUE(result.migrated) << "old files migrated";
@@ -94,7 +88,7 @@ TEST_F(CacheStoreSteps, OtherInstallDropsSections) {
 
 TEST_F(CacheStoreSteps, UnwritableCombinedFileKeepsOldFiles) {
 	Clear(folder);
-	Put(folder + L"RSMods_vfs.cache", oldVfs);
+	EXPECT_TRUE(WriteBytes(folder + L"RSMods_vfs.cache", oldVfs));
 	CreateDirectoryW((folder + L"RSMods.cache").c_str(), nullptr);
 	CacheStore store;
 	const auto result = store.Load(folder, "game A", versions);
@@ -105,7 +99,7 @@ TEST_F(CacheStoreSteps, UnwritableCombinedFileKeepsOldFiles) {
 
 TEST_F(CacheStoreSteps, OneOldFileMigratesAlone) {
 	Clear(folder);
-	Put(folder + L"RSMods_vfs.cache", oldVfs);
+	EXPECT_TRUE(WriteBytes(folder + L"RSMods_vfs.cache", oldVfs));
 	CacheStore store;
 	const auto result = store.Load(folder, "game A", versions);
 	EXPECT_TRUE(result.migrated && store.Take(kVfs, payload) && payload == oldVfs && !store.Take(kEnumeration, payload)) << "one old file migrates alone";

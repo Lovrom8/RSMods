@@ -1,6 +1,6 @@
 #include "Framework/HudRegistry.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -16,7 +16,8 @@ using Framework::IMod;
 
 namespace {
 	// Owners are opaque keys the registry never dereferences, so fake distinct addresses stand in for mods.
-	const IMod* Owner(int n) { return reinterpret_cast<const IMod*>(static_cast<std::uintptr_t>(0x1000 + n)); }
+	const IMod* Owner(int n) { return TestHelpers::FakeOwner(0x1000, n); }
+
 
 	HudText Text(bool visible, std::string text) {
 		HudText t;

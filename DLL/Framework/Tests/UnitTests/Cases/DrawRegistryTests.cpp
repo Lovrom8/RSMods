@@ -2,6 +2,7 @@
 #include "Framework/IMod.hpp"
 
 #include "Framework/Tests/UnitTests/TestDrawTypes.h"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <cstdint>
 #include <stdexcept>
@@ -14,20 +15,14 @@ using Framework::DrawResult;
 using Framework::DrawOutcome;
 using Framework::DrawPath;
 using Framework::IMod;
+using TestHelpers::NamedMod;
 
 // Every case builds its own DrawRegistry; the mods and meshes below hold nothing but an Id, so the cases
 // share them as the old main() did.
 namespace {
-	class MockMod : public IMod {
-		std::string id;
-	public:
-		explicit MockMod(std::string name) : id(std::move(name)) {}
-		std::string_view Id() const override { return id; }
-	};
-
-	MockMod modA("ModA");
-	MockMod modB("ModB");
-	MockMod modC("ModC");
+	NamedMod modA("ModA");
+	NamedMod modB("ModB");
+	NamedMod modC("ModC");
 	Mesh dummyMesh;
 	ThiccMesh dummyThicc;
 }
@@ -78,20 +73,6 @@ TEST(DrawRegistry, SnapshotRebuild) {
 }
 
 
-// 3. RemoveMod drops all interceptors owned by that mod.
-TEST(DrawRegistry, RemoveModDropsOwnerInterceptors) {
-	DrawRegistry reg;
-	reg.Register(&modA, "a1", 1, DrawPath::Indexed, [](DrawContext&) { return DrawResult{}; });
-	reg.Register(&modA, "a2", 2, DrawPath::Indexed, [](DrawContext&) { return DrawResult{}; });
-	reg.Register(&modB, "b1", 1, DrawPath::Indexed, [](DrawContext&) { return DrawResult{}; });
-
-	reg.RemoveMod(&modA);
-	reg.RebuildActive([](const IMod*) { return true; });
-	auto snap = reg.ActiveSnapshot(DrawPath::Indexed);
-	EXPECT_TRUE(snap->size() == 1 && (*snap)[0].ownerId == "ModB") << "RemoveMod drops only target owner's interceptors";
-}
-
-
 // 4. Path routing: Indexed, Primitive, Both.
 TEST(DrawRegistry, PathRouting) {
 	DrawRegistry reg;
@@ -126,7 +107,7 @@ TEST(DrawRegistry, ExecutionWalk) {
 		return DrawResult{ DrawOutcome::Hide };
 	});
 
-	MockMod modD("ModD");
+	NamedMod modD("ModD");
 	reg.Register(&modD, "inter4", 4, DrawPath::Indexed, [&](DrawContext&) {
 		executionOrder.push_back("inter4");
 		return DrawResult{ DrawOutcome::Pass };
@@ -439,6 +420,7 @@ TEST(DrawRegistry, RemoveModUnpublishesAtOnce) {
 	DrawRegistry reg;
 	std::vector<std::string> frames;
 	reg.Register(&modA, "a", 0, DrawPath::Both, [](DrawContext&) { return DrawResult{}; });
+	reg.Register(&modA, "a2", 1, DrawPath::Indexed, [](DrawContext&) { return DrawResult{}; });
 	reg.Register(&modB, "b", 0, DrawPath::Both, [](DrawContext&) { return DrawResult{}; });
 	reg.RegisterFrame(&modA, [&](IDirect3DDevice9*) { frames.push_back("A"); });
 	reg.RegisterFrame(&modB, [&](IDirect3DDevice9*) { frames.push_back("B"); });
@@ -451,6 +433,10 @@ TEST(DrawRegistry, RemoveModUnpublishesAtOnce) {
 		&& primitive->size() == 1 && (*primitive)[0].ownerId == "ModB") << "RemoveMod unpublishes interceptors at once";
 	reg.RunFrame(device);
 	EXPECT_TRUE(frames == std::vector<std::string>{ "B" }) << "RemoveMod unpublishes frame callbacks at once";
+
+	reg.RebuildActive([](const IMod*) { return true; });
+	const auto rebuilt = reg.ActiveSnapshot(DrawPath::Indexed);
+	EXPECT_TRUE(rebuilt->size() == 1 && (*rebuilt)[0].ownerId == "ModB") << "RemoveMod drops only target owner's interceptors";
 }
 
 
@@ -515,14 +501,9 @@ TEST(DrawRegistry, ThrowingCallbacks) {
 	reg.RunFrame(device);
 	EXPECT_TRUE(framesB == 2) << "throwing frame callback dropped, others keep running";
 
-	bool escaped = false;
-	try {
-		reg.RunBeforeReset(device);
-	}
-	catch (...) {
-		escaped = true;
-	}
-	EXPECT_TRUE(!escaped && beforeResetB == 1) << "throwing before-reset doesn't escape (Reset still runs) or stop the others";
+	EXPECT_NO_THROW(reg.RunBeforeReset(device)) << "throwing before-reset doesn't escape (Reset still runs)";
+	EXPECT_TRUE(beforeResetB == 1) << "throwing before-reset doesn't stop the others";
+
 
 	reg.RunDeviceReset(device);
 	reg.RunDeviceReset(device);

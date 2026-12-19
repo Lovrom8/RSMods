@@ -6,10 +6,9 @@ namespace {
 	using CrowdControl::StartupPolicy::OnServerStart;
 }
 
-TEST(CrowdControlStartup, ServerStart) {
-	EXPECT_TRUE(OnServerStart() == Action::StartConnection)
-		<< "boot starts only the connection worker";
-}
+// Boot starts only the connection worker.
+static_assert(OnServerStart() == Action::StartConnection);
+
 
 TEST(CrowdControlStartup, ConnectionResult) {
 	EXPECT_TRUE(OnConnectionResult(false, false) == Action::None)

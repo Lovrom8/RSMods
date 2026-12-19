@@ -3,12 +3,14 @@
 #include "Framework/IMod.hpp"
 
 #include "../TestPaths.h"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -19,18 +21,10 @@ using Framework::SettingHeading;
 using Framework::SettingsManifest;
 using Framework::SettingsSchemaRegistry;
 using Framework::SettingType;
+// Another host's mod: only its Id() matches the Windows one.
+using TestHelpers::NamedMod;
 
 namespace {
-	// Another host's mod: only its Id() matches the Windows one.
-	class NamedMod final : public IMod {
-	public:
-		explicit NamedMod(std::string id) : id(std::move(id)) {}
-		std::string_view Id() const override { return id; }
-
-	private:
-		std::string id;
-	};
-
 	std::string Dump(const SettingDefs& settings, std::string_view modId) {
 		NamedMod mod{ std::string(modId) };
 		SettingsSchemaRegistry schema;
@@ -55,22 +49,6 @@ namespace {
 			text.pop_back();
 		return text;
 	}
-
-	template <typename Fn>
-	bool Throws(Fn fn) {
-		try {
-			fn();
-		}
-		catch (const std::exception&) {
-			return true;
-		}
-		return false;
-	}
-
-	struct NoIni {
-		const char* GetValue(const char*, const char*, const char* def) const { return def; }
-		long GetLongValue(const char*, const char*, long def) const { return def; }
-	};
 
 	// The other cases use their own SettingsSchemaRegistry; the defaults case goes through the process-wide
 	// schema and values, so it starts and ends with both empty. (A fixture can't share the suite name
@@ -154,9 +132,9 @@ TEST(SettingsManifest, ModTakesOnlyItsOwnSettings) {
 	const SettingsManifest manifest(schema.DumpManifestJson());
 	EXPECT_TRUE((manifest.Mods() == std::vector<std::string>({ "ModA", "ModB" }))) << "Mods in order";
 	EXPECT_TRUE(manifest.ForMod("ModB").size() == 1 && manifest.ForMod("ModB")[0].key == "BToggle") << "Only its own";
-	EXPECT_TRUE((Throws([&] { (void)manifest.ForMod("Nope"); }))) << "An unknown mod throws";
+	EXPECT_THROW((void)manifest.ForMod("Nope"), std::exception) << "An unknown mod throws";
 	EXPECT_TRUE(manifest.Setting("AToggle").label == "A") << "Setting finds a key in any mod";
-	EXPECT_TRUE((Throws([&] { (void)manifest.Setting("Nope"); }))) << "An unknown setting throws";
+	EXPECT_THROW((void)manifest.Setting("Nope"), std::exception) << "An unknown setting throws";
 
 	const SettingDef reworded = manifest.Setting("AToggle").Hint("Differs on this host");
 	EXPECT_TRUE(reworded.hint == "Differs on this host") << "A host can reword a setting";
@@ -208,7 +186,7 @@ TEST_F(SettingsManifestGlobals, DefaultsReachTheValues) {
 	SettingDefs declared = { SettingDef::Numeric("Speed", "Mod Settings", "SpeedOnDisk", "Speed", "5").Range(0, 10) };
 	NamedMod mod{ "SomeMod" };
 	Framework::SettingsSchema().Register(&mod, SettingsManifest(Dump(declared, "SomeMod")).ForMod("SomeMod"));
-	Framework::SettingValues().Load(NoIni{});
+	Framework::SettingValues().Load(TestHelpers::FakeIni{});
 	EXPECT_TRUE(Framework::SettingValues().Int("Speed") == 5) << "A manifest default is what a mod reads";
 	Framework::SettingsSchema().Clear();
 }
@@ -238,14 +216,14 @@ TEST(SettingsManifest, WhatHostsMayChange) {
 
 // 7. What isn't a manifest
 TEST(SettingsManifest, WhatIsNotAManifest) {
-	EXPECT_TRUE((Throws([] { SettingsManifest("[{"); }))) << "Malformed JSON throws";
-	EXPECT_TRUE((Throws([] { SettingsManifest("{}"); }))) << "Not an array throws";
-	EXPECT_TRUE((Throws([] { SettingsManifest(R"([{"key":"A"}])"); }))) << "A missing field throws";
-	EXPECT_TRUE((Throws([] {
-		SettingsManifest(R"([{"key":"A","ini":{"section":"S","name":"A"},"type":"Nope","default":"","label":"A"}])");
-	}))) << "An unknown type throws";
-	EXPECT_TRUE((Throws([] {
-		SettingsManifest(R"([{"key":"A","ini":{"section":"S","name":"A"},"type":"Bool","default":"","label":"A","heading":"Nope"}])");
-	}))) << "An unknown heading throws";
+	EXPECT_THROW(SettingsManifest("[{"), std::exception) << "Malformed JSON throws";
+	EXPECT_THROW(SettingsManifest("{}"), std::exception) << "Not an array throws";
+	EXPECT_THROW(SettingsManifest(R"([{"key":"A"}])"), std::exception) << "A missing field throws";
+	EXPECT_THROW(
+		SettingsManifest(R"([{"key":"A","ini":{"section":"S","name":"A"},"type":"Nope","default":"","label":"A"}])"),
+		std::exception) << "An unknown type throws";
+	EXPECT_THROW(
+		SettingsManifest(R"([{"key":"A","ini":{"section":"S","name":"A"},"type":"Bool","default":"","label":"A","heading":"Nope"}])"),
+		std::exception) << "An unknown heading throws";
 	EXPECT_TRUE(SettingsManifest("[]").Mods().empty()) << "An empty manifest is fine";
 }

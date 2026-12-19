@@ -39,12 +39,6 @@ namespace {
 				throw std::bad_alloc();
 		}
 	}
-
-	// The old program's progress lines, printed only when every check before them passed.
-	void PrintPass(const char* line) {
-		if (!testing::Test::HasFailure())
-			puts(line);
-	}
 }
 
 // Replacing the global operator new is link-wide; it stays a plain malloc unless counting is switched on.
@@ -264,6 +258,47 @@ namespace {
 #undef GetProcAddress
 #undef GetSystemDirectoryA
 
+namespace {
+	// A committed VirtualAlloc region, released (and the release checked) when it leaves scope or at Release().
+	class TestPage {
+	public:
+		TestPage(size_t size, DWORD protection)
+			: bytes(static_cast<unsigned char*>(VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, protection))) {}
+		// Starts the region with code and flushes the instruction cache over it.
+		TestPage(size_t size, DWORD protection, std::span<const unsigned char> code)
+			: TestPage(size, protection) {
+			if (!bytes)
+				return;
+			memcpy(bytes, code.data(), code.size());
+			EXPECT_TRUE(FlushInstructionCache(GetCurrentProcess(), bytes, code.size()));
+		}
+		TestPage(const TestPage&) = delete;
+		TestPage& operator=(const TestPage&) = delete;
+		~TestPage() { Release(); }
+
+		void Release() {
+			if (bytes)
+				EXPECT_TRUE(VirtualFree(bytes, 0, MEM_RELEASE));
+			bytes = nullptr;
+		}
+		unsigned char* get() const { return bytes; }
+		operator unsigned char*() const { return bytes; }
+
+	private:
+		unsigned char* bytes;
+	};
+
+	MemUtil::PreparedPatchRequest BytesRequest(void* address, std::span<const unsigned char> replacement,
+		std::span<const unsigned char> expected = {}) {
+		MemUtil::PreparedPatchRequest request{};
+		request.address = address;
+		request.kind = MemUtil::PreparedPatchKind::Bytes;
+		request.expectedBytes = expected;
+		request.replacementBytes = replacement;
+		return request;
+	}
+}
+
 static int __cdecl RunRealProtectionCases() {
 	MemoryHostPolicy().useWineApis = false;
 	auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
@@ -384,8 +419,7 @@ namespace {
 }
 
 static int __cdecl RunWineStubProtectionCases() {
-	auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+	TestPage page(4096, PAGE_READWRITE);
 	EXPECT_TRUE(page);
 	if (!page)
 		return 0;
@@ -397,19 +431,15 @@ static int __cdecl RunWineStubProtectionCases() {
 	EXPECT_TRUE(page[0] == replacement && ProtectionAt(page) == PAGE_READWRITE);
 
 	page[32] = original;
-	MemUtil::PreparedPatchRequest request{};
-	request.address = page + 32;
-	request.kind = MemUtil::PreparedPatchKind::Bytes;
-	request.replacementBytes = std::span<const unsigned char>(&replacement, 1);
+	const MemUtil::PreparedPatchRequest request = BytesRequest(page + 32, { &replacement, 1 });
 	MemUtil::PreparedPatchSet prepared;
-	EXPECT_TRUE(prepared.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+	EXPECT_TRUE(prepared.Prepare({ &request, 1 }));
 	EXPECT_TRUE(prepared.Commit() == MemUtil::PatchResult::Installed);
 	EXPECT_TRUE(page[32] == replacement && ProtectionAt(page + 32) == PAGE_READWRITE);
-	EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
+	page.Release();
 
 	// A hook's gateway is made executable through the stub tail as well.
-	auto* code = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-		MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+	TestPage code(4096, PAGE_EXECUTE_READWRITE);
 	EXPECT_TRUE(code);
 	if (!code)
 		return 0;
@@ -419,7 +449,6 @@ static int __cdecl RunWineStubProtectionCases() {
 	PBYTE gateway = MemUtil::TrampHook(code, reinterpret_cast<PBYTE>(&Replacement), 5, &result);
 	EXPECT_TRUE(gateway && result == MemUtil::PatchResult::Installed);
 	EXPECT_TRUE(ProtectionAt(gateway) == PAGE_EXECUTE_READ);
-	EXPECT_TRUE(VirtualFree(code, 0, MEM_RELEASE));
 	return 1;
 }
 
@@ -537,12 +566,9 @@ namespace {
 	}
 
 	void TestExecutionSafePatch() {
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-		ASSERT_TRUE(page);
 		const unsigned char original[] = { 0xB8, 42, 0, 0, 0, 0xC3 };
-		memcpy(page, original, sizeof(original));
-		EXPECT_TRUE(FlushInstructionCache(GetCurrentProcess(), page, sizeof(original)));
+		TestPage page(4096, PAGE_EXECUTE_READWRITE, original);
+		ASSERT_TRUE(page);
 
 		MemUtil::PreparedPatchRequest request{};
 		request.address = page;
@@ -554,7 +580,7 @@ namespace {
 		patches.RequireThreadExclusion();
 		EXPECT_TRUE(patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
 
-		g_spinFunction.store(reinterpret_cast<TestFunction>(page), std::memory_order_release);
+		g_spinFunction.store(reinterpret_cast<TestFunction>(page.get()), std::memory_order_release);
 		g_spinStop.store(false, std::memory_order_release);
 		g_spinSawPartial.store(false, std::memory_order_release);
 		g_spinCalls.store(0, std::memory_order_relaxed);
@@ -580,28 +606,20 @@ namespace {
 		EXPECT_TRUE(!g_workerRanWhileSuspended.load(std::memory_order_relaxed));
 		EXPECT_TRUE(!g_spinSawPartial.load(std::memory_order_acquire));
 		EXPECT_TRUE(memcmp(page, original, sizeof(original)) == 0);
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
 	// A thread that never leaves the span keeps every pass from committing; the set fails closed.
 	void TestThreadInsideSpanFailsClosed() {
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-		ASSERT_TRUE(page);
 		const unsigned char loop[] = { 0xEB, 0xFE, 0x90, 0x90, 0x90 };
 		const unsigned char replacement[] = { 0xEB, 0xFE, 0xCC, 0xCC, 0xCC };
-		memcpy(page, loop, sizeof(loop));
-		EXPECT_TRUE(FlushInstructionCache(GetCurrentProcess(), page, sizeof(loop)));
-		MemUtil::PreparedPatchRequest request{};
-		request.address = page;
-		request.kind = MemUtil::PreparedPatchKind::Bytes;
-		request.expectedBytes = std::span<const unsigned char>(loop, sizeof(loop));
-		request.replacementBytes = std::span<const unsigned char>(replacement, sizeof(replacement));
+		TestPage page(4096, PAGE_EXECUTE_READWRITE, loop);
+		ASSERT_TRUE(page);
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, replacement, loop);
 		MemUtil::PreparedPatchSet patches;
 		patches.RequireThreadExclusion();
-		EXPECT_TRUE(patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
 
-		HANDLE worker = CreateThread(nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(page),
+		HANDLE worker = CreateThread(nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(page.get()),
 			nullptr, 0, nullptr);
 		ASSERT_TRUE(worker);
 		Sleep(20);
@@ -615,27 +633,19 @@ namespace {
 		// With the thread gone the same set commits.
 		EXPECT_TRUE(patches.Commit() == MemUtil::PatchResult::Installed);
 		EXPECT_TRUE(memcmp(page, replacement, sizeof(replacement)) == 0);
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
 	// Without the opt-in a set writes with other threads running, even one inside the span.
 	void TestNoExclusionWithoutOptIn() {
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-		ASSERT_TRUE(page);
 		const unsigned char loop[] = { 0xEB, 0xFE, 0x90, 0x90, 0x90 };
 		const unsigned char replacement[] = { 0xEB, 0xFE, 0xCC, 0xCC, 0xCC };
-		memcpy(page, loop, sizeof(loop));
-		EXPECT_TRUE(FlushInstructionCache(GetCurrentProcess(), page, sizeof(loop)));
-		MemUtil::PreparedPatchRequest request{};
-		request.address = page;
-		request.kind = MemUtil::PreparedPatchKind::Bytes;
-		request.expectedBytes = std::span<const unsigned char>(loop, sizeof(loop));
-		request.replacementBytes = std::span<const unsigned char>(replacement, sizeof(replacement));
+		TestPage page(4096, PAGE_EXECUTE_READWRITE, loop);
+		ASSERT_TRUE(page);
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, replacement, loop);
 		MemUtil::PreparedPatchSet patches;
-		EXPECT_TRUE(patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
 
-		HANDLE worker = CreateThread(nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(page),
+		HANDLE worker = CreateThread(nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(page.get()),
 			nullptr, 0, nullptr);
 		ASSERT_TRUE(worker);
 		Sleep(20);
@@ -645,22 +655,17 @@ namespace {
 		EXPECT_TRUE(TerminateThread(worker, 0));
 		EXPECT_TRUE(WaitForSingleObject(worker, INFINITE) == WAIT_OBJECT_0);
 		EXPECT_TRUE(CloseHandle(worker));
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
 	void TestNewThreadRecheck() {
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+		TestPage page(4096, PAGE_READWRITE);
 		ASSERT_TRUE(page);
 		page[0] = 1;
 		const unsigned char replacement = 2;
-		MemUtil::PreparedPatchRequest request{};
-		request.address = page;
-		request.kind = MemUtil::PreparedPatchKind::Bytes;
-		request.replacementBytes = std::span<const unsigned char>(&replacement, 1);
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, { &replacement, 1 });
 		MemUtil::PreparedPatchSet patches;
 		patches.RequireThreadExclusion();
-		EXPECT_TRUE(patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
 
 		g_recheckRelease = CreateEvent(nullptr, TRUE, FALSE, nullptr);
 		ASSERT_TRUE(g_recheckRelease);
@@ -684,7 +689,6 @@ namespace {
 		EXPECT_TRUE(CloseHandle(g_recheckCreatedThread));
 		EXPECT_TRUE(CloseHandle(g_recheckRelease));
 		g_recheckRelease = nullptr;
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
 	DWORD WINAPI ExitAtOnceWorker(void*) {
@@ -702,18 +706,14 @@ namespace {
 		HANDLE live = CreateThread(nullptr, 0, WaitForReleaseWorker, nullptr, 0, nullptr);
 		ASSERT_TRUE(live);
 
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+		TestPage page(4096, PAGE_READWRITE);
 		ASSERT_TRUE(page);
 		page[0] = 1;
 		const unsigned char replacement = 2;
-		MemUtil::PreparedPatchRequest request{};
-		request.address = page;
-		request.kind = MemUtil::PreparedPatchKind::Bytes;
-		request.replacementBytes = std::span<const unsigned char>(&replacement, 1);
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, { &replacement, 1 });
 		MemUtil::PreparedPatchSet patches;
 		patches.RequireThreadExclusion();
-		EXPECT_TRUE(patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
 		const unsigned int untrackedBefore = MemUtil::Detail::ExecutionSyncUntrackedThreadsForTest();
 		const MemUtil::PatchResult result = patches.Commit();
 		if (result != MemUtil::PatchResult::Installed)
@@ -728,22 +728,17 @@ namespace {
 		EXPECT_TRUE(CloseHandle(g_recheckRelease));
 		g_recheckRelease = nullptr;
 		EXPECT_TRUE(CloseHandle(exited));
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
 	void TestResumeThreadFailure() {
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+		TestPage page(4096, PAGE_READWRITE);
 		ASSERT_TRUE(page);
 		page[0] = 1;
 		const unsigned char replacement = 2;
-		MemUtil::PreparedPatchRequest request{};
-		request.address = page;
-		request.kind = MemUtil::PreparedPatchKind::Bytes;
-		request.replacementBytes = std::span<const unsigned char>(&replacement, 1);
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, { &replacement, 1 });
 		MemUtil::PreparedPatchSet patches;
 		patches.RequireThreadExclusion();
-		EXPECT_TRUE(patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1)));
+		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
 
 		g_recheckRelease = CreateEvent(nullptr, TRUE, FALSE, nullptr);
 		ASSERT_TRUE(g_recheckRelease);
@@ -773,25 +768,18 @@ namespace {
 		EXPECT_TRUE(CloseHandle(worker));
 		EXPECT_TRUE(CloseHandle(g_recheckRelease));
 		g_recheckRelease = nullptr;
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
 	// A refused Append keeps the set from committing the sites appended before it.
 	void TestRefusedAppendBlocksCommit() {
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+		TestPage page(4096, PAGE_READWRITE);
 		ASSERT_TRUE(page);
 		page[0] = 1;
 		page[16] = 3;
 		const unsigned char replacement = 2;
 		const unsigned char wrongExpected = 9;
-		MemUtil::PreparedPatchRequest first{};
-		first.address = page;
-		first.kind = MemUtil::PreparedPatchKind::Bytes;
-		first.replacementBytes = std::span<const unsigned char>(&replacement, 1);
-		MemUtil::PreparedPatchRequest second = first;
-		second.address = page + 16;
-		second.expectedBytes = std::span<const unsigned char>(&wrongExpected, 1);
+		const MemUtil::PreparedPatchRequest first = BytesRequest(page, { &replacement, 1 });
+		const MemUtil::PreparedPatchRequest second = BytesRequest(page + 16, { &replacement, 1 }, { &wrongExpected, 1 });
 		MemUtil::PreparedPatchSet patches;
 		patches.RequireThreadExclusion();
 		EXPECT_TRUE(patches.Append(first));
@@ -806,7 +794,6 @@ namespace {
 		EXPECT_TRUE(patches.Append(first));
 		EXPECT_TRUE(patches.Commit() == MemUtil::PatchResult::Installed);
 		EXPECT_TRUE(page[0] == replacement);
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 
 	bool GatewayRefused(unsigned char* site, std::span<const unsigned char> bytes, size_t length) {
@@ -824,8 +811,7 @@ namespace {
 	}
 
 	void TestGatewayRefusals() {
-		auto* page = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-			MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+		TestPage page(4096, PAGE_EXECUTE_READWRITE);
 		ASSERT_TRUE(page);
 		// call $+5; pop eax
 		const unsigned char callNext[] = { 0xE8, 0x00, 0x00, 0x00, 0x00, 0x58 };
@@ -865,7 +851,6 @@ namespace {
 		EXPECT_TRUE(!MemUtil::TrampHook(page + 288, reinterpret_cast<PBYTE>(&Replacement), 5, &result));
 		EXPECT_TRUE(result == MemUtil::PatchResult::Original);
 		EXPECT_TRUE(memcmp(page + 288, relativePrologue, sizeof(relativePrologue)) == 0);
-		EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 	}
 }
 
@@ -906,15 +891,12 @@ static int __cdecl RunNextThreadCases() {
 		return 0;
 	page[0] = 1;
 	const unsigned char replacement = 2;
-	MemUtil::PreparedPatchRequest request{};
-	request.address = page;
-	request.kind = MemUtil::PreparedPatchKind::Bytes;
-	request.replacementBytes = std::span<const unsigned char>(&replacement, 1);
+	const MemUtil::PreparedPatchRequest request = BytesRequest(page, { &replacement, 1 });
 	bool committed = false;
 	{
 		MemUtil::PreparedPatchSet patches;
 		patches.RequireThreadExclusion();
-		committed = patches.Prepare(std::span<const MemUtil::PreparedPatchRequest>(&request, 1))
+		committed = patches.Prepare({ &request, 1 })
 			&& patches.Commit() == MemUtil::PatchResult::Installed && page[0] == replacement;
 	}
 	SetEvent(g_recheckRelease);
@@ -1052,7 +1034,6 @@ namespace {
 		EXPECT_TRUE(stackDelta == 0 && canary == 0x13579BDF);
 		EXPECT_TRUE(gain == syntheticGain);
 		EXPECT_TRUE(ReadPrimaryGain(reinterpret_cast<uintptr_t>(&SyntheticGainGetter)) == syntheticGain);
-		PrintPass("Primary input gain getter stack and ST0 return PASS");
 	}
 }
 
@@ -1281,13 +1262,12 @@ static void TestSongSession(VersionType version) {
 	session[0x50 / 4] = 0;
 	EXPECT_TRUE(SongSession::GetSongTime() == 0.f);
 
-	void* page = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS);
+	TestPage page(4096, PAGE_NOACCESS);
 	ASSERT_TRUE(page);
-	session[0x50 / 4] = reinterpret_cast<uintptr_t>(page);
+	session[0x50 / 4] = reinterpret_cast<uintptr_t>(page.get());
 	EXPECT_TRUE(SongSession::GetCurrentPlayerPointer() == 0);
 	EXPECT_TRUE(SongSession::GetSongTime() == 0.f);
 	serviceSlot = originalSlot;
-	EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
 }
 
 // Stand in for the game's vector append, checking both its register and stack arguments.
@@ -1366,7 +1346,6 @@ namespace {
 		g_protectionCase = RunWineStubProtectionCases;
 		EXPECT_TRUE(CheckProtectionAbi());
 		EXPECT_TRUE(g_wineDispatcherCalls > 0 && g_refusedProtectCalls == 0 && g_protectCalls == 0);
-		PrintPass("Hooked Wine stub tail ABI PASS");
 	}
 
 	// The old program's command line: the wine_ export the stand-in GetProcAddress answers, then optionally
@@ -1404,26 +1383,22 @@ namespace {
 		MemUtil::LogMemoryProtectionPolicy();
 		EXPECT_TRUE(SettingEdits::writes == (argc > 4 ? 0u : 1u));
 		if (!expectedWineApis) {
-			void* memory = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+			TestPage memory(4096, PAGE_READWRITE);
 			ASSERT_TRUE(memory);
 			g_failQuery = true;
 			MEMORY_BASIC_INFORMATION info{};
 			EXPECT_TRUE(NT_SUCCESS(MemUtil::HookedQueryVirtualMemory(memory, &info, sizeof(info))));
 			EXPECT_TRUE(info.Protect == PAGE_READWRITE);
-			EXPECT_TRUE(VirtualFree(memory, 0, MEM_RELEASE));
+			memory.Release();
 			EXPECT_TRUE(CheckProtectionAbi());
 			EXPECT_TRUE(MemUtil::Detail::ResolveNextThreadDispatch() && MemUtil::Detail::useNextThreadSyscall);
 			EXPECT_TRUE(CheckNextThreadAbi());
-			PrintPass("Windows NtGetNextThread syscall ABI PASS");
-			PrintPass("Windows transaction protection ABI PASS");
-			PrintPass("Windows syscall first PASS");
 		}
 		if (expectedWineApis) {
 			g_failQuery = true;
 			MEMORY_BASIC_INFORMATION info{};
 			EXPECT_TRUE(!NT_SUCCESS(MemUtil::HookedQueryVirtualMemory(nullptr, &info, sizeof(info))));
 		}
-		PrintPass("Detection PASS");
 	}
 
 	using Function = int(__cdecl*)();
@@ -1498,21 +1473,11 @@ namespace {
 	class MemoryProtectionIsolated : public testing::Test {
 	protected:
 		static inline unsigned char* page = nullptr;
-		static inline bool failed = false;
 		static constexpr unsigned char first = 3;
 		static constexpr unsigned char second = 4;
 
 		static void SetUpTestSuite() {
 			Offsets::Initialize();
-		}
-
-		void TearDown() override {
-			failed = failed || HasFailure();
-		}
-
-		static void TearDownTestSuite() {
-			if (!failed)
-				puts("Boot bundle and documented memory paths ALL PASS");
 		}
 	};
 }
@@ -1549,24 +1514,23 @@ TEST_F(MemoryProtectionIsolated, DocumentedFallback) {
 	const bool configuredWineApis = MemoryHostPolicy().useWineApis;
 	MemoryHostPolicy().useWineApis = false;
 	g_unresolveSyscalls = true;
-	void* fallbackMemory = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+	TestPage fallbackMemory(4096, PAGE_READWRITE);
 	ASSERT_TRUE(fallbackMemory);
 	const unsigned char fallbackReplacement = 0x72;
-	static_cast<unsigned char*>(fallbackMemory)[0] = 0x31;
+	fallbackMemory[0] = 0x31;
 	EXPECT_TRUE(MemUtil::WritePatch(fallbackMemory, &fallbackReplacement, 1) == MemUtil::PatchResult::Installed);
-	EXPECT_TRUE(static_cast<unsigned char*>(fallbackMemory)[0] == fallbackReplacement);
+	EXPECT_TRUE(fallbackMemory[0] == fallbackReplacement);
 	EXPECT_TRUE(ProtectionAt(fallbackMemory) == PAGE_READWRITE && g_protectCalls == 2);
 	const unsigned int queriesBeforeFallback = g_queryCalls;
 	MEMORY_BASIC_INFORMATION fallbackInfo{};
 	EXPECT_TRUE(NT_SUCCESS(MemUtil::HookedQueryVirtualMemory(fallbackMemory, &fallbackInfo, sizeof(fallbackInfo))));
 	EXPECT_TRUE(fallbackInfo.Protect == PAGE_READWRITE && g_queryCalls == queriesBeforeFallback + 1);
-	EXPECT_TRUE(VirtualFree(fallbackMemory, 0, MEM_RELEASE));
+	fallbackMemory.Release();
 	g_unresolveSyscalls = false;
 	MemoryHostPolicy().useWineApis = configuredWineApis;
 	g_protectCalls = g_openCalls = g_restoreCalls = g_queryCalls = 0;
 	MemUtil::LogMemoryProtectionPolicy();
-	auto* patternPages = static_cast<unsigned char*>(VirtualAlloc(nullptr, 8192,
-		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+	TestPage patternPages(8192, PAGE_READWRITE);
 	ASSERT_TRUE(patternPages);
 	const unsigned char signature[] = { 0xAA, 0xBB, 0xCC, 0xDD };
 	DWORD fallbackOldProtection = 0;
@@ -1576,17 +1540,15 @@ TEST_F(MemoryProtectionIsolated, DocumentedFallback) {
 	EXPECT_TRUE(VirtualProtect(patternPages + 4096, 4096, PAGE_NOACCESS, &fallbackOldProtection));
 	EXPECT_TRUE(MemUtil::FindPattern<uint32_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages + 4094)),
 		2, const_cast<PBYTE>(signature), "xxxx") == 0);
-	EXPECT_TRUE(MemUtil::FindPattern<uint32_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages)),
+	EXPECT_TRUE(MemUtil::FindPattern<uint32_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages.get())),
 		68, const_cast<PBYTE>(signature), "xxxx")
 		== static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages + 64)));
-	EXPECT_TRUE(VirtualFree(patternPages, 0, MEM_RELEASE));
 }
 
 TEST_F(MemoryProtectionIsolated, PreparedSetWithoutAllocation) {
 	const bool savedHostPolicy = MemoryHostPolicy().useWineApis;
 	MemoryHostPolicy().useWineApis = true;
-	auto* preparedPage = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+	TestPage preparedPage(4096, PAGE_READWRITE);
 	ASSERT_TRUE(preparedPage);
 	unsigned char originalA[] = { 0xE8, 0, 0, 0, 0 };
 	const unsigned char originalB[] = { 6, 7, 8, 9, 10 };
@@ -1671,7 +1633,7 @@ TEST_F(MemoryProtectionIsolated, PreparedSetWithoutAllocation) {
 	EXPECT_TRUE(incompleteRollback == MemUtil::PatchResult::RollbackIncomplete && g_allocationCount == 0);
 	g_failFlushFrom = 0;
 	EXPECT_TRUE(memcmp(preparedPage + 16, originalA, sizeof(originalA)) == 0);
-	EXPECT_TRUE(VirtualFree(preparedPage, 0, MEM_RELEASE));
+	preparedPage.Release();
 	MemoryHostPolicy().useWineApis = savedHostPolicy;
 	g_protectCalls = g_openCalls = g_restoreCalls = g_queryCalls = 0;
 	g_failCall = g_failFrom = 0;
@@ -1709,8 +1671,7 @@ TEST_F(MemoryProtectionIsolated, BootBundles) {
 	EXPECT_TRUE(!MemUtil::CommitBootPatchBundle());
 	EXPECT_TRUE(page[0] == 1 && g_protectCalls == 0);
 
-	auto* overflowPage = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+	TestPage overflowPage(4096, PAGE_READWRITE);
 	ASSERT_TRUE(overflowPage);
 	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::UltrafastCore);
 	EXPECT_TRUE(MemUtil::BootPatchMember(Framework::BootPatch::Member::DlcStorePrefetch));
@@ -1720,7 +1681,7 @@ TEST_F(MemoryProtectionIsolated, BootBundles) {
 	EXPECT_TRUE(!MemUtil::CommitBootPatchBundle());
 	EXPECT_TRUE(!MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::UltrafastCore));
 	EXPECT_TRUE(overflowPage[0] == 0 && overflowPage[MemUtil::PreparedPatchSet::MaxSites - 1] == 0);
-	EXPECT_TRUE(VirtualFree(overflowPage, 0, MEM_RELEASE));
+	overflowPage.Release();
 
 	// Shared members query once each and open and restore their common region once.
 	const unsigned int queriesBeforeBundle = g_queryCalls;
@@ -1926,8 +1887,7 @@ TEST_F(MemoryProtectionIsolated, TrampolineGateways) {
 TEST_F(MemoryProtectionIsolated, PageSpanningPatches) {
 	DWORD previous = 0;
 	// A patch across two pages restores each page's own protection.
-	auto* pair = static_cast<unsigned char*>(VirtualAlloc(nullptr, 8192,
-		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+	TestPage pair(8192, PAGE_READWRITE);
 	ASSERT_TRUE(pair);
 	memset(pair, 0xCC, 8192);
 	const uint64_t originalValue = 0x1122334455667788ULL;
@@ -1964,16 +1924,13 @@ TEST_F(MemoryProtectionIsolated, PageSpanningPatches) {
 	g_failFlush = false;
 	EXPECT_TRUE(memcmp(pair + 4094, spanning, sizeof(spanning)) == 0);
 	EXPECT_TRUE(ProtectionAt(pair) == PAGE_READWRITE && ProtectionAt(pair + 4096) == PAGE_EXECUTE_READ);
-	EXPECT_TRUE(VirtualFree(pair, 0, MEM_RELEASE));
 }
 
 TEST_F(MemoryProtectionIsolated, MemberFailureRollback) {
 	DWORD previous = 0;
 	// A later member failure rolls earlier bytes back to their pre-install protection snapshots.
-	auto* firstPage = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-	auto* secondPage = static_cast<unsigned char*>(VirtualAlloc(nullptr, 4096,
-		MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+	TestPage firstPage(4096, PAGE_READWRITE);
+	TestPage secondPage(4096, PAGE_READWRITE);
 	ASSERT_TRUE(firstPage && secondPage);
 	firstPage[0] = 11;
 	secondPage[0] = 12;
@@ -1994,8 +1951,7 @@ TEST_F(MemoryProtectionIsolated, MemberFailureRollback) {
 	EXPECT_TRUE(firstPage[0] == 11 && secondPage[0] == 12);
 	EXPECT_TRUE(ProtectionAt(firstPage) == PAGE_EXECUTE_READWRITE);
 	EXPECT_TRUE(ProtectionAt(secondPage) == PAGE_EXECUTE_READ);
-	EXPECT_TRUE(VirtualFree(firstPage, 0, MEM_RELEASE));
-	EXPECT_TRUE(VirtualFree(secondPage, 0, MEM_RELEASE));
+	firstPage.Release();
 }
 
 TEST_F(MemoryProtectionIsolated, HookRestoreFailures) {

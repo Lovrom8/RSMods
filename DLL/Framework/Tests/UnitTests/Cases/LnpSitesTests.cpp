@@ -8,12 +8,16 @@
 using namespace LnpSites;
 
 namespace {
+	// The little-endian u32 at `at`.
+	uint32_t ReadU32(const std::vector<unsigned char>& bytes, size_t at) {
+		return bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | static_cast<uint32_t>(bytes[at + 3]) << 24;
+	}
+
 	// Where the rel32 of the call or jump at `at` in the span lands.
 	uint32_t Target(const Span& span, size_t at) {
 		std::vector<unsigned char> b;
 		Expand(span.bytes, 0, b);
-		const int32_t rel = static_cast<int32_t>(b[at + 1] | b[at + 2] << 8 | b[at + 3] << 16 | static_cast<uint32_t>(b[at + 4]) << 24);
-		return span.rva + static_cast<uint32_t>(at) + 5 + static_cast<uint32_t>(rel);
+		return span.rva + static_cast<uint32_t>(at) + 5 + ReadU32(b, at + 1);
 	}
 }
 
@@ -105,8 +109,7 @@ TEST(LnpSites, VfsTable) {
 	std::vector<unsigned char> out;
 	EXPECT_TRUE(Expand(kVfsTable.bytes, 0, out) && out.size() == 32) << "VFS table size";
 	for (int i = 0; i < 8 && out.size() == 32; ++i) {
-		const uint32_t value = out[i * 4] | out[i * 4 + 1] << 8 | out[i * 4 + 2] << 16 | static_cast<uint32_t>(out[i * 4 + 3]) << 24;
-		EXPECT_TRUE(value == kVfsNatives[i]) << "VFS table entry is its native";
+		EXPECT_TRUE(ReadU32(out, i * 4) == kVfsNatives[i]) << "VFS table entry is its native";
 	}
 }
 
@@ -130,11 +133,10 @@ TEST(LnpSites, CallTargets) {
 	EXPECT_TRUE(Expand(kPitchRoute.bytes, 0, out) && out.size() >= 0x40) << "pitch route span";
 	for (size_t at : { size_t(0x2C), size_t(0x3C) }) {
 		if (out.size() < at + 4) {
-			EXPECT_TRUE(false) << "pitch manager operand present";
+			ADD_FAILURE() << "pitch manager operand present";
 			continue;
 		}
-		const uint32_t manager = out[at] | out[at + 1] << 8 | out[at + 2] << 16
-			| static_cast<uint32_t>(out[at + 3]) << 24;
-		EXPECT_TRUE(manager == kPitchManagerGlobal) << "pitch manager operand";
+		EXPECT_TRUE(ReadU32(out, at) == kPitchManagerGlobal) << "pitch manager operand";
+
 	}
 }

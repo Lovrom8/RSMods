@@ -1,5 +1,6 @@
 #include "Framework/AudioInput.hpp"
 #include "Framework/IMod.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <atomic>
 #include <chrono>
@@ -14,15 +15,9 @@ using Framework::AudioInputChain;
 using Framework::CaptureFormat;
 using Framework::IInputProcessor;
 using Framework::IMod;
+using TestHelpers::NamedMod;
 
 namespace {
-	class MockMod : public IMod {
-		std::string id;
-	public:
-		explicit MockMod(std::string name) : id(std::move(name)) {}
-		std::string_view Id() const override { return id; }
-	};
-
 	// Records each call into a shared log, so tests can see the chain's order.
 	class Recorder : public IInputProcessor {
 	public:
@@ -132,19 +127,21 @@ namespace {
 
 	auto AllActive = [](const IMod*) { return true; };
 
-	// The mock owners every case registers its processors under.
+	// The owners every case registers its processors under, the chain under test and the log its Recorders share.
+	// The chain is declared after the owners, so it goes before them.
 	class AudioInput : public testing::Test {
 	protected:
-		MockMod modA{ "ModA" };
-		MockMod modB{ "ModB" };
-		MockMod modC{ "ModC" };
+		NamedMod modA{ "ModA" };
+		NamedMod modB{ "ModB" };
+		NamedMod modC{ "ModC" };
+		std::vector<std::string> log;
+		AudioInputChain chain;
 	};
+
 }
 
 // Order: lower first, ties by owner Id, regardless of registration order.
 TEST_F(AudioInput, Order) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder b("b", log), a("a", log), c("c", log);
 	chain.Add(&modB, b, 10);
 	chain.Add(&modA, a, 10);
@@ -164,8 +161,6 @@ TEST_F(AudioInput, Order) {
 
 // Latency is the sum, and stays fixed while owners come and go.
 TEST_F(AudioInput, LatencyIsTheSum) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log, 480), b("b", log, 64);
 	chain.Add(&modA, a, 0);
 	chain.Add(&modB, b, 1);
@@ -182,8 +177,6 @@ TEST_F(AudioInput, LatencyIsTheSum) {
 
 // The chain is fixed at the first PrepareTap.
 TEST_F(AudioInput, ChainFixedAtFirstPrepare) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log), late("late", log);
 	chain.Add(&modA, a, 0);
 	chain.PrepareTap(0, kFormat);
@@ -197,8 +190,6 @@ TEST_F(AudioInput, ChainFixedAtFirstPrepare) {
 
 // Removal before and after the chain is fixed.
 TEST_F(AudioInput, Removal) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log, 10), b("b", log, 20);
 	chain.Add(&modA, a, 0);
 	chain.Add(&modB, b, 1);
@@ -223,8 +214,6 @@ TEST_F(AudioInput, Removal) {
 
 // Re-adding before the tap starts doesn't duplicate.
 TEST_F(AudioInput, ReAddingDoesNotDuplicate) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log);
 	chain.Add(&modA, a, 0);
 	chain.Add(&modA, a, 0);
@@ -237,8 +226,6 @@ TEST_F(AudioInput, ReAddingDoesNotDuplicate) {
 
 // A processor that fails to prepare drops out; the rest run.
 TEST_F(AudioInput, FailedPrepareDropsOut) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder bad("bad", log, 100, true), good("good", log, 7);
 	chain.Add(&modA, bad, 0);
 	chain.Add(&modB, good, 1);
@@ -251,8 +238,6 @@ TEST_F(AudioInput, FailedPrepareDropsOut) {
 
 // A processor whose latency throws after Prepare drops out too, so no delay runs uncounted.
 TEST_F(AudioInput, FailedLatencyDropsOut) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder bad("bad", log, 100), good("good", log, 7);
 	bad.failLatency = true;
 	chain.Add(&modA, bad, 0);
@@ -266,8 +251,6 @@ TEST_F(AudioInput, FailedLatencyDropsOut) {
 
 // Release and re-prepare (driver reset).
 TEST_F(AudioInput, ReleaseAndReprepare) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log);
 	chain.Add(&modA, a, 0);
 	chain.PublishActive(AllActive);
@@ -283,8 +266,6 @@ TEST_F(AudioInput, ReleaseAndReprepare) {
 
 // Inputs are independent: own format, latency and live state.
 TEST_F(AudioInput, InputsAreIndependent) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log, 100);
 	a.extraPerInput = 10;
 	chain.Add(&modA, a, 0);
@@ -309,8 +290,6 @@ TEST_F(AudioInput, InputsAreIndependent) {
 
 // Indices past the last input are refused.
 TEST_F(AudioInput, OutOfRangeIndicesRefused) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log, 5);
 	chain.Add(&modA, a, 0);
 	chain.PublishActive(AllActive);
@@ -322,7 +301,6 @@ TEST_F(AudioInput, OutOfRangeIndicesRefused) {
 
 // Re-preparing an input waits for its in-flight block; another input's block doesn't hold it up.
 TEST_F(AudioInput, ReprepareWaitsForInFlightBlock) {
-	AudioInputChain chain;
 	Gate gate(0);
 	chain.Add(&modA, gate, 0);
 	chain.PublishActive(AllActive);
@@ -349,7 +327,6 @@ TEST_F(AudioInput, ReprepareWaitsForInFlightBlock) {
 
 // MainThread's PublishActive never waits for an audio block, even while a re-prepare does.
 TEST_F(AudioInput, PublishActiveNeverWaits) {
-	AudioInputChain chain;
 	Gate gate(0);
 	chain.Add(&modA, gate, 0);
 	chain.PublishActive(AllActive);
@@ -375,7 +352,6 @@ TEST_F(AudioInput, PublishActiveNeverWaits) {
 
 // A stream's latency holds: a processor that fails or changes its latency on a re-prepare becomes a plain delay.
 TEST_F(AudioInput, StreamLatencyHolds) {
-	AudioInputChain chain;
 	Tunable tunable(4);
 	chain.Add(&modA, tunable, 0);
 	chain.PublishActive(AllActive);
@@ -404,7 +380,6 @@ TEST_F(AudioInput, StreamLatencyHolds) {
 
 // NaN or infinity out of a processor: zeroed, the processor taken out as a delay, the fault reported once.
 TEST_F(AudioInput, NonFiniteOutputIsZeroed) {
-	AudioInputChain chain;
 	Tunable poison(2);
 	chain.Add(&modA, poison, 0);
 	chain.PublishActive(AllActive);
@@ -435,7 +410,6 @@ TEST_F(AudioInput, NonFiniteOutputIsZeroed) {
 
 // A processor that keeps running over half the block's real time is taken out.
 TEST_F(AudioInput, OverBudgetProcessorTakenOut) {
-	AudioInputChain chain;
 	Tunable slow(0);
 	slow.spin = std::chrono::milliseconds(2); // A 16-frame block at 48 kHz lasts a third of a millisecond.
 	chain.Add(&modA, slow, 0);
@@ -451,7 +425,6 @@ TEST_F(AudioInput, OverBudgetProcessorTakenOut) {
 
 // Blocks bigger than the prepared maximum reach processors in pieces.
 TEST_F(AudioInput, OversizedBlocksArriveInPieces) {
-	AudioInputChain chain;
 	Tunable sizes(0);
 	chain.Add(&modA, sizes, 0);
 	chain.PublishActive(AllActive);
@@ -465,8 +438,6 @@ TEST_F(AudioInput, OversizedBlocksArriveInPieces) {
 
 // The tap learns whether to write the block back.
 TEST_F(AudioInput, TapLearnsWhetherToWriteBack) {
-	AudioInputChain chain;
-	std::vector<std::string> log;
 	Recorder a("a", log);
 	chain.Add(&modA, a, 0);
 	chain.PublishActive([](const IMod*) { return false; });
@@ -480,7 +451,6 @@ TEST_F(AudioInput, TapLearnsWhetherToWriteBack) {
 
 // A format the chain can't run is refused.
 TEST_F(AudioInput, UnsupportedFormatRefused) {
-	AudioInputChain chain;
 	Tunable any(3);
 	chain.Add(&modA, any, 0);
 	EXPECT_TRUE((chain.PrepareTap(0, { 48000, 0, 16 }) == 0 && !chain.TapLive(0))) << "no channels: refused, input stays off";

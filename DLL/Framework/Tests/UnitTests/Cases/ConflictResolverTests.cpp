@@ -8,6 +8,8 @@
 using Framework::Resolver::Candidate;
 
 namespace {
+	using Ids = std::set<std::string>;
+
 	struct Mod {
 		std::string id;
 		int priority = 0;
@@ -15,7 +17,7 @@ namespace {
 		std::vector<std::string> resources;
 	};
 
-	std::set<std::string> ActiveIds(std::vector<Mod>& mods,
+	Ids ActiveIds(std::vector<Mod>& mods,
 		const std::unordered_set<std::string>& initiallyReserved = {})
 	{
 		std::vector<Candidate> candidates(mods.size());
@@ -27,27 +29,10 @@ namespace {
 		}
 		const auto selected = Framework::Resolver::Resolve(candidates, initiallyReserved);
 
-		std::set<std::string> result;
+		Ids result;
 		for (size_t i = 0; i < mods.size(); ++i)
 			if (selected[i]) result.insert(mods[i].id);
 		return result;
-	}
-
-	std::string Join(const std::set<std::string>& ids) {
-		std::string out;
-		for (const auto& id : ids) {
-			if (!out.empty())
-				out += ",";
-			out += id;
-		}
-		return out.empty() ? "{}" : out;
-	}
-
-	testing::AssertionResult Is(const std::set<std::string>& got, const std::set<std::string>& want) {
-		if (got == want)
-			return testing::AssertionSuccess();
-
-		return testing::AssertionFailure() << "got={" << Join(got) << "} want={" << Join(want) << "}";
 	}
 
 	std::string ConflictResource(const std::string& a, const std::string& b) {
@@ -57,7 +42,7 @@ namespace {
 
 TEST(ConflictResolver, CompatibleMods) {
 	std::vector<Mod> mods = { {"A"}, {"B"} };
-	EXPECT_TRUE(Is(ActiveIds(mods), { "A", "B" })) << "compatible mods both active";
+	EXPECT_EQ(ActiveIds(mods), (Ids{ "A", "B" })) << "compatible mods both active";
 }
 
 TEST(ConflictResolver, HigherPriorityWins) {
@@ -65,7 +50,7 @@ TEST(ConflictResolver, HigherPriorityWins) {
 		{"A", 10, true, {"R"}},
 		{"B", 0,  true, {"R"}},
 	};
-	EXPECT_TRUE(Is(ActiveIds(mods), { "A" })) << "resource: higher priority wins";
+	EXPECT_EQ(ActiveIds(mods), (Ids{ "A" })) << "resource: higher priority wins";
 }
 
 TEST(ConflictResolver, ConflictChain) {
@@ -74,7 +59,7 @@ TEST(ConflictResolver, ConflictChain) {
 		{"B", 2, true, { ConflictResource("A","B"), ConflictResource("B","C") }},
 		{"C", 3, true, { ConflictResource("B","C") }},
 	};
-	EXPECT_TRUE(Is(ActiveIds(mods), { "A", "C" })) << "conflict chain resolves to C and A";
+	EXPECT_EQ(ActiveIds(mods), (Ids{ "A", "C" })) << "conflict chain resolves to C and A";
 }
 
 TEST(ConflictResolver, EqualPriorityTie) {
@@ -82,7 +67,7 @@ TEST(ConflictResolver, EqualPriorityTie) {
 		{"B", 5, true, {"R"}},
 		{"A", 5, true, {"R"}},
 	};
-	EXPECT_TRUE(Is(ActiveIds(mods), { "A" })) << "equal priority tie: smaller id wins";
+	EXPECT_EQ(ActiveIds(mods), (Ids{ "A" })) << "equal priority tie: smaller id wins";
 }
 
 TEST(ConflictResolver, DisabledClaimant) {
@@ -90,7 +75,7 @@ TEST(ConflictResolver, DisabledClaimant) {
 		{"A", 10, false, {"R"}},
 		{"B", 0,  true,  {"R"}},
 	};
-	EXPECT_TRUE(Is(ActiveIds(mods), { "B" })) << "disabled claimant frees resource";
+	EXPECT_EQ(ActiveIds(mods), (Ids{ "B" })) << "disabled claimant frees resource";
 }
 
 TEST(ConflictResolver, MultiResourceGreedy) {
@@ -99,7 +84,7 @@ TEST(ConflictResolver, MultiResourceGreedy) {
 		{"B", 10, true, {"R2"}},
 		{"C", 1,  true, {"R1"}},
 	};
-	EXPECT_TRUE(Is(ActiveIds(mods), { "B", "C" })) << "multi-resource greedy blocks A";
+	EXPECT_EQ(ActiveIds(mods), (Ids{ "B", "C" })) << "multi-resource greedy blocks A";
 }
 
 TEST(ConflictResolver, DropPedalWinsTuningController) {
@@ -107,7 +92,7 @@ TEST(ConflictResolver, DropPedalWinsTuningController) {
 		{"DropPedal",   10, true, {"tuning-controller"}},
 		{"MidiAutoTune", 0, true, {"tuning-controller"}},
 	};
-	EXPECT_TRUE(Is(ActiveIds(mods), { "DropPedal" })) << "DropPedal wins tuning-controller";
+	EXPECT_EQ(ActiveIds(mods), (Ids{ "DropPedal" })) << "DropPedal wins tuning-controller";
 }
 
 // Seeded reservation from the ledger (CC effect holds a resource the mod wants).
@@ -115,7 +100,7 @@ TEST(ConflictResolver, SeededReservationBlocksMod) {
 	std::vector<Mod> mods = {
 		{"VolumeControl", 5, true, {"player-volume"}},
 	};
-	EXPECT_TRUE(Is(ActiveIds(mods, { "player-volume" }), {})) << "mod blocked by seeded CC reservation";
+	EXPECT_EQ(ActiveIds(mods, { "player-volume" }), (Ids{})) << "mod blocked by seeded CC reservation";
 }
 
 TEST(ConflictResolver, SeededReservationBlocksOnlyConflict) {
@@ -124,7 +109,7 @@ TEST(ConflictResolver, SeededReservationBlocksOnlyConflict) {
 		{"B", 0,  true, {"S"}},
 	};
 	// Only A is blocked; B claims a different resource and still wins.
-	EXPECT_TRUE(Is(ActiveIds(mods, { "R" }), { "B" })) << "seeded reservation blocks only the conflicting mod";
+	EXPECT_EQ(ActiveIds(mods, { "R" }), (Ids{ "B" })) << "seeded reservation blocks only the conflicting mod";
 }
 
 TEST(ConflictResolver, EmptyReservation) {
@@ -132,5 +117,5 @@ TEST(ConflictResolver, EmptyReservation) {
 		{"A", 0, true, {"R"}},
 	};
 	// Empty initiallyReserved is a no-op: same result as calling without the param.
-	EXPECT_TRUE(Is(ActiveIds(mods, {}), { "A" })) << "empty initiallyReserved is a no-op";
+	EXPECT_EQ(ActiveIds(mods, {}), (Ids{ "A" })) << "empty initiallyReserved is a no-op";
 }

@@ -1,20 +1,20 @@
-#include <iomanip>
-
 #include "Framework/CommandRouter.hpp"
 #include "Framework/IMod.hpp"
 #include "Framework/ModContext.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <atomic>
 #include <chrono>
-#include <iostream>
 #include <map>
-#include <sstream>
+
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
 
 using namespace Framework;
+using TestHelpers::CerrCapture;
+using TestHelpers::MakeKeyEvent;
 
 namespace {
 	class TestMod final : public IMod {
@@ -29,14 +29,6 @@ namespace {
 		});
 	}
 
-	KeyEvent Event(unsigned int key, KeyEdge edge = KeyEdge::Up, bool control = false, bool repeat = false) {
-		KeyEvent event;
-		event.virtualKey = key;
-		event.edge = edge;
-		event.control = control;
-		event.repeat = repeat;
-		return event;
-	}
 
 	// Stands in for the registry as the source of owner availability, mirroring its lifecycle rules:
 	// Active satisfies both binding kinds; Initialized satisfies only Initialized bindings; anything
@@ -73,7 +65,7 @@ TEST(CommandRouter, FirstPhysicalMatchDoesNotFallThrough) {
 	Owners owner;
 	owner.life[&modA] = Life::Active;
 	owner.life[&modB] = Life::Active;
-	router.DispatchPending(context, { Event(42) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(42) }, true, owner);
 
 	EXPECT_TRUE(callsA == 0 && callsB == 0) << "false predicate on name-first collision does not fall through";
 }
@@ -93,7 +85,7 @@ TEST(CommandRouter, UnavailableOwnerVanishesFromCollisionOrder) {
 	Owners owner;
 	owner.life[&modA] = Life::Initialized; // initialized-only: its Active binding is unavailable
 	owner.life[&modB] = Life::Active;
-	router.DispatchPending(context, { Event(42) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(42) }, true, owner);
 
 	EXPECT_TRUE(callsB == 1) << "inactive mod is removed before physical collision resolution";
 }
@@ -115,9 +107,9 @@ TEST(CommandRouter, ModifierSnapshotAndFifoArePreserved) {
 	owner.life[&mod] = Life::Active;
 
 	router.DispatchPending(context, {
-		Event(9, KeyEdge::Down, true, false),
-		Event(9, KeyEdge::Down, false, true),
-		Event(9, KeyEdge::Up),
+		MakeKeyEvent(9, KeyEdge::Down, true, false),
+		MakeKeyEvent(9, KeyEdge::Down, false, true),
+		MakeKeyEvent(9, KeyEdge::Up),
 	}, true, owner);
 
 	EXPECT_TRUE((received == std::vector<std::string>{ "ctrl:first", "plain:repeat", "up" })) << "modifier snapshots, repeats, and down/up FIFO survive deferred delivery";
@@ -138,7 +130,7 @@ TEST(CommandRouter, VolumeBindingsUseNormalCollisionOrdering) {
 		[&](ModContext&, const KeyEvent&) { received.push_back("song"); });
 	Owners owner;
 	owner.life[&mod] = Life::Active;
-	router.DispatchPending(context, { Event(7, KeyEdge::Down) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(7, KeyEdge::Down) }, true, owner);
 
 	EXPECT_TRUE((received == std::vector<std::string>{ "master" })) << "volume bindings share the normal setting-name collision order";
 }
@@ -161,13 +153,13 @@ TEST(CommandRouter, OwnerScopedFixedKeyRunsAfterSettingCommands) {
 	Owners owner;
 	owner.life[&settingMod] = Life::Active;
 	owner.life[&fixedMod] = Life::Active;
-	router.DispatchPending(context, { Event(46) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(46) }, true, owner);
 
 	EXPECT_TRUE((received == std::vector<std::string>{ "setting", "fixed" })) << "mod-scoped fixed key preserves the post-setting host shortcut pass";
 
 	received.clear();
 	owner.life[&fixedMod] = Life::Initialized; // deactivation: its Active binding is no longer available
-	router.DispatchPending(context, { Event(46) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(46) }, true, owner);
 	EXPECT_TRUE((received == std::vector<std::string>{ "setting" })) << "active gating removes a fixed-key mod during suppression";
 }
 
@@ -186,13 +178,13 @@ TEST(CommandRouter, AvailabilityPolicies) {
 	Owners owner;
 	owner.life[&mod] = Life::Initialized;
 
-	router.DispatchPending(context, { Event(1), Event(2) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(1), MakeKeyEvent(2) }, true, owner);
 	EXPECT_TRUE(activeCalls == 0 && initializedCalls == 1) << "initialized policy works while active policy is unavailable";
 
 	owner.life[&mod] = Life::Active;
-	router.DispatchPending(context, { Event(1) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(1) }, true, owner);
 	owner.life[&mod] = Life::Initialized; // leaving Active drops the active-only binding immediately.
-	router.DispatchPending(context, { Event(1) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(1) }, true, owner);
 	EXPECT_TRUE(activeCalls == 1) << "active binding is unavailable as soon as deactivation begins";
 }
 
@@ -207,7 +199,7 @@ TEST(CommandRouter, LoadingEventsAreDropped) {
 	Owners owner;
 	owner.life[&mod] = Life::Active;
 
-	router.DispatchPending(context, { Event(3) }, false, owner); // discarded: game not loaded yet
+	router.DispatchPending(context, { MakeKeyEvent(3) }, false, owner); // discarded: game not loaded yet
 	router.DispatchPending(context, {}, true, owner);            // nothing retained to replay
 	EXPECT_TRUE(calls == 0) << "startup input is discarded rather than replayed after GameLoaded";
 }
@@ -220,15 +212,15 @@ TEST(CommandRouter, CollisionDiagnosticsOnlyLogChanges) {
 	router.BindSetting(nullptr, "Second", KeyEdge::Up, Availability::Active,
 		[](ModContext&, const KeyEvent&) {});
 
-	std::ostringstream captured;
-	auto* previousBuffer = std::cerr.rdbuf(captured.rdbuf());
-	router.RefreshDiagnostics();
-	const std::string firstRefresh = captured.str();
-	captured.str({});
-	captured.clear();
-	router.RefreshDiagnostics();
-	const std::string secondRefresh = captured.str();
-	std::cerr.rdbuf(previousBuffer);
+	std::string firstRefresh;
+	std::string secondRefresh;
+	{
+		CerrCapture captured;
+		router.RefreshDiagnostics();
+		firstRefresh = captured.Take();
+		router.RefreshDiagnostics();
+		secondRefresh = captured.Take();
+	}
 
 	EXPECT_TRUE(firstRefresh.find("key collision") != std::string::npos &&
 		firstRefresh.find("has first priority when available in the settings pass") != std::string::npos &&
@@ -243,12 +235,15 @@ TEST(CommandRouter, CollisionDiagnosticsDoNotMergeDispatchPasses) {
 	router.BindKey(nullptr, "FixedCommand", 8, KeyEdge::Up, Availability::Active,
 		[](ModContext&, const KeyEvent&) {});
 
-	std::ostringstream captured;
-	auto* previousBuffer = std::cerr.rdbuf(captured.rdbuf());
-	router.RefreshDiagnostics();
-	std::cerr.rdbuf(previousBuffer);
+	std::string output;
+	{
+		CerrCapture captured;
+		router.RefreshDiagnostics();
+		output = captured.Take();
+	}
 
-	EXPECT_TRUE(captured.str().find("key collision") == std::string::npos) << "bindings in independent dispatch passes are not reported as a collision";
+	EXPECT_TRUE(output.find("key collision") == std::string::npos)
+ << "bindings in independent dispatch passes are not reported as a collision";
 }
 
 TEST(CommandRouter, CommandFaultStopsRemainingBatch) {
@@ -264,7 +259,7 @@ TEST(CommandRouter, CommandFaultStopsRemainingBatch) {
 		});
 	Owners owner;
 	owner.life[&mod] = Life::Active;
-	router.DispatchPending(context, { Event(4), Event(4) }, true, owner);
+	router.DispatchPending(context, { MakeKeyEvent(4), MakeKeyEvent(4) }, true, owner);
 	const auto faultedMods = router.TakeFaultedMods();
 
 	EXPECT_TRUE(calls == 1 && faultedMods.size() == 1 && faultedMods.front() == &mod) << "throwing command faults its mod and suppresses its remaining queued events";

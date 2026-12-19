@@ -8,14 +8,16 @@
 #include "Framework/Framework.hpp"
 #include "Framework/KeyNames.hpp"
 #include "Framework/SettingsStore.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <chrono>
-#include <map>
 #include <stdexcept>
 #include <string>
 #include <thread>
 
 using namespace Framework;
+using TestHelpers::FakeIni;
+using TestHelpers::MakeKeyEvent;
 
 namespace {
 	// The registry owns the mod, so the test reads what it did from here.
@@ -76,21 +78,6 @@ namespace {
 		static ModRegistrar<RenamedMod> renamedRegistrar;
 	}
 
-	// Stands in for CSimpleIniA: section|name -> value.
-	struct FakeIni {
-		std::map<std::string, std::string> entries;
-
-		const char* GetValue(const char* section, const char* name, const char* def) const {
-			auto it = entries.find(std::string(section) + "|" + name);
-			return it != entries.end() ? it->second.c_str() : def;
-		}
-
-		long GetLongValue(const char* section, const char* name, long def) const {
-			auto it = entries.find(std::string(section) + "|" + name);
-			return it != entries.end() ? std::stol(it->second) : def;
-		}
-	};
-
 	FakeIni g_ini;
 
 	void LoadSettings(const FakeIni& ini) {
@@ -98,11 +85,9 @@ namespace {
 	}
 
 	void Press(unsigned int virtualKey) {
-		KeyEvent event;
-		event.virtualKey = virtualKey;
-		event.edge = KeyEdge::Down;
-		Inbox().PostKeyEvent(event);
+		Inbox().PostKeyEvent(MakeKeyEvent(virtualKey, KeyEdge::Down));
 	}
+
 
 	// One pass of the host's loop: commands, then the maintenance tick.
 	void Pass(GamePhase phase, bool gameLoaded = true) {

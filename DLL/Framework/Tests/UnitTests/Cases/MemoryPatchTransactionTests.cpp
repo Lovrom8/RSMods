@@ -44,16 +44,6 @@ namespace {
 			return address >= Base && address - Base <= bytes.size()
 				&& length <= bytes.size() - (address - Base);
 		}
-
-		void ResetEvents() {
-			events.clear();
-			readCalls = 0;
-			writeCalls = 0;
-			protectCalls = 0;
-			failWriteCall = 0;
-			failProtectCall = 0;
-			failRead = false;
-		}
 	};
 
 	bool Read(void* context, uintptr_t address, unsigned char* output, size_t length) noexcept {
@@ -113,19 +103,46 @@ namespace {
 		}};
 	}
 
-	void ResetBytes(FakeMemory& memory) {
-		memory.bytes.fill(0);
-		memory.bytes[0] = 1;
-		memory.bytes[1] = 2;
-		memory.bytes[8] = 3;
-		memory.bytes[9] = 4;
+	testing::AssertionResult Wrote(const Event& event, uintptr_t address, unsigned char value) {
+		if (event.operation == 'W' && event.address == address && event.value == value)
+			return testing::AssertionSuccess();
+		return testing::AssertionFailure() << "event " << event.operation << " at 0x" << std::hex << event.address
+			<< std::dec << " value " << int(event.value) << ", expected W at 0x" << std::hex << address << std::dec
+			<< " value " << int(value);
 	}
+
+	testing::AssertionResult Protected(const Event& event, uintptr_t address, uint32_t protection) {
+		if (event.operation == 'P' && event.address == address && event.protection == protection)
+			return testing::AssertionSuccess();
+		return testing::AssertionFailure() << "event " << event.operation << " at 0x" << std::hex << event.address
+			<< " protection 0x" << event.protection << ", expected P at 0x" << address << " protection 0x" << protection;
+	}
+
+	// Each case starts from fresh fake memory holding the original bytes (1, 2 at Base, 3, 4 at Base + 8), where
+	// the old main() reset one shared FakeMemory before each step.
+	class MemoryPatchTransaction : public testing::Test {
+	protected:
+		FakeMemory memory{};
+		uintptr_t failureAddress = 0;
+
+		void SetUp() override {
+			memory.bytes[0] = 1;
+			memory.bytes[1] = 2;
+			memory.bytes[8] = 3;
+			memory.bytes[9] = 4;
+		}
+
+		// Patches both sites, the first one a gateway if asked.
+		PatchOutcome Run(bool gateway) {
+			PatchTransactionOperations operations = Operations(memory);
+			auto sites = Sites(gateway);
+			auto regions = Regions();
+			return MemUtil::Detail::RunPatchTransaction(sites, regions, operations, false, 0x40, &failureAddress);
+		}
+	};
 }
 
-// Each transaction case starts from fresh fake memory holding the original bytes, where the old main()
-// reset one shared FakeMemory before each step.
-
-TEST(MemoryPatchTransaction, PatchResultMapping) {
+TEST_F(MemoryPatchTransaction, PatchResultMapping) {
 	// Current boot bundles stage at most 24 patch sites.
 	static_assert(MemUtil::PreparedPatchSet::MaxSites >= 24);
 	EXPECT_TRUE(!MemUtil::Detail::CanReplacePreparedRecord(PatchResult::Installed, false));
@@ -140,9 +157,7 @@ TEST(MemoryPatchTransaction, PatchResultMapping) {
 	EXPECT_TRUE((ToPatchResult({ PatchByteState::Unknown, true, true, false }) == PatchResult::RollbackIncomplete));
 }
 
-TEST(MemoryPatchTransaction, CaptureOriginalBytes) {
-	FakeMemory memory{};
-	ResetBytes(memory);
+TEST_F(MemoryPatchTransaction, CaptureOriginalBytes) {
 	PatchTransactionOperations operations = Operations(memory);
 	const unsigned char expected[] = { 1, 2 };
 	std::array<unsigned char, 2> captured{};
@@ -155,81 +170,44 @@ TEST(MemoryPatchTransaction, CaptureOriginalBytes) {
 	EXPECT_TRUE((!MemUtil::Detail::CaptureOriginalBytes(FakeMemory::Base + 128, {}, captured, operations)));
 }
 
-TEST(MemoryPatchTransaction, CommitPublishesAndRestoresProtection) {
-	FakeMemory memory{};
-	PatchTransactionOperations operations{};
-	ResetBytes(memory);
-	memory.ResetEvents();
-	operations = Operations(memory);
-	auto sites = Sites(true);
-	auto regions = Regions();
-	uintptr_t failureAddress = 0;
-	PatchOutcome outcome = MemUtil::Detail::RunPatchTransaction(sites, regions, operations,
-		false, 0x40, &failureAddress);
+TEST_F(MemoryPatchTransaction, CommitPublishesAndRestoresProtection) {
+	const PatchOutcome outcome = Run(true);
 	EXPECT_TRUE(outcome.bytes == PatchByteState::Replacement && outcome.instructionCacheFlushed
 		&& outcome.protectionRestored && outcome.everPublished);
 	EXPECT_TRUE(failureAddress == 0);
 	ASSERT_TRUE(memory.events.size() == 8);
-	EXPECT_TRUE(memory.events[0].operation == 'P' && memory.events[0].address == FakeMemory::Base
-		&& memory.events[0].protection == 0x40);
-	EXPECT_TRUE(memory.events[1].operation == 'P' && memory.events[1].address == FakeMemory::Base + 8
-		&& memory.events[1].protection == 0x40);
-	EXPECT_TRUE(memory.events[2].operation == 'W' && memory.events[2].address == FakeMemory::Base
-		&& memory.events[2].value == 11);
-	EXPECT_TRUE(memory.events[4].operation == 'W' && memory.events[4].address == FakeMemory::Base + 8
-		&& memory.events[4].value == 13);
-	EXPECT_TRUE(memory.events[6].operation == 'P' && memory.events[6].address == FakeMemory::Base + 8
-		&& memory.events[6].protection == 0x20);
-	EXPECT_TRUE(memory.events[7].operation == 'P' && memory.events[7].address == FakeMemory::Base
-		&& memory.events[7].protection == 0x04);
+	EXPECT_TRUE(Protected(memory.events[0], FakeMemory::Base, 0x40));
+	EXPECT_TRUE(Protected(memory.events[1], FakeMemory::Base + 8, 0x40));
+	EXPECT_TRUE(Wrote(memory.events[2], FakeMemory::Base, 11));
+	EXPECT_TRUE(Wrote(memory.events[4], FakeMemory::Base + 8, 13));
+	EXPECT_TRUE(Protected(memory.events[6], FakeMemory::Base + 8, 0x20));
+	EXPECT_TRUE(Protected(memory.events[7], FakeMemory::Base, 0x04));
 }
 
-TEST(MemoryPatchTransaction, WriteFailureRollsBack) {
-	FakeMemory memory{};
-	PatchTransactionOperations operations{};
-	ResetBytes(memory);
-	memory.ResetEvents();
+TEST_F(MemoryPatchTransaction, WriteFailureRollsBack) {
 	memory.failWriteCall = 2;
-	operations = Operations(memory);
-	auto sites = Sites(true);
-	auto regions = Regions();
-	uintptr_t failureAddress = 0;
-	PatchOutcome outcome = MemUtil::Detail::RunPatchTransaction(sites, regions, operations,
-		false, 0x40, &failureAddress);
+	const PatchOutcome outcome = Run(true);
 	EXPECT_TRUE(outcome.bytes == PatchByteState::Original && outcome.instructionCacheFlushed
 		&& outcome.protectionRestored && outcome.everPublished);
 	EXPECT_TRUE(ToPatchResult(outcome) == PatchResult::Original);
-	EXPECT_TRUE(memory.events[2].operation == 'W' && memory.events[2].address == FakeMemory::Base
-		&& memory.events[2].value == 11);
-	EXPECT_TRUE(memory.events[4].operation == 'W' && memory.events[4].address == FakeMemory::Base + 8
-		&& memory.events[4].value == 13);
-	EXPECT_TRUE(memory.events[5].operation == 'W' && memory.events[5].address == FakeMemory::Base + 8
-		&& memory.events[5].value == 3);
-	EXPECT_TRUE(memory.events[7].operation == 'W' && memory.events[7].address == FakeMemory::Base
-		&& memory.events[7].value == 1);
+	EXPECT_TRUE(Wrote(memory.events[2], FakeMemory::Base, 11));
+	EXPECT_TRUE(Wrote(memory.events[4], FakeMemory::Base + 8, 13));
+	EXPECT_TRUE(Wrote(memory.events[5], FakeMemory::Base + 8, 3));
+	EXPECT_TRUE(Wrote(memory.events[7], FakeMemory::Base, 1));
 }
 
-TEST(MemoryPatchTransaction, ProtectFailureWritesNothing) {
-	FakeMemory memory{};
-	PatchTransactionOperations operations{};
-	ResetBytes(memory);
-	memory.ResetEvents();
+TEST_F(MemoryPatchTransaction, ProtectFailureWritesNothing) {
 	memory.failProtectCall = 2;
-	operations = Operations(memory);
-	auto sites = Sites();
-	auto regions = Regions();
-	uintptr_t failureAddress = 0;
-	PatchOutcome outcome = MemUtil::Detail::RunPatchTransaction(sites, regions, operations,
-		false, 0x40, &failureAddress);
+	const PatchOutcome outcome = Run(false);
 	EXPECT_TRUE(outcome.bytes == PatchByteState::Original && outcome.protectionRestored);
 	EXPECT_TRUE(memory.writeCalls == 0);
 	ASSERT_TRUE(memory.events.size() == 3);
-	EXPECT_TRUE(memory.events[2].operation == 'P' && memory.events[2].address == FakeMemory::Base
-		&& memory.events[2].protection == 0x04);
+	EXPECT_TRUE(Protected(memory.events[2], FakeMemory::Base, 0x04));
 }
 
 // Unique pattern search covers the whole range, including a match at its very end.
-TEST(MemoryPatchTransaction, UniquePatternSearch) {
+TEST_F(MemoryPatchTransaction, UniquePatternSearch) {
+
 	using MemUtil::Detail::FindPatternOffset;
 	using MemUtil::Detail::FindUniquePatternOffset;
 	const unsigned char pattern[] = { 0xAA, 0x00, 0xCC };

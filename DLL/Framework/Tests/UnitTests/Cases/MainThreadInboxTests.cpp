@@ -1,88 +1,63 @@
 #include "Framework/MainThreadInbox.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
 
 using namespace Framework;
+using TestHelpers::MakeKeyEvent;
 
 namespace {
-	KeyEvent Key(unsigned int virtualKey) {
-		KeyEvent event;
-		event.virtualKey = virtualKey;
-		return event;
+	// Starts a waiter with a 2 s deadline, pokes the inbox 20 ms later, and passes if the waiter returned within 1 s.
+	bool WakesWaiter(const std::function<void(MainThreadInbox&)>& poke) {
+		MainThreadInbox inbox;
+		std::atomic<bool> returned{ false };
+		const auto started = std::chrono::steady_clock::now();
+
+		std::thread waiter([&] {
+			inbox.WaitUntil(started + std::chrono::seconds(2));
+			returned.store(true, std::memory_order_release);
+		});
+
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		poke(inbox);
+		waiter.join();
+
+		const auto elapsed = std::chrono::steady_clock::now() - started;
+		return returned.load(std::memory_order_acquire) && elapsed < std::chrono::seconds(1);
 	}
 }
 
 // A posted key event must wake the waiter promptly rather than blocking to the deadline.
 TEST(MainThreadInbox, KeyEventWakesWaiter) {
-	MainThreadInbox inbox;
-	std::atomic<bool> returned{ false };
-	const auto started = std::chrono::steady_clock::now();
-
-	std::thread waiter([&] {
-		inbox.WaitUntil(started + std::chrono::seconds(2));
-		returned.store(true, std::memory_order_release);
-	});
-
-	std::this_thread::sleep_for(std::chrono::milliseconds(20));
-	inbox.PostKeyEvent(Key(5));
-	waiter.join();
-
-	const auto elapsed = std::chrono::steady_clock::now() - started;
-	EXPECT_TRUE(returned.load(std::memory_order_acquire) && elapsed < std::chrono::seconds(1))
+	EXPECT_TRUE(WakesWaiter([](MainThreadInbox& inbox) { inbox.PostKeyEvent(MakeKeyEvent(5)); }))
 		<< "posted key event wakes the waiter without waiting for the deadline";
 }
 
 // A posted settings update must also wake the waiter (one-shot flag).
 TEST(MainThreadInbox, SettingsUpdateWakesWaiter) {
-	MainThreadInbox inbox;
-	std::atomic<bool> returned{ false };
-	const auto started = std::chrono::steady_clock::now();
-
-	std::thread waiter([&] {
-		inbox.WaitUntil(started + std::chrono::seconds(2));
-		returned.store(true, std::memory_order_release);
-	});
-
-	std::this_thread::sleep_for(std::chrono::milliseconds(20));
-	inbox.PostSettingsUpdate([] {});
-	waiter.join();
-
-	const auto elapsed = std::chrono::steady_clock::now() - started;
-	EXPECT_TRUE(returned.load(std::memory_order_acquire) && elapsed < std::chrono::seconds(1))
+	EXPECT_TRUE(WakesWaiter([](MainThreadInbox& inbox) { inbox.PostSettingsUpdate([] {}); }))
 		<< "posted settings update wakes the waiter";
 }
 
 // An explicit Wake() (the window-close signal) must return the waiter.
 TEST(MainThreadInbox, ExplicitWakeReturnsWaiter) {
-	MainThreadInbox inbox;
-	std::atomic<bool> returned{ false };
-	const auto started = std::chrono::steady_clock::now();
-
-	std::thread waiter([&] {
-		inbox.WaitUntil(started + std::chrono::seconds(2));
-		returned.store(true, std::memory_order_release);
-	});
-
-	std::this_thread::sleep_for(std::chrono::milliseconds(20));
-	inbox.Wake();
-	waiter.join();
-
-	const auto elapsed = std::chrono::steady_clock::now() - started;
-	EXPECT_TRUE(returned.load(std::memory_order_acquire) && elapsed < std::chrono::seconds(1))
+	EXPECT_TRUE(WakesWaiter([](MainThreadInbox& inbox) { inbox.Wake(); }))
 		<< "explicit Wake returns the waiter promptly";
 }
+
 
 // Both queues drain in FIFO order and are independently emptied.
 TEST(MainThreadInbox, DrainsAreFifoAndIndependent) {
 	MainThreadInbox inbox;
 
-	inbox.PostKeyEvent(Key(1));
-	inbox.PostKeyEvent(Key(2));
-	inbox.PostKeyEvent(Key(3));
+	inbox.PostKeyEvent(MakeKeyEvent(1));
+	inbox.PostKeyEvent(MakeKeyEvent(2));
+	inbox.PostKeyEvent(MakeKeyEvent(3));
 
 	std::vector<int> settingsOrder;
 	inbox.PostSettingsUpdate([&] { settingsOrder.push_back(10); });
@@ -108,7 +83,7 @@ TEST(MainThreadInbox, DrainsAreFifoAndIndependent) {
 // draining, the waiter blocks to the deadline instead of spinning.
 TEST(MainThreadInbox, DrainedQueueDoesNotKeepWaking) {
 	MainThreadInbox inbox;
-	inbox.PostKeyEvent(Key(7));
+	inbox.PostKeyEvent(MakeKeyEvent(7));
 	(void)inbox.DrainKeyEvents(); // consume it, as a dispatch pass would
 
 	const auto started = std::chrono::steady_clock::now();

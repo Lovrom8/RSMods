@@ -16,52 +16,19 @@ namespace {
 	using Bytes8 = std::array<std::uint8_t, 8>;
 	using Build = Framework::GameVersion::Build;
 
-	enum class EngineResult { Installed, Original, RollbackIncomplete };
-
-	class InjectedEngine {
-	public:
-		explicit InjectedEngine(Memory& memory) : memory_(memory) {}
-
-		bool Append(const CapturedSite& site) {
-			requests_.push_back({ site.address, site.original, site.replacement });
-			return true;
+	// The disconnected-mode patch keeps P2's input only in modes 0 and 2, and each build's exit jump lands where
+	// the patched instruction's displacement says.
+	constexpr bool ResetMaskKeepsOnlyModesZeroAndTwo() {
+		for (int mode = 0; mode < 256; ++mode) {
+			const bool keep = (mode & DisconnectedPolicy::kResetMask) == 0;
+			if (keep != (mode == 0 || mode == 2))
+				return false;
 		}
-
-		EngineResult Commit() {
-			if (attempted_)
-				return EngineResult::Original;
-			for (const auto& request : requests_) {
-				if (memory_[request.address] != request.original)
-					return EngineResult::Original;
-			}
-			for (const auto& request : requests_)
-				memory_[request.address] = request.replacement;
-			attempted_ = true;
-			return EngineResult::Installed;
-		}
-
-		EngineResult Rollback() {
-			if (!attempted_)
-				return EngineResult::Original;
-			for (const auto& request : requests_) {
-				if (memory_[request.address] != request.replacement)
-					return EngineResult::RollbackIncomplete;
-			}
-			for (const auto& request : requests_)
-				memory_[request.address] = request.original;
-			return EngineResult::Original;
-		}
-
-	private:
-		struct Request {
-			std::uintptr_t address;
-			std::vector<std::uint8_t> original;
-			std::vector<std::uint8_t> replacement;
-		};
-		Memory& memory_;
-		std::vector<Request> requests_;
-		bool attempted_ = false;
-	};
+		return true;
+	}
+	static_assert(ResetMaskKeepsOnlyModesZeroAndTwo());
+	static_assert(DisconnectedPolicy::kMode.september2022Va + 5 + 0x41 == DisconnectedPolicy::kExit.september2022Va);
+	static_assert(DisconnectedPolicy::kMode.learnAndPlayRva + 4 + 0x3E == DisconnectedPolicy::kExit.learnAndPlayRva);
 
 	auto ReadMemory(Memory& memory) {
 		return [&memory](std::uintptr_t address, auto& bytes) {
@@ -95,16 +62,6 @@ namespace {
 	};
 }
 
-TEST(InstructionPatch, DisconnectedPolicyResetMaskAndExits) {
-	using namespace DisconnectedPolicy;
-	for (int mode = 0; mode < 256; ++mode) {
-		const bool keep = (mode & kResetMask) == 0;
-		EXPECT_TRUE(keep == (mode == 0 || mode == 2));
-	}
-
-	EXPECT_TRUE(kMode.september2022Va + 5 + 0x41 == kExit.september2022Va);
-	EXPECT_TRUE(kMode.learnAndPlayRva + 4 + 0x3E == kExit.learnAndPlayRva);
-}
 
 TEST_F(InstructionPatchSites, ExactSiteCapturesAndRejectsMismatch) {
 	const auto exactSite = MakeSite("exact", 0x1000, Build::September2022, exactPattern, replacement);
@@ -151,33 +108,39 @@ TEST_F(InstructionPatchSites, MaskedFocusFlag) {
 	EXPECT_TRUE(CaptureSites(read, focusSite).failure == ValidationFailure::Mismatch);
 }
 
-TEST_F(InstructionPatchSites, CommitAndRollbackTwoSites) {
-	for (int toggle = 0; toggle < 2; ++toggle) {
-		const auto captured = CaptureSites(read, firstSite, secondSite);
-		EXPECT_TRUE(captured.failure == ValidationFailure::None && captured.sites.size() == 2);
+// Committing and rolling back the appended sites is MemUtil's job, covered against real pages by
+// MemoryProtectionIsolated.PreparedSetWithoutAllocation and against fake memory by MemoryPatchTransaction.
+TEST_F(InstructionPatchSites, AppendCapturedHandsOverEverySite) {
+	const auto captured = CaptureSites(read, firstSite, secondSite);
+	ASSERT_TRUE(captured.failure == ValidationFailure::None && captured.sites.size() == 2);
 
-		InjectedEngine engine(memory);
-		EXPECT_TRUE(AppendCaptured(captured, [&](const CapturedSite& site) { return engine.Append(site); }));
-		EXPECT_TRUE(engine.Commit() == EngineResult::Installed);
-		EXPECT_TRUE(memory[0x1000] == Vec(replacement));
-		EXPECT_TRUE(memory[0x2000] == Vec(secondReplacement));
-		EXPECT_TRUE(engine.Rollback() == EngineResult::Original);
-		EXPECT_TRUE(engine.Commit() == EngineResult::Original);
-	}
+	std::vector<std::uintptr_t> appended;
+	EXPECT_TRUE(AppendCaptured(captured, [&](const CapturedSite& site) {
+		appended.push_back(site.address);
+		return true;
+
+	}));
+	EXPECT_TRUE((appended == std::vector<std::uintptr_t>{ 0x1000, 0x2000 })) << "every site, in order";
+	EXPECT_TRUE(captured.sites[0].original == Vec(expected) && captured.sites[0].replacement == Vec(replacement));
+	EXPECT_TRUE(captured.sites[1].original == Vec(secondExpected) && captured.sites[1].replacement == Vec(secondReplacement));
+
+	appended.clear();
+	EXPECT_TRUE(!AppendCaptured(captured, [&](const CapturedSite& site) {
+		appended.push_back(site.address);
+		return false;
+	})) << "a refused site fails the append";
+	EXPECT_TRUE(appended.size() == 1) << "and stops it";
+
+	memory[0x2000][0] ^= 1;
+	const auto mismatched = CaptureSites(read, firstSite, secondSite);
+	appended.clear();
+	EXPECT_TRUE(!AppendCaptured(mismatched, [&](const CapturedSite& site) {
+		appended.push_back(site.address);
+		return true;
+	})) << "a failed capture appends nothing";
+	EXPECT_TRUE(appended.empty());
 }
 
-TEST_F(InstructionPatchSites, RollbackLeavesChangedSiteAlone) {
-	const auto capturedOwned = CaptureSites(read, firstSite, secondSite);
-	InjectedEngine owner(memory);
-	EXPECT_TRUE(AppendCaptured(capturedOwned, [&](const CapturedSite& site) { return owner.Append(site); }));
-	EXPECT_TRUE(owner.Commit() == EngineResult::Installed);
-
-	memory[0x2000][0] = 0xFF;
-	const auto changedSecond = memory[0x2000];
-	EXPECT_TRUE(owner.Rollback() == EngineResult::RollbackIncomplete);
-	EXPECT_TRUE(memory[0x1000] == Vec(replacement));
-	EXPECT_TRUE(memory[0x2000] == changedSecond);
-}
 
 TEST(InstructionPatch, RelativeJump) {
 	std::array<std::uint8_t, 6> jump{};

@@ -2,9 +2,8 @@
 #include "Framework/KeyNames.hpp"
 #include "Framework/ModContext.hpp"
 #include "CalibrationSettings.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
-#include <cstdint>
-#include <cstdlib>
 #include <map>
 #include <string>
 #include <string_view>
@@ -16,26 +15,11 @@ using Framework::SettingDef;
 using Framework::SettingType;
 using Framework::SettingValues;
 using Settings::When;
+using TestHelpers::FakeIni;
 
 namespace {
-	const IMod* Owner(int n) {
-		return reinterpret_cast<const IMod*>(static_cast<std::uintptr_t>(0x4000 + n));
-	}
+	const IMod* Owner(int n) { return TestHelpers::FakeOwner(0x4000, n); }
 
-	// Stands in for CSimpleIniA: section|name -> value.
-	struct FakeIni {
-		std::map<std::string, std::string> entries;
-
-		const char* GetValue(const char* section, const char* name, const char* def) const {
-			auto it = entries.find(std::string(section) + "|" + name);
-			return it != entries.end() ? it->second.c_str() : def;
-		}
-
-		long GetLongValue(const char* section, const char* name, long def) const {
-			auto it = entries.find(std::string(section) + "|" + name);
-			return it != entries.end() ? std::strtol(it->second.c_str(), nullptr, 0) : def;
-		}
-	};
 
 	// The INI the load steps read: the toggle off under its declared name, the in-code name on, speed 120.
 	FakeIni LoadedIni() {

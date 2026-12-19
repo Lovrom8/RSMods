@@ -44,6 +44,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="Pch.h" />
+    <ClInclude Include="TestHelpers.h" />
+
     <ClCompile Include="Pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>

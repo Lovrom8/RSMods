@@ -7,6 +7,7 @@
 #include "Mods/EnumerationFrameBudget.hpp"
 #include "Mods/EnumerationPackage.hpp"
 #include "Mods/EnumerationCache.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -155,14 +156,6 @@ namespace {
 		return 0;
 	}
 
-	void Write(const wchar_t* path, const std::vector<unsigned char>& data) {
-		const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-		ASSERT_TRUE(file != INVALID_HANDLE_VALUE);
-		DWORD count = 0;
-		EXPECT_TRUE(WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &count, nullptr));
-		EXPECT_TRUE(count == data.size());
-		CloseHandle(file);
-	}
 
 	struct Stream {
 		uintptr_t* table;
@@ -360,9 +353,9 @@ TEST(EnumerationPackage, MapperHashAbi) {
 
 TEST(EnumerationPackage, FrameBudget) {
 	EXPECT_TRUE(EnumerationDrain::FrameBudgetMs(false, 60, 8.0, 3.0) == 2.0);
-	EXPECT_TRUE(std::abs(EnumerationDrain::FrameBudgetMs(true, 60, 13.0, 5.0) - (1000.0 / 60 - 8.0)) < 0.00001);
+	EXPECT_NEAR(EnumerationDrain::FrameBudgetMs(true, 60, 13.0, 5.0), (1000.0 / 60 - 8.0), 0.00001);
 	EXPECT_TRUE(EnumerationDrain::FrameBudgetMs(true, 120, 12.0, 2.0) == 8.0);
-	EXPECT_TRUE(std::abs(EnumerationDrain::FrameBudgetMs(true, 120, 7.0, 4.0) - (1000.0 / 120 - 3.0)) < 0.00001);
+	EXPECT_NEAR(EnumerationDrain::FrameBudgetMs(true, 120, 7.0, 4.0), (1000.0 / 120 - 3.0), 0.00001);
 	EXPECT_TRUE(EnumerationDrain::FrameBudgetMs(true, 60, 1.0, 2.0) == 1000.0 / 60);
 
 	EXPECT_TRUE(EnumerationDrain::FrameBudgetMs(true, 60, 32.0, 2.0) == 8.0);
@@ -441,22 +434,21 @@ TEST(EnumerationPackage, NativeHandoff) {
 }
 
 namespace {
-	// Each case gets the fixture archive in a temp file of its own, which TearDown deletes.
+	// Each case gets the fixture archive in a temp folder of its own. TearDown deletes the file first: that fails
+	// while a package still holds it open.
 	class EnumerationPackageFile : public testing::Test {
 	protected:
-		wchar_t folder[MAX_PATH]{};
-		wchar_t path[MAX_PATH]{};
+		TestHelpers::TempDir dir{ "rsmods_enumeration_package_tests_" };
+		const std::wstring path = (dir.Path() / L"fixture.psarc").wstring();
 		std::vector<unsigned char> fixture;
 
 		void SetUp() override {
-			EXPECT_TRUE(GetTempPathW(MAX_PATH, folder));
-			EXPECT_TRUE(GetTempFileNameW(folder, L"enu", 0, path));
 			fixture = Unhex(kArchive);
-			Write(path, fixture);
+			EXPECT_TRUE(TestHelpers::WriteBytes(path, fixture));
 		}
 
 		void TearDown() override {
-			EXPECT_TRUE(DeleteFileW(path));
+			EXPECT_TRUE(DeleteFileW(path.c_str()));
 		}
 	};
 }
@@ -474,7 +466,8 @@ TEST_F(EnumerationPackageFile, Prepare) {
 	const auto md5 = Unhex("8f63cc5819e2d776da20bba466188858");
 	EXPECT_TRUE(std::memcmp(package.hashes[0].digest.data(), md5.data(), 16) == 0);
 	// Retain the file generation until native installation finishes.
-	const HANDLE replacement = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ,
+	const HANDLE replacement = CreateFileW(path.c_str(), GENERIC_WRITE
+, FILE_SHARE_READ,
 		nullptr, OPEN_EXISTING, 0, nullptr);
 	EXPECT_TRUE(replacement == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION);
 }
@@ -533,7 +526,7 @@ TEST_F(EnumerationPackageFile, DamagedArchiveRejected) {
 	for (const size_t offset : { size_t(0), size_t(7), size_t(16), size_t(31), size_t(62) }) {
 		auto bad = fixture;
 		bad[offset] ^= 0x40;
-		Write(path, bad);
+		EXPECT_TRUE(TestHelpers::WriteBytes(path, bad));
 		EnumerationPackage::Package package;
 		EXPECT_TRUE(!EnumerationPackage::Prepare(path, FixtureInflate, package));
 	}
@@ -542,7 +535,7 @@ TEST_F(EnumerationPackageFile, DamagedArchiveRejected) {
 TEST_F(EnumerationPackageFile, ShortFileRejected) {
 	auto shortFile = fixture;
 	shortFile.resize(100);
-	Write(path, shortFile);
+	EXPECT_TRUE(TestHelpers::WriteBytes(path, shortFile));
 	EnumerationPackage::Package package;
 	EXPECT_TRUE(!EnumerationPackage::Prepare(path, FixtureInflate, package));
 }

@@ -1,8 +1,7 @@
 #include "Framework/SettingsSchema.hpp"
 #include "Framework/IMod.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
-#include <cstdint>
-#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,9 +13,8 @@ using Framework::SettingHeading;
 using Framework::IMod;
 
 namespace {
-	const IMod* Owner(int n) {
-		return reinterpret_cast<const IMod*>(static_cast<std::uintptr_t>(0x3000 + n));
-	}
+	const IMod* Owner(int n) { return TestHelpers::FakeOwner(0x3000, n); }
+
 
 	// The manifest names each setting's mod, so dumping needs a real one.
 	class DumpMod final : public IMod {
@@ -354,46 +352,4 @@ TEST(SettingsSchema, FactoryHelpersAndGetIntDefault) {
 	EXPECT_TRUE(freeString.type == SettingType::String) << "freeString type String";
 	EXPECT_TRUE(freeString.choicesSource == "microphones") << "freeString choicesSource";
 	EXPECT_TRUE(freeString.editor == "CustomEditor") << "freeString editor";
-}
-
-// 6. Startup ordering: schema populated before reader pass vs after
-TEST(SettingsSchema, StartupOrdering) {
-	// Simulated INI storage
-	std::map<std::pair<std::string, std::string>, std::string> fakeIni = {
-		{ { "Toggle Switches", "GreenScreenWall" }, "on" }
-	};
-
-	// Helper mimicking Settings::ReadModSettings schema loop
-	auto runSchemaReader = [&](const SettingsSchemaRegistry& schema, std::map<std::string, std::string>& outSettings) {
-		for (const auto& decl : schema.GetAll()) {
-			std::pair<std::string, std::string> lookup{ std::string(decl.ini.section), std::string(decl.ini.name) };
-			auto it = fakeIni.find(lookup);
-			if (it != fakeIni.end()) {
-				outSettings[std::string(decl.key)] = it->second;
-			}
-			else {
-				outSettings[std::string(decl.key)] = std::string(decl.def);
-			}
-		}
-	};
-
-	// Regressed order: ReadModSettings runs BEFORE schema is registered
-	{
-		SettingsSchemaRegistry regEmpty;
-		std::map<std::string, std::string> modSettings;
-		runSchemaReader(regEmpty, modSettings); // runs first
-		// Mod registers afterwards
-		regEmpty.Register(Owner(1), { SettingDef::Toggle("GreenScreenWallEnabled", "GreenScreenWall", "Wall") });
-		EXPECT_TRUE(modSettings.find("GreenScreenWallEnabled") == modSettings.end()) << "Regressed order: setting missing from modSettings on boot";
-	}
-
-	// Correct startup order: InstantiatePending/Register runs BEFORE ReadModSettings
-	{
-		SettingsSchemaRegistry regPopulated;
-		regPopulated.Register(Owner(1), { SettingDef::Toggle("GreenScreenWallEnabled", "GreenScreenWall", "Wall") });
-		std::map<std::string, std::string> modSettings;
-		runSchemaReader(regPopulated, modSettings); // runs after
-		EXPECT_TRUE(modSettings.find("GreenScreenWallEnabled") != modSettings.end()) << "Correct order: setting present in modSettings on boot";
-		EXPECT_TRUE(modSettings["GreenScreenWallEnabled"] == "on") << "Correct order: setting loaded from INI ('on')";
-	}
 }

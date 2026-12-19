@@ -7,6 +7,7 @@
 #include "Framework/ResourceLedger.hpp"
 
 #include "Framework/Tests/UnitTests/TestDrawTypes.h"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <iomanip>
 #include <limits>
@@ -18,6 +19,7 @@
 
 using Framework::ModRegistry;
 using Framework::GamePhase;
+using TestHelpers::MakeKeyEvent;
 
 namespace {
 	std::vector<std::string> g_events;
@@ -44,20 +46,10 @@ namespace {
 		return g_events.empty();
 	}
 
-	// The events recorded so far equal want; on a mismatch the message shows both sequences.
-	testing::AssertionResult EventsAre(const std::vector<std::string>& want) {
-		std::vector<std::string> got;
-		{
-			std::lock_guard<std::mutex> lock(g_eventsMutex);
-			got = g_events;
-		}
-		if (got == want)
-			return testing::AssertionSuccess();
-
-		auto join = [](const std::vector<std::string>& v) {
-			std::string s; for (auto& x : v) { if (!s.empty()) s += ", "; s += x; } return s;
-		};
-		return testing::AssertionFailure() << "\n        got:  [" << join(got) << "]\n        want: [" << join(want) << "]\n";
+	// The events recorded so far.
+	std::vector<std::string> Events() {
+		std::lock_guard<std::mutex> lock(g_eventsMutex);
+		return g_events;
 	}
 }
 
@@ -157,15 +149,8 @@ namespace {
 }
 
 namespace {
-	Framework::KeyEvent TestKeyEvent(unsigned int key, bool control = false) {
-		Framework::KeyEvent event;
-		event.virtualKey = key;
-		event.edge = Framework::KeyEdge::Up;
-		event.control = control;
-		return event;
-	}
-
-	void DrainStalls() {
+	void DrainStalls
+() {
 		while (Framework::Stalls().Poll(std::chrono::steady_clock::now())) {}
 	}
 
@@ -207,7 +192,7 @@ TEST(StateMachineIsolated, ActivateInMenu) {
 	reg.DispatchInitialize();
 	ClearEvents();
 	reg.Tick(GamePhase::Menu);
-	EXPECT_TRUE(EventsAre({ "M:OnEnabled", "M:OnTick", "M:OnMenuTick" })) << "activate in menu: no song edges";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "M:OnEnabled", "M:OnTick", "M:OnMenuTick" })) << "activate in menu: no song edges";
 	reg.Shutdown();
 }
 
@@ -218,7 +203,7 @@ TEST(StateMachineIsolated, EnableMidSong) {
 	reg.DispatchInitialize();
 	ClearEvents();
 	reg.Tick(GamePhase::Song);
-	EXPECT_TRUE(EventsAre({ "S:OnEnabled", "S:OnSongEnter", "S:OnTick", "S:OnSongTick" })) << "enable mid-song fires OnSongEnter";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "S:OnEnabled", "S:OnSongEnter", "S:OnTick", "S:OnSongTick" })) << "enable mid-song fires OnSongEnter";
 	reg.Shutdown();
 }
 
@@ -231,7 +216,7 @@ TEST(StateMachineIsolated, DisableMidSong) {
 	ClearEvents();
 	s->enabled = false;
 	reg.Tick(GamePhase::Song);
-	EXPECT_TRUE(EventsAre({ "S:OnSongExit", "S:OnDisabled" })) << "disable mid-song: OnSongExit before OnDisabled";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "S:OnSongExit", "S:OnDisabled" })) << "disable mid-song: OnSongExit before OnDisabled";
 	reg.Shutdown();
 }
 
@@ -246,7 +231,7 @@ TEST(StateMachineIsolated, ReenableAfterDisable) {
 	ClearEvents();
 	s->enabled = true;
 	reg.Tick(GamePhase::Song);
-	EXPECT_TRUE(EventsAre({ "S:OnEnabled", "S:OnSongEnter", "S:OnTick", "S:OnSongTick" })) << "disabled mod reactivates through the shared inactive state";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "S:OnEnabled", "S:OnSongEnter", "S:OnTick", "S:OnSongTick" })) << "disabled mod reactivates through the shared inactive state";
 	reg.Shutdown();
 }
 
@@ -290,7 +275,7 @@ TEST(StateMachineIsolated, OnEnabledThrowsFaults) {
 	reg.DispatchInitialize();
 	ClearEvents();
 	reg.Tick(GamePhase::Menu);
-	EXPECT_TRUE(EventsAre({ "F:OnEnabled" })) << "OnEnabled throw: no tick hooks run";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "F:OnEnabled" })) << "OnEnabled throw: no tick hooks run";
 	ClearEvents();
 	reg.Tick(GamePhase::Menu);
 	EXPECT_TRUE(EventsEmpty()) << "faulted mod produces no further events";
@@ -304,7 +289,7 @@ TEST(StateMachineIsolated, OnSongEnterThrowsShortCircuits) {
 	reg.DispatchInitialize();
 	ClearEvents();
 	reg.Tick(GamePhase::Song);
-	EXPECT_TRUE(EventsAre({ "S:OnEnabled", "S:OnSongEnter", "S:OnDisabled" })) << "OnSongEnter throw faults immediately and skips tick hooks";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "S:OnEnabled", "S:OnSongEnter", "S:OnDisabled" })) << "OnSongEnter throw faults immediately and skips tick hooks";
 	reg.Shutdown();
 }
 
@@ -315,7 +300,7 @@ TEST(StateMachineIsolated, TickFailureFaultsImmediately) {
 	reg.DispatchInitialize();
 	ClearEvents();
 	reg.Tick(GamePhase::Menu);
-	EXPECT_TRUE(EventsAre({ "T:OnEnabled", "T:OnTick", "T:OnDisabled" })) << "tick exception faults and tears down immediately";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "T:OnEnabled", "T:OnTick", "T:OnDisabled" })) << "tick exception faults and tears down immediately";
 	ClearEvents();
 	reg.Tick(GamePhase::Menu);
 	EXPECT_TRUE(EventsEmpty()) << "tick-faulted mod produces no further events";
@@ -372,7 +357,7 @@ TEST(StateMachineIsolated, SongExitThrowFaults) {
 	ClearEvents();
 
 	reg.Tick(GamePhase::Menu);
-	EXPECT_TRUE(EventsAre({ "S:OnSongExit", "S:OnDisabled" })) << "OnSongExit throw reverts once, without a second OnSongExit";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "S:OnSongExit", "S:OnDisabled" })) << "OnSongExit throw reverts once, without a second OnSongExit";
 	EXPECT_TRUE(!Has("S:OnTick")) << "song-exit-faulted mod doesn't tick";
 	ClearEvents();
 	reg.Tick(GamePhase::Menu);
@@ -393,20 +378,20 @@ TEST(StateMachineIsolated, KeyAvailabilityTracksRegistryLifecycle) {
 	initialized->availability = Framework::Availability::Initialized;
 	reg.DispatchInitialize();
 
-	Framework::Inbox().PostKeyEvent(TestKeyEvent(80, true));
-	Framework::Inbox().PostKeyEvent(TestKeyEvent(81, true));
+	Framework::Inbox().PostKeyEvent(MakeKeyEvent(80, Framework::KeyEdge::Up, true));
+	Framework::Inbox().PostKeyEvent(MakeKeyEvent(81, Framework::KeyEdge::Up, true));
 	reg.DispatchCommands(GamePhase::Menu, true);
 	EXPECT_TRUE(effective->commandCalls == 0 && initialized->commandCalls == 1 && initialized->lastCommandControl) << "registry exposes initialized binding but gates inactive active-only binding";
 
 	effective->enabled = true;
 	reg.Tick(GamePhase::Menu);
-	Framework::Inbox().PostKeyEvent(TestKeyEvent(80, true));
+	Framework::Inbox().PostKeyEvent(MakeKeyEvent(80, Framework::KeyEdge::Up, true));
 	reg.DispatchCommands(GamePhase::Menu, true);
 	EXPECT_TRUE(effective->commandCalls == 1 && effective->lastCommandControl) << "registry activation enables command with captured modifier state";
 
 	effective->enabled = false;
 	reg.Tick(GamePhase::Menu);
-	Framework::Inbox().PostKeyEvent(TestKeyEvent(80));
+	Framework::Inbox().PostKeyEvent(MakeKeyEvent(80));
 	reg.DispatchCommands(GamePhase::Menu, true);
 	EXPECT_TRUE(effective->commandCalls == 1) << "registry deactivation disables effective command before delivery";
 	reg.Shutdown();
@@ -426,7 +411,7 @@ TEST(StateMachineIsolated, ConflictSuppressionGatesEffectiveCommand) {
 	reg.DispatchInitialize();
 	reg.Tick(GamePhase::Menu);
 
-	Framework::Inbox().PostKeyEvent(TestKeyEvent(82));
+	Framework::Inbox().PostKeyEvent(MakeKeyEvent(82));
 	reg.DispatchCommands(GamePhase::Menu, true);
 	EXPECT_TRUE(suppressed->commandCalls == 0) << "conflict-suppressed mod cannot bypass exclusive resource through effective command";
 	reg.Shutdown();
@@ -455,7 +440,7 @@ TEST(StateMachineIsolated, StallMonitorSeesHooksAndCommands) {
 		&& recovered->where == "OnTick") << "stall monitor sees the hook return";
 	DrainStalls();
 
-	Framework::Inbox().PostKeyEvent(TestKeyEvent(83));
+	Framework::Inbox().PostKeyEvent(MakeKeyEvent(83));
 	reg.DispatchCommands(GamePhase::Menu, true);
 	const auto& command = mod->stallInCommand;
 	EXPECT_TRUE(command && command->owner == "StallProbe" && command->where == "StallProbeCommand") << "stall monitor names the mod and command MainThread is in";
@@ -517,7 +502,7 @@ TEST(StateMachineIsolated, ShutdownRevertsInOrderAndKeepsModsAlive) {
 
 		ClearEvents();
 		reg.Shutdown();
-		EXPECT_TRUE(EventsAre({ "S:OnSongExit", "S:OnDisabled", "S:OnShutdown" })) << "shutdown order: OnSongExit -> OnDisabled -> OnShutdown";
+		EXPECT_EQ(Events(), (std::vector<std::string>{ "S:OnSongExit", "S:OnDisabled", "S:OnShutdown" })) << "shutdown order: OnSongExit -> OnDisabled -> OnShutdown";
 		// A render frame already in flight may still call the mod's callbacks.
 		EXPECT_TRUE(!Has("S:destroy")) << "shutdown keeps the mod object alive";
 		EXPECT_TRUE(reg.StatusSnapshot().empty()) << "shutdown empties the status view";
@@ -572,7 +557,7 @@ TEST(StateMachineIsolated, DisableFailureFaultsWithoutRetry) {
 	const auto snapshot = reg.StatusSnapshot();
 	const auto* status = FindStatus(snapshot, "DisableFailure");
 	EXPECT_TRUE(status && status->kind == Framework::ModStatusKind::Faulted) << "failed normal disable reports Faulted";
-	EXPECT_TRUE(EventsAre({ "DisableFailure:OnDisabled" })) << "failed disable runs teardown once";
+	EXPECT_EQ(Events(), (std::vector<std::string>{ "DisableFailure:OnDisabled" })) << "failed disable runs teardown once";
 	ClearEvents();
 	mod->enabled = true;
 	reg.Tick(GamePhase::Menu);

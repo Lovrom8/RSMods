@@ -1,26 +1,11 @@
 #include "AudioOutputPolicy.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
-#include <cstdlib>
-#include <map>
-#include <string>
+using TestHelpers::FakeIni;
 
 namespace {
-	// Stands in for CSimpleIniA: section|name -> value.
-	struct FakeIni {
-		std::map<std::string, std::string> values;
-
-		const char* GetValue(const char* section, const char* name, const char* fallback) const {
-			const auto found = values.find(std::string(section) + "|" + name);
-			return found == values.end() ? fallback : found->second.c_str();
-		}
-
-		long GetLongValue(const char* section, const char* name, long fallback) const {
-			const auto found = values.find(std::string(section) + "|" + name);
-			return found == values.end() ? fallback : std::strtol(found->second.c_str(), nullptr, 10);
-		}
-	};
-
-	testing::AssertionResult UsesAsioOutput(const FakeIni& ini, bool expected) {
+	testing
+::AssertionResult UsesAsioOutput(const FakeIni& ini, bool expected) {
 		const bool actual = AudioOutputPolicy::UsesAsioOutput(ini);
 		if (actual == expected)
 			return testing::AssertionSuccess();

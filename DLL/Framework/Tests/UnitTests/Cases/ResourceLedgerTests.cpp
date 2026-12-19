@@ -5,20 +5,6 @@
 #include <vector>
 
 namespace {
-	testing::AssertionResult IsSet(const std::unordered_set<std::string>& got,
-		const std::unordered_set<std::string>& want)
-	{
-		if (got == want)
-			return testing::AssertionSuccess();
-
-		auto join = [](const std::unordered_set<std::string>& s) {
-			std::string out;
-			for (const auto& x : s) { if (!out.empty()) out += ","; out += x; }
-			return out.empty() ? "{}" : "{" + out + "}";
-		};
-		return testing::AssertionFailure() << "got=" << join(got) << " want=" << join(want);
-	}
-
 	// Stable sentinel addresses for tests.
 	const char kOwnerA = 0;
 	const char kOwnerB = 0;
@@ -101,7 +87,7 @@ TEST(ResourceLedger, HeldExcluding) {
 		ledger.TryClaim(&kOwnerA, { "string-colors" });
 		ledger.TryClaim(&kOwnerB, { "note-visuals" });
 		const auto held = ledger.HeldExcluding(&kOwnerA);
-		EXPECT_TRUE(IsSet(held, { "note-visuals" })) << "HeldExcluding omits the caller's own resources";
+		EXPECT_EQ(held, (std::unordered_set<std::string>{ "note-visuals" })) << "HeldExcluding omits the caller's own resources";
 	}
 
 	{
@@ -109,7 +95,7 @@ TEST(ResourceLedger, HeldExcluding) {
 		ledger.TryClaim(&kOwnerA, { "string-colors" });
 		ledger.TryClaim(&kOwnerB, { "note-visuals" });
 		const auto held = ledger.HeldExcluding(&kOwnerC);
-		EXPECT_TRUE(IsSet(held, { "string-colors", "note-visuals" })) << "HeldExcluding returns all other owners' resources";
+		EXPECT_EQ(held, (std::unordered_set<std::string>{ "string-colors", "note-visuals" })) << "HeldExcluding returns all other owners' resources";
 	}
 
 	{

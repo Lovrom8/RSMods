@@ -1,6 +1,6 @@
 #include "Framework/MenuRegistry.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -10,7 +10,8 @@ using Framework::Availability;
 using Framework::IMod;
 
 namespace {
-	const IMod* Owner(int n) { return reinterpret_cast<const IMod*>(static_cast<std::uintptr_t>(0x2000 + n)); }
+	const IMod* Owner(int n) { return TestHelpers::FakeOwner(0x2000, n); }
+
 }
 
 // Entries are ordered by order ascending, then title.

@@ -1,6 +1,7 @@
 // The RS_ASIO install rule: avrt.dll, RS_ASIO.dll and RS_ASIO.ini under exactly those names.
 
 #include "RsAsioFiles.hpp"
+#include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <filesystem>
 #include <fstream>
@@ -9,22 +10,8 @@
 #include <system_error>
 #include <vector>
 
-#if defined(_WIN32)
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 namespace {
 	namespace fs = std::filesystem;
-
-	long ProcessId() {
-#if defined(_WIN32)
-		return static_cast<long>(_getpid());
-#else
-		return static_cast<long>(getpid());
-#endif
-	}
 
 	testing::AssertionResult Installed(const std::vector<std::string>& files, bool expected, const fs::path& root) {
 		const fs::path folder = root / "case";
@@ -58,13 +45,10 @@ namespace {
 	// One temp folder per process, so parallel runs don't share it.
 	class RsAsioInstalled : public testing::Test {
 	protected:
-		fs::path root = fs::temp_directory_path() / ("rsmods_rsasio_installed_tests_" + std::to_string(ProcessId()));
-
-		void TearDown() override {
-			std::error_code error;
-			fs::remove_all(root, error);
-		}
+		TestHelpers::TempDir dir{ "rsmods_rsasio_installed_tests_" };
+		const fs::path& root = dir.Path();
 	};
+
 }
 
 TEST_F(RsAsioInstalled, InstallRule) {

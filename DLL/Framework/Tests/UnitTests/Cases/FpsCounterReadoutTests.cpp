@@ -1,14 +1,7 @@
 #include "Mods/FpsCounterReadout.hpp"
 
-#include <cmath>
 #include <cstring>
 #include <optional>
-
-namespace {
-	bool Near(double actual, double expected) {
-		return std::abs(actual - expected) < 0.01;
-	}
-}
 
 // One timing object runs through every step, so the checks share a test.
 TEST(FpsCounterReadout, TimingAndReadout) {
@@ -22,8 +15,8 @@ TEST(FpsCounterReadout, TimingAndReadout) {
 		timing.RecordFrame(0.03);
 	}
 	const auto readings = timing.Current();
-	EXPECT_TRUE(Near(readings.framesPerSecond, 50.0)) << "FPS uses the elapsed window, not the last interval";
-	EXPECT_TRUE(Near(readings.longestFrameMilliseconds, 30.0)) << "longest frame is measured over its one-second window";
+	EXPECT_NEAR(readings.framesPerSecond, 50.0, 0.01) << "FPS uses the elapsed window, not the last interval";
+	EXPECT_NEAR(readings.longestFrameMilliseconds, 30.0, 0.01) << "longest frame is measured over its one-second window";
 
 	const auto text = FpsCounter::FormatReadout(readings, true, true, true, 24.75, 181.2);
 	EXPECT_TRUE(std::strcmp(text.data(), "50 fps  20.0 ms  max 30.0 ms  boot 24.75 s  up 181.20 s") == 0)

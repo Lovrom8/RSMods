@@ -20,8 +20,8 @@ TEST(ProfilePatchPolicy, ModeLatch) {
 	ModeLatch mode;
 	EXPECT_TRUE(!mode.Begin(false));
 	EXPECT_TRUE(!mode.Enabled());
-	EXPECT_TRUE(!mode.Enabled());
 	mode.End();
+
 
 	EXPECT_TRUE(mode.Begin(true));
 	EXPECT_TRUE(mode.Enabled());

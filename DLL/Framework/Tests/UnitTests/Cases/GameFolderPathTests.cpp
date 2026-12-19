@@ -3,8 +3,8 @@
 
 #include "../TestPaths.h"
 
-#include <exception>
 #include <filesystem>
+
 #include <fstream>
 #include <string>
 
@@ -59,10 +59,6 @@ namespace {
 }
 
 TEST(GameFolderPath, IniNamesGoThroughPathNextToGame) {
-	try {
-		ScanIniNames();
-	}
-	catch (const std::exception& e) {
-		ADD_FAILURE() << e.what();
-	}
+	EXPECT_NO_THROW(ScanIniNames());
 }
+

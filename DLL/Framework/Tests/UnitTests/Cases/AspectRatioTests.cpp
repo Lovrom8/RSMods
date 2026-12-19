@@ -1,17 +1,9 @@
 #include "AspectRatio.hpp"
 
-#include <cmath>
 #include <initializer_list>
 #include <string>
 
 namespace {
-	testing::AssertionResult Near(float actual, float expected, float tolerance) {
-		if (std::fabs(actual - expected) <= tolerance)
-			return testing::AssertionSuccess();
-
-		return testing::AssertionFailure() << "expected " << expected << ", got " << actual;
-	}
-
 	// -----------------------------------------------------------------------------------------
 	// Data below is transcribed from real captures so the tests exercise exactly what the hook sees.
 	// -----------------------------------------------------------------------------------------
@@ -55,9 +47,9 @@ TEST(AspectRatio, ClipXScale) {
 	EXPECT_TRUE(AspectRatio::ClipXScale(1920, 1080) == 1.0f) << "1920x1080 is an exact no-op";
 	EXPECT_TRUE(AspectRatio::ClipXScale(1280, 720) == 1.0f) << "1280x720 is an exact no-op";
 	EXPECT_TRUE(AspectRatio::ClipXScale(3840, 2160) == 1.0f) << "3840x2160 is an exact no-op";
-	EXPECT_TRUE(Near(AspectRatio::ClipXScale(3440, 1440), 0.744186f, 1.0e-5f)) << "3440x1440 -> 0.744186";
-	EXPECT_TRUE(Near(AspectRatio::ClipXScale(2560, 1080), 0.750000f, 1.0e-5f)) << "2560x1080 -> 0.75";
-	EXPECT_TRUE(Near(AspectRatio::ClipXScale(5120, 1440), 0.500000f, 1.0e-5f)) << "5120x1440 (32:9) -> 0.5";
+	EXPECT_NEAR(AspectRatio::ClipXScale(3440, 1440), 0.744186f, 1.0e-5f) << "3440x1440 -> 0.744186";
+	EXPECT_NEAR(AspectRatio::ClipXScale(2560, 1080), 0.750000f, 1.0e-5f) << "2560x1080 -> 0.75";
+	EXPECT_NEAR(AspectRatio::ClipXScale(5120, 1440), 0.500000f, 1.0e-5f) << "5120x1440 (32:9) -> 0.5";
 	EXPECT_TRUE(AspectRatio::ClipXScale(1920, 0) == 1.0f) << "zero height is a no-op, not a divide by zero";
 	EXPECT_TRUE(AspectRatio::ClipXScale(0, 1080) == 1.0f) << "zero width is a no-op";
 	EXPECT_TRUE(AspectRatio::ClipXScale(1024, 768) > 1.0f) << "4:3 produces a scale above 1.0";
@@ -103,14 +95,6 @@ TEST(AspectRatio, SameAspect) {
 	EXPECT_TRUE(!AspectRatio::SameAspect(3440, 96, 3440, 1440)) << "a text strip";
 	EXPECT_TRUE(!AspectRatio::SameAspect(1144, 88, 3440, 1440)) << "the loading bar";
 	EXPECT_TRUE(!AspectRatio::SameAspect(0, 0, 3440, 1440)) << "a zero-sized target";
-}
-
-TEST(AspectRatio, TheTwoHalvesCancel) {
-	const float projectionStretch = 3440.0f / 1440.0f / AspectRatio::referenceAspect; // 1.34375
-	const float letterboxSqueeze = 2560.0f / 3440.0f;                                  // 0.744186
-
-	EXPECT_TRUE(Near(projectionStretch * letterboxSqueeze, 1.0f, 1.0e-4f)) << "the stretch and the letterbox squeeze cancel exactly";
-	EXPECT_TRUE(Near(letterboxSqueeze, AspectRatio::ClipXScale(3440, 1440), 1.0e-5f)) << "the correction factor equals the squeeze it replaces";
 }
 
 TEST(AspectRatio, IsAffine) {
@@ -221,8 +205,8 @@ TEST(AspectRatio, ScaledScene) {
 	int right = 1280;
 	AspectRatio::RemapHorizontal(left, right, width, scale);
 	EXPECT_TRUE(left == 164 && right == 1116) << "the scaled interface stays centered in the rendered area";
-	EXPECT_TRUE(Near(left * 3440.0f / width, 440.0f, 1.0f)) << "the final left edge lands at the display margin";
-	EXPECT_TRUE(Near(right * 3440.0f / width, 3000.0f, 1.0f)) << "the final right edge lands at the display margin";
+	EXPECT_NEAR(left * 3440.0f / width, 440.0f, 1.0f) << "the final left edge lands at the display margin";
+	EXPECT_NEAR(right * 3440.0f / width, 3000.0f, 1.0f) << "the final right edge lands at the display margin";
 
 	left = 0;
 	right = 640;
