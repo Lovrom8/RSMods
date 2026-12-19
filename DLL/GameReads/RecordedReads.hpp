@@ -23,6 +23,14 @@ namespace RecordedReads {
 	using Framework::GameMemory;
 	using Framework::GameMemoryDump;
 
+	// The kinds of read that can be recorded, in the order of kKinds at the end of this file.
+	enum class Kind {
+		ChartTuning,
+		TunerTuning,
+		TrueTuning,
+	};
+
+	// Each kind's "state" fact, which is also its file name.
 	inline constexpr std::string_view kChartTuning = "chart-tuning";
 	inline constexpr std::string_view kTunerTuning = "tuner-tuning";
 	inline constexpr std::string_view kTrueTuning = "true-tuning";
@@ -190,17 +198,44 @@ namespace RecordedReads {
 		return hertz ? std::to_string(*hertz) : "unreadable";
 	}
 
+	struct RecordedKind {
+		Kind kind;
+		std::string_view state;
+		std::optional<std::string> (*replay)(const GameMemoryDump& dump);
+	};
+
+	// Every kind of recorded read, indexed by Kind. A new kind is a value in Kind, a row here and its Record
+	// and Replay functions.
+	inline constexpr std::array<RecordedKind, 3> kKinds{ {
+		{ Kind::ChartTuning, kChartTuning, ReplayChartTuning },
+		{ Kind::TunerTuning, kTunerTuning, ReplayTunerTuning },
+		{ Kind::TrueTuning, kTrueTuning, ReplayTrueTuning },
+	} };
+
+	namespace Detail {
+		constexpr bool RowsInKindOrder() {
+			for (size_t i = 0; i < kKinds.size(); ++i) {
+				if (static_cast<size_t>(kKinds[i].kind) != i)
+					return false;
+			}
+
+			return true;
+		}
+	}
+
+	static_assert(Detail::RowsInKindOrder(), "kKinds must list each Kind at its own index");
+
+	inline const RecordedKind& Describe(Kind kind) {
+		return kKinds[static_cast<size_t>(kind)];
+	}
+
 	// The read the dump's "state" fact names, run on the dump; nullopt for an unknown state or a missing fact.
 	inline std::optional<std::string> Replay(const GameMemoryDump& dump) {
 		const auto state = dump.Fact("state");
-		if (state == kChartTuning)
-			return ReplayChartTuning(dump);
-
-		if (state == kTunerTuning)
-			return ReplayTunerTuning(dump);
-
-		if (state == kTrueTuning)
-			return ReplayTrueTuning(dump);
+		for (const RecordedKind& recorded : kKinds) {
+			if (state == recorded.state)
+				return recorded.replay(dump);
+		}
 
 		return std::nullopt;
 	}

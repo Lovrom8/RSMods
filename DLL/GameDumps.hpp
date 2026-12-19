@@ -8,11 +8,7 @@
 // RSMods_GameDumps, for GameDumpReplayTests (see Framework/Tests/UnitTests/GameDumps/README.md). In Release
 // SaveOnce does nothing and never calls record, so callers need no #ifdef.
 namespace GameDumps {
-	enum class Kind {
-		ChartTuning,
-		TunerTuning,
-		TrueTuning,
-	};
+	using Kind = RecordedReads::Kind;
 
 #ifdef _DEBUG
 	bool Saved(Kind kind);

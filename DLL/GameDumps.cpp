@@ -9,14 +9,7 @@
 #include <fstream>
 
 namespace {
-	// Each kind's state name, which is also its file name. Indexed by GameDumps::Kind.
-	constexpr std::array<std::string_view, 3> kStates{
-		RecordedReads::kChartTuning,
-		RecordedReads::kTunerTuning,
-		RecordedReads::kTrueTuning,
-	};
-
-	std::array<std::atomic<bool>, kStates.size()> saved{};
+	std::array<std::atomic<bool>, RecordedReads::kKinds.size()> saved{};
 
 	size_t Index(GameDumps::Kind kind) {
 		return static_cast<size_t>(kind);
@@ -36,7 +29,7 @@ void GameDumps::SaveFirst(Kind kind, Framework::GameMemoryDump& dump) {
 	std::error_code ignored;
 	std::filesystem::create_directories(folder, ignored);
 
-	const std::filesystem::path path = folder / (std::string(kStates[Index(kind)]) + ".txt");
+	const std::filesystem::path path = folder / (std::string(RecordedReads::Describe(kind).state) + ".txt");
 	std::ofstream file(path, std::ios::binary);
 	file << dump.ToText();
 	if (file)
