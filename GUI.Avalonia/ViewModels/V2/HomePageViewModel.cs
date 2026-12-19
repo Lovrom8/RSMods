@@ -280,8 +280,10 @@ internal sealed partial class HomePageViewModel : ObservableObject
         [
             new("Steam: time the game was open", _steamHours is { } hours ? PlayTimeFormat.FromHours(hours) : "Not in local cache",
                 "Time Rocksmith was open according to Steam, for the whole account. The figure in brackets is the same time as nonstop play."),
-            new("Total playing time", s.TimePlayedSeconds is { } seconds ? PlayTimeFormat.FromSeconds(seconds) : NotDetected,
+            new("Total playing time", s.TotalPlayingSeconds is { } seconds ? PlayTimeFormat.FromSeconds(seconds) : NotDetected,
                 "Matches Tools > Stats > General in the game. The figure in brackets is the same time as nonstop play."),
+            new("Time in Learn a Song", s.TimePlayedSeconds is { } learn ? PlayTimeFormat.FromSeconds(learn) : NotDetected,
+                "Matches Tools > Stats > Activity in the game. The figure in brackets is the same time as nonstop play."),
             new("Mastered songs", Plain(s.MasteredSongs)),
             new("Completed lessons", Plain(s.LessonsCompleted)),
         ];

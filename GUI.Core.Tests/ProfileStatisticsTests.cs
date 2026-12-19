@@ -54,7 +54,8 @@ public sealed class ProfileStatisticsTests
     {
         ProfileStatistics stats = ProfileStatisticsReader.Read(Profile, Paths);
 
-        Assert.Equal(12600.5, stats.TimePlayedSeconds);
+        Assert.Equal(12600.5, stats.TotalPlayingSeconds);
+        Assert.Equal(7200.0, stats.TimePlayedSeconds);
         Assert.Equal(14, stats.MasteredSongs);
         Assert.Equal(4, stats.LessonsCompleted);
         Assert.Equal(2, stats.ConsecutiveDays);
@@ -85,9 +86,9 @@ public sealed class ProfileStatisticsTests
     [Fact]
     public void PlayTimeFallsBackToTimePlayedWhenTheTotalIsMissing()
     {
-        Assert.Equal(7200.0, ProfileStatisticsReader.Read("""{ "Stats": { "TimePlayed": 7200.0 } }""", null).TimePlayedSeconds);
-        Assert.Equal(900.0, ProfileStatisticsReader.Read("""{ "Stats": { "TimePlayed": 7200.0, "TimePlayedAndLesson": 900 } }""", null).TimePlayedSeconds);
-        Assert.Null(ProfileStatisticsReader.Read("""{ "Stats": { "TimePlayedAndLesson": "x" } }""", null).TimePlayedSeconds);
+        Assert.Equal(7200.0, ProfileStatisticsReader.Read("""{ "Stats": { "TimePlayed": 7200.0 } }""", null).TotalPlayingSeconds);
+        Assert.Equal(900.0, ProfileStatisticsReader.Read("""{ "Stats": { "TimePlayed": 7200.0, "TimePlayedAndLesson": 900 } }""", null).TotalPlayingSeconds);
+        Assert.Null(ProfileStatisticsReader.Read("""{ "Stats": { "TimePlayedAndLesson": "x" } }""", null).TotalPlayingSeconds);
     }
 
     [Fact]
@@ -96,6 +97,7 @@ public sealed class ProfileStatisticsTests
         ProfileStatistics stats = ProfileStatisticsReader.Read("""{ "Stats": { "NumSongsMastered": "many", "TimePlayed": null } }""", null);
 
         Assert.Null(stats.TimePlayedSeconds);
+        Assert.Null(stats.TotalPlayingSeconds);
         Assert.Null(stats.MasteredSongs);
         Assert.Null(stats.ConsecutiveWeeks);
         Assert.Null(stats.LeadPlays);

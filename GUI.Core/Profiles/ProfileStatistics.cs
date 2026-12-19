@@ -18,6 +18,7 @@ namespace RSMods
     /// show "-" instead of a made-up zero.
     /// </summary>
     public sealed record ProfileStatistics(
+        double? TotalPlayingSeconds,
         double? TimePlayedSeconds,
         long? MasteredSongs,
         long? LessonsCompleted,
@@ -76,8 +77,9 @@ namespace RSMods
             JObject? stats = profile["Stats"] as JObject;
 
             return new ProfileStatistics(
-                // The game's "Total Playing Time" is TimePlayedAndLesson; TimePlayed only covers songs.
+                // The game's "Total Playing Time" is TimePlayedAndLesson; its "Time in Learn a Song" is TimePlayed.
                 Number(stats, "TimePlayedAndLesson") ?? Number(stats, "TimePlayed"),
+                Number(stats, "TimePlayed"),
                 Count(stats, "NumSongsMastered"),
                 Count(stats, "LessonsCompletedCnt"),
                 Count(stats, "ConsecutiveDays"),
