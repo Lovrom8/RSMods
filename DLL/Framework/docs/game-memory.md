@@ -27,8 +27,10 @@ They also protect a refactor. As long as the read is unchanged, its tests keep p
   object between two steps of a chain. `LiveMemory()` turns a read of an unmapped page into a failed read,
   but memory that was freed and reused stays mapped and reads as plausible values. The checks in the reads
   (vtables, ranges, owner pointers) are what limit that, and the fake can test those checks, not the race.
-- **The live reader itself.** `LiveMemory()` is a thin wrapper over `MemUtil::TryReadBytes`, whose SEH guard
-  only exists on Windows. It isn't in the portable tests.
+- **The live reader, off Windows.** `LiveMemory()` is a thin wrapper over `MemUtil::TryReadBytes`, whose SEH
+  guard only exists on Windows. The `LiveMemory` cases in `MemoryProtectionTests.cpp` check it against real
+  pages (committed, released, inaccessible, and a read that runs into an unmapped page), so they run in the
+  MSVC build only.
 - **Writes, hooks and patches.** The seam is read-only. `SongSession::ResetNoteStreak`, every patch and every
   hook still go through `MemUtil` and `PreparedPatchSet`, with their own tests
   (`BuildMemoryProtectionTests.ps1`) and the game boot.

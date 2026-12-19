@@ -2020,5 +2020,70 @@ TEST_F(MemoryProtectionIsolated, GatewayRefusals) {
 	TestGatewayRefusals();
 }
 
+// LiveMemory reads this process the way the DLL reads the game: real pages, released and inaccessible ones
+// included. It touches no shared state, so it runs in-process with the other cases.
+namespace {
+	// Two pages reserved together, so the second one can stay unmapped right after the first.
+	class LiveMemory : public testing::Test {
+	protected:
+		void SetUp() override {
+			SYSTEM_INFO system{};
+			GetSystemInfo(&system);
+			pageSize_ = system.dwPageSize;
+			pages_ = static_cast<unsigned char*>(VirtualAlloc(nullptr, 2 * pageSize_, MEM_RESERVE, PAGE_NOACCESS));
+			ASSERT_NE(pages_, nullptr);
+		}
+
+		void TearDown() override {
+			if (pages_)
+				VirtualFree(pages_, 0, MEM_RELEASE);
+		}
+
+		unsigned char* CommitFirstPage(DWORD protection) {
+			return static_cast<unsigned char*>(VirtualAlloc(pages_, pageSize_, MEM_COMMIT, protection));
+		}
+
+		static Framework::GameAddress AddressOf(const void* pointer) {
+			return static_cast<Framework::GameAddress>(reinterpret_cast<uintptr_t>(pointer));
+		}
+
+		unsigned char* pages_ = nullptr;
+		size_t pageSize_ = 0;
+	};
+}
+
+TEST_F(LiveMemory, ReadsACommittedPage) {
+	unsigned char* page = CommitFirstPage(PAGE_READWRITE);
+	ASSERT_NE(page, nullptr);
+	const uint32_t value = 0x12345678;
+	std::memcpy(page + 16, &value, sizeof(value));
+
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint32_t>(AddressOf(page + 16)), value);
+}
+
+TEST_F(LiveMemory, FailsOnAReleasedPage) {
+	ASSERT_NE(CommitFirstPage(PAGE_READWRITE), nullptr);
+	const Framework::GameAddress address = AddressOf(pages_);
+	VirtualFree(pages_, 0, MEM_RELEASE);
+	pages_ = nullptr;
+
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint32_t>(address), std::nullopt);
+}
+
+TEST_F(LiveMemory, FailsOnAnInaccessiblePage) {
+	ASSERT_NE(CommitFirstPage(PAGE_NOACCESS), nullptr);
+
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint32_t>(AddressOf(pages_)), std::nullopt);
+}
+
+TEST_F(LiveMemory, FailsOnAReadThatRunsIntoAnUnmappedPage) {
+	unsigned char* page = CommitFirstPage(PAGE_READWRITE);
+	ASSERT_NE(page, nullptr);
+	const Framework::GameAddress lastWord = AddressOf(page + pageSize_ - 4);
+
+	EXPECT_TRUE(MemUtil::LiveMemory().Read<uint32_t>(lastWord).has_value());
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint64_t>(lastWord), std::nullopt);
+}
+
 #endif
 #endif
