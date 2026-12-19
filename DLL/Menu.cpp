@@ -4,6 +4,7 @@
 #include "Framework/Framework.hpp"
 #include "Mods/EnumerationDrain.hpp"
 #include "D3DOverlay.hpp"
+#include "QualityOfLife.hpp"
 #include "Lib/ImGUI/imgui_internal.h" // ErrorCheckEndWindowRecover, after a callback throws mid-window
 
 #include <algorithm>
@@ -369,6 +370,7 @@ namespace Menu {
 		pDevice->GetCreationParameters(&d3dcp);
 		D3DHooks::hThisWnd = d3dcp.hFocusWindow;
 		D3DHooks::oWndProc = (WNDPROC)SetWindowLongPtr(D3DHooks::hThisWnd, GWLP_WNDPROC, (LONG_PTR)WndProc);
+		QualityOfLife::SetGameWindowBackgroundBlack(D3DHooks::hThisWnd);
 
 		ImGui_ImplWin32_Init(D3DHooks::hThisWnd);
 		ImGui_ImplDX9_Init(pDevice);

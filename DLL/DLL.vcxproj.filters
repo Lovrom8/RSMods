@@ -671,6 +671,9 @@
     <ClInclude Include="BorderlessWindow.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="DesktopModeRestore.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Lib\DirectX\d3d9.h">
       <Filter>Main Headers\DirectX</Filter>
     </ClInclude>

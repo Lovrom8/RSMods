@@ -624,7 +624,7 @@ const char* MemUtil::DetectedHost() {
 }
 
 bool MemUtil::IsRunningOnWine() {
-	return strcmp(DetectedHost(), "Windows") != 0;
+	return MemoryHostPolicy().useWineApis;
 }
 
 void MemUtil::LogMemoryProtectionPolicy() {

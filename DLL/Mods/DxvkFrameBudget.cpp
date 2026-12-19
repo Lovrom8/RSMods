@@ -273,22 +273,23 @@ namespace {
 		CloseHandle(file);
 		return result;
 	}
-	bool GameUsesDxvk() {
-		const std::wstring gameFolder = DirectoryOf(ModulePath(nullptr));
-		if (gameFolder.empty())
-			return false;
+}
 
-		std::wstring d3d9Path = gameFolder + L"d3d9.dll";
-		if (const HMODULE loaded = GetModuleHandleW(L"d3d9.dll")) {
-			d3d9Path = ModulePath(loaded);
-			if (_wcsicmp(DirectoryOf(d3d9Path).c_str(), gameFolder.c_str()) != 0)
-				return false;
-		}
-		else if (GetFileAttributesW(d3d9Path.c_str()) == INVALID_FILE_ATTRIBUTES)
-			return false;
+bool DxvkFrameBudget::GameUsesDxvk() {
+	const std::wstring gameFolder = DirectoryOf(ModulePath(nullptr));
+	if (gameFolder.empty())
+		return false;
 
-		return ProductNameIsDxvk(d3d9Path);
+	std::wstring d3d9Path = gameFolder + L"d3d9.dll";
+	if (const HMODULE loaded = GetModuleHandleW(L"d3d9.dll")) {
+		d3d9Path = ModulePath(loaded);
+		if (_wcsicmp(DirectoryOf(d3d9Path).c_str(), gameFolder.c_str()) != 0)
+			return false;
 	}
+	else if (GetFileAttributesW(d3d9Path.c_str()) == INVALID_FILE_ATTRIBUTES)
+		return false;
+
+	return ProductNameIsDxvk(d3d9Path);
 }
 
 void DxvkFrameBudget::Install() {

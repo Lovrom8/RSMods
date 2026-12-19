@@ -14,6 +14,7 @@
 #include <new.h>
 #include <new>
 #include <stdexcept>
+#include "DesktopModeRestore.hpp"
 #include "SettingEdits.hpp"
 #include "SongSession.hpp"
 #include "Mods/MissedNoteDotsChart.hpp"
@@ -1367,10 +1368,12 @@ namespace {
 			expectedHost = "Wine-macOS";
 		if (argc > 4)
 			g_savedHost = expectedHost;
-		EXPECT_TRUE(MemUtil::IsRunningOnWine() == (strcmp(argv[1], "native") != 0));
-		EXPECT_TRUE(strcmp(MemUtil::DetectedHost(), expectedHost) == 0);
 		const bool expectedWineApis = strcmp(g_override, "wine") == 0
 			|| strcmp(expectedHost, "Windows") != 0;
+		EXPECT_TRUE(MemUtil::IsRunningOnWine() == expectedWineApis);
+		// Windows with DXVK: allowed on auto, denied once HostOverride says wine.
+		EXPECT_TRUE(DesktopModeRestore::Applies(MemUtil::IsRunningOnWine(), true) == !expectedWineApis);
+		EXPECT_TRUE(strcmp(MemUtil::DetectedHost(), expectedHost) == 0);
 		EXPECT_TRUE(MemoryHostPolicy().useWineApis == expectedWineApis);
 		g_override = "changed";
 		g_hostName = "changed";
