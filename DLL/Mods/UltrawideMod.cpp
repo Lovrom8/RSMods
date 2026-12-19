@@ -5,74 +5,82 @@
 #include "UltrawideFullStage.hpp"
 #include "UltrawideState.hpp"
 
+#include "../Framework/InstructionPatch.hpp"
+#include "../LnpSiteCheck.hpp"
+#include "../MemUtil.hpp"
+#include "../VersioningStruct.h"
+
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
+#include <memory>
+#include <span>
+#include <vector>
 
 using Framework::ModContext;
 using Framework::Observe;
 namespace DeviceEvent = Framework::DeviceEvent;
 
 namespace {
-	// Makes the game build its camera frustums at the display aspect instead of the 16:9 it
-	// assumes.
-	constexpr BYTE aspectLoadSignature[] = {
-		0xD9, 0x44, 0x24, 0x1C,
-		0xDD, 0x05, 0x00, 0x00, 0x00, 0x00,
-		0xD8, 0xC9,
-		0xD9, 0x5C, 0x24, 0x1C
-	};
-	constexpr char aspectLoadMask[] = "xxxxxx????xxxxxx";
-	constexpr size_t aspectLoadOperandOffset = 6;
-	constexpr double sixteenByNine = 16.0 / 9.0;
+	constexpr double sixteenByNine = static_cast<double>(AspectRatio::referenceAspect);
+	constexpr uint32_t stockAspectAddress = 0x01224580; // 2022's shared 16:9 constant.
+	constexpr Framework::GameVersion::Site cameraFrustumSite{ "camera frustum",
+		0x009BAE27, 0x005B9AD7 };
+	constexpr Framework::GameVersion::Site adjusterAspectSite{ "display ratio",
+		0x0082AFBB, 0x0042B32B };
+	constexpr std::array<unsigned char, 6> adjusterAspectBytes{ 0xDD, 0x05, 0x80, 0x45, 0x22, 0x01 };
 
-	// The aspect the game's load instruction reads: the patched operand points straight at this
-	// 8-byte slot (fld qword ptr), so it is an aligned atomic integer holding the double's bits.
-	// The render thread writes it and the game thread reads it, and an aligned 8-byte access
-	// cannot tear. Starts as the stock constant and is only ever pointed at once it has a value.
-	alignas(8) std::atomic<uint64_t> displayAspectBits{ std::bit_cast<uint64_t>(sixteenByNine) };
-
-	// The game's own constant, read when the site is located; what "off" publishes.
-	std::atomic<double> stockAspectValue{ sixteenByNine };
-
-	void PublishAspect(double aspect) {
-		displayAspectBits.store(std::bit_cast<uint64_t>(aspect), std::memory_order_relaxed);
+	template <std::size_t Size>
+	Framework::InstructionPatch::BytePattern<Size> ExpandLnpPattern(const char* text) {
+		std::vector<unsigned char> expanded;
+		if (!LnpSites::Expand(text, static_cast<std::uint32_t>(GameVersion::ModuleBase()), expanded)
+			|| expanded.size() != Size)
+			return Framework::InstructionPatch::UnavailablePattern<Size>();
+		std::array<std::uint8_t, Size> bytes{};
+		std::copy(expanded.begin(), expanded.end(), bytes.begin());
+		return Framework::InstructionPatch::ExactPattern(bytes);
 	}
 
-	// Back to stock: no draw confinement, stock camera, HUD over the whole display.
+	alignas(8) std::atomic<uint64_t> horizontalAspectBits{ std::bit_cast<uint64_t>(sixteenByNine) };
+	alignas(8) std::atomic<uint64_t> verticalTermBits{ std::bit_cast<uint64_t>(1.0) };
+	// The adjuster's 16:9 comparator also supplies the tall branch's target extent.
+	alignas(8) std::atomic<uint64_t> adjusterAspectBits{ std::bit_cast<uint64_t>(sixteenByNine) };
+	// Keep the prepared patch metadata alive for the entire lifetime of its installed code.
+	std::unique_ptr<MemUtil::PreparedPatchSet> aspectPatch;
+	std::atomic<bool> aspectPatchInstalled = false;
+
+	void PublishFrustum(double horizontal, double vertical) {
+		horizontalAspectBits.store(std::bit_cast<uint64_t>(horizontal), std::memory_order_relaxed);
+		verticalTermBits.store(std::bit_cast<uint64_t>(vertical), std::memory_order_relaxed);
+	}
+
+	void PublishAdjusterAspect(double aspect) {
+		adjusterAspectBits.store(std::bit_cast<uint64_t>(aspect), std::memory_order_relaxed);
+	}
+
+	// Disabling restores stock values in this installed patch.
 	void PublishInactive() {
 		UltrawideState::active.store(false);
-		PublishAspect(stockAspectValue.load(std::memory_order_relaxed));
+		UltrawideState::tall.store(false);
+		PublishFrustum(sixteenByNine, 1.0);
+		PublishAdjusterAspect(sixteenByNine);
 		Framework::Hud().SetLayoutAspect(0.0f);
-	}
-
-	uintptr_t FindUniqueAspectLoad() {
-		const uint32_t start = MemUtil::GetTextSectionAddress();
-		const size_t length = MemUtil::GetTextSectionLength();
-		constexpr size_t patternLength = sizeof(aspectLoadSignature);
-		if (!start || length < patternLength)
-			return 0;
-
-		uintptr_t match = 0;
-		const auto* text = reinterpret_cast<const BYTE*>(start);
-		for (size_t offset = 0; offset <= length - patternLength; ++offset) {
-			if (!MemUtil::bCompare(text + offset, aspectLoadSignature, aspectLoadMask))
-				continue;
-			if (match)
-				return 0;
-			match = static_cast<uintptr_t>(start) + offset;
-		}
-		return match;
 	}
 
 	// Once per frame, so the per-draw and per-bind paths never touch Settings or query the swap chain.
 	void UpdateState(IDirect3DDevice9* device) {
 		using namespace UltrawideState;
 
-		// Only widen. A narrower-than-16:9 display gives a scale above 1.0, which would push the
-		// camera frustum and the remapped viewport outside the backbuffer, so the mod stays inert.
-		const bool isActive = backBufferValid && AspectRatio::IsWiderThanReference(clipXScale);
+		const bool patchReady = aspectPatchInstalled.load(std::memory_order_acquire);
+		const bool isWide = patchReady && backBufferValid
+			&& AspectRatio::IsWiderThanReference(clipXScale);
+		const bool isTall = patchReady && backBufferValid
+			&& AspectRatio::IsTallerThanReference(clipYScale);
+		const bool isActive = isWide || isTall;
 
 		active.store(isActive, std::memory_order_relaxed);
+		tall.store(isTall, std::memory_order_relaxed);
 
 		// Once per frame: the query compares strings, and the draw path reads the
 		// result per draw.
@@ -87,9 +95,15 @@ namespace {
 		// Publish the backbuffer aspect only while the correction applies. Otherwise the game must
 		// keep building its stock 16:9 frustum: the viewport and HUD paths are inert on a display
 		// the gate rejected, and a camera that follows the display alone would drift from them.
-		PublishAspect(isActive && backBufferHeight
-			? static_cast<double>(backBufferWidth) / backBufferHeight
-			: stockAspectValue.load(std::memory_order_relaxed));
+		const double displayAspect = backBufferHeight
+			? static_cast<double>(backBufferWidth) / backBufferHeight : sixteenByNine;
+		const AspectRatio::FrustumTerms terms = isActive
+			? AspectRatio::FrustumTermsFor(displayAspect, sixteenByNine)
+			: AspectRatio::FrustumTerms{ sixteenByNine, 1.0 };
+		PublishFrustum(terms.horizontal, terms.vertical);
+		const double adjusterAspect = isTall ? static_cast<double>(static_cast<float>(displayAspect))
+			: sixteenByNine;
+		PublishAdjusterAspect(adjusterAspect);
 
 		if (backBufferValid || !device)
 			return;
@@ -103,6 +117,8 @@ namespace {
 			&& presentParameters.BackBufferWidth && presentParameters.BackBufferHeight) {
 
 			clipXScale = AspectRatio::ClipXScale(presentParameters.BackBufferWidth, presentParameters.BackBufferHeight);
+			clipYScale = AspectRatio::ClipYScale(presentParameters.BackBufferWidth,
+				presentParameters.BackBufferHeight);
 			backBufferWidth = presentParameters.BackBufferWidth;
 			backBufferHeight = presentParameters.BackBufferHeight;
 			backBufferValid = true;
@@ -258,8 +274,12 @@ namespace {
 			return { Framework::DrawOutcome::Hide };
 		case UltrawideFullStage::Decision::Stretch:
 		case UltrawideFullStage::Decision::StretchWide:
-			UltrawideFullStage::StretchViewport(ctx.device, scope.CanvasWidth(),
-				decision == UltrawideFullStage::Decision::Stretch);
+			if (UltrawideState::tall.load(std::memory_order_relaxed))
+				UltrawideFullStage::StretchViewportTall(ctx.device, scope.CanvasHeight(),
+					decision == UltrawideFullStage::Decision::Stretch);
+			else
+				UltrawideFullStage::StretchViewport(ctx.device, scope.CanvasWidth(),
+					decision == UltrawideFullStage::Decision::Stretch);
 			ctx.AfterDraw([device = ctx.device] { UltrawideFullStage::Restore(device); });
 			return { Framework::DrawOutcome::Show };
 		default:
@@ -328,36 +348,71 @@ void UltrawideMod::OnShutdown(ModContext&) {
 }
 
 void UltrawideMod::EnsurePatched() {
-	if (patched)
+	using namespace Framework::InstructionPatch;
+	if (patched || patchTerminal)
 		return;
 
-	if (!operandAddress) {
-		const uintptr_t match = FindUniqueAspectLoad();
+	const auto build = GameVersion::Current();
+	const AspectRatio::FrustumCode stockFrustum = AspectRatio::StockFrustumCode(stockAspectAddress);
+	const AspectRatio::FrustumCode replacementFrustum = AspectRatio::AspectFrustumCode(
+		static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&horizontalAspectBits)),
+		static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&verticalTermBits)));
+	std::array<unsigned char, 6> replacementAdjuster{ 0xDD, 0x05, 0, 0, 0, 0 };
+	AspectRatio::PutAddress(&replacementAdjuster[2],
+		static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&adjusterAspectBits)));
 
-		if (match) {
-			const uintptr_t candidate = match + aspectLoadOperandOffset;
-			const uint32_t constantAddress = *reinterpret_cast<const uint32_t*>(candidate);
+	const VersionedPattern<AspectRatio::frustumCodeLength> frustumExpected{
+		ExactPattern(stockFrustum),
+		ExpandLnpPattern<AspectRatio::frustumCodeLength>(LnpSites::kUltrawideFrustum.bytes)
+	};
+	const VersionedPattern<6> adjusterExpected{
+		ExactPattern(adjusterAspectBytes), ExpandLnpPattern<6>(LnpSites::kUltrawideAdjusterAspect.bytes)
+	};
+	const auto frustum = MakeSite("camera frustum", GameVersion::Resolve(cameraFrustumSite), build,
+		frustumExpected, replacementFrustum);
+	const auto adjuster = MakeSite("display ratio", GameVersion::Resolve(adjusterAspectSite), build,
+		adjusterExpected, replacementAdjuster);
 
-			if (!MemUtil::IsBadReadPtr(reinterpret_cast<void*>(constantAddress))) {
-				const double constant = *reinterpret_cast<const double*>(constantAddress);
-				if (constant >= sixteenByNine - 0.01 && constant <= sixteenByNine + 0.01) {
-					// Only latch on success, so a scan run before the text section is ready can retry.
-					operandAddress = candidate;
-					stockAspectValue.store(constant, std::memory_order_relaxed);
-					PublishAspect(constant);
-				}
-			}
-		}
+	const auto captured = CaptureSites([](std::uintptr_t at, auto& bytes) {
+		return MemUtil::TryRead(at, bytes);
+	}, frustum, adjuster);
+	if (captured.failure != ValidationFailure::None) {
+		LOG_WARNING("(ULTRAWIDE) " << (captured.site ? captured.site : "aspect sites")
+			<< " left unchanged: " << FailureName(captured.failure) << std::endl);
+		return;
 	}
 
-	if (!operandAddress)
+	std::array<MemUtil::PreparedPatchRequest, 2> requests{};
+	for (std::size_t i = 0; i < requests.size(); ++i) {
+		const auto& site = captured.sites[i];
+		requests[i].address = reinterpret_cast<LPVOID>(site.address);
+		requests[i].kind = MemUtil::PreparedPatchKind::Bytes;
+		requests[i].expectedBytes = site.original;
+		requests[i].replacementBytes = site.replacement;
+		requests[i].length = site.original.size();
+	}
+
+	auto patch = std::make_unique<MemUtil::PreparedPatchSet>();
+	patch->RequireThreadExclusion();
+	if (!patch->Prepare(requests)) {
+		patch->Report("(ULTRAWIDE) native aspect");
+		return;
+	}
+
+	const MemUtil::PatchResult result = patch->Commit();
+	patch->Report("(ULTRAWIDE) native aspect");
+	if (patch->ExclusionFailed() || result == MemUtil::PatchResult::RollbackIncomplete) {
+		patchTerminal = true;
+		aspectPatch = std::move(patch);
+		return;
+	}
+	if (result != MemUtil::PatchResult::Installed)
 		return;
 
-	const uint32_t operand = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&displayAspectBits));
-	if (MemUtil::PatchAdr(reinterpret_cast<LPVOID>(operandAddress), &operand, sizeof(operand))) {
-		patched = true;
-		LOG_INFO("(ULTRAWIDE) Aspect load patched once at 0x" << std::hex << operandAddress << std::dec << std::endl);
-	}
+	aspectPatch = std::move(patch);
+	patched = true;
+	aspectPatchInstalled.store(true, std::memory_order_release);
+	LOG_INFO("(ULTRAWIDE) Aspect patch installed with thread exclusion requested" << std::endl);
 }
 
 static Framework::ModRegistrar<UltrawideMod> _ultrawideReg;

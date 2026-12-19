@@ -2,7 +2,10 @@
 
 // Aspect-ratio correction for Rocksmith's hardcoded 16:9 rendering.
 
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <string_view>
 
 namespace AspectRatio {
@@ -24,16 +27,87 @@ namespace AspectRatio {
 		return (std::fabs(scale - 1.0f) < 1.0e-4f) ? 1.0f : scale;
 	}
 
-	/// <summary>
-	/// Whether a ClipXScale describes a display wider than the game's 16:9 reference.
-	///
-	/// Only wider-than-reference displays are correctable here. A narrower display (4:3, 16:10)
-	/// produces a scale above 1.0, which widens the camera frustum past the backbuffer and drives
-	/// RemapHorizontal to a negative left edge. Those displays would need pillarboxing, which is a
-	/// different correction, so the mod stays inert on them instead of half-applying.
-	/// </summary>
+	// Whether a ClipXScale describes a display wider than the 16:9 reference.
 	inline bool IsWiderThanReference(float clipXScale) {
 		return clipXScale > 0.0f && clipXScale < 1.0f;
+	}
+
+	// How far the UI fits into a centred 16:9 region on a taller display.
+	inline float ClipYScale(unsigned int backBufferWidth, unsigned int backBufferHeight) {
+		const float actual = AspectOf(backBufferWidth, backBufferHeight);
+		if (actual <= 0.0f)
+			return 1.0f;
+
+		const float scale = actual / referenceAspect;
+		return scale >= 1.0f - 1.0e-4f ? 1.0f : scale;
+	}
+
+	inline bool IsTallerThanReference(float clipYScale) {
+		return clipYScale > 0.0f && clipYScale < 1.0f;
+	}
+
+	struct FrustumTerms {
+		double horizontal;
+		double vertical;
+	};
+
+	// Keep horizontal view at the stock extent on tall displays and expand vertical view to fill them.
+	inline FrustumTerms FrustumTermsFor(double displayAspect, double stockAspect) {
+		if (!(displayAspect > 0.0) || !(stockAspect > 0.0))
+			return { stockAspect, 1.0 };
+		if (displayAspect < stockAspect)
+			return { stockAspect, stockAspect / displayAspect };
+		return { displayAspect, 1.0 };
+	}
+
+	// The replacement writes the same frustum fields without changing the camera call's stack layout.
+	inline constexpr std::size_t frustumCodeLength = 42;
+	inline constexpr std::size_t frustumOperandOffset = 6;
+	using FrustumCode = std::array<unsigned char, frustumCodeLength>;
+
+	inline void PutAddress(unsigned char* at, std::uint32_t address) {
+		for (int i = 0; i < 4; ++i)
+			at[i] = static_cast<unsigned char>(address >> (8 * i));
+	}
+
+	inline FrustumCode StockFrustumCode(std::uint32_t aspectOperand) {
+		FrustumCode code = {
+			0xD9, 0x44, 0x24, 0x1C,
+			0xDD, 0x05, 0, 0, 0, 0,
+			0xD8, 0xC9,
+			0xD9, 0x5C, 0x24, 0x1C,
+			0xD9, 0x44, 0x24, 0x1C,
+			0xD9, 0xC0,
+			0xD9, 0xE0,
+			0xD9, 0x5C, 0x24, 0x64,
+			0xD9, 0x5C, 0x24, 0x68,
+			0xD9, 0x54, 0x24, 0x6C,
+			0xD9, 0xE0,
+			0xD9, 0x5C, 0x24, 0x70,
+		};
+		PutAddress(&code[frustumOperandOffset], aspectOperand);
+		return code;
+	}
+
+	inline FrustumCode AspectFrustumCode(std::uint32_t horizontalOperand,
+		std::uint32_t verticalOperand) {
+		FrustumCode code = {
+			0xD9, 0x44, 0x24, 0x1C,
+			0xD9, 0xC0,
+			0xDC, 0x0D, 0, 0, 0, 0,
+			0xD9, 0xC9,
+			0xDC, 0x0D, 0, 0, 0, 0,
+			0xD9, 0xC0,
+			0xD9, 0xE0,
+			0xD9, 0x5C, 0x24, 0x64,
+			0xD9, 0x5C, 0x24, 0x68,
+			0xD9, 0x54, 0x24, 0x6C,
+			0xD9, 0xE0,
+			0xD9, 0x5C, 0x24, 0x70,
+		};
+		PutAddress(&code[8], verticalOperand);
+		PutAddress(&code[16], horizontalOperand);
+		return code;
 	}
 
 	inline bool SameAspect(unsigned int width, unsigned int height, unsigned int referenceWidth, unsigned int referenceHeight) {
@@ -103,6 +177,11 @@ namespace AspectRatio {
 			return right <= width && bottom <= height ? width : targetWidth;
 		}
 
+		unsigned int HeightForViewport(unsigned int targetHeight, unsigned int right,
+			unsigned int bottom) const {
+			return right <= width && bottom <= height ? height : targetHeight;
+		}
+
 		bool MatchesTexture(unsigned int w, unsigned int h) const {
 			return w <= width && h <= height && SameAspect(w, h, width, height);
 		}
@@ -125,6 +204,10 @@ namespace AspectRatio {
 
 		left = static_cast<int>(std::lround(band + static_cast<float>(left) * scale));
 		right = static_cast<int>(std::lround(band + static_cast<float>(right) * scale));
+	}
+
+	inline void RemapVertical(int& top, int& bottom, unsigned int surfaceHeight, float scale) {
+		RemapHorizontal(top, bottom, surfaceHeight, scale);
 	}
 
 	// ---- Shader constant layouts --------------------------------------------------------------------

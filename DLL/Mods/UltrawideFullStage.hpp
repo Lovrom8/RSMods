@@ -158,6 +158,35 @@ namespace UltrawideFullStage {
 		}
 	}
 
+	inline float savedRow0[4]{};
+	inline bool row0Scaled = false;
+
+	// Tall displays widen this background over the scene height and preserve the title bitmap's shape.
+	inline void StretchViewportTall(IDirect3DDevice9* device, unsigned int canvasHeight,
+		bool uniform) {
+		D3DVIEWPORT9 viewport{};
+		if (FAILED(device->GetViewport(&viewport)) || viewport.Height == 0)
+			return;
+		const float k = static_cast<float>(canvasHeight) / static_cast<float>(viewport.Height);
+		viewport.Y = 0;
+		viewport.Height = canvasHeight;
+		device->SetViewport(&viewport);
+		DWORD scissorOn = 0;
+		if (SUCCEEDED(device->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissorOn)) && scissorOn
+			&& SUCCEEDED(device->GetScissorRect(&savedScissor))) {
+			RECT tall = savedScissor;
+			tall.top = 0;
+			tall.bottom = static_cast<LONG>(canvasHeight);
+			device->SetScissorRect(&tall);
+			scissorWidened = true;
+		}
+		if (uniform && SUCCEEDED(device->GetVertexShaderConstantF(0, savedRow0, 1))) {
+			const float scaled[4] = { savedRow0[0] * k, savedRow0[1] * k, savedRow0[2], savedRow0[3] * k };
+			device->SetVertexShaderConstantF(0, scaled, 1);
+			row0Scaled = true;
+		}
+	}
+
 	inline void Restore(IDirect3DDevice9* device) {
 		if (scissorWidened) {
 			scissorWidened = false;
@@ -166,6 +195,10 @@ namespace UltrawideFullStage {
 		if (rowScaled) {
 			rowScaled = false;
 			device->SetVertexShaderConstantF(1, savedRow1, 1);
+		}
+		if (row0Scaled) {
+			row0Scaled = false;
+			device->SetVertexShaderConstantF(0, savedRow0, 1);
 		}
 	}
 }

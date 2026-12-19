@@ -177,6 +177,12 @@ namespace LnpSites {
 	// The file system's open (bool open(path, out*), thiscall); MissingFileLog reports the paths it cannot find.
 	inline constexpr Span kVfsOpen = { 0x49D060, "55 8B EC 83 E4 F8 83 EC 74" };
 
+	// The 16:9 camera frustum and display-ratio adjuster operands.
+	inline constexpr Span kUltrawideFrustum = { 0x5B9AD7,
+		"D9 44 24 1C DD 05 @E25E18 D8 C9 D9 5C 24 1C D9 44 24 1C "
+		"D9 C0 D9 E0 D9 5C 24 64 D9 5C 24 68 D9 54 24 6C D9 E0 D9 5C 24 70" };
+	inline constexpr Span kUltrawideAdjusterAspect = { 0x42B32B, "DD 05 @E25E18" };
+
 	// The loft's first light set during registration, and NiCamera::SetViewFrustum.
 	inline constexpr Span kBootLoftLight = { 0x375A74, "83 7F 14 00 75 0C 6A 00 6A 00 53 33 C0 E8 5A 00 00 00" };
 	inline constexpr Span kSetViewFrustum = { 0x5D7F20, "55 8B EC 51 D9 42 10" };
