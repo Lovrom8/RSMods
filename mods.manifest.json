@@ -1,5 +1,53 @@
 [
   {
+    "key": "DisconnectedTunerEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "DisconnectedTunerEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Ask to Tune in Disconnected Mode",
+    "hint": "When playing in Disconnected mode, asks whether you want to tune before a song in a new tuning instead of always skipping the tuner. Answering \"Not now\", or leaving the tuner, isn't asked again for that tuning until the game restarts. Calibration is blocked in the tuner while disconnected.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "DisconnectedTunerMod",
+    "entry": "DisconnectedTunerEnabled",
+    "heading": "Tuning",
+    "entryTitle": "Ask to Tune in Disconnected Mode"
+  },
+  {
+    "key": "TuningLabelsEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "TuningLabelsEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Show Tuning Notes and Capo Fret",
+    "hint": "Shows a custom tuning's open-string notes (like \"D A D G B E\") instead of \"CUSTOM TUNING\", and the capo fret (like \"Capo 2nd Fret\") instead of \"Requires Capo\".",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "TuningLabelsMod",
+    "entry": "TuningLabelsEnabled",
+    "heading": "Tuning",
+    "entryTitle": "Show Tuning Notes and Capo Fret"
+  },
+  {
     "key": "BothPlayersDisconnectedEnabled",
     "ini": {
       "section": "Toggle Switches",

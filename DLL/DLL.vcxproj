@@ -432,6 +432,12 @@
     <ClCompile Include="Mods\BothPlayersDisconnectedMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\TuningLabelsMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\DisconnectedTunerMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="ObjectUtil.cpp" />
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../stdafx.h</PrecompiledHeaderFile>
@@ -684,6 +690,8 @@
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
     <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp" />
+    <ClInclude Include="Mods\TuningLabelsMod.hpp" />
+    <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />
@@ -847,6 +855,9 @@
     <ClInclude Include="Lib\ImGUI\imstb_textedit.h" />
     <ClInclude Include="Lib\ImGUI\imstb_truetype.h" />
     <ClInclude Include="EngineString.hpp" />
+    <ClInclude Include="GameJson.hpp" />
+    <ClInclude Include="TuningLabelPolicy.hpp" />
+    <ClInclude Include="TuningPromptPolicy.hpp" />
     <ClInclude Include="MemUtil.hpp" />
     <ClInclude Include="FrameProfiler.hpp" />
     <ClInclude Include="SamplingProfiler.hpp" />
