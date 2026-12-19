@@ -1329,6 +1329,9 @@
     <ClInclude Include="SongKeyPolicy.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="GameReads\SongSessionReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
     <ClInclude Include="GameReads\SongTuningReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
