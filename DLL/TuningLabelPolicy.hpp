@@ -144,9 +144,12 @@ namespace TuningLabelPolicy {
 		return AppendCapo(writer, fret);
 	}
 
-	// "Eb Standard | Capo 2nd Fret". tuning is the text the game is about to replace with its capo notice;
-	// a capo part this function added before is dropped first. With no tuning text, or too much to fit,
-	// this is the capo label alone.
+	// The game's tuning box shows one line of about this many characters and hides whatever wraps past it.
+	inline constexpr std::size_t kMaxTuningWithCapoLength = 21;
+
+	// "Eb Standard | Capo 2". tuning is the text the game is about to replace with its capo notice; a capo part
+	// this function added before is dropped first. With no tuning text, or when the result wouldn't fit the
+	// tuning box, this is the capo label alone ("Capo 2nd Fret").
 	inline bool FormatTuningWithCapo(std::string_view tuning, int fret, std::span<char> out) noexcept {
 		if (fret < 1 || fret > kMaxCapoFret) {
 			if (!out.empty())
@@ -159,7 +162,8 @@ namespace TuningLabelPolicy {
 			tuning = tuning.substr(0, earlier);
 
 		Writer writer(out);
-		if (!tuning.empty() && writer.Append(tuning) && writer.Append(kCapoSeparator) && AppendCapo(writer, fret))
+		if (!tuning.empty() && writer.Append(tuning) && writer.Append(kCapoSeparator) && writer.Append("Capo ")
+			&& writer.AppendNumber(fret) && writer.Length() <= kMaxTuningWithCapoLength)
 			return true;
 		return FormatCapo(fret, out);
 	}

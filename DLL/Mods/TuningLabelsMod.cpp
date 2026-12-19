@@ -479,7 +479,8 @@ SettingDefs TuningLabelsMod::Settings() const {
 		SettingDef::Toggle(kEnabled, "Show Tuning Notes and Capo Fret")
 			.Default("off")
 			.Hint("Shows a custom tuning's open-string notes (like \"D A D G B E\") instead of \"CUSTOM TUNING\", "
-				"and the tuning with its capo fret (like \"Eb Standard | Capo 2nd Fret\") instead of \"Requires Capo\".")
+				"and the tuning with its capo fret (like \"E Standard | Capo 2\", or \"Capo 2nd Fret\" when there is "
+				"no room for both) instead of \"Requires Capo\".")
 			.Heading(Framework::SettingHeading::Tuning),
 	};
 }

@@ -91,11 +91,13 @@ int main() {
 	CheckFails("no capo", Capo(0));
 	CheckFails("capo past the neck", Capo(25));
 
-	Check("named tuning with capo", TuningWithCapo("Eb Standard", 2), "Eb Standard | Capo 2nd Fret");
-	Check("note names with capo", TuningWithCapo("Eb Bb Eb Ab Bb Eb", 3), "Eb Bb Eb Ab Bb Eb | Capo 3rd Fret");
+	Check("named tuning with capo", TuningWithCapo("E STANDARD", 2), "E STANDARD | Capo 2");
+	Check("a two-digit capo still fits", TuningWithCapo("Eb STANDARD", 12), "Eb STANDARD | Capo 12");
+	Check("exactly the box width", TuningWithCapo("DROP C# STAN", 2), "DROP C# STAN | Capo 2");
+	Check("one past the box width gives the capo alone", TuningWithCapo("DROP C# STAND", 2), "Capo 2nd Fret");
+	Check("note names are too long for the box", TuningWithCapo("Eb Bb Eb Ab Bb Eb", 3), "Capo 3rd Fret");
 	Check("no tuning text gives the capo alone", TuningWithCapo("", 2), "Capo 2nd Fret");
-	Check("an earlier capo label is not repeated", TuningWithCapo("E Standard | Capo 2nd Fret", 4),
-		"E Standard | Capo 4th Fret");
+	Check("an earlier capo label is not repeated", TuningWithCapo("E STANDARD | Capo 2", 4), "E STANDARD | Capo 4");
 	Check("a tuning too long to fit gives the capo alone",
 		TuningWithCapo(std::string(TuningLabelPolicy::kLabelCapacity, 'x'), 5), "Capo 5th Fret");
 	CheckFails("no capo with a tuning", TuningWithCapo("E Standard", 0));
