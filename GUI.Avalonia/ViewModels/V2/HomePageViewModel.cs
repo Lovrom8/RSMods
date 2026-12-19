@@ -29,7 +29,7 @@ internal enum HomeProfileState
 }
 
 /// <summary>One line of a statistics list: the label on the left, the value on the right.</summary>
-internal sealed record StatRowViewModel(string Label, string Value);
+internal sealed record StatRowViewModel(string Label, string Value, string? Tip = null);
 
 /// <summary>One line of the setup list. <see cref="State"/> is ok, warn, bad or unknown.</summary>
 internal sealed record ReadinessRowViewModel(string State, string Label, string Detail, IRelayCommand OpenCommand);
@@ -278,8 +278,10 @@ internal sealed partial class HomePageViewModel : ObservableObject
 
         PlayingRows =
         [
-            new("Steam account playtime", _steamHours is { } hours ? hours.ToString("0.0", CultureInfo.InvariantCulture) + " h" : "Not in local cache"),
-            new("Play time counter", s.TimePlayedSeconds is { } seconds ? (seconds / 3600).ToString("0.0", CultureInfo.InvariantCulture) + " h" : NotDetected),
+            new("Steam: time the game was open", _steamHours is { } hours ? PlayTimeFormat.FromHours(hours) : "Not in local cache",
+                "Time Rocksmith was open according to Steam, for the whole account. The figure in brackets is the same time as nonstop play."),
+            new("Total playing time", s.TimePlayedSeconds is { } seconds ? PlayTimeFormat.FromSeconds(seconds) : NotDetected,
+                "Matches Tools > Stats > General in the game. The figure in brackets is the same time as nonstop play."),
             new("Mastered songs", Plain(s.MasteredSongs)),
             new("Completed lessons", Plain(s.LessonsCompleted)),
         ];

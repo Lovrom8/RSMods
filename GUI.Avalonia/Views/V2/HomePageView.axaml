@@ -11,7 +11,7 @@
         <!-- A label with its value on the right. -->
         <DataTemplate DataType="vm:StatRowViewModel">
             <Border Classes="statrow">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" ToolTip.Tip="{Binding Tip}">
                     <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Label}" />
                     <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Value}" />
                 </Grid>
