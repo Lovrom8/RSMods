@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The host-agnostic framework sources the unit tests link against, compiled once, by path.
+     DLL.vcxproj builds the same files for the shipped DLL; this project changes nothing there. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <ProjectGuid>{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}</ProjectGuid>
+    <RootNamespace>FrameworkLib</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="UnitTests.Common.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- Every framework source, as BuildAndRun.sh compiles them, plus the host-agnostic metronome parts. -->
+    <ClCompile Include="$(RepoDll)Framework\*.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeSongClock.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeClickMixer.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeCountIn.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeWav.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

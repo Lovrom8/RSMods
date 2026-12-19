@@ -20,6 +20,12 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Installer.Core.Tests", "Ins
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Installer.Core", "Installer.Core\Installer.Core.csproj", "{C4E2A7B1-3F9D-4A56-8B21-7E0D5C9A6F42}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GTest", "DLL\Framework\Tests\UnitTests\GTest.vcxproj", "{5C18D282-BBEF-4A41-A594-7CB72A343632}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FrameworkLib", "DLL\Framework\Tests\UnitTests\FrameworkLib.vcxproj", "{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "UnitTests", "DLL\Framework\Tests\UnitTests\UnitTests.vcxproj", "{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug with Wwise Logging|Win32 = Debug with Wwise Logging|Win32
@@ -84,6 +90,24 @@ Global
 		{C4E2A7B1-3F9D-4A56-8B21-7E0D5C9A6F42}.Release with Wwise Logging|Win32.Build.0 = Release|Any CPU
 		{C4E2A7B1-3F9D-4A56-8B21-7E0D5C9A6F42}.Release|Win32.ActiveCfg = Release|Any CPU
 		{C4E2A7B1-3F9D-4A56-8B21-7E0D5C9A6F42}.Release|Win32.Build.0 = Release|Any CPU
+		{5C18D282-BBEF-4A41-A594-7CB72A343632}.Debug with Wwise Logging|Win32.ActiveCfg = Debug|Win32
+		{5C18D282-BBEF-4A41-A594-7CB72A343632}.Debug|Win32.ActiveCfg = Debug|Win32
+		{5C18D282-BBEF-4A41-A594-7CB72A343632}.Debug|Win32.Build.0 = Debug|Win32
+		{5C18D282-BBEF-4A41-A594-7CB72A343632}.Release with Wwise Logging|Win32.ActiveCfg = Release|Win32
+		{5C18D282-BBEF-4A41-A594-7CB72A343632}.Release|Win32.ActiveCfg = Release|Win32
+		{5C18D282-BBEF-4A41-A594-7CB72A343632}.Release|Win32.Build.0 = Release|Win32
+		{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}.Debug with Wwise Logging|Win32.ActiveCfg = Debug|Win32
+		{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}.Debug|Win32.ActiveCfg = Debug|Win32
+		{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}.Debug|Win32.Build.0 = Debug|Win32
+		{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}.Release with Wwise Logging|Win32.ActiveCfg = Release|Win32
+		{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}.Release|Win32.ActiveCfg = Release|Win32
+		{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}.Release|Win32.Build.0 = Release|Win32
+		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Debug with Wwise Logging|Win32.ActiveCfg = Debug|Win32
+		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Debug|Win32.ActiveCfg = Debug|Win32
+		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Debug|Win32.Build.0 = Debug|Win32
+		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Release with Wwise Logging|Win32.ActiveCfg = Release|Win32
+		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Release|Win32.ActiveCfg = Release|Win32
+		{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}.Release|Win32.Build.0 = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
