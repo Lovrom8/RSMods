@@ -11,7 +11,8 @@ xinput1_3.pdb
 Deps/_rocksmith2014-net/
 
 # Framework unit-test build output
-DLL/Framework/Tests/bin/
+DLL/Framework/Tests/UnitTests/bin/
+DLL/Framework/Tests/UnitTests/obj/
 
 # Mods from other repos, cloned in locally (DLL/ExternalMods/README.md)
 DLL/ExternalMods/*

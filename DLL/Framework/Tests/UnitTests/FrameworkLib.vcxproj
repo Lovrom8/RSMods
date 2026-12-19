@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The host-agnostic framework sources the unit tests link against, compiled once, by path.
+     DLL.vcxproj builds the same files for the shipped DLL; this project changes nothing there. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <ProjectGuid>{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}</ProjectGuid>
+    <RootNamespace>FrameworkLib</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="UnitTests.Common.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- Every framework source, as BuildAndRun.sh compiles them, plus the host-agnostic metronome parts. -->
+    <ClCompile Include="$(RepoDll)Framework\AudioInput.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\CommandCollisionDiagnostics.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\CommandRouter.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\DrawRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\GameVersion.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\HookWatchdog.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\HudRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\KeyNames.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\MainThreadInbox.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\MenuRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\ModContext.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\ModRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\RenderThreadLog.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\ResourceLedger.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\SettingsManifest.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\SettingsSchema.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\SettingsStore.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\StallMonitor.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeSongClock.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeClickMixer.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeCountIn.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\MetronomeWav.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- An unlisted .cpp never compiles, so its tests silently don't run. The wildcard lives inside a target on
+       purpose: Visual Studio doesn't support wildcard items in C++ projects, but leaves targets alone. -->
+  <Target Name="CheckAllFrameworkSourcesListed" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <_SourceOnDisk Include="$(RepoDll)Framework\*.cpp" />
+      <_UnlistedSource Include="@(_SourceOnDisk->'%(FullPath)')" />
+      <_UnlistedSource Remove="@(ClCompile->'%(FullPath)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_UnlistedText>@(_UnlistedSource, ', ')</_UnlistedText>
+    </PropertyGroup>
+    <Error Condition="'$(_UnlistedText)' != ''" Text="Not listed in FrameworkLib.vcxproj, so never compiled: $(_UnlistedText). Add it with Add &gt; Existing Item in Visual Studio." />
+  </Target>
+</Project>

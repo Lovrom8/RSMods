@@ -21,7 +21,7 @@ bindings, settings and fault isolation.
   host doesn't declare its settings again. `Conflicts()` catches a shared key that drifts.
 - **A host's own manifest:** the GUI reads a `mods.manifest.json` next to it, and off Windows refuses to fall back to
   the built-in Windows list.
-- **Smallest host:** `Tests/HeadlessHostTests.cpp` runs a mod through the whole lifecycle with no game or window.
+- **Smallest host:** `Tests/UnitTests/Cases/HeadlessHostTests.cpp` runs a mod through the whole lifecycle with no game or window.
 - **Guards:** `.github/workflows/framework-portable.yml` tests Ubuntu and macOS, `.gitignore` covers manifests away from
   the root, CI fails on a force-added one, and the pre-commit hook blocks a manifest change it can't verify.
 - **The configurator on macOS:** `GUI.Core` and `GUI.Avalonia` build for plain `net10.0` there (`RsModsMac` in

@@ -2,7 +2,7 @@
 
 > **Status: built and active.** Every mod hook dispatched by the registry is timed; a hook that runs
 > over budget on `MainThread` logs a throttled warning. Pure decision core in `HookWatchdog.hpp/.cpp`,
-> unit-tested in `Tests/HookWatchdogTests.cpp`. A hook or command that never returns is reported by
+> unit-tested in `Tests/UnitTests/Cases/HookWatchdogTests.cpp`. A hook or command that never returns is reported by
 > the stall monitor instead (see [Stall monitor](#stall-monitor) below).
 
 ## The problem
@@ -75,8 +75,8 @@ the field, not only in a debugger.
 ## Stall monitor
 
 Covers the case the watchdog can't: a call on `MainThread` that never returns, so nothing is left to
-log it. Pure core in `StallMonitor.hpp/.cpp`, unit-tested in `Tests/StallMonitorTests.cpp`; wiring
-checked in `Tests/StateMachineTests.cpp`.
+log it. Pure core in `StallMonitor.hpp/.cpp`, unit-tested in `Tests/UnitTests/Cases/StallMonitorTests.cpp`; wiring
+checked in `Tests/UnitTests/Cases/StateMachineTests.cpp`.
 
 - `MainThread` brackets every mod call with a `StallMonitor::Scope`: each hook in
   `ModRegistry::Impl::Invoke` and each command in `CommandRouter::Impl::InvokeBinding`. Enter records

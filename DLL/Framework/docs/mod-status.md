@@ -2,7 +2,7 @@
 
 > **Status: built and active.** `ModRegistry` publishes a thread-safe per-mod status snapshot; the
 > in-game "RS Mods" window renders it behind an opt-in toggle, with a button to retry faulted mods.
-> Snapshot and retry logic are unit-tested in `Tests/StateMachineTests.cpp`.
+> Snapshot and retry logic are unit-tested in `Tests/UnitTests/Cases/StateMachineTests.cpp`.
 
 ## The problem
 
@@ -58,7 +58,7 @@ activates if enabled; a mod that throws again re-faults. Retry is best-effort: a
 
 ## Testing
 
-`Test_StatusSnapshotReflectsStates` in `StateMachineTests.cpp` drives a registry through a resource
+`StateMachineIsolated.StatusSnapshotReflectsStates` in `StateMachineTests.cpp` drives a registry through a resource
 conflict (winner `Active`, loser `Suppressed`), a disabled mod (`Disabled`), and an `OnEnabled` throw
 (`Faulted`), and asserts the snapshot's kinds, `inSong`, priority, claimed resources, and that it
 empties after shutdown. `Test_RetryFaultedMods` faults two mods in `OnInitialize`, then after

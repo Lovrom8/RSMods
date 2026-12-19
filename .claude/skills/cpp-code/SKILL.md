@@ -63,9 +63,10 @@ mechanical. The production examples are in `DLL/MemUtil.cpp`.
   `MemUtil::JumpToVersioned` reads `[esp + 36]` because `pushfd` and `pushad` sit below it.
 - Keep hook state per thread. A value shared between hooks sends one thread to another thread's
   address.
-- A change to a stub or a site runs `pwsh DLL/Framework/Tests/Win32/BuildMemoryProtectionTests.ps1`,
-  which executes the production stubs with stack canaries. That suite exists because of the `ret`
-  bug above, and it is not in the default test run.
+- A change to a stub or a site runs the memory protection suites, which execute the production
+  stubs with stack canaries: the whole `UnitTests.exe`, or one mode per run with
+  `UnitTests.exe --gtest_filter=MemoryProtection<Mode>Isolated.*` (never `MemoryProtection*`, which
+  runs every mode in one process). Those suites exist because of the `ret` bug above.
 - Everything else about patching, including the single-writer rule and byte-checked sites, is in
   `AGENTS.md`, "Memory patching". Read it before touching a hook.
 
@@ -91,4 +92,4 @@ mechanical. The production examples are in `DLL/MemUtil.cpp`.
   a body with more than one statement goes on its own lines.
 - Naming matches the surrounding file.
 - Nothing on a game thread, in a hook or under suspended threads throws, allocates, logs or locks.
-- A changed patch site or stub has been through `BuildMemoryProtectionTests.ps1`.
+- A changed patch site or stub has been through the `MemoryProtection*Isolated` suites.

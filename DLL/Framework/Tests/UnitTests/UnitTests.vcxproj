@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The framework unit tests in one Google Test executable. Add a new test file under Cases\ with
+     Visual Studio's Add > New Item, which lists it here; the build fails if a Cases\ file isn't listed. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <ProjectGuid>{2EF8FB18-3178-4B16-8A2E-6196E3C395BF}</ProjectGuid>
+    <RootNamespace>UnitTests</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="UnitTests.Common.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Cases include repo headers from the DLL folder: "Framework/SettingsSchema.hpp", "TuningLabelPolicy.hpp". -->
+      <AdditionalIncludeDirectories>$(RepoDll);$(GoogleTestRoot)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <ForcedIncludeFiles>Pch.h</ForcedIncludeFiles>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <!-- detours.lib has objects without SafeSEH tables, as in DLL.vcxproj. -->
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <AdditionalDependencies>$(RepoDll)Lib\Detours\detours.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="Pch.h" />
+    <ClInclude Include="TestHelpers.h" />
+
+    <ClCompile Include="Pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Main.cpp" />
+    <ClCompile Include="Cases\AspectRatioTests.cpp" />
+    <ClCompile Include="Cases\AudioInputTests.cpp" />
+    <ClCompile Include="Cases\AudioOutputPolicyTests.cpp" />
+    <ClCompile Include="Cases\BootPatchBundlePolicyTests.cpp" />
+    <ClCompile Include="Cases\CacheFileTests.cpp" />
+    <ClCompile Include="Cases\CacheStoreTests.cpp" />
+    <ClCompile Include="Cases\CalibrationPolicyTests.cpp" />
+    <ClCompile Include="Cases\CommandRouterTests.cpp" />
+    <ClCompile Include="Cases\CompositeGamepadPolicyTests.cpp" />
+    <ClCompile Include="Cases\ConflictResolverTests.cpp" />
+    <ClCompile Include="Cases\ControlServerWaitTests.cpp" />
+    <ClCompile Include="Cases\CrowdControlStartupTests.cpp" />
+    <ClCompile Include="Cases\DrawRegistryTests.cpp" />
+    <ClCompile Include="Cases\EnumerationPackageTests.cpp" />
+    <ClCompile Include="Cases\EnumerationWatchPolicyTests.cpp" />
+    <ClCompile Include="Cases\ExtendedRangePolicyTests.cpp" />
+    <ClCompile Include="Cases\FpsCounterReadoutTests.cpp" />
+    <ClCompile Include="Cases\GameFolderPathTests.cpp" />
+    <ClCompile Include="Cases\GameVersionTests.cpp" />
+    <ClCompile Include="Cases\HeadlessHostTests.cpp" />
+    <ClCompile Include="Cases\HookWatchdogTests.cpp" />
+    <ClCompile Include="Cases\HudRegistryTests.cpp" />
+    <ClCompile Include="Cases\IniPatchTests.cpp" />
+    <ClCompile Include="Cases\InputCaptureTests.cpp" />
+    <ClCompile Include="Cases\InputGainPolicyTests.cpp" />
+    <ClCompile Include="Cases\InputTrimPolicyTests.cpp" />
+    <ClCompile Include="Cases\InstructionPatchTests.cpp" />
+    <ClCompile Include="Cases\InstrumentPolicyTests.cpp" />
+    <ClCompile Include="Cases\LnpSitesTests.cpp" />
+    <ClCompile Include="Cases\MainThreadInboxTests.cpp" />
+    <ClCompile Include="Cases\MemoryPatchTransactionTests.cpp" />
+    <ClCompile Include="Cases\MemoryProtectionTests.cpp" />
+    <ClCompile Include="Cases\MenuRegistryTests.cpp" />
+    <ClCompile Include="Cases\MetronomeTests.cpp" />
+    <ClCompile Include="Cases\ProfilePatchPolicyTests.cpp" />
+    <ClCompile Include="Cases\ProxyLazyLoadTests.cpp" />
+    <ClCompile Include="Cases\RenderThreadLogTests.cpp" />
+    <ClCompile Include="Cases\ResourceLedgerTests.cpp" />
+    <ClCompile Include="Cases\RsAsioInstalledTests.cpp" />
+    <ClCompile Include="Cases\ScoreAttackSpeedPolicyTests.cpp" />
+    <ClCompile Include="Cases\SettingsManifestTests.cpp" />
+    <ClCompile Include="Cases\SettingsSchemaTests.cpp" />
+    <ClCompile Include="Cases\SettingsStoreTests.cpp" />
+    <ClCompile Include="Cases\ShaderScanTests.cpp" />
+    <ClCompile Include="Cases\SongKeyPolicyTests.cpp" />
+    <ClCompile Include="Cases\StallMonitorTests.cpp" />
+    <ClCompile Include="Cases\StateMachineTests.cpp" />
+    <ClCompile Include="Cases\ThreadExecutionPolicyTests.cpp" />
+    <ClCompile Include="Cases\TitleFadeBytesTests.cpp" />
+    <ClCompile Include="Cases\TrampolinePolicyTests.cpp" />
+    <ClCompile Include="Cases\TuningLabelPolicyTests.cpp" />
+    <ClCompile Include="Cases\TuningPromptPolicyTests.cpp" />
+    <ClCompile Include="Cases\UpdateNoticeTests.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="GTest.vcxproj">
+      <Project>{5C18D282-BBEF-4A41-A594-7CB72A343632}</Project>
+    </ProjectReference>
+    <ProjectReference Include="FrameworkLib.vcxproj">
+      <Project>{82CA10B4-5A83-4E70-9B09-E6A210DA4D22}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- An unlisted .cpp never compiles, so its tests silently don't run. The wildcard lives inside a target on
+       purpose: Visual Studio doesn't support wildcard items in C++ projects, but leaves targets alone. -->
+  <Target Name="CheckAllCasesListed" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <_SourceOnDisk Include="Cases\*.cpp" />
+      <_UnlistedSource Include="@(_SourceOnDisk->'%(FullPath)')" />
+      <_UnlistedSource Remove="@(ClCompile->'%(FullPath)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_UnlistedText>@(_UnlistedSource, ', ')</_UnlistedText>
+    </PropertyGroup>
+    <Error Condition="'$(_UnlistedText)' != ''" Text="Not listed in UnitTests.vcxproj, so never compiled: $(_UnlistedText). Add it with Add &gt; Existing Item in Visual Studio." />
+  </Target>
+</Project>

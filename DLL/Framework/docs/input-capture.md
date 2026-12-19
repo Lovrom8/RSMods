@@ -1,7 +1,7 @@
 # Input capture
 
 > **Status: built and active.** Pure filters in `InputCapture.hpp`, unit-tested in
-> `Tests/InputCaptureTests.cpp`; dinput8 glue in `DLL/DirectInputCapture.cpp`. Ported from the
+> `Tests/UnitTests/Cases/InputCaptureTests.cpp`; dinput8 glue in `DLL/DirectInputCapture.cpp`. Ported from the
 > RSModsPlus fork's `OverlayInputCapture`.
 
 ## The problem

@@ -321,9 +321,9 @@ reload path stays outside the lock.
 
 ## Testing
 
-The framework has no game or Windows dependencies, so it is unit-tested in isolation. Each
-`Tests/*Tests.cpp` is a standalone console program with its own `main()` that returns non-zero on
-failure; a new suite also needs an entry in the `$Tests` list in `BuildAndRun.ps1`.
+The framework has no game or Windows dependencies, so it is unit-tested in isolation, in one Google
+Test executable: `Tests/UnitTests/UnitTests.vcxproj`, with one file per area in `Tests/UnitTests/Cases/`.
+`Tests/UnitTests/CONVERTING.md` explains how to add a test.
 
 Build and run them all with:
 
@@ -331,11 +331,11 @@ Build and run them all with:
 DLL/Framework/Tests/BuildAndRun.ps1
 ```
 
-The script locates MSVC via `vswhere`, compiles each test against only the framework translation
-units it needs, and runs it. AppVeyor runs the same script as a `test_script` step (`appveyor.yml`),
+The script locates MSBuild via `vswhere`, builds `UnitTests.vcxproj` (Release|Win32) and runs
+`UnitTests.exe`. AppVeyor runs the same script as a `test_script` step (`appveyor.yml`),
 so a failing test fails the build (and skips deploy) and the tests can't rot out of compilation.
 
-`Tests/BuildAndRun.sh` does the same with g++ or clang++, on Linux, WSL or macOS. GitHub Actions runs it on
+`Tests/BuildAndRun.sh` does the same with g++ or clang++, on Linux, WSL or macOS; the Windows-only cases compile out. GitHub Actions runs it on
 Ubuntu and macOS (`.github/workflows/framework-portable.yml`) when the framework changes.
 
 ## Other hosts
@@ -366,4 +366,4 @@ the D3D9 hooks. A host provides what `dllmain.cpp` and `ModManager` do on Window
 - **Keeping one source:** the same build step fails on anything in `manifest.Conflicts(SettingsSchema().GetAll())`, so a
   shared key can't drift from Windows in its INI location, type, default or choices. Labels and hints may differ.
 
-`Tests/HeadlessHostTests.cpp` is the smallest host there is, with no game or window.
+`Tests/UnitTests/Cases/HeadlessHostTests.cpp` is the smallest host there is, with no game or window.

@@ -19,30 +19,27 @@ The product version is set once, in `Directory.Build.props`.
 ```sh
 dotnet test GUI.Core.Tests/GUI.Core.Tests.csproj
 dotnet test Installer.Core.Tests/Installer.Core.Tests.csproj
-sh DLL/Framework/Tests/BuildAndRun.sh            # portable framework tests (g++/clang++)
-pwsh DLL/Framework/Tests/BuildAndRun.ps1         # MSVC framework tests, Windows only
+sh DLL/Framework/Tests/BuildAndRun.sh            # framework unit tests with g++/clang++
+pwsh DLL/Framework/Tests/BuildAndRun.ps1         # framework unit tests with MSVC, Windows only
 ```
 
 The tests are part of the build, not a later step: CI runs every suite inside its build script, so a
-build with a failing test is a failed build. Three Windows-only suites are not in `BuildAndRun.ps1`'s
-list and have their own scripts in `DLL/Framework/Tests/Win32/`. Run them by hand when the change
-touches what they cover:
+build with a failing test is a failed build. The framework tests are one Google Test executable,
+`DLL/Framework/Tests/UnitTests/UnitTests.vcxproj` (Win32); both scripts build and run all of it.
+`DLL/Framework/Tests/UnitTests/CONVERTING.md` explains how to add a test.
 
-```sh
-pwsh DLL/Framework/Tests/Win32/BuildMemoryProtectionTests.ps1   # MemUtil, a patch site or a hook
-pwsh DLL/Framework/Tests/Win32/BuildCacheStoreTests.ps1         # the cache file or its sections
-pwsh DLL/Framework/Tests/Win32/BuildEnumerationTests.ps1        # the DLC scan
-```
-
-`BuildMemoryProtectionTests.ps1` executes the production stubs with stack canaries. Any change to
-`MemUtil`, a patch site or a hook runs it before the change is considered done.
+The memory protection suites execute the production stubs with stack canaries. Any change to
+`MemUtil`, a patch site or a hook runs them before the change is considered done: run the whole
+`UnitTests.exe`, or one mode at a time with
+`UnitTests.exe --gtest_filter=MemoryProtection<Mode>Isolated.*`. Never filter on `MemoryProtection*`,
+which runs every mode in one process.
 
 The repo is developed on both Windows and macOS. On macOS the configurator builds for plain `net10.0` without the
 Windows-only parts, and the native DLL itself cannot be built. The `DLL (Windows)` GitHub workflow builds it, runs
-the Win32 suites and uploads the regenerated `mods.manifest.json` as an artifact to commit from macOS. Keep code that only works on Windows behind
-`[WindowsFact]`/`[WindowsTheory]` in tests (not an early `return`, which reports a pass that never ran) and out of
-the portable framework test set: `BuildAndRun.sh` builds every `DLL/Framework/Tests/*Tests.cpp`, so Windows-only
-framework tests go in `DLL/Framework/Tests/Win32/`.
+the unit tests and uploads the regenerated `mods.manifest.json` as an artifact to commit from macOS. Keep code that only works on Windows behind
+`[WindowsFact]`/`[WindowsTheory]` in tests (not an early `return`, which reports a pass that never ran). In the
+framework tests, `BuildAndRun.sh` builds every `UnitTests/Cases/*.cpp` with g++ or clang++, so a Windows-only case
+wraps its whole file in `#if defined(_WIN32)`, and x86 inline assembly in `#if defined(_M_IX86)`.
 
 The DLL builds at `/W4 /WX`; fix warnings instead of silencing them. In path literals write `\\`: `"\*"` compiles
 to `"*"` with only warning C4129.
