@@ -193,6 +193,23 @@ namespace {
 
 	void SaveBeforeMenu();
 
+	uintptr_t resetGuitarInput = 0;
+	uintptr_t assignPlayerInput = 0;
+
+	// What stock sign-in runs for a profile whose input mode is already set: rebuild player 0's guitar input
+	// (EDI = 0, usercall) and its input assignment (stdcall, player). SetInputMode runs the same pair after
+	// clearing the previous tuning, so the first tuner of every session became the precision one.
+	void ResetPrimaryInput() {
+		__asm {
+			push edi
+			xor edi, edi
+			call dword ptr [resetGuitarInput]
+			push 0
+			call dword ptr [assignPlayerInput]
+			pop edi
+		}
+	}
+
 	void __cdecl CompleteProfileSignIn() {
 		titleOwnsProfileCompletion = ProfileAutoLoadMod::HasSelectedProfile();
 		if (!titleOwnsProfileCompletion) {
@@ -204,11 +221,7 @@ namespace {
 		const unsigned char mode = PrimaryInputMode();
 		// Sign-in is complete here. Use this profile, never a transient cached mode.
 		if (mode < 4) {
-			__asm {
-				xor eax, eax
-				mov cl, mode
-				call dword ptr [setInputMode]
-			}
+			ResetPrimaryInput();
 		}
 		else {
 			reinterpret_cast<bool(__cdecl*)()>(defaultInputMode)();
@@ -275,6 +288,24 @@ void NativeBegin::InstallProfileCompletion() {
 	constexpr unsigned char setBytes[] = { 0x51, 0x56, 0x8B, 0xF0, 0x32, 0xC0, 0x57, 0x80, 0xF9, 0x04 };
 	constexpr unsigned char defaultBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x53, 0x57 };
 	constexpr unsigned char continuationBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x74 };
+	// SetInputMode ends with the input rebuild stock sign-in runs; take both callees from it.
+	// Relative calls, so each build's bytes are exact wherever Learn & Play is loaded.
+	constexpr unsigned char setTail2022[] = { 0xF7, 0xDE, 0x1B, 0xF6, 0x83, 0xE6, 0x02, 0x8B, 0xFE,
+		0xE8, 0xB6, 0xD6, 0xF5, 0xFF, 0x56, 0xE8, 0xB0, 0xD7, 0xF5, 0xFF, 0xB0, 0x01, 0x5F, 0x5E, 0x59, 0xC3 };
+	constexpr unsigned char setTailLnp[] = { 0xF7, 0xDE, 0x1B, 0xF6, 0x83, 0xE6, 0x02, 0x8B, 0xFE,
+		0xE8, 0x66, 0xE3, 0xF5, 0xFF, 0x56, 0xE8, 0x60, 0xE4, 0xF5, 0xFF, 0xB0, 0x01, 0x5F, 0x5E, 0x59, 0xC3 };
+	constexpr uintptr_t setTailOffset = 0x2C;
+	constexpr unsigned char resetBytes[] = { 0x53, 0x56, 0x85, 0xFF, 0x0F, 0x84, 0xAF, 0x00, 0x00, 0x00, 0x83, 0xFF, 0x02 };
+	constexpr unsigned char assignBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x53, 0x56, 0x57 };
+	int resetOffset = 0, assignOffset = 0;
+	if (setInputMode && MemUtil::MatchesBytes(setInputMode + setTailOffset, GameVersion::IsLearnAndPlay() ? setTailLnp : setTail2022)
+		&& MemUtil::TryRead(setInputMode + setTailOffset + 10, resetOffset)
+		&& MemUtil::TryRead(setInputMode + setTailOffset + 16, assignOffset)) {
+		resetGuitarInput = setInputMode + setTailOffset + 14 + resetOffset;
+		assignPlayerInput = setInputMode + setTailOffset + 20 + assignOffset;
+	}
+	if (!MemUtil::MatchesBytes(resetGuitarInput, resetBytes) || !MemUtil::MatchesBytes(assignPlayerInput, assignBytes))
+		resetGuitarInput = assignPlayerInput = 0;
 	constexpr unsigned char splashReleaseBytes[] = {
 		0x8B, 0x40, 0x28, 0x80, 0xB8, 0x0C, 0x02, 0x00, 0x00, 0x00, 0x75, 0x13,
 		0x8B, 0x88, 0xCC, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x09, 0xBA, 0xFE,
@@ -283,7 +314,7 @@ void NativeBegin::InstallProfileCompletion() {
 	const auto splashRelease = GameVersion::CheckedSite("PROFILE",
 		{ "native title splash release", 0x0073CF23, 0x0033D973 },
 		splashReleaseBytes, nullptr, sizeof(splashReleaseBytes));
-	if (!splashRelease || !getInputMode || !setInputMode || !defaultInputMode || !profileContinuation
+	if (!splashRelease || !getInputMode || !setInputMode || !resetGuitarInput || !defaultInputMode || !profileContinuation
 		|| !MemUtil::MatchesBytes(signInFlowCompleteCall, completeBytes)
 		|| !MemUtil::MatchesBytes(getInputMode, getBytes)
 		|| !MemUtil::MatchesBytes(setInputMode, setBytes)
