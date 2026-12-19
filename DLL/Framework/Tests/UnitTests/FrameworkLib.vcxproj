@@ -33,11 +33,41 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <!-- Every framework source, as BuildAndRun.sh compiles them, plus the host-agnostic metronome parts. -->
-    <ClCompile Include="$(RepoDll)Framework\*.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\AudioInput.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\CommandCollisionDiagnostics.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\CommandRouter.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\DrawRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\GameVersion.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\HookWatchdog.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\HudRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\KeyNames.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\MainThreadInbox.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\MenuRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\ModContext.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\ModRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\RenderThreadLog.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\ResourceLedger.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\SettingsManifest.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\SettingsSchema.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\SettingsStore.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\StallMonitor.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeSongClock.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeClickMixer.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeCountIn.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeWav.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- An unlisted .cpp never compiles, so its tests silently don't run. The wildcard lives inside a target on
+       purpose: Visual Studio doesn't support wildcard items in C++ projects, but leaves targets alone. -->
+  <Target Name="CheckAllFrameworkSourcesListed" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <_SourceOnDisk Include="$(RepoDll)Framework\*.cpp" />
+      <_UnlistedSource Include="@(_SourceOnDisk->'%(FullPath)')" />
+      <_UnlistedSource Remove="@(ClCompile->'%(FullPath)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_UnlistedText>@(_UnlistedSource, ', ')</_UnlistedText>
+    </PropertyGroup>
+    <Error Condition="'$(_UnlistedText)' != ''" Text="Not listed in FrameworkLib.vcxproj, so never compiled: $(_UnlistedText). Add it with Add &gt; Existing Item in Visual Studio." />
+  </Target>
 </Project>
