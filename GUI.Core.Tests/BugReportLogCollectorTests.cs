@@ -129,6 +129,32 @@ public sealed class BugReportLogCollectorTests
         Assert.Contains("locked or access was denied", notes);
     }
 
+    [Fact]
+    public void Dump_is_dropped_when_compressed_archive_would_exceed_cap()
+    {
+        using var directory = new TemporaryDirectory();
+        string gameFolder = Directory.CreateDirectory(directory.File("game")).FullName;
+        string dumpFolder = Directory.CreateDirectory(directory.File("CrashDumps")).FullName;
+        string archivePath = directory.File("RSMods-logs-large-dump.zip");
+        byte[] largeDump = new byte[(int)BugReportLogCollector.MaxArchiveBytes + 1];
+        new Random(1234).NextBytes(largeDump);
+        File.WriteAllBytes(Path.Combine(gameFolder, "rocksmith2014_2026_crash_1.mdmp"), largeDump);
+
+        var collector = new BugReportLogCollector();
+        collector.Collect(new BugReportLogCollectionRequest(
+            gameFolder,
+            archivePath,
+            "2.0.0-test",
+            LocalDumpsFolder: dumpFolder));
+
+        using var file = File.OpenRead(archivePath);
+        using var archive = new ZipArchive(file, ZipArchiveMode.Read);
+        Assert.True(file.Length <= BugReportLogCollector.MaxArchiveBytes);
+        Assert.DoesNotContain(archive.Entries, entry => entry.FullName.StartsWith("dumps/", StringComparison.Ordinal));
+        Assert.Contains("rocksmith2014_2026_crash_1.mdmp", ReadEntry(archive.GetEntry("dump-files.txt")!));
+        Assert.Contains("too large for the archive cap", ReadEntry(archive.GetEntry("dump-files.txt")!));
+    }
+
     private static string ReadEntry(ZipArchiveEntry entry)
     {
         using Stream stream = entry.Open();

@@ -29,6 +29,7 @@ public sealed record BugReportLogCollectionResult(
 public sealed class BugReportLogCollector
 {
     public const string DumpNotRedactedNotice = "Crash dumps are memory snapshots and are not redacted.";
+    public const long MaxArchiveBytes = 19_900_000;
 
     private const string MissingDebugLogNote =
         "RSMods_debug.txt does not exist, so RSMods did not log. " +
@@ -82,7 +83,7 @@ public sealed class BugReportLogCollector
         {
             entries.Add(new TextEntry("game-files.txt", BuildFileInventory(gameFolder, notes)));
             entries.Add(new TextEntry("system.txt", BuildSystemSummary(request.GuiVersion)));
-            entries.Add(new TextEntry("dump-files.txt", BuildDumpList(dumps, binaries)));
+            entries.Add(new TextEntry("dump-files.txt", BuildDumpList(dumps, binaries, null)));
             if (notes.Count > 0)
                 entries.Add(new TextEntry("collector-notes.txt", string.Join(Environment.NewLine, notes)));
 
@@ -100,6 +101,36 @@ public sealed class BugReportLogCollector
             try
             {
                 WriteArchive(temporaryPath, redacted.Entries, binaries);
+                if (new FileInfo(temporaryPath).Length > MaxArchiveBytes && binaries.Count > 0)
+                {
+                    File.Delete(temporaryPath);
+                    BinaryEntry dropped = binaries[0];
+                    dropped.Stream.Dispose();
+                    string capNote = $"{dropped.Source.Name} [name only] too large for the archive cap";
+                    notes.Add(capNote);
+                    binaries.Clear();
+                    redacted.Entries.RemoveAll(entry => entry.ArchiveName == "dump-files.txt");
+                    redacted.Entries.RemoveAll(entry => entry.ArchiveName == "collector-notes.txt");
+                    redacted.Entries.Add(new TextEntry("dump-files.txt", BuildDumpList(dumps, binaries, dropped.Source)));
+                    if (notes.Count > 0)
+                    {
+                        string capNotes = string.Join(Environment.NewLine, notes);
+                        redacted.Entries.Add(new TextEntry("collector-notes.txt", capNotes));
+                    }
+
+                    RedactedEntries capRedacted = RedactEntries(
+                        redacted.Entries,
+                        request,
+                        profileNames,
+                        profileIds);
+                    redacted.Entries.Clear();
+                    redacted.Entries.AddRange(capRedacted.Entries);
+
+                    WriteArchive(temporaryPath, redacted.Entries, binaries);
+                }
+
+                if (new FileInfo(temporaryPath).Length > MaxArchiveBytes)
+                    throw new InvalidDataException("The collected log archive exceeds the 19.9 MB size limit.");
                 File.Move(temporaryPath, outputPath, overwrite: true);
             }
             catch
@@ -224,7 +255,7 @@ public sealed class BugReportLogCollector
         using var archive = new ZipArchive(output, ZipArchiveMode.Create);
         foreach (TextEntry entry in entries)
         {
-            ZipArchiveEntry zipEntry = archive.CreateEntry(entry.ArchiveName, CompressionLevel.Optimal);
+            ZipArchiveEntry zipEntry = archive.CreateEntry(entry.ArchiveName, CompressionLevel.SmallestSize);
             using Stream stream = zipEntry.Open();
             using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             writer.Write(entry.Content);
@@ -232,7 +263,7 @@ public sealed class BugReportLogCollector
 
         foreach (BinaryEntry binary in binaries)
         {
-            ZipArchiveEntry zipEntry = archive.CreateEntry(binary.ArchiveName, CompressionLevel.Fastest);
+            ZipArchiveEntry zipEntry = archive.CreateEntry(binary.ArchiveName, CompressionLevel.SmallestSize);
             using Stream stream = zipEntry.Open();
             binary.Stream.CopyTo(stream);
         }
@@ -322,7 +353,10 @@ public sealed class BugReportLogCollector
         }
     }
 
-    private static string BuildDumpList(CrashDumpSelection dumps, IReadOnlyCollection<BinaryEntry> included)
+    private static string BuildDumpList(
+        CrashDumpSelection dumps,
+        IReadOnlyCollection<BinaryEntry> included,
+        CrashDumpFile? skippedForArchiveCap)
     {
         var output = new StringBuilder();
         output.AppendLine("Includes at most one dump for the newest crash under dumps/. Other dumps are listed by name only.");
@@ -339,10 +373,16 @@ public sealed class BugReportLogCollector
         {
             string state = includedPaths.Contains(dump.Path)
                 ? "included"
+                : skippedForArchiveCap?.Path == dump.Path
+                    ? "too large for the archive cap"
                 : dumps.SkippedTooLarge is not null && dumps.SkippedTooLarge.Path == dump.Path
-                    ? $"not included, too large ({dump.Length} bytes); ask the player for it"
+                    ? "too large for the archive cap"
                     : "name only";
-            output.AppendLine($"{dump.Label}: {EscapeField(dump.Name)} ({dump.Length} bytes) [{state}]");
+            string line = $"{dump.Label}: {EscapeField(dump.Name)} ({dump.Length} bytes)";
+            if (skippedForArchiveCap?.Path == dump.Path || dumps.SkippedTooLarge?.Path == dump.Path)
+                output.AppendLine($"{line} [name only] too large for the archive cap");
+            else
+                output.AppendLine($"{line} [{state}]");
         }
 
         return output.ToString();
