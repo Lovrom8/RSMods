@@ -90,11 +90,16 @@ namespace SongTuningReads {
 	// freed or replaced, so it reads as unreadable.
 	inline TunerRead ReadTunerTuning(const GameMemory& memory, GameAddress tuner, GameAddress vtable) {
 		TunerRead result;
-		const auto actualVtable = memory.Read<GameAddress>(tuner);
+
+		// The vtable is checked on both sides of the fields, so fields read while the tuner was being freed,
+		// replaced or built are rejected.
+		const auto vtableBefore = memory.Read<GameAddress>(tuner);
 		const auto offsets = memory.Read<std::array<int32_t, 6>>(tuner + kTunerStringOffsets);
 		const auto hasTuning = memory.Read<int32_t>(tuner + kTunerHasTuning);
-		const bool live = actualVtable && *actualVtable == vtable;
-		if (!live || !offsets || !hasTuning)
+		const auto vtableAfter = memory.Read<GameAddress>(tuner);
+		const bool liveBefore = vtableBefore && *vtableBefore == vtable;
+		const bool liveAfter = vtableAfter && *vtableAfter == vtable;
+		if (!liveBefore || !liveAfter || !offsets || !hasTuning)
 			return result;
 
 		if (*hasTuning == 0) {

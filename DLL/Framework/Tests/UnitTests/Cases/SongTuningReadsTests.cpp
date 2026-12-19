@@ -235,3 +235,22 @@ TEST(SongTuningReads, LearnAndPlayObjectChangedAfterTheLiveCheck) {
 	EXPECT_FALSE(ReadLpPitchReference(freed, kManagerGlobal, 0, kLeadPitch))
 		<< "the pitch object was freed after the manager named it";
 }
+
+TEST(SongTuningReads, TunerReplacedWhileItsTuningIsRead) {
+	constexpr Address kOtherMenu = kTunerVtable + 0x40;
+	const std::array<int32_t, 6> otherFields{ 5, 5, 5, 5, 5, 5 };
+
+	FakeGameMemory replaced = OpenTuner({ -2, 0, 0, 0, 0, 0 });
+	replaced.ChangeAfterReading(kTuner, [&replaced, otherFields] {
+		replaced.PutPointer(kTuner, kOtherMenu);
+		replaced.Put(kTuner + kTunerStringOffsets, otherFields);
+	});
+	EXPECT_EQ(ReadTunerTuning(replaced, kTuner, kTunerVtable).status, TunerRead::Status::Unreadable)
+		<< "another menu took the tuner's place after its vtable was read";
+
+	FakeGameMemory built = OpenTuner(otherFields);
+	built.PutPointer(kTuner, kOtherMenu);
+	built.ChangeAfterReading(kTuner + kTunerHasTuning, [&built] { built.PutPointer(kTuner, kTunerVtable); });
+	EXPECT_EQ(ReadTunerTuning(built, kTuner, kTunerVtable).status, TunerRead::Status::Unreadable)
+		<< "the tuner was built in another menu's place after that menu's fields were read";
+}
