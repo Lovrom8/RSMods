@@ -8,7 +8,7 @@ namespace RSMods.Core.Tests;
 public sealed class BugReportLogCollectorTests
 {
     [Fact]
-    public void Archive_redacts_text_and_includes_only_inventory_and_dump_names()
+    public void Archive_redacts_text_and_includes_inventory_and_selected_dumps()
     {
         using var directory = new TemporaryDirectory();
         string gameFolder = Directory.CreateDirectory(directory.File("game")).FullName;
@@ -30,7 +30,8 @@ public sealed class BugReportLogCollectorTests
         File.WriteAllBytes(Path.Combine(gameFolder, "avrt.dll"), [7, 8, 9]);
         File.WriteAllBytes(Path.Combine(gameFolder, "songs.psarc"), [10, 11, 12]);
         File.WriteAllBytes(Path.Combine(gameFolder, "Rocksmith2014.exe.dmp"), Encoding.UTF8.GetBytes("dump-content"));
-        File.WriteAllBytes(Path.Combine(dumpFolder, "Rocksmith2014.123.dmp"), Encoding.UTF8.GetBytes("local-dump-content"));
+        File.WriteAllBytes(Path.Combine(gameFolder, "rocksmith2014_2026_crash_1.mdmp"), Encoding.UTF8.GetBytes("mini-dump-content"));
+        File.WriteAllBytes(Path.Combine(dumpFolder, "Rocksmith2014.exe.123.dmp"), Encoding.UTF8.GetBytes("local-dump-content"));
         File.WriteAllText(guiLog, "GUI failure for C:\\Users\\alice\\AppData\\Local\\RSMods");
 
         var collector = new BugReportLogCollector();
@@ -59,9 +60,15 @@ public sealed class BugReportLogCollectorTests
         Assert.DoesNotContain(entryNames, name => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(entryNames, name => name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(entryNames, name => name.EndsWith(".psarc", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(entryNames, name => name.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("dumps/rocksmith2014_2026_crash_1.mdmp", entryNames);
+        Assert.Contains("dumps/Rocksmith2014.exe.123.dmp", entryNames);
+        Assert.DoesNotContain("dumps/Rocksmith2014.exe.dmp", entryNames);
+        Assert.Equal("mini-dump-content", ReadEntry(archive.GetEntry("dumps/rocksmith2014_2026_crash_1.mdmp")!));
+        Assert.Equal("local-dump-content", ReadEntry(archive.GetEntry("dumps/Rocksmith2014.exe.123.dmp")!));
 
-        string allText = string.Join("\n", archive.Entries.Select(ReadEntry));
+        string allText = string.Join("\n", archive.Entries
+            .Where(entry => !entry.FullName.StartsWith("dumps/", StringComparison.Ordinal))
+            .Select(ReadEntry));
         Assert.DoesNotContain(@"C:\Users\alice", allText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Rig-01", allText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Alice Smith", allText, StringComparison.Ordinal);
@@ -70,7 +77,6 @@ public sealed class BugReportLogCollectorTests
         Assert.DoesNotContain(email, allText, StringComparison.Ordinal);
         Assert.DoesNotContain("oauth-value", allText, StringComparison.Ordinal);
         Assert.DoesNotContain("dump-content", allText, StringComparison.Ordinal);
-        Assert.DoesNotContain("local-dump-content", allText, StringComparison.Ordinal);
 
         string inventory = ReadEntry(archive.GetEntry("game-files.txt")!);
         string expectedHash = Convert.ToHexString(SHA256.HashData(exeBytes));
@@ -79,8 +85,10 @@ public sealed class BugReportLogCollectorTests
         Assert.Contains("songs.psarc", inventory);
 
         string dumps = ReadEntry(archive.GetEntry("dump-files.txt")!);
-        Assert.Contains("Game folder: Rocksmith2014.exe.dmp", dumps);
-        Assert.Contains("LocalDumps: Rocksmith2014.123.dmp", dumps);
+        Assert.Contains("Game folder: Rocksmith2014.exe.dmp (12 bytes) [name only]", dumps);
+        Assert.Contains("Game folder: rocksmith2014_2026_crash_1.mdmp (17 bytes) [included]", dumps);
+        Assert.Contains("LocalDumps: Rocksmith2014.exe.123.dmp (18 bytes) [included]", dumps);
+        Assert.Contains(BugReportLogCollector.DumpNotRedactedNotice, dumps);
         Assert.Equal(string.Join(Environment.NewLine,
         new[]
         {
@@ -91,7 +99,8 @@ public sealed class BugReportLogCollectorTests
             "Profile names and remembered IDs: 2 replacement(s)",
             "RSMods.ini profile keys: 2 replacement(s)",
             "Twitch channel, token, and OAuth values in RSMods.ini: 2 replacement(s)",
-            "E-mail addresses: 1 replacement(s)"
+            "E-mail addresses: 1 replacement(s)",
+            BugReportLogCollector.DumpNotRedactedNotice
         }), result.RedactionSummary);
         Assert.Contains("RSMods.ini profile keys: 2 replacement(s)", ReadEntry(archive.GetEntry("redaction-summary.txt")!));
     }

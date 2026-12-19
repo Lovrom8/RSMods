@@ -28,6 +28,8 @@ public sealed record BugReportLogCollectionResult(
 
 public sealed class BugReportLogCollector
 {
+    public const string DumpNotRedactedNotice = "Crash dumps are memory snapshots and are not redacted.";
+
     private const string MissingDebugLogNote =
         "RSMods_debug.txt does not exist, so RSMods did not log. " +
         "Create an empty RSMods_debug.txt next to Rocksmith2014.exe, then reproduce the problem.";
@@ -48,6 +50,7 @@ public sealed class BugReportLogCollector
     };
 
     private sealed record TextEntry(string ArchiveName, string Content, bool IsRsModsIni = false);
+    private sealed record BinaryEntry(string ArchiveName, CrashDumpFile Source, FileStream Stream);
     private sealed record RedactedEntries(List<TextEntry> Entries, PersonalDataRedactionCounts Counts);
 
     public BugReportLogCollectionResult Collect(BugReportLogCollectionRequest request)
@@ -70,36 +73,69 @@ public sealed class BugReportLogCollector
         var profileIds = new List<string>();
         var notes = new List<string>();
         List<TextEntry> entries = ReadTextFiles(request, gameFolder, profileNames, profileIds, notes);
-        entries.Add(new TextEntry("game-files.txt", BuildFileInventory(gameFolder, notes)));
-        entries.Add(new TextEntry("system.txt", BuildSystemSummary(request.GuiVersion)));
-        entries.Add(new TextEntry("dump-files.txt", BuildDumpList(gameFolder, request.LocalDumpsFolder, notes)));
-        if (notes.Count > 0)
-            entries.Add(new TextEntry("collector-notes.txt", string.Join(Environment.NewLine, notes)));
-
-        RedactedEntries redacted = RedactEntries(entries, request, profileNames, profileIds);
-        string summary = redacted.Counts.ToSummary();
-        string safeSummary = PersonalDataRedactor.Redact(
-            summary,
-            request.MachineName,
-            profileNames,
-            profileIds).Text;
-        redacted.Entries.Add(new TextEntry("redaction-summary.txt", safeSummary));
-
-        Directory.CreateDirectory(outputFolder);
-        string temporaryPath = Path.Combine(outputFolder, $".{Path.GetFileName(outputPath)}.{Guid.NewGuid():N}.tmp");
+        string dumpsFolder = request.LocalDumpsFolder ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps");
+        CrashDumpSelection dumps = CrashDumpSelector.Select(gameFolder, dumpsFolder);
+        notes.AddRange(dumps.Notes);
+        var binaries = OpenDumps(dumps, notes);
         try
         {
-            WriteArchive(temporaryPath, redacted.Entries);
-            File.Move(temporaryPath, outputPath, overwrite: true);
+            entries.Add(new TextEntry("game-files.txt", BuildFileInventory(gameFolder, notes)));
+            entries.Add(new TextEntry("system.txt", BuildSystemSummary(request.GuiVersion)));
+            entries.Add(new TextEntry("dump-files.txt", BuildDumpList(dumps, binaries)));
+            if (notes.Count > 0)
+                entries.Add(new TextEntry("collector-notes.txt", string.Join(Environment.NewLine, notes)));
+
+            RedactedEntries redacted = RedactEntries(entries, request, profileNames, profileIds);
+            string summary = redacted.Counts.ToSummary();
+            string safeSummary = PersonalDataRedactor.Redact(
+                summary,
+                request.MachineName,
+                profileNames,
+                profileIds).Text + Environment.NewLine + DumpNotRedactedNotice;
+            redacted.Entries.Add(new TextEntry("redaction-summary.txt", safeSummary));
+
+            Directory.CreateDirectory(outputFolder);
+            string temporaryPath = Path.Combine(outputFolder, $".{Path.GetFileName(outputPath)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                WriteArchive(temporaryPath, redacted.Entries, binaries);
+                File.Move(temporaryPath, outputPath, overwrite: true);
+            }
+            catch
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+                throw;
+            }
+
+            return new BugReportLogCollectionResult(outputPath, safeSummary, notes.Count > 0);
         }
-        catch
+        finally
         {
-            if (File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
-            throw;
+            foreach (BinaryEntry binary in binaries)
+                binary.Stream.Dispose();
+        }
+    }
+
+    // Opened up front so a locked dump becomes a note instead of a failed collection.
+    private static List<BinaryEntry> OpenDumps(CrashDumpSelection dumps, List<string> notes)
+    {
+        var opened = new List<BinaryEntry>();
+        foreach (CrashDumpFile dump in dumps.Included)
+        {
+            try
+            {
+                var stream = new FileStream(dump.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                opened.Add(new BinaryEntry("dumps/" + dump.Name, dump, stream));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                notes.Add($"Could not read {EscapeField(dump.Name)} because another process has it locked or access was denied.");
+            }
         }
 
-        return new BugReportLogCollectionResult(outputPath, safeSummary, notes.Count > 0);
+        return opened;
     }
 
     private static List<TextEntry> ReadTextFiles(
@@ -182,7 +218,7 @@ public sealed class BugReportLogCollector
         left.TwitchSettings + right.TwitchSettings,
         left.EmailAddresses + right.EmailAddresses);
 
-    private static void WriteArchive(string path, IEnumerable<TextEntry> entries)
+    private static void WriteArchive(string path, IEnumerable<TextEntry> entries, IEnumerable<BinaryEntry> binaries)
     {
         using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         using var archive = new ZipArchive(output, ZipArchiveMode.Create);
@@ -192,6 +228,13 @@ public sealed class BugReportLogCollector
             using Stream stream = zipEntry.Open();
             using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             writer.Write(entry.Content);
+        }
+
+        foreach (BinaryEntry binary in binaries)
+        {
+            ZipArchiveEntry zipEntry = archive.CreateEntry(binary.ArchiveName, CompressionLevel.Fastest);
+            using Stream stream = zipEntry.Open();
+            binary.Stream.CopyTo(stream);
         }
     }
 
@@ -279,53 +322,31 @@ public sealed class BugReportLogCollector
         }
     }
 
-    private static string BuildDumpList(string gameFolder, string? localDumpsFolder, List<string> notes)
+    private static string BuildDumpList(CrashDumpSelection dumps, IReadOnlyCollection<BinaryEntry> included)
     {
-        string dumpsFolder = localDumpsFolder ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps");
-        var names = new List<string>();
-        AddDumpNames(dumpsFolder, "LocalDumps", names, notes, onlyRocksmith: true);
-        AddDumpNames(gameFolder, "Game folder", names, notes, onlyRocksmith: false);
-
         var output = new StringBuilder();
-        output.AppendLine("Crash dumps are not included. Names only:");
-        if (names.Count == 0)
-            output.AppendLine("No .dmp files found.");
-        else
-            foreach (string name in names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
-                output.AppendLine(name);
+        output.AppendLine("Included: the newest game crash minidump and the newest Rocksmith2014.exe WER dump of at most " +
+            $"{CrashDumpSelector.MaxLocalDumpBytes} bytes, under dumps/. Other dumps are listed by name only.");
+        output.AppendLine(DumpNotRedactedNotice);
+        if (dumps.All.Count == 0)
+        {
+            output.AppendLine("No dump files found.");
+            return output.ToString();
+        }
+
+        var includedPaths = new HashSet<string>(included.Select(entry => entry.Source.Path), StringComparer.Ordinal);
+        foreach (CrashDumpFile dump in dumps.All.OrderBy(dump => dump.Label, StringComparer.Ordinal)
+                     .ThenBy(dump => dump.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            string state = includedPaths.Contains(dump.Path)
+                ? "included"
+                : dumps.SkippedTooLarge is not null && dumps.SkippedTooLarge.Path == dump.Path
+                    ? $"not included, skipped as too large ({dump.Length} bytes, limit {CrashDumpSelector.MaxLocalDumpBytes}); ask the player for it"
+                    : "name only";
+            output.AppendLine($"{dump.Label}: {EscapeField(dump.Name)} ({dump.Length} bytes) [{state}]");
+        }
 
         return output.ToString();
-    }
-
-    private static void AddDumpNames(
-        string folder,
-        string label,
-        List<string> names,
-        List<string> notes,
-        bool onlyRocksmith)
-    {
-        if (string.IsNullOrWhiteSpace(folder))
-            return;
-        if (!Directory.Exists(folder))
-            return;
-
-        try
-        {
-            foreach (string path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
-            {
-                string name = Path.GetFileName(path);
-                bool isDump = Path.GetExtension(name).Equals(".dmp", StringComparison.OrdinalIgnoreCase);
-                bool isRocksmith = name.StartsWith("Rocksmith2014", StringComparison.OrdinalIgnoreCase);
-                bool shouldList = isDump && (!onlyRocksmith || isRocksmith);
-                if (shouldList)
-                    names.Add($"{label}: {EscapeField(name)}");
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
-        {
-            notes.Add($"Could not list dump file names in {label}.");
-        }
     }
 
     private static string BuildSystemSummary(string guiVersion) => string.Join(Environment.NewLine,
