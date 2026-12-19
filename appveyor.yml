@@ -7,6 +7,16 @@
   skip_tags: true
   image: Visual Studio 2022
   configuration: Release
+  # A queued build whose commit is no longer the branch tip stops before building or deploying.
+  # Cancelling a build already running needs Rolling builds, which only the project settings can turn on.
+  init:
+    - pwsh: |
+        $head = git ls-remote "https://github.com/$env:APPVEYOR_REPO_NAME.git" "refs/heads/$env:APPVEYOR_REPO_BRANCH"
+        $superseded = $LASTEXITCODE -eq 0 -and $head -and -not $head.StartsWith($env:APPVEYOR_REPO_COMMIT)
+        if ($superseded) {
+            Write-Host "$env:APPVEYOR_REPO_BRANCH has moved past $env:APPVEYOR_REPO_COMMIT; skipping this build."
+            Exit-AppveyorBuild
+        }
   # pwsh, not Windows PowerShell: under Stop, 5.1 turns any stderr line from dotnet into a terminating error.
   install:
     - pwsh: |
