@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #include "QualityOfLife.hpp"
+#include "BorderlessWindow.hpp"
 #include "EngineString.hpp"
+#ifdef _DEBUG
+#include "Framework/RenderThreadLog.hpp"
+#endif
 #include "SitePatchGroup.hpp"
 #include "VersioningStruct.h"
 
@@ -228,18 +232,56 @@ namespace {
 		return DisplayMode::Windowed;
 	}
 
+	// physical stays zero when the mode query was not needed or failed.
+	BorderlessWindow::Size BorderlessSize(const MONITORINFOEXW& monitor, const RECT& window, const RECT& client,
+		BorderlessWindow::Size& physical) {
+		const RECT& screen = monitor.rcMonitor;
+		const BorderlessWindow::Size logical{ screen.right - screen.left, screen.bottom - screen.top };
+		const BorderlessWindow::Size outer{ window.right - window.left, window.bottom - window.top };
+		if (outer.width <= logical.width && outer.height <= logical.height)
+			return logical;
+
+		// EnumDisplaySettings returns physical pixels even for a DPI-unaware caller.
+		DEVMODEW mode{};
+		mode.dmSize = sizeof(mode);
+		if (!EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode))
+			return logical;
+
+		physical = { static_cast<LONG>(mode.dmPelsWidth), static_cast<LONG>(mode.dmPelsHeight) };
+		return BorderlessWindow::TargetSize(logical, { client.right, client.bottom }, outer, physical);
+	}
+
 	void MakeWindowBorderless(HWND hWnd) {
 		const LONG_PTR style = GetWindowLongPtr(hWnd, GWL_STYLE);
 		const LONG_PTR exStyle = GetWindowLongPtr(hWnd, GWL_EXSTYLE);
 		RECT windowRect{};
-		MONITORINFO monitor{ sizeof(monitor) };
+		RECT client{};
+		MONITORINFOEXW monitor{};
+		monitor.cbSize = sizeof(monitor);
 		const bool measured = GetWindowRect(hWnd, &windowRect)
-			&& GetMonitorInfo(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &monitor);
+			&& GetClientRect(hWnd, &client)
+			&& GetMonitorInfoW(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &monitor);
 		if (!measured)
 			return;
 
 		const bool framed = (style & windowFrameStyles) || (exStyle & windowFrameExStyles);
-		const bool fillsMonitor = EqualRect(&windowRect, &monitor.rcMonitor);
+		const RECT& screen = monitor.rcMonitor;
+		BorderlessWindow::Size physical{};
+		const auto size = BorderlessSize(monitor, windowRect, client, physical);
+		const RECT target{ screen.left, screen.top, screen.left + size.width, screen.top + size.height };
+		const bool fillsMonitor = EqualRect(&windowRect, &target);
+#ifdef _DEBUG
+		// One line per change of outer rect, not per 250 ms recheck.
+		static RECT lastLogged{};
+		if (!EqualRect(&lastLogged, &windowRect)) {
+			lastLogged = windowRect;
+			Framework::RenderLog().Write("QOL",
+				"Borderless framed=%d monitor=(%ld,%ld,%ld,%ld) outer=%ldx%ld client=%ldx%ld physical=%ldx%ld target=%ldx%ld",
+				framed ? 1 : 0, screen.left, screen.top, screen.right, screen.bottom,
+				windowRect.right - windowRect.left, windowRect.bottom - windowRect.top, client.right, client.bottom,
+				physical.width, physical.height, size.width, size.height);
+		}
+#endif
 		if (!framed && fillsMonitor)
 			return;
 
@@ -255,8 +297,7 @@ namespace {
 			SetWindowLongPtr(hWnd, GWL_EXSTYLE, exStyle & ~windowFrameExStyles);
 		}
 
-		const RECT& screen = monitor.rcMonitor;
-		SetWindowPos(hWnd, nullptr, screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top,
+		SetWindowPos(hWnd, nullptr, screen.left, screen.top, size.width, size.height,
 			SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
 	}
 

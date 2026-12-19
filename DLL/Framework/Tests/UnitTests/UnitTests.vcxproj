@@ -54,6 +54,7 @@
     <ClCompile Include="Cases\AudioInputTests.cpp" />
     <ClCompile Include="Cases\AudioOutputPolicyTests.cpp" />
     <ClCompile Include="Cases\BootPatchBundlePolicyTests.cpp" />
+    <ClCompile Include="Cases\BorderlessWindowTests.cpp" />
     <ClCompile Include="Cases\CacheFileTests.cpp" />
     <ClCompile Include="Cases\CacheStoreTests.cpp" />
     <ClCompile Include="Cases\CalibrationPolicyTests.cpp" />

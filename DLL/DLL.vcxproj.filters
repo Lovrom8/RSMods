@@ -668,6 +668,9 @@
     <ClInclude Include="AspectRatio.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="BorderlessWindow.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Lib\DirectX\d3d9.h">
       <Filter>Main Headers\DirectX</Filter>
     </ClInclude>

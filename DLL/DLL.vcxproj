@@ -864,6 +864,7 @@
     <ClInclude Include="Offsets.hpp" />
     <ClInclude Include="Settings.hpp" />
     <ClInclude Include="AspectRatio.hpp" />
+    <ClInclude Include="BorderlessWindow.hpp" />
     <ClInclude Include="StringState.h" />
   </ItemGroup>
   <ItemGroup>
