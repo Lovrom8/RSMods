@@ -575,6 +575,7 @@
     <ClInclude Include="SettingEdits.hpp" />
     <ClInclude Include="IniPatch.hpp" />
     <ClInclude Include="SongKeyPolicy.hpp" />
+    <ClInclude Include="GameReads\RecordedReads.hpp" />
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />
     <ClInclude Include="GameFolderPath.hpp" />
@@ -732,6 +733,7 @@
     <ClInclude Include="Framework\TrampolinePolicy.hpp" />
     <ClInclude Include="Framework\BootPatchBundlePolicy.hpp" />
     <ClInclude Include="Framework\GameMemory.hpp" />
+    <ClInclude Include="Framework\GameMemoryDump.hpp" />
     <ClInclude Include="Framework\ProfilePatchPolicy.hpp" />
     <ClInclude Include="SitePatchGroup.hpp" />
     <ClInclude Include="NoteData.h" />

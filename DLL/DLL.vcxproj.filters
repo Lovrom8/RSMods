@@ -1284,6 +1284,9 @@
     <ClInclude Include="Framework\GameMemory.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\GameMemoryDump.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\Framework.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
@@ -1328,6 +1331,9 @@
     </ClInclude>
     <ClInclude Include="SongKeyPolicy.hpp">
       <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\RecordedReads.hpp">
+      <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\SongSessionReads.hpp">
       <Filter>Game Reads</Filter>

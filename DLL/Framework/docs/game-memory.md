@@ -18,7 +18,8 @@ They also protect a refactor. As long as the read is unchanged, its tests keep p
 
 - **Whether an offset is right.** The fake is laid out from the same constants the code reads, so a wrong
   offset passes. Only a game boot and `RSMods_debug.txt` show that the reads find real objects. The same
-  applies to vtables, chain bases and the Learn and Play RVAs.
+  applies to vtables, chain bases and the Learn and Play RVAs. Recorded dumps (below) narrow this for the
+  layout constants in `GameReads/`, not for `Offsets`.
 - **Whether our picture of the game is right.** A fake object is what we believe the game's object looks
   like. If that belief is wrong (a field moves on another code path, a vector is sometimes empty, two players
   share a component), the tests encode the mistake. A test that only lays out what the code expects and
@@ -38,6 +39,23 @@ They also protect a refactor. As long as the read is unchanged, its tests keep p
   (`BuildMemoryProtectionTests.ps1`) and the game boot.
 - **Cost.** Each read is now a virtual call. Per frame that should be small next to the reads themselves,
   but it hasn't been measured, so it isn't a claim.
+
+## Recorded dumps
+
+A Debug build of the DLL saves the memory behind the first successful chart, tuner and true tuning read of a
+run (`GameReads/RecordedReads.hpp`, saved by `SongTuning.cpp`). Committed to
+`Tests/UnitTests/GameDumps/`, each one is replayed by `GameDumpReplay.CommittedDumpsReplay`, which expects
+the recorded result again. A dump holds only the bytes the read touched, so a layout constant changed since
+the recording sends the read off the recording and the replay fails. That is a check against the real game
+without booting it, with limits:
+
+- The parameters that come from `Offsets` (the session root, vtables, the true tuning chain) are saved in
+  the dump and used as they are, so a wrong `Offsets` value still needs a game boot.
+- A dump is one moment in one game version. It shows the read works there, not in every state.
+- The recorded result is what the read gave, so check it against the game when committing a dump.
+- Until a dump is committed, the replay test is skipped.
+
+`GameDumps/README.md` is the recording procedure.
 
 ## Keeping the reads honest
 

@@ -89,7 +89,8 @@ and linker errors, and the manifest rebuild.
 - A timing or race claim needs repeated alternating runs of the old and new build; one clean launch is not proof.
 - Build the smallest design the current behaviour needs: no extra switches, caches or frameworks for a future use.
 - Never commit binaries, logs, local profiles, game files or machine-specific paths. Keep each file's existing line
-  endings.
+  endings. The one exception is the text memory dumps in `DLL/Framework/Tests/UnitTests/GameDumps/`, which hold only
+  the bytes one read touched.
 
 ## Code style
 
