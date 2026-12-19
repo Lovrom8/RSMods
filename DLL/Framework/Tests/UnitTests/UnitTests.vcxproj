@@ -43,6 +43,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="FakeGameMemory.h" />
     <ClInclude Include="Pch.h" />
     <ClInclude Include="TestHelpers.h" />
 
@@ -96,6 +97,7 @@
     <ClCompile Include="Cases\SettingsStoreTests.cpp" />
     <ClCompile Include="Cases\ShaderScanTests.cpp" />
     <ClCompile Include="Cases\SongKeyPolicyTests.cpp" />
+    <ClCompile Include="Cases\SongTuningReadsTests.cpp" />
     <ClCompile Include="Cases\StallMonitorTests.cpp" />
     <ClCompile Include="Cases\StateMachineTests.cpp" />
     <ClCompile Include="Cases\ThreadExecutionPolicyTests.cpp" />
