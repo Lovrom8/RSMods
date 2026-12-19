@@ -3,13 +3,8 @@
 #include "SongTuning.hpp"
 #include "LnpSiteCheck.hpp"
 #include "GameReads/SongTuningReads.hpp"
+#include "GameDumps.hpp"
 #include <atomic>
-
-#ifdef _DEBUG
-#include "GameFolderPath.hpp"
-#include "GameReads/RecordedReads.hpp"
-#include <fstream>
-#endif
 
 namespace Setting = Settings::Setting;
 using Framework::GameAddress;
@@ -110,44 +105,6 @@ namespace {
 	}
 }
 
-#ifdef _DEBUG
-namespace {
-	// Debug builds save the game memory behind each kind of read's first success of the run, next to the game in
-	// RSMods_GameDumps, for GameDumpReplayTests. The reads that call this run on MainThread and already log.
-	void SaveDump(Framework::GameMemoryDump& dump, std::string_view state) {
-		dump.SetFact("build", Framework::GameVersion::BuildName(GameVersion::Current()));
-		const std::filesystem::path folder = PathNextToGame(L"RSMods_GameDumps");
-		std::error_code ignored;
-		std::filesystem::create_directories(folder, ignored);
-
-		const std::filesystem::path path = folder / (std::string(state) + ".txt");
-		std::ofstream file(path, std::ios::binary);
-		file << dump.ToText();
-		if (file)
-			LOG_INFO("Saved a game memory dump to " << path.string() << std::endl);
-		else
-			LOG_WARNING("Couldn't save a game memory dump to " << path.string() << std::endl);
-	}
-
-	// Records with record() until it first succeeds, then saves that dump once.
-	template <typename Record>
-	void SaveDumpOnce(std::atomic<bool>& saved, std::string_view state, Record record) {
-		if (saved.load(std::memory_order_relaxed))
-			return;
-
-		std::optional<Framework::GameMemoryDump> dump = record();
-		if (!dump || saved.exchange(true))
-			return;
-
-		SaveDump(*dump, state);
-	}
-
-	std::atomic<bool> chartTuningSaved{ false };
-	std::atomic<bool> tunerTuningSaved{ false };
-	std::atomic<bool> trueTuningSaved{ false };
-}
-#endif
-
 std::optional<std::array<byte, 6>> SongTuning::GetCurrentTuning(bool verbose, unsigned playerIndex) {
 	const uintptr_t chart = SongSession::GetChart(playerIndex);
 	const auto tuning = SongTuningReads::ReadChartTuning(MemUtil::LiveMemory(), static_cast<GameAddress>(chart));
@@ -161,11 +118,9 @@ std::optional<std::array<byte, 6>> SongTuning::GetCurrentTuning(bool verbose, un
 			LOG_INFO("String" << i << " - " << static_cast<int>(static_cast<signed char>((*tuning)[i])) << std::endl);
 	}
 
-#ifdef _DEBUG
-	SaveDumpOnce(chartTuningSaved, RecordedReads::kChartTuning, [playerIndex] {
+	GameDumps::SaveOnce(GameDumps::Kind::ChartTuning, [playerIndex] {
 		return RecordedReads::RecordChartTuning(MemUtil::LiveMemory(), SongSession::Layout(), playerIndex);
 	});
-#endif
 
 	return *tuning;
 }
@@ -344,11 +299,9 @@ Tuning SongTuning::GetTuningAtTuner(bool logFailures) {
 		return Tuning();
 	}
 
-#ifdef _DEBUG
-	SaveDumpOnce(tunerTuningSaved, RecordedReads::kTunerTuning, [tuner] {
+	GameDumps::SaveOnce(GameDumps::Kind::TunerTuning, [tuner] {
 		return RecordedReads::RecordTunerTuning(MemUtil::LiveMemory(), static_cast<GameAddress>(tuner), static_cast<GameAddress>(tunerVtable));
 	});
-#endif
 
 	// Same byte encoding as the in-song tuning (-5 is 251), so the rest of SongTuning handles both alike.
 	const auto& strings = read.strings;
@@ -600,11 +553,9 @@ int SongTuning::GetTrueTuning(bool* resolved) {
 	if (!trueTuning)
 		return 440;
 
-#ifdef _DEBUG
-	SaveDumpOnce(trueTuningSaved, RecordedReads::kTrueTuning, [] {
+	GameDumps::SaveOnce(GameDumps::Kind::TrueTuning, [] {
 		return RecordedReads::RecordTrueTuning(MemUtil::LiveMemory(), Offsets::GameAddressOf(Offsets::ptr_trueTuning), Offsets::ptr_trueTuningOffsets);
 	});
-#endif
 
 	if (resolved) *resolved = true;
 	return *trueTuning;

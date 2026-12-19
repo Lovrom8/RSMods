@@ -457,6 +457,7 @@
     <ClCompile Include="QualityOfLife.cpp" />
     <ClCompile Include="SongTimer.cpp" />
     <ClCompile Include="SongTuning.cpp" />
+    <ClCompile Include="GameDumps.cpp" />
     <ClCompile Include="Tests.cpp" />
     <ClCompile Include="VersioningStruct.cpp" />
     <ClCompile Include="Wwise\Exports.cpp">
@@ -865,6 +866,7 @@
     <ClInclude Include="TuningPromptPolicy.hpp" />
     <ClInclude Include="MemUtil.hpp" />
     <ClInclude Include="FrameProfiler.hpp" />
+    <ClInclude Include="GameDumps.hpp" />
     <ClInclude Include="SamplingProfiler.hpp" />
     <ClInclude Include="Offsets.hpp" />
     <ClInclude Include="Settings.hpp" />

@@ -506,6 +506,9 @@
     <ClCompile Include="SongTuning.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameDumps.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="GameState.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -654,6 +657,9 @@
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="MemUtil.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GameDumps.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="FrameProfiler.hpp">

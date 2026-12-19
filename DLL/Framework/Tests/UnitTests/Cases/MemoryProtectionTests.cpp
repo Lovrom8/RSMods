@@ -4,9 +4,9 @@
 // detection and the syscall lookups are cached in function-local statics, and the thread cases count and
 // suspend every thread in the process.
 //
-// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp and SongTimer.cpp
-// and defines the SettingEdits, Settings, GameVersion::Current and VersioningStruct functions they call, so
-// it owns those symbols: no other case and nothing in FrameworkLib may define them.
+// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp, GameDumps.cpp and
+// SongTimer.cpp and defines the SettingEdits, Settings, GameVersion::Current and VersioningStruct functions they
+// call, so it owns those symbols: no other case and nothing in FrameworkLib may define them.
 #if defined(_WIN32)
 #if defined(_M_IX86)
 
@@ -83,6 +83,7 @@ template <> uintptr_t VersioningStruct<uintptr_t>::GetValue() { return Get(); }
 #include "Offsets.cpp"
 #include "GameState.cpp"
 #include "SongTuning.cpp"
+#include "GameDumps.cpp"
 #include "SongTimer.cpp"
 
 Framework::GameVersion::Build GameVersion::Current() {
