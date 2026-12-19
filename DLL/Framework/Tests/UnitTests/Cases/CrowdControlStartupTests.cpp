@@ -6,8 +6,9 @@ namespace {
 	using CrowdControl::StartupPolicy::OnServerStart;
 }
 
-// Boot starts only the connection worker.
-static_assert(OnServerStart() == Action::StartConnection);
+// Boot connects only when Twitch is set up.
+static_assert(OnServerStart(true) == Action::StartConnection);
+static_assert(OnServerStart(false) == Action::WaitForClient);
 
 
 TEST(CrowdControlStartup, ConnectionResult) {
