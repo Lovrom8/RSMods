@@ -168,7 +168,11 @@ namespace {
 			width = targetDescription.Width;
 			height = targetDescription.Height;
 
-			isScene = AspectRatio::SameAspect(width, height, backBufferWidth, backBufferHeight);
+			const bool matchesDisplay = AspectRatio::SameAspect(width, height,
+				backBufferWidth, backBufferHeight);
+			const bool matchesTallSource = tall.load(std::memory_order_relaxed)
+				&& sceneSource.MatchesTexture(width, height);
+			isScene = matchesDisplay || matchesTallSource;
 		}
 
 		renderTargetIsScene = isScene;
@@ -230,8 +234,7 @@ namespace {
 		UltrawideShaders::TextureStages::Invalidate();
 	}
 
-	// Widens the game's 16:9 letterbox composite. The video player composites its frame through the
-	// same path at its own aspect; leave it.
+	// Keep the source size for tall UI mapping and widen the pillarbox for wide displays.
 	void WidenLetterbox(DeviceEvent::StretchRect& e) {
 		RegisterCopyTarget(e.dest);
 
@@ -244,6 +247,11 @@ namespace {
 
 		const AspectRatio::Rect destination{ e.destRect->left, e.destRect->top, e.destRect->right, e.destRect->bottom };
 		AspectRatio::Rect widened{};
+
+		if (UltrawideState::tall.load(std::memory_order_relaxed)) {
+			TrackCompositeSource(e, destinationDescription);
+			return;
+		}
 
 		if (!AspectRatio::WidenLetterbox(destination, destinationDescription.Width, destinationDescription.Height, widened))
 			return;
@@ -292,8 +300,9 @@ void UltrawideMod::OnInitialize(ModContext& c) {
 	c.Draw().RegisterFrame([](IDirect3DDevice9* device) {
 		UpdateState(device);
 
-		Framework::Hud().SetLayoutAspect(UltrawideState::active.load(std::memory_order_relaxed)
-			? static_cast<float>(sixteenByNine) : 0.0f);
+		const bool useWideHudBand = UltrawideState::active.load(std::memory_order_relaxed)
+			&& !UltrawideState::tall.load(std::memory_order_relaxed);
+		Framework::Hud().SetLayoutAspect(useWideHudBand ? static_cast<float>(sixteenByNine) : 0.0f);
 	});
 
 	// All paths: parts of the interface are drawn through the UP calls.
@@ -393,7 +402,6 @@ void UltrawideMod::EnsurePatched() {
 	}
 
 	auto patch = std::make_unique<MemUtil::PreparedPatchSet>();
-	patch->RequireThreadExclusion();
 	if (!patch->Prepare(requests)) {
 		patch->Report("(ULTRAWIDE) native aspect");
 		return;
@@ -401,7 +409,7 @@ void UltrawideMod::EnsurePatched() {
 
 	const MemUtil::PatchResult result = patch->Commit();
 	patch->Report("(ULTRAWIDE) native aspect");
-	if (patch->ExclusionFailed() || result == MemUtil::PatchResult::RollbackIncomplete) {
+	if (result == MemUtil::PatchResult::RollbackIncomplete) {
 		patchTerminal = true;
 		aspectPatch = std::move(patch);
 		return;
@@ -412,7 +420,7 @@ void UltrawideMod::EnsurePatched() {
 	aspectPatch = std::move(patch);
 	patched = true;
 	aspectPatchInstalled.store(true, std::memory_order_release);
-	LOG_INFO("(ULTRAWIDE) Aspect patch installed with thread exclusion requested" << std::endl);
+	LOG_INFO("(ULTRAWIDE) Native aspect patch installed for camera and composite" << std::endl);
 }
 
 static Framework::ModRegistrar<UltrawideMod> _ultrawideReg;

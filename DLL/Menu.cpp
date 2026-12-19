@@ -174,7 +174,8 @@ namespace Menu {
 		const float unit = menuWidth / 1366.0f;
 		const float width = 376.0f * unit;
 		const float right = menuLeft + menuWidth - 24.0f * unit;
-		const float top = 24.0f * unit;
+		const float menuTop = (io.DisplaySize.y - 768.0f * unit) * 0.5f;
+		const float top = menuTop + 24.0f * unit;
 		const float fontScale = unit / io.FontGlobalScale;
 
 		ImGui::SetNextWindowPos(ImVec2(right - width, top), ImGuiCond_Always);
