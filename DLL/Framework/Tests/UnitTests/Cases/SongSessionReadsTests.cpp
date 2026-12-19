@@ -189,3 +189,33 @@ TEST(SongSessionReads, NoteDataRejectsBrokenVectors) {
 	lowStorage.Put(kComponents + 4, std::array<Address, 2>{ 0x8000, 0x8008 });
 	EXPECT_EQ(NoteData(lowStorage, kPlayerOne, kLearnASongPlayer, kCountersType), 0u) << "storage below 64 KB";
 }
+
+// The game thread can free or reuse an object while the walk is between two of its reads.
+
+TEST(SongSessionReads, PlayerReplacedWhileWalkingToIt) {
+	FakeGameMemory game = SinglePlayerSong(kLearnASongPlayer);
+	game.ChangeAfterReading(kSession + kSessionActiveGame, [&game] { game.PutPointer(kPlayerOne, kMenuType); });
+	EXPECT_EQ(CurrentPlayer(game, kLayout, 0), 0u) << "the song player became a menu after the session named it";
+}
+
+TEST(SongSessionReads, SplitScreenEndsWhileWalkingToAPlayer) {
+	FakeGameMemory game = SplitScreenSong(kSplitScreenTypes[0]);
+	game.ChangeAfterReading(kSplitGame, [&game] { game.Erase(kSplitGame + kSplitScreenPlayer[1], 4); });
+	EXPECT_EQ(CurrentPlayer(game, kLayout, 1), 0u) << "player two's slot was freed after the split-screen game was read";
+}
+
+TEST(SongSessionReads, NoteDataRejectsAComponentChangedMidSearch) {
+	constexpr Address kCounters = 0x54001000;
+
+	FakeGameMemory reused = SinglePlayerSong(kLearnASongPlayer);
+	PutComponents(reused, kPlayerOne, { { kCounters, kCountersType, kPlayerOne } });
+	reused.ChangeAfterReading(kEntries + 4, [&reused] { reused.PutPointer(kCounters + kComponentOwner, kPlayerTwo); });
+	EXPECT_EQ(NoteData(reused, kPlayerOne, kLearnASongPlayer, kCountersType), 0u)
+		<< "the component was reused by player two after the vector named it";
+
+	FakeGameMemory freed = SinglePlayerSong(kLearnASongPlayer);
+	PutComponents(freed, kPlayerOne, { { kCounters, kCountersType, kPlayerOne } });
+	freed.ChangeAfterReading(kEntries + 4, [&freed] { freed.Erase(kCounters, kComponentOwner + 4); });
+	EXPECT_EQ(NoteData(freed, kPlayerOne, kLearnASongPlayer, kCountersType), 0u)
+		<< "the component was freed after the vector named it";
+}

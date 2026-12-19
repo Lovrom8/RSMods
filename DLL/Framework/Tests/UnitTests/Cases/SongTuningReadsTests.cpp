@@ -209,3 +209,29 @@ TEST(SongTuningReads, PlayerRoutePrologue) {
 	EXPECT_FALSE(PlayerRouteLooksRight(PlayerRouteOpeningWith({ 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C }), 0))
 		<< "no address";
 }
+
+// The game thread can free or reuse an object while a read is between two of its steps.
+
+TEST(SongTuningReads, ChartTuningWhenTheStringsAreFreedMidRead) {
+	FakeGameMemory game = ChartWithTuning({ -2, 0, 0, 0, 0, 0 });
+	game.ChangeAfterReading(kChart + kChartTuningVector, [&game] { game.Erase(kChartStrings, 12); });
+	EXPECT_FALSE(ReadChartTuning(game, kChart)) << "the strings were freed after the vector was read";
+}
+
+TEST(SongTuningReads, TrueTuningWhenTheChainBreaksMidWalk) {
+	FakeGameMemory game = SongAtPitch(440.0f);
+	game.ChangeAfterReading(kChainBase, [&game] { game.Erase(kSecondLink, 4); });
+	EXPECT_FALSE(ReadTrueTuning(game, kChainBase, kChain)) << "a later link was freed after the walk began";
+}
+
+TEST(SongTuningReads, LearnAndPlayObjectChangedAfterTheLiveCheck) {
+	FakeGameMemory reused = LearnAndPlay(kGuitar, kBass);
+	reused.ChangeAfterReading(kLeadRoute + 4, [&reused] { PutPitchObject(reused, kLeadPitch, { 0, 0, 0, 0.0f }); });
+	EXPECT_FALSE(ReadLpPitchReference(reused, kManagerGlobal, 0, kLeadPitch))
+		<< "the pitch object was reused for something else after the manager named it";
+
+	FakeGameMemory freed = LearnAndPlay(kGuitar, kBass);
+	freed.ChangeAfterReading(kLeadRoute + 4, [&freed] { freed.Erase(kLeadPitch + kLpPitchFields, 12); });
+	EXPECT_FALSE(ReadLpPitchReference(freed, kManagerGlobal, 0, kLeadPitch))
+		<< "the pitch object was freed after the manager named it";
+}

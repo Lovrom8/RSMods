@@ -26,7 +26,9 @@ They also protect a refactor. As long as the read is unchanged, its tests keep p
 - **Timing and concurrency.** The fake is still while the game isn't. The game thread can free or reuse an
   object between two steps of a chain. `LiveMemory()` turns a read of an unmapped page into a failed read,
   but memory that was freed and reused stays mapped and reads as plausible values. The checks in the reads
-  (vtables, ranges, owner pointers) are what limit that, and the fake can test those checks, not the race.
+  (vtables, ranges, owner pointers) are what limit that, and the fake can test those checks, not the race:
+  `FakeGameMemory::ChangeAfterReading` frees or rewrites an object right after a chosen read, and the last
+  cases in `SongTuningReadsTests.cpp` and `SongSessionReadsTests.cpp` use it.
 - **The live reader, off Windows.** `LiveMemory()` is a thin wrapper over `MemUtil::TryReadBytes`, whose SEH
   guard only exists on Windows. The `LiveMemory` cases in `MemoryProtectionTests.cpp` check it against real
   pages (committed, released, inaccessible, and a read that runs into an unmapped page), so they run in the
