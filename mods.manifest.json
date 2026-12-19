@@ -32,7 +32,7 @@
     "type": "Bool",
     "default": "off",
     "label": "Show Tuning Notes and Capo Fret",
-    "hint": "Shows a custom tuning's open-string notes (like \"D A D G B E\") instead of \"CUSTOM TUNING\", and the capo fret (like \"Capo 2nd Fret\") instead of \"Requires Capo\".",
+    "hint": "Shows a custom tuning's open-string notes (like \"D A D G B E\") instead of \"CUSTOM TUNING\", and the tuning with its capo fret (like \"Eb Standard | Capo 2nd Fret\") instead of \"Requires Capo\".",
     "category": "Toggle Switches",
     "min": null,
     "max": null,

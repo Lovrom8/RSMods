@@ -3,6 +3,7 @@
 #include <array>
 #include <iostream>
 #include <string>
+#include <string_view>
 
 namespace {
 	int g_failures = 0;
@@ -49,6 +50,12 @@ namespace {
 		const bool ok = TuningLabelPolicy::FormatCapo(fret, text);
 		return { ok, text.data() };
 	}
+
+	Label TuningWithCapo(std::string_view tuning, int fret) {
+		std::array<char, TuningLabelPolicy::kLabelCapacity> text{};
+		const bool ok = TuningLabelPolicy::FormatTuningWithCapo(tuning, fret, text);
+		return { ok, text.data() };
+	}
 }
 
 int main() {
@@ -83,6 +90,15 @@ int main() {
 	Check("capo 21", Capo(21), "Capo 21st Fret");
 	CheckFails("no capo", Capo(0));
 	CheckFails("capo past the neck", Capo(25));
+
+	Check("named tuning with capo", TuningWithCapo("Eb Standard", 2), "Eb Standard | Capo 2nd Fret");
+	Check("note names with capo", TuningWithCapo("Eb Bb Eb Ab Bb Eb", 3), "Eb Bb Eb Ab Bb Eb | Capo 3rd Fret");
+	Check("no tuning text gives the capo alone", TuningWithCapo("", 2), "Capo 2nd Fret");
+	Check("an earlier capo label is not repeated", TuningWithCapo("E Standard | Capo 2nd Fret", 4),
+		"E Standard | Capo 4th Fret");
+	Check("a tuning too long to fit gives the capo alone",
+		TuningWithCapo(std::string(TuningLabelPolicy::kLabelCapacity, 'x'), 5), "Capo 5th Fret");
+	CheckFails("no capo with a tuning", TuningWithCapo("E Standard", 0));
 
 	if (g_failures) {
 		std::cout << g_failures << " FAILED\n";

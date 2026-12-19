@@ -43,6 +43,17 @@ namespace {
 		CapoInFrame,
 	};
 
+	// Where a capo site keeps the string the game is about to overwrite with its capo notice. By then that string
+	// holds the tuning's name.
+	enum class Register { None, Ebx, Esi, Edi };
+
+	struct TuningText {
+		Register base = Register::None;
+		int offset = 0;
+		// The bytes just after the call, which show the string is at base + offset.
+		const char* trail = nullptr;
+	};
+
 	struct LabelSite {
 		Site call;
 		bool throughWrapper;
@@ -51,6 +62,8 @@ namespace {
 		int learnAndPlayOffset;
 		// The bytes just before the call, which pin down the frame layout the source relies on. ?? skips a byte.
 		const char* leadIn;
+		TuningText septemberTuning{};
+		TuningText learnAndPlayTuning{};
 	};
 
 	constexpr LabelSite kSites[]{
@@ -61,15 +74,25 @@ namespace {
 		{ { "song list tuning name", 0x0056CF61, 0x16E711 }, false, Source::SongListTuning, 0, 0,
 			"8B 0D ?? ?? ?? ?? 50 6A 01 51 8D 4D B4" },
 		{ { "song details capo", 0x0075C694, 0x35D204 }, false, Source::CapoValueInEsi, 0, 0,
-			"8B 0D ?? ?? ?? ?? 50 6A 01 51 8D 4D 88" },
+			"8B 0D ?? ?? ?? ?? 50 6A 01 51 8D 4D 88",
+			{ Register::Ebx, 0, "8D 55 88 83 C4 0C 3B D3" },
+			{ Register::Ebx, 0, "8D 55 88 83 C4 0C 3B D3" } },
 		{ { "song list capo", 0x0069EF12, 0x29FA7D }, false, Source::CapoValueInEsi, 0, 0,
-			"50 A1 ?? ?? ?? ?? 6A 01 50 8D 8C 24 98 01 00 00" },
+			"50 A1 ?? ?? ?? ?? 6A 01 50 8D 8C 24 98 01 00 00",
+			{ Register::Edi, 0x114, "8D 8C 24 98 01 00 00 8D 87 14 01 00 00" },
+			{ Register::Edi, 0x114, "8D 8C 24 98 01 00 00 8D 87 14 01 00 00" } },
 		{ { "song row capo", 0x00574789, 0x175E02 }, false, Source::CapoOnStack, 0x54, 0x54,
-			"50 A1 ?? ?? ?? ?? 6A 01 50 8D 8C 24 ?? ?? 00 00" },
+			"50 A1 ?? ?? ?? ?? 6A 01 50 8D 8C 24 ?? ?? 00 00",
+			{ Register::Esi, 0, "8D 8C 24 E8 01 00 00 83 C4 0C 3B CE" },
+			{ Register::Esi, 0x138, "8D 8C 24 00 02 00 00 8D 86 38 01 00 00" } },
 		{ { "song row arrangement capo", 0x00575340, 0x17697D }, false, Source::CapoOnStack, 0x40, 0x50,
-			"50 A1 ?? ?? ?? ?? 6A 01 50 8D 8C 24 D8 00 00 00" },
+			"50 A1 ?? ?? ?? ?? 6A 01 50 8D 8C 24 D8 00 00 00",
+			{ Register::Esi, 0, "8D 8C 24 D8 00 00 00 83 C4 0C 3B CE" },
+			{ Register::Edi, 0x138, "8D 8C 24 D8 00 00 00 8D 87 38 01 00 00" } },
 		{ { "song options capo", 0x00627510, 0x2281E0 }, true, Source::CapoInFrame, -0x204, -0x204,
-			"8D 85 70 FF FF FF 8D B5 40 FF FF FF" },
+			"8D 85 70 FF FF FF 8D B5 40 FF FF FF",
+			{ Register::Ebx, 0, "8B F3 E8" },
+			{ Register::Ebx, 0, "8B F3 E8" } },
 	};
 	constexpr std::size_t kSiteCount = std::size(kSites);
 
@@ -99,6 +122,8 @@ namespace {
 	struct ResolvedSite {
 		std::uintptr_t call = 0;
 		int offset = 0;
+		// Register::None when the bytes after the call didn't match, so the capo label stands alone.
+		TuningText tuning{};
 	};
 	std::array<ResolvedSite, kSiteCount> resolvedSites{};
 	std::array<std::uintptr_t, std::size(kSongListCallers)> resolvedCallers{};
@@ -186,7 +211,35 @@ namespace {
 		return TuningLabelPolicy::FormatNotes(offsets, bass, out) && TuningLabelPolicy::AppendReference(cents, out);
 	}
 
-	bool CapoLabel(const CallFrame& frame, Source source, int offset, std::span<char> out) {
+	// The text of the string at the site's tuning location, or empty if there is none or it can't be read.
+	std::string_view ReadTuningText(const CallFrame& frame, const TuningText& where,
+		std::array<char, TuningLabelPolicy::kLabelCapacity>& buffer) {
+		std::uintptr_t base = 0;
+		switch (where.base) {
+		case Register::Ebx: base = frame.ebx; break;
+		case Register::Esi: base = frame.esi; break;
+		case Register::Edi: base = frame.edi; break;
+		default: return {};
+		}
+		if (!base)
+			return {};
+
+		const std::uintptr_t address = base + where.offset;
+		EngineString text{};
+		if (!MemUtil::TryRead(address, text))
+			return {};
+
+		const std::uintptr_t start = text.endOfStorage == reinterpret_cast<char*>(address + offsetof(EngineString, finish))
+			? address : reinterpret_cast<std::uintptr_t>(text.data);
+		const std::uintptr_t end = reinterpret_cast<std::uintptr_t>(text.finish);
+		if (!start || end <= start || end - start >= buffer.size())
+			return {};
+		if (!MemUtil::TryReadBytes(start, buffer.data(), end - start))
+			return {};
+		return std::string_view(buffer.data(), end - start);
+	}
+
+	bool CapoLabel(const CallFrame& frame, Source source, int offset, const TuningText& tuning, std::span<char> out) {
 		// ESP as it was at the call, before the return address went on the stack.
 		const std::uintptr_t callEsp = reinterpret_cast<std::uintptr_t>(&frame.returnAddress) + 4;
 		int fret = 0;
@@ -208,7 +261,8 @@ namespace {
 			return false;
 		}
 
-		return TuningLabelPolicy::FormatCapo(fret, out);
+		std::array<char, TuningLabelPolicy::kLabelCapacity> buffer{};
+		return TuningLabelPolicy::FormatTuningWithCapo(ReadTuningText(frame, tuning, buffer), fret, out);
 	}
 
 	bool StartsWith(const char* text, std::string_view prefix) {
@@ -238,7 +292,7 @@ namespace {
 				return nullptr;
 
 			const bool made = capo
-				? CapoLabel(frame, site.source, resolvedSites[i].offset, label)
+				? CapoLabel(frame, site.source, resolvedSites[i].offset, resolvedSites[i].tuning, label)
 				: TuningLabel(frame, site.source, resolvedSites[i].offset, label);
 			return made ? label.data() : nullptr;
 		}
@@ -337,6 +391,21 @@ namespace {
 		return checked ? checked + leadIn.length : 0;
 	}
 
+	// The site's tuning location for this build if the bytes after its call match, so a capo label can keep the
+	// tuning in front of it.
+	TuningText CheckedTuningText(const LabelSite& site) {
+		const TuningText& wanted = GameVersion::IsLearnAndPlay() ? site.learnAndPlayTuning : site.septemberTuning;
+		LeadIn trail;
+		if (wanted.base == Register::None || !wanted.trail || !ParseLeadIn(wanted.trail, trail))
+			return {};
+
+		const auto after = [](std::uintptr_t address) { return address ? address + 5 : 0; };
+		const Site start{ site.call.name, after(site.call.september2022Va), after(site.call.learnAndPlayRva) };
+		if (!GameVersion::CheckedSite(kTag, start, trail.bytes.data(), trail.mask.data(), trail.length))
+			return {};
+		return wanted;
+	}
+
 	std::unique_ptr<MemUtil::PreparedPatchSet> patches;
 
 	void ResolveSites() {
@@ -346,6 +415,7 @@ namespace {
 			const bool learnAndPlay = GameVersion::IsLearnAndPlay();
 			resolvedSites[i].call = CheckedCall(kSites[i]);
 			resolvedSites[i].offset = learnAndPlay ? kSites[i].learnAndPlayOffset : kSites[i].septemberOffset;
+			resolvedSites[i].tuning = resolvedSites[i].call ? CheckedTuningText(kSites[i]) : TuningText{};
 		}
 		for (std::size_t i = 0; i < resolvedCallers.size(); ++i)
 			resolvedCallers[i] = GameVersion::Resolve(kSongListCallers[i].returnAddress);
@@ -382,7 +452,10 @@ namespace {
 		}
 
 		patches = std::move(prepared);
-		LOG_INFO("(" << kTag << ") Installed at " << requests.size() << " of " << kSiteCount << " sites" << std::endl);
+		const auto withTuning = std::count_if(resolvedSites.begin(), resolvedSites.end(),
+			[](const ResolvedSite& site) { return site.tuning.base != Register::None; });
+		LOG_INFO("(" << kTag << ") Installed at " << requests.size() << " of " << kSiteCount << " sites; "
+			<< withTuning << " capo sites keep the tuning" << std::endl);
 	}
 
 	void Restore() {
@@ -406,7 +479,7 @@ SettingDefs TuningLabelsMod::Settings() const {
 		SettingDef::Toggle(kEnabled, "Show Tuning Notes and Capo Fret")
 			.Default("off")
 			.Hint("Shows a custom tuning's open-string notes (like \"D A D G B E\") instead of \"CUSTOM TUNING\", "
-				"and the capo fret (like \"Capo 2nd Fret\") instead of \"Requires Capo\".")
+				"and the tuning with its capo fret (like \"Eb Standard | Capo 2nd Fret\") instead of \"Requires Capo\".")
 			.Heading(Framework::SettingHeading::Tuning),
 	};
 }

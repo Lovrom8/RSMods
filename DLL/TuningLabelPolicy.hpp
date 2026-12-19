@@ -9,7 +9,7 @@
 // Text for tunings the game has no name for, and for songs that need a capo.
 // Everything writes into a caller-owned buffer, so it is safe on a game thread inside a hook.
 namespace TuningLabelPolicy {
-	inline constexpr std::size_t kLabelCapacity = 64;
+	inline constexpr std::size_t kLabelCapacity = 96;
 	inline constexpr int kMaxStringOffset = 24;
 	inline constexpr int kMaxCapoFret = 24;
 	inline constexpr int kMaxCentOffset = 1200;
@@ -128,13 +128,39 @@ namespace TuningLabelPolicy {
 		}
 	}
 
+	inline constexpr std::string_view kCapoSeparator = " | ";
+
+	inline bool AppendCapo(Writer& writer, int fret) noexcept {
+		return writer.Append("Capo ") && writer.AppendNumber(fret)
+			&& writer.Append(OrdinalSuffix(fret)) && writer.Append(" Fret");
+	}
+
 	// "Capo 2nd Fret". False for no capo or a fret no guitar has.
 	inline bool FormatCapo(int fret, std::span<char> out) noexcept {
 		Writer writer(out);
 		if (fret < 1 || fret > kMaxCapoFret)
 			return false;
 
-		return writer.Append("Capo ") && writer.AppendNumber(fret)
-			&& writer.Append(OrdinalSuffix(fret)) && writer.Append(" Fret");
+		return AppendCapo(writer, fret);
+	}
+
+	// "Eb Standard | Capo 2nd Fret". tuning is the text the game is about to replace with its capo notice;
+	// a capo part this function added before is dropped first. With no tuning text, or too much to fit,
+	// this is the capo label alone.
+	inline bool FormatTuningWithCapo(std::string_view tuning, int fret, std::span<char> out) noexcept {
+		if (fret < 1 || fret > kMaxCapoFret) {
+			if (!out.empty())
+				out[0] = '\0';
+			return false;
+		}
+
+		const std::size_t earlier = tuning.find(" | Capo ");
+		if (earlier != std::string_view::npos)
+			tuning = tuning.substr(0, earlier);
+
+		Writer writer(out);
+		if (!tuning.empty() && writer.Append(tuning) && writer.Append(kCapoSeparator) && AppendCapo(writer, fret))
+			return true;
+		return FormatCapo(fret, out);
 	}
 }
