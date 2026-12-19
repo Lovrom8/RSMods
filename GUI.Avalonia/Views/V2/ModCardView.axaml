@@ -27,6 +27,7 @@
                 <StackPanel Spacing="3">
                     <TextBlock Classes="cardtitle" Text="{Binding Name}" />
                     <TextBlock Classes="muted" IsVisible="{Binding HasDescription}" Text="{Binding Description}" />
+                    <TextBlock Classes="muted" IsVisible="{Binding ShowExclusiveAltTabHint}" TextWrapping="Wrap" Text="Exclusive fullscreen may minimize when you switch away. Use borderless to keep the game visible." />
                 </StackPanel>
                 <ToggleSwitch
                     Grid.Column="1"
@@ -63,6 +64,7 @@
                                         <StackPanel Spacing="2">
                                             <TextBlock Classes="entrytitle" Text="{Binding Title}" />
                                             <TextBlock Classes="muted" IsVisible="{Binding HasDescription}" Text="{Binding Description}" />
+                                            <TextBlock Classes="muted" IsVisible="{Binding ShowExclusiveAltTabHint}" TextWrapping="Wrap" Text="Exclusive fullscreen may minimize when you switch away. Use borderless to keep the game visible." />
                                         </StackPanel>
                                         <ToggleSwitch
                                             Grid.Column="1"

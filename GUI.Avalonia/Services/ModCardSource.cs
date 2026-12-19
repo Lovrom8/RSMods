@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -13,14 +14,32 @@ namespace RSMods.Services;
 /// shows on the other and a group remembers its parts across pages. Each entry follows the key bind rows of
 /// Mod Settings, which own the keys and save them.
 /// </summary>
-internal sealed class ModCardSource(IManifestService manifest, SettingsCoordinator coordinator, ModSettingsViewModel modSettings)
+internal sealed class ModCardSource(IManifestService manifest, SettingsCoordinator coordinator,
+    ModSettingsViewModel modSettings, RocksmithSettingsService rocksmithSettings)
 {
     private IReadOnlyList<ModCard>? _cards;
+    private bool _isExclusiveFullscreen;
+
+    public event EventHandler? FullscreenChanged;
+
+    public bool IsExclusiveFullscreen => _isExclusiveFullscreen;
 
     /// <summary>Call once settings are loaded: the key rows only hold their values from then on.</summary>
     public IReadOnlyList<ModCard> Cards => _cards ??= Build();
 
     public ModSettingsViewModel ModSettings => modSettings;
+
+    public void RefreshFullscreen() =>
+        SetExclusiveFullscreen(rocksmithSettings.IsExclusiveFullscreenConfigured());
+
+    public void SetExclusiveFullscreen(bool value)
+    {
+        if (_isExclusiveFullscreen == value)
+            return;
+
+        _isExclusiveFullscreen = value;
+        FullscreenChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     private IReadOnlyList<ModCard> Build()
     {

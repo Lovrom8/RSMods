@@ -22,6 +22,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
 {
     private readonly INavigationService _navigation;
     private readonly ChangeTracker _changes;
+    private readonly ModCardSource _source;
     private readonly IReadOnlyList<ModEntryRowViewModel> _keyRows;
 
     public ModCardViewModel(ModCard card, bool isFull, ModCardSource source, INavigationService navigation,
@@ -31,6 +32,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
         IsFull = isFull;
         _navigation = navigation;
         _changes = changes;
+        _source = source;
 
         Rows = isFull
             ? card.Entries.Select(e => new ModEntryRowViewModel(e, ShowsHeader(card, e), source, hiddenValues)).ToList()
@@ -55,6 +57,8 @@ internal sealed partial class ModCardViewModel : ObservableObject
         }
 
         card.PropertyChanged += OnCardChanged;
+        if (card.SingleSwitch?.Key == "AllowAudioInBackground")
+            source.FullscreenChanged += OnFullscreenChanged;
     }
 
     private void TrackField(SettingFieldViewModel field)
@@ -131,6 +135,10 @@ internal sealed partial class ModCardViewModel : ObservableObject
 
     public bool ShowSwitch => IsFull ? Card.HasSwitch : Card.ShowsSwitchOnList;
 
+    public bool ShowExclusiveAltTabHint =>
+        ShowSwitch && _source.IsExclusiveFullscreen &&
+        Card.SingleSwitch is { Key: "AllowAudioInBackground", IsOn: true };
+
     /// <summary>The Mods list card's note and its Use and Choose key buttons, for the entry that waits for a key.</summary>
     public bool ShowNeedsKeyNote => !IsFull && Card.NeedsKey;
 
@@ -198,12 +206,17 @@ internal sealed partial class ModCardViewModel : ObservableObject
 
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ModCard.NeedsKey))
+        if (e.PropertyName == nameof(ModCard.IsOn))
+            OnPropertyChanged(nameof(ShowExclusiveAltTabHint));
+        else if (e.PropertyName == nameof(ModCard.NeedsKey))
         {
             OnPropertyChanged(nameof(ShowNeedsKeyNote));
             OnPropertyChanged(nameof(NeedKeyRow));
         }
     }
+
+    private void OnFullscreenChanged(object? sender, EventArgs e) =>
+        OnPropertyChanged(nameof(ShowExclusiveAltTabHint));
 }
 
 /// <summary>One entry inside a full card: its switch (in a group), values, key binds and needs-a-key note.</summary>
@@ -225,6 +238,7 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(KeysEnabled));
                 OnPropertyChanged(nameof(ShowOffNote));
+                OnPropertyChanged(nameof(ShowExclusiveAltTabHint));
             }
             else if (e.PropertyName == nameof(ModCardEntry.NeedsKey))
             {
@@ -233,6 +247,9 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasSuggestedKey));
             }
         };
+
+        if (entry.Key == "PreventMidSongPause")
+            source.FullscreenChanged += OnFullscreenChanged;
     }
 
     public ModCardEntry Entry { get; }
@@ -257,6 +274,8 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
     /// <summary>A switched-off entry says why its settings are greyed out.</summary>
     public bool ShowOffNote => Entry.CanSwitch && !Entry.IsOn && (HasValues || HasKeys);
     public string OffNote => "Turn on " + Entry.Title + " to change these.";
+    public bool ShowExclusiveAltTabHint =>
+        _source.IsExclusiveFullscreen && Entry.Key == "PreventMidSongPause" && Entry.IsOn;
 
     public bool NeedsKey => Entry.NeedsKey;
 
@@ -296,4 +315,7 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
                 yield return (Keys[i], vkey);
         }
     }
+
+    private void OnFullscreenChanged(object? sender, EventArgs e) =>
+        OnPropertyChanged(nameof(ShowExclusiveAltTabHint));
 }

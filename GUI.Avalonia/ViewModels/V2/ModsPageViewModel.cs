@@ -113,6 +113,8 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     /// <summary>Builds the cards; call once settings are loaded.</summary>
     public void Load()
     {
+        _source.RefreshFullscreen();
+
         if (_cards.Count > 0)
             return;
 
