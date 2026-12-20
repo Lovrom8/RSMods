@@ -165,6 +165,20 @@ namespace AspectRatio {
 		return true;
 	}
 
+	// The split is clipped before the top-left scene is enlarged to fill the display.
+	inline Rect SplitScreenClip(Rect clip, int targetWidth, int targetHeight, int sceneWidth, int sceneHeight) {
+		if (clip.left != 0 || clip.right != targetWidth || sceneWidth <= 0 || sceneWidth > targetWidth
+			|| sceneHeight < 2 || sceneHeight >= targetHeight)
+			return clip;
+
+		if (clip.top == 0 && clip.bottom == targetHeight / 2)
+			return { 0, 0, sceneWidth, sceneHeight / 2 };
+		if (clip.top == targetHeight / 2 && clip.bottom == targetHeight)
+			return { 0, sceneHeight / 2, sceneWidth, sceneHeight };
+
+		return clip;
+	}
+
 	// The game can render into the top-left part of the backbuffer and then enlarge
 	// that rectangle to the display. UI and post-processing run before this copy.
 	struct SceneSource {

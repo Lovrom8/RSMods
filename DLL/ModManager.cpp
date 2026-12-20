@@ -227,6 +227,7 @@ namespace ModManager {
 		InstallD3DHook("DrawIndexedPrimitive", (PBYTE)vTable[D3DInfo::DrawIndexedPrimitive_Index], (PBYTE)D3DHooks::Hook_DIP, oDrawIndexedPrimitive);
 		InstallD3DHook("DrawPrimitive", (PBYTE)vTable[D3DInfo::DrawPrimitive_Index], (PBYTE)D3DHooks::Hook_DP, oDrawPrimitive);
 		InstallD3DHook("StretchRect", (PBYTE)vTable[D3DInfo::StretchRect_Index], (PBYTE)D3DHooks::Hook_StretchRect, oStretchRect);
+		InstallD3DHook("SetScissorRect", (PBYTE)vTable[D3DInfo::SetScissorRect_Index], (PBYTE)D3DHooks::Hook_SetScissorRect, oSetScissorRect);
 		InstallD3DHook("SetRenderTarget", (PBYTE)vTable[D3DInfo::SetRenderTarget_Index], (PBYTE)D3DHooks::Hook_SetRenderTarget, oSetRenderTarget);
 		InstallD3DHook("SetTexture", (PBYTE)vTable[D3DInfo::SetTexture_Index], (PBYTE)D3DHooks::Hook_SetTexture, oSetTexture);
 		InstallD3DHook("DrawPrimitiveUP", (PBYTE)vTable[D3DInfo::DrawPrimitiveUP_Index], (PBYTE)D3DHooks::Hook_DrawPrimitiveUP, oDrawPrimitiveUP);

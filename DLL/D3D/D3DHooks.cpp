@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "D3DHooks.hpp"
+#include "../AspectRatio.hpp"
 #include "../Framework/Framework.hpp"
 
 namespace DeviceEvent = Framework::DeviceEvent;
@@ -132,6 +133,41 @@ HRESULT APIENTRY D3DHooks::Hook_SetVertexShaderConstantF(LPDIRECT3DDEVICE9 pDevi
 
 	// Call the original SetVertexShaderConstantF
 	return oSetVertexShaderConstantF(pDevice, e.startRegister, e.data, e.vector4fCount);
+}
+
+namespace {
+	RECT SceneClip(IDirect3DDevice9* device, const RECT& rect) {
+		if (rect.left != 0 || rect.right <= 0 || rect.bottom <= 0)
+			return rect;
+
+		D3DVIEWPORT9 viewport{};
+		if (FAILED(device->GetViewport(&viewport)) || viewport.X || viewport.Y
+			|| viewport.Width > static_cast<DWORD>(rect.right))
+			return rect;
+
+		// The game builds both halves from the whole target, even when only the viewport is displayed.
+		IDirect3DSurface9* target = nullptr;
+		if (FAILED(device->GetRenderTarget(0, &target)) || !target)
+			return rect;
+
+		D3DSURFACE_DESC desc{};
+		const HRESULT result = target->GetDesc(&desc);
+		target->Release();
+		if (FAILED(result))
+			return rect;
+
+		const auto clip = AspectRatio::SplitScreenClip({ rect.left, rect.top, rect.right, rect.bottom },
+			desc.Width, desc.Height, viewport.Width, viewport.Height);
+		return { clip.left, clip.top, clip.right, clip.bottom };
+	}
+}
+
+HRESULT APIENTRY D3DHooks::Hook_SetScissorRect(IDirect3DDevice9* device, const RECT* rect) {
+	if (!rect)
+		return oSetScissorRect(device, rect);
+
+	const RECT clip = SceneClip(device, *rect);
+	return oSetScissorRect(device, &clip);
 }
 
 /// <summary>
