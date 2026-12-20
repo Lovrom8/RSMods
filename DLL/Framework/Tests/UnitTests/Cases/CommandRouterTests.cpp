@@ -1,6 +1,7 @@
 #include "Framework/CommandRouter.hpp"
 #include "Framework/IMod.hpp"
 #include "Framework/ModContext.hpp"
+#include "Framework/SearchTypingGate.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <atomic>
@@ -263,4 +264,28 @@ TEST(CommandRouter, CommandFaultStopsRemainingBatch) {
 	const auto faultedMods = router.TakeFaultedMods();
 
 	EXPECT_TRUE(calls == 1 && faultedMods.size() == 1 && faultedMods.front() == &mod) << "throwing command faults its mod and suppresses its remaining queued events";
+}
+
+TEST(CommandRouter, DropsTypedKeysWhileTheSongSearchIsOpen) {
+	CommandRouter router;
+	ModContext context;
+	TestMod mod;
+	std::vector<unsigned int> received;
+	UseKeys(router, { { "Letter", 'S' }, { "Function", 0x78 } });
+
+	for (const char* name : { "Letter", "Function" }) {
+		router.BindSetting(&mod, name, KeyEdge::Up, Availability::Active,
+			[&](ModContext&, const KeyEvent& key) { received.push_back(key.virtualKey); });
+	}
+	Owners owner;
+	owner.life[&mod] = Life::Active;
+
+	SearchTypingGate::Report(true);
+	router.DispatchPending(context, { MakeKeyEvent('S'), MakeKeyEvent(0x78) }, true, owner);
+	EXPECT_EQ(received, (std::vector<unsigned int>{ 0x78 })) << "a letter goes to the search box, F9 still dispatches";
+
+	received.clear();
+	SearchTypingGate::Report(false);
+	router.DispatchPending(context, { MakeKeyEvent('S') }, true, owner);
+	EXPECT_EQ(received, (std::vector<unsigned int>{ 'S' })) << "the letter dispatches once the search closes";
 }
