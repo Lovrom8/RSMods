@@ -137,12 +137,13 @@ HRESULT APIENTRY D3DHooks::Hook_SetVertexShaderConstantF(LPDIRECT3DDEVICE9 pDevi
 
 namespace {
 	RECT SceneClip(IDirect3DDevice9* device, const RECT& rect) {
-		if (rect.left != 0 || rect.right <= 0 || rect.bottom <= 0)
+		const AspectRatio::Rect bounds{ rect.left, rect.top, rect.right, rect.bottom };
+		if (!AspectRatio::CouldBeSplitScreenClip(bounds))
 			return rect;
 
 		D3DVIEWPORT9 viewport{};
-		if (FAILED(device->GetViewport(&viewport)) || viewport.X || viewport.Y
-			|| viewport.Width > static_cast<DWORD>(rect.right))
+		if (FAILED(device->GetViewport(&viewport))
+			|| !AspectRatio::IsScaledScene(viewport.X, viewport.Y, viewport.Width, viewport.Height, rect.right))
 			return rect;
 
 		// The game builds both halves from the whole target, even when only the viewport is displayed.
@@ -156,8 +157,8 @@ namespace {
 		if (FAILED(result))
 			return rect;
 
-		const auto clip = AspectRatio::SplitScreenClip({ rect.left, rect.top, rect.right, rect.bottom },
-			desc.Width, desc.Height, viewport.Width, viewport.Height);
+		const auto clip = AspectRatio::SplitScreenClip(bounds, desc.Width, desc.Height,
+			viewport.Width, viewport.Height);
 		return { clip.left, clip.top, clip.right, clip.bottom };
 	}
 }

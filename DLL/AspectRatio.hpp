@@ -165,9 +165,19 @@ namespace AspectRatio {
 		return true;
 	}
 
+	inline bool CouldBeSplitScreenClip(Rect clip) {
+		return clip.left == 0 && clip.right > 0 && clip.bottom > 0
+			&& (clip.top == 0 || clip.top == clip.bottom / 2);
+	}
+
+	// A full-width, half-height UI viewport is already clipped to its own panel.
+	inline bool IsScaledScene(int x, int y, int width, int height, int clipRight) {
+		return x == 0 && y == 0 && width > 0 && width < clipRight && height >= 2;
+	}
+
 	// The split is clipped before the top-left scene is enlarged to fill the display.
 	inline Rect SplitScreenClip(Rect clip, int targetWidth, int targetHeight, int sceneWidth, int sceneHeight) {
-		if (clip.left != 0 || clip.right != targetWidth || sceneWidth <= 0 || sceneWidth > targetWidth
+		if (clip.left != 0 || clip.right != targetWidth || sceneWidth <= 0 || sceneWidth >= targetWidth
 			|| sceneHeight < 2 || sceneHeight >= targetHeight)
 			return clip;
 
