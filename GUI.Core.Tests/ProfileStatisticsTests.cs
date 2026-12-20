@@ -163,10 +163,10 @@ public sealed class ProfileStatisticsTests
     public void ReadingAProfileFileLeavesTheFileAndTheActiveProfileAlone()
     {
         using var temporary = new TemporaryDirectory();
-        byte[] userId = [0x12, 0x34, 0x56, 0x78];
-        ProfileCodec.Encode("""{"Profiles":[{"PlayerName":"Player","UniqueID":"profile-id"}]}""", temporary.File("LocalProfiles.json"), userId);
+        const ulong profileId = 0x0110000078563412;
+        ProfileCodec.Encode("""{"Profiles":[{"PlayerName":"Player","UniqueID":"profile-id"}]}""", temporary.File("LocalProfiles.json"), profileId);
         string profilePath = temporary.File("profile-id_PRFLDB");
-        ProfileCodec.Encode(Profile, profilePath, userId);
+        ProfileCodec.Encode(Profile, profilePath, profileId);
         byte[] before = File.ReadAllBytes(profilePath);
         var service = new ProfileService(() => temporary.Path);
 

@@ -34,7 +34,7 @@ public sealed class ProfileIdsTests
               {"PlayerName":"Other","UniqueID":"0CBFC9290D8B4AF7BE9A5D82B36EC6D7","LastModified":300.0}]}
             """;
         using var temporary = new TemporaryDirectory();
-        ProfileCodec.Encode(json, temporary.File("LocalProfiles.json"), [1, 2, 3, 4]);
+        ProfileCodec.Encode(json, temporary.File("LocalProfiles.json"), 1);
 
         string? chosen = new ProfileService(() => temporary.Path).ChooseDefaultProfile(true, "", Remembered);
 

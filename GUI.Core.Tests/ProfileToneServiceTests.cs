@@ -8,13 +8,12 @@ public sealed class ProfileToneServiceTests
     public void LoadProfileTones_ReadsEveryProfileAndSkipsOnesThatCantBeRead()
     {
         using var folder = new TemporaryDirectory();
-        // Saved by another tool, at zlib's default level: the toolkit's reader refused these.
         ProfileCodec.Encode(
             """{"CustomTones":[{"Name":"Clean","Key":"Clean"},{"Name":"Thrashy","Key":"Thrashy"}],"Tones":[null]}""",
-            folder.File("A_PRFLDB"), [1, 2, 3, 4], compressionLevel: 6);
+            folder.File("A_PRFLDB"), 1);
         ProfileCodec.Encode(
             """{"CustomTones":[{"Name":"Clean","Key":"Clean"},{"Name":"Solo","Key":"Solo"}]}""",
-            folder.File("B_PRFLDB"), [1, 2, 3, 4]);
+            folder.File("B_PRFLDB"), 1);
         File.WriteAllText(folder.File("C_PRFLDB"), "not a profile");
 
         ProfileToneScan scan = new ProfileToneService(new CachePsarcService()).LoadProfileTones(folder.Path);

@@ -10,11 +10,11 @@ public sealed class ProfileServiceTests
         using var temporary = new TemporaryDirectory();
         string localProfilesPath = temporary.File("LocalProfiles.json");
         string profilePath = temporary.File("profile-id_PRFLDB");
-        byte[] userId = [0x12, 0x34, 0x56, 0x78];
+        const ulong profileId = 0x0110000078563412;
         string localProfilesJson = "{\"Profiles\":[{\"PlayerName\":\"Player\",\"UniqueID\":\"profile-id\"}]}";
         string profileJson = "{\"SongListsRoot\":{\"SongLists\":[[],[],[],[],[],[]]},\"Marker\":\"before\"}";
-        ProfileCodec.Encode(localProfilesJson, localProfilesPath, userId);
-        ProfileCodec.Encode(profileJson, profilePath, userId);
+        ProfileCodec.Encode(localProfilesJson, localProfilesPath, profileId);
+        ProfileCodec.Encode(profileJson, profilePath, profileId);
         var service = new ProfileService(() => temporary.Path);
 
         service.SelectProfile("Player");
@@ -62,9 +62,9 @@ public sealed class ProfileServiceTests
     {
         string localProfilesPath = temporary.File("LocalProfiles.json");
         string profilePath = temporary.File("profile-id_PRFLDB");
-        byte[] userId = [0x12, 0x34, 0x56, 0x78];
-        ProfileCodec.Encode("{\"Profiles\":[{\"PlayerName\":\"Player\",\"UniqueID\":\"profile-id\"}]}", localProfilesPath, userId);
-        ProfileCodec.Encode("{\"SongListsRoot\":{\"SongLists\":[[],[],[],[],[],[]]},\"Prizes\":{}}", profilePath, userId);
+        const ulong profileId = 0x0110000078563412;
+        ProfileCodec.Encode("{\"Profiles\":[{\"PlayerName\":\"Player\",\"UniqueID\":\"profile-id\"}]}", localProfilesPath, profileId);
+        ProfileCodec.Encode("{\"SongListsRoot\":{\"SongLists\":[[],[],[],[],[],[]]},\"Prizes\":{}}", profilePath, profileId);
         return profilePath;
     }
 }
