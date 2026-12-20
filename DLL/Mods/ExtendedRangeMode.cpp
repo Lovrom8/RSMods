@@ -191,38 +191,7 @@ void ERMode::SetCustomColors(int strIdx, const ColorMap& customColorMap) {
 }
 
 ColorMap ERMode::GetCustomColors(int strIdx, bool CB) {
-	RSColor iniColor;
-	std::string ext = CB ? "_CB" : "_N";
-
-	// Get user-defined string color
-	iniColor = Settings::GetStringColors(CB)[strIdx];
-	int H;
-	float S;
-	float L;
-	CollectColors::RGB2HSL(iniColor.r, iniColor.g, iniColor.b, H, S, L);
-
-	// Create different colors from the user-defined color.
-	ColorMap customColorsMap = {
-		{"Ambient" + ext, CollectColors::GetAmbientStringColor(H, CB)},
-		{"Disabled" + ext, CollectColors::GetDisabledStringColor(H, S, L, CB)},
-		{"Enabled" + ext, iniColor},
-		{"Glow" + ext, CollectColors::GetGlowStringColor(H)},
-		{"PegsTuning" + ext, CollectColors::GetTuningPegColor(H)},
-		{"PegsReset" + ext, CollectColors::GetPegResetColor()},
-		{"PegsSuccess" + ext, CollectColors::GetPegSuccessColor(CB)},
-		{"PegsInTune" + ext, CollectColors::GetPegInTuneColor(H, CB)},
-		{"PegsOutTune" + ext, CollectColors::GetPegOutTuneColor()},
-		{"TextIndicator" + ext, CollectColors::GetRegTextIndicatorColor(H, CB)},
-		{"ForkParticles" + ext, CollectColors::GetRegForkParticlesColor(H, CB)},
-		{"NotewayNormal" + ext, CollectColors::GetNotewayNormalColor(H, S, L, CB)},
-		{"NotewayAccent" + ext, CollectColors::GetNotewayAccentColor(H, CB)},
-		{"NotewayPreview" + ext, CollectColors::GetNotewayPreviewColor(H, CB)},
-		{"GC_Main" + ext, CollectColors::GetGuitarcadeMainColor(H, strIdx, CB)},
-		{"GC_Add" + ext, CollectColors::GetGuitarcadeAdditiveColor(H, strIdx, CB)},
-		{"GC_UI" + ext, CollectColors::GetGuitarcadeUIColor(H, strIdx, CB)}
-	};
-
-	return customColorsMap;
+	return CollectColors::BuildStringColors(Settings::GetStringColors(CB)[strIdx], strIdx, CB);
 }
 
 void ERMode::SetCustomColors() {
@@ -553,6 +522,7 @@ void ERMode::ResetString(int strIndex) {
 }
 
 std::vector<std::vector<RSColor>> defaultColors;
+}
 
 /// <summary>
 /// Set colors of strings depending on INI settings.

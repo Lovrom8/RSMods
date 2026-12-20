@@ -1,5 +1,7 @@
-#include "../stdafx.h"
 #include "CollectColors.hpp"
+
+#include <algorithm>
+#include <cmath>
 
 /*
 This is probably pretty janky, but it's based on the research I did below
@@ -363,6 +365,10 @@ void CollectColors::RGB2HSL(float inR, float inG, float inB, int& outH, float& o
 
 	outL = (minVal + maxVal) / 2;
 
+	// A grey has no hue or saturation. Callers read both, so set them rather than leave them as they came in.
+	outH = 0;
+	outS = 0.0f;
+
 	if (maxVal != minVal) {
 		d = maxVal - minVal;
 
@@ -431,7 +437,10 @@ void CollectColors::HSL2RGB(float inH, float inS, float inL, float& outR, float&
 /// Convert HSL to RGB
 /// </summary>
 RSColor CollectColors::GetColor() {
-	HSL2RGB((float)H, S, L, R, G, B);
+	// The colors above shift the hue by a few degrees, so a red (hue 0) string asks for -1 or -4. HSL2RGB has no
+	// case for that and would hand back the last color it made, so wrap it into [0, 360).
+	const int hue = ((H % 360) + 360) % 360;
+	HSL2RGB((float)hue, S, L, R, G, B);
 	return RSColor(R, G, B);
 }
 
@@ -559,4 +568,63 @@ size_t CollectColors::NearestColor(const RSColor& target, const ColorList& candi
 	}
 
 	return best;
+}
+
+namespace {
+	// The same color with no saturation, at least minLightness light.
+	RSColor Grey(const RSColor& color, float minLightness = 0.0f) {
+		CollectColors::HSLColor hsl = CollectColors::ToHSL(color);
+		hsl.s = 0.0f;
+		hsl.l = (std::max)(hsl.l, minLightness);
+		return CollectColors::FromHSL(hsl);
+	}
+}
+
+/// <summary>
+/// Every color the game draws a string with, made from the one color the user picked for it.
+/// </summary>
+/// <param name="stringColor"> - The user's color for the string</param>
+/// <param name="strIdx"> - String# from thickest to thinnest (zero-indexed)</param>
+/// <param name="colorBlind"> - Make the colorblind (Extended Range) set; the keys end in _CB instead of _N</param>
+ColorMap CollectColors::BuildStringColors(const RSColor& stringColor, int strIdx, bool colorBlind) {
+	const std::string ext = colorBlind ? "_CB" : "_N";
+
+	int hue = 0;
+	float sat = 0.0f;
+	float light = 0.0f;
+	RGB2HSL(stringColor.r, stringColor.g, stringColor.b, hue, sat, light);
+
+	ColorMap colors = {
+		{"Ambient" + ext, GetAmbientStringColor(hue, colorBlind)},
+		{"Disabled" + ext, GetDisabledStringColor(hue, S, L, colorBlind)},
+		{"Enabled" + ext, stringColor},
+		{"Glow" + ext, GetGlowStringColor(hue)},
+		{"PegsTuning" + ext, GetTuningPegColor(hue)},
+		{"PegsReset" + ext, GetPegResetColor()},
+		{"PegsSuccess" + ext, GetPegSuccessColor(colorBlind)},
+		{"PegsInTune" + ext, GetPegInTuneColor(hue, colorBlind)},
+		{"PegsOutTune" + ext, GetPegOutTuneColor()},
+		{"TextIndicator" + ext, GetRegTextIndicatorColor(hue, colorBlind)},
+		{"ForkParticles" + ext, GetRegForkParticlesColor(hue, colorBlind)},
+		{"NotewayNormal" + ext, GetNotewayNormalColor(hue, S, L, colorBlind)},
+		{"NotewayAccent" + ext, GetNotewayAccentColor(hue, colorBlind)},
+		{"NotewayPreview" + ext, GetNotewayPreviewColor(hue, colorBlind)},
+		{"GC_Main" + ext, GetGuitarcadeMainColor(hue, strIdx, colorBlind)},
+		{"GC_Add" + ext, GetGuitarcadeAdditiveColor(hue, strIdx, colorBlind)},
+		{"GC_UI" + ext, GetGuitarcadeUIColor(hue, strIdx, colorBlind)}
+	};
+
+	// White, grey and black have no hue, and the colors above are all made from one. Keep them grey instead of
+	// tinting them red (hue 0). The highlight is at least as light as the string itself, so it still stands out.
+	if (sat <= 0.0f) {
+		const std::string fixedColors[] = { "Enabled", "PegsReset", "PegsSuccess", "PegsOutTune" };
+		for (auto& [key, color] : colors) {
+			const bool fixed = std::any_of(std::begin(fixedColors), std::end(fixedColors),
+				[&](const std::string& name) { return key == name + ext; });
+			if (!fixed)
+				color = Grey(color, key == "Glow" + ext ? light : 0.0f);
+		}
+	}
+
+	return colors;
 }

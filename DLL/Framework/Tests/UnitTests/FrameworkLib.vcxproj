@@ -52,6 +52,7 @@
     <ClCompile Include="$(RepoDll)Framework\SettingsStore.cpp" />
     <ClCompile Include="$(RepoDll)Framework\StallMonitor.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeSongClock.cpp" />
+    <ClCompile Include="$(RepoDll)Mods\CollectColors.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeClickMixer.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeCountIn.cpp" />
     <ClCompile Include="$(RepoDll)Mods\MetronomeWav.cpp" />
