@@ -104,6 +104,7 @@
     <ClCompile Include="Cases\TitleFadeBytesTests.cpp" />
     <ClCompile Include="Cases\TrampolinePolicyTests.cpp" />
     <ClCompile Include="Cases\TuningLabelPolicyTests.cpp" />
+    <ClCompile Include="Cases\NonStopPlayLengthPolicyTests.cpp" />
     <ClCompile Include="Cases\TuningPromptPolicyTests.cpp" />
     <ClCompile Include="Cases\UpdateNoticeTests.cpp" />
   </ItemGroup>

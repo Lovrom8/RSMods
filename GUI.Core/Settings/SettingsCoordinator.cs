@@ -126,6 +126,10 @@ public sealed partial class SettingsCoordinator : ObservableObject
 
     private static SettingFieldViewModel CreateField(SettingDescriptor desc, IChoicesProvider? choicesProvider)
     {
+        // Edited in place rather than on a page of its own.
+        if (desc.Editor == PlayTimeListFieldViewModel.EditorName)
+            return new PlayTimeListFieldViewModel(desc);
+
         if (!string.IsNullOrEmpty(desc.Editor))
             return new CustomEditorFieldViewModel(desc);
 

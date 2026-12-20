@@ -64,7 +64,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
     private void TrackField(SettingFieldViewModel field)
     {
         if (field is not (BoolSettingFieldViewModel or NumericSettingFieldViewModel or
-            StringSettingFieldViewModel or EnumSettingFieldViewModel))
+            StringSettingFieldViewModel or EnumSettingFieldViewModel or PlayTimeListFieldViewModel))
             return;
 
         object? previous = FieldValue(field);
@@ -100,6 +100,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
         NumericSettingFieldViewModel value => value.Value,
         StringSettingFieldViewModel value => value.Value,
         EnumSettingFieldViewModel value => value.SelectedValue,
+        PlayTimeListFieldViewModel value => value.RowsState,
         _ => null,
     };
 
@@ -118,6 +119,9 @@ internal sealed partial class ModCardViewModel : ObservableObject
                 break;
             case EnumSettingFieldViewModel choice:
                 choice.SelectedValue = (string?)value;
+                break;
+            case PlayTimeListFieldViewModel list:
+                list.RowsState = (string)value!;
                 break;
         }
     }
