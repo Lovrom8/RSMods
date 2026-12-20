@@ -148,8 +148,12 @@ namespace RSMods.SetAndForget
                 return restoredStatic;
 
             File.Copy(Constants.CacheBackupPath, Constants.CachePsarcPath, true);
-            GenUtil.ExtractEmbeddedResource(Constants.CustomModsFolder, typeof(CachePsarcService).Assembly, "RSMods.Core.Resources", ["tuning.database.json"]);
-            //TODO: extract the rest
+
+            // The tuning list and its names are the only working copies the configurator edits; the others are
+            // injected as shipped. The names go back with the list, or a tuning re-added under an old index keeps
+            // the name it had before.
+            GenUtil.ExtractEmbeddedResource(Constants.CustomModsFolder, typeof(CachePsarcService).Assembly, "RSMods.Core.Resources",
+                ["tuning.database.json", "maingame.csv"]);
 
             return true;
         }
