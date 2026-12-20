@@ -237,17 +237,17 @@ namespace {
 
 SettingDefs NonStopPlayLengthMod::Settings() const {
 	return {
-		SettingDef::Toggle(kEnabled, "Custom Nonstop Play Times")
+		SettingDef::Toggle(kEnabled, "Custom Nonstop Play Limits")
 			.Default("off")
 			.Hint("Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick "
 				"longer sessions, or no limit, in the game.")
 			.Heading(Framework::SettingHeading::Practice),
 		SettingDef::String(kOptions, "Play time choices")
-			.Hint("Comma-separated. A number is minutes, \"h\" marks hours, and \"no limit\" keeps playing until you "
-				"leave Nonstop Play. For example: 15, 30, 45, 60, 90, 2h, 3h, 6h, no limit. Up to 31 choices of up "
-				"to 24 hours each. The game's own choices are 5 to 90 minutes in steps of 5.")
+			.Hint("Minutes, separated by commas; 0 is no limit, which keeps playing until you leave Nonstop Play. "
+				"Up to 31 choices of up to 24 hours (1440 minutes) each.")
 			.Ini("Mod Settings", "NonStopPlayLengthOptions")
 			.Default(Policy::kGameOptions)
+			.WithEditor("PlayTimeList")
 			.WithVisibleWhen(kEnabled),
 	};
 }

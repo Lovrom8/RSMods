@@ -8,8 +8,8 @@
 #include <string_view>
 #include <vector>
 
-// The play time choices shown on Nonstop Play's PLAY TIME slider, read from a comma-separated setting such as
-// "15, 30, 90, 2h, 1h30, no limit". A number is minutes, "h" marks hours, and "no limit" never runs out.
+// The play time choices shown on Nonstop Play's PLAY TIME slider, read from a comma-separated setting of minutes such
+// as "15, 30, 90, 120, 0", where 0 means no limit.
 namespace NonStopPlayLengthPolicy {
 	// The choices the game ships with: 5 to 90 minutes in steps of 5.
 	inline constexpr std::string_view kGameOptions =
@@ -18,6 +18,9 @@ namespace NonStopPlayLengthPolicy {
 	// The slider's option keys and its loop counter limit allow at most this many choices.
 	inline constexpr std::size_t kMaxOptions = 31;
 	inline constexpr std::uint32_t kMaxMinutes = 24 * 60;
+
+	// Written in the setting for "no limit".
+	inline constexpr std::uint32_t kNoLimitMinutes = 0;
 
 	// Stored in the profile for "no limit". The game reads the length as an unsigned int and compares it as a double;
 	// the largest positive signed value skips its unsigned correction and is about 68 years, so time never runs out.
@@ -34,58 +37,28 @@ namespace NonStopPlayLengthPolicy {
 	enum class LabelKind { Minutes, Hours, NoLimit };
 
 	namespace Detail {
-		inline std::string Normalized(std::string_view text) {
-			std::string out;
-			for (const char c : text) {
-				if (!std::isspace(static_cast<unsigned char>(c)))
-					out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-			}
-			return out;
+		inline std::string_view Trimmed(std::string_view text) {
+			while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())))
+				text.remove_prefix(1);
+			while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())))
+				text.remove_suffix(1);
+			return text;
 		}
 
-		// Reads leading digits; false if there are none or the number is absurdly large.
-		inline bool ReadNumber(std::string_view& text, std::uint32_t& value) {
-			std::size_t used = 0;
+		// A whole number of minutes; false for anything else or an absurdly large number.
+		inline bool ParseMinutes(std::string_view text, std::uint32_t& minutes) {
+			if (text.empty())
+				return false;
 			std::uint64_t number = 0;
-			while (used < text.size() && std::isdigit(static_cast<unsigned char>(text[used]))) {
-				number = number * 10 + static_cast<std::uint64_t>(text[used] - '0');
+			for (const char c : text) {
+				if (!std::isdigit(static_cast<unsigned char>(c)))
+					return false;
+				number = number * 10 + static_cast<std::uint64_t>(c - '0');
 				if (number > 100000)
 					return false;
-				++used;
 			}
-			if (used == 0)
-				return false;
-
-			value = static_cast<std::uint32_t>(number);
-			text.remove_prefix(used);
+			minutes = static_cast<std::uint32_t>(number);
 			return true;
-		}
-
-		// "90", "90m", "2h", "1h30" or "1h30m" as minutes; false for anything else.
-		inline bool ParseMinutes(std::string_view text, std::uint32_t& minutes) {
-			std::uint32_t first = 0;
-			if (!ReadNumber(text, first))
-				return false;
-			if (text.empty() || text == "m" || text == "min") {
-				minutes = first;
-				return true;
-			}
-			if (text.front() != 'h')
-				return false;
-
-			text.remove_prefix(1);
-			std::uint32_t extra = 0;
-			if (!text.empty() && !ReadNumber(text, extra))
-				return false;
-			if (!text.empty() && text != "m" && text != "min")
-				return false;
-
-			minutes = first * 60 + extra;
-			return true;
-		}
-
-		inline bool IsNoLimit(std::string_view text) {
-			return text == "nolimit" || text == "unlimited" || text == "infinite" || text == "endless";
 		}
 	}
 
@@ -98,13 +71,15 @@ namespace NonStopPlayLengthPolicy {
 		std::size_t start = 0;
 		while (start <= text.size()) {
 			const std::size_t comma = std::min(text.find(',', start), text.size());
-			const std::string entry = Detail::Normalized(text.substr(start, comma - start));
+			const std::string_view entry = Detail::Trimmed(text.substr(start, comma - start));
 			start = comma + 1;
 
 			std::uint32_t value = 0;
-			if (Detail::IsNoLimit(entry))
+			if (!Detail::ParseMinutes(entry, value))
+				continue;
+			if (value == kNoLimitMinutes)
 				noLimit = true;
-			else if (Detail::ParseMinutes(entry, value) && value >= 1 && value <= kMaxMinutes)
+			else if (value <= kMaxMinutes)
 				minutes.push_back(value);
 		}
 

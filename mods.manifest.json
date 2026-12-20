@@ -7,7 +7,7 @@
     },
     "type": "Bool",
     "default": "off",
-    "label": "Custom Nonstop Play Times",
+    "label": "Custom Nonstop Play Limits",
     "hint": "Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick longer sessions, or no limit, in the game.",
     "category": "Toggle Switches",
     "min": null,
@@ -21,7 +21,7 @@
     "mod": "NonStopPlayLengthMod",
     "entry": "NonStopPlayLengthEnabled",
     "heading": "Practice",
-    "entryTitle": "Custom Nonstop Play Times"
+    "entryTitle": "Custom Nonstop Play Limits"
   },
   {
     "key": "NonStopPlayLengthOptions",
@@ -32,7 +32,7 @@
     "type": "String",
     "default": "5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90",
     "label": "Play time choices",
-    "hint": "Comma-separated. A number is minutes, \"h\" marks hours, and \"no limit\" keeps playing until you leave Nonstop Play. For example: 15, 30, 45, 60, 90, 2h, 3h, 6h, no limit. Up to 31 choices of up to 24 hours each. The game's own choices are 5 to 90 minutes in steps of 5.",
+    "hint": "Minutes, separated by commas; 0 is no limit, which keeps playing until you leave Nonstop Play. Up to 31 choices of up to 24 hours (1440 minutes) each.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -43,7 +43,7 @@
       "key": "NonStopPlayLengthEnabled",
       "equals": "on"
     },
-    "editor": null,
+    "editor": "PlayTimeList",
     "editedBy": null,
     "mod": "NonStopPlayLengthMod",
     "entry": "NonStopPlayLengthEnabled",
