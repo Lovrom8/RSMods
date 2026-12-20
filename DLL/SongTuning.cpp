@@ -397,7 +397,7 @@ bool SongTuning::IsExtendedRangeSong(bool* resolved) {
 }
 
 /// <returns>Should we Display The Extended Range Colors In The Tuner?</returns>
-bool SongTuning::IsExtendedRangeTuner(bool* resolved) {
+bool SongTuning::IsExtendedRangeTuner(bool* resolved, bool quiet) {
 	if (resolved) *resolved = false;
 	if (!Settings::IsOn(Setting::ExtendedRangeEnabled)) {
 		if (resolved) *resolved = true;
@@ -451,17 +451,20 @@ bool SongTuning::IsExtendedRangeTuner(bool* resolved) {
 
 	// Does the user's settings allow us to toggle on drop tunings (ER on B, trigger on C# Drop B)
 	if (Settings::IsOn(Setting::ExtendedRangeDropTuning) && inDrop && lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode)) {
-		LOG_INFO("Successful: IsExtendedRangeTuner in DROP where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << std::endl);
+		if (!quiet)
+			LOG_INFO("Successful: IsExtendedRangeTuner in DROP where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << std::endl);
 		return true;
 	}
 
 	// Does the user's settings allow us to toggle Extended Range Mode for this tuning
 	if (lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) && (!inDrop || lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) - 2)) {
-		LOG_INFO("Successful: IsExtendedRangeTuner in standard where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " minus 2. Drop Tuned: " << std::boolalpha << inDrop << std::endl);
+		if (!quiet)
+			LOG_INFO("Successful: IsExtendedRangeTuner in standard where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " minus 2. Drop Tuned: " << std::boolalpha << inDrop << std::endl);
 		return true;
 	}
 
-	LOG_INFO("Failed: IsExtendedRangeTuner. Drop at " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " but received " << lowestTuning << " with drop tuning " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
+	if (!quiet)
+		LOG_INFO("Failed: IsExtendedRangeTuner. Drop at " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " but received " << lowestTuning << " with drop tuning " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
 	return false;
 }
 

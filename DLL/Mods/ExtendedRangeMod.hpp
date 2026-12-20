@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "../ExtendedRangePolicy.hpp"
 #include "../Framework/Framework.hpp"
 
 // It is always enabled: the string-coloring pass runs every menu and song tick
@@ -55,12 +56,19 @@ private:
 	// ExtendedRangePolicy::kMaxFailedReads.
 	static constexpr std::chrono::milliseconds DetectionRetryTime{ 1000 };
 
+	// The pre-song tuner is read this often instead of after TuningSettleTime, so its colours apply in about
+	// two polls (see ExtendedRangePolicy::StableReading).
+	static constexpr std::chrono::milliseconds TunerPollTime{ 100 };
+	// Once decided, the tuner is read again this often while it stays open, in case an early read was wrong.
+	static constexpr std::chrono::milliseconds TunerRecheckTime{ 500 };
+
 	// Set while a detection is pending; cleared once it runs or the phase it belongs to ends.
 	std::optional<Clock::time_point> songSettleUntil;
 	std::optional<Clock::time_point> tunerSettleUntil;
 	// Unreadable tuning reads since the song or tuner began; see ExtendedRangePolicy::DecideDetection.
 	unsigned failedSongReads = 0;
 	unsigned failedTunerReads = 0;
+	ExtendedRangePolicy::StableReading tunerReading;
 
 	std::vector<float> textureInputs; // The settings the last regen request was for (MainThread).
 

@@ -299,33 +299,52 @@ void ExtendedRangeMod::OnMenuTick(ModContext& c) {
 	}
 
 	if (GameState::Menus::IsInPreSongTuner()) {
-		if (!ERMode::AttemptedERInTuner) {
-			if (!tunerSettleUntil) tunerSettleUntil = SettleDeadline(c);
+		// The tuner names its tuning straight away, so it is polled rather than waited on. Until it is decided
+		// the strings are left alone; after that it keeps being read, and a different settled answer replaces it.
+		if (!tunerSettleUntil) tunerSettleUntil = Clock::now();
 
-			if (Clock::now() < *tunerSettleUntil) return; // Still settling - leave the strings alone.
-
+		if (Clock::now() >= *tunerSettleUntil) {
 			bool resolved = false;
-			const bool useER = SongTuning::IsExtendedRangeTuner(&resolved);
-			const auto outcome = ExtendedRangePolicy::DecideDetection(resolved, resolved ? 0 : ++failedTunerReads);
-			if (outcome == ExtendedRangePolicy::DetectionOutcome::Retry) {
-				tunerSettleUntil = Clock::now() + DetectionRetryTime;
-				return;
-			}
-			tunerSettleUntil.reset();
-			if (!resolved)
-				LOG_INFO("(ER) Tuner unreadable after " << failedTunerReads << " reads; Extended Range off for this tuner" << std::endl);
-			failedTunerReads = 0;
+			const bool useER = SongTuning::IsExtendedRangeTuner(&resolved, true);
+			const bool settled = tunerReading.Feed(resolved, useER);
 
-			ERMode::UseERInTuner = useER;
-			ERMode::AttemptedERInTuner = true;
-			if (resolved)
+			if (ERMode::AttemptedERInTuner) {
+				if (settled && useER != ERMode::UseERInTuner) {
+					ERMode::UseERInTuner = useER;
+					LOG_INFO("(ER) Tuner detection changed: extendedRange=" << useER << std::endl);
+				}
+				tunerSettleUntil = Clock::now() + TunerRecheckTime;
+			}
+			else if (settled) {
+				failedTunerReads = 0;
+				ERMode::UseERInTuner = useER;
+				ERMode::AttemptedERInTuner = true;
 				LOG_INFO("(ER) Tuner detection resolved: extendedRange=" << useER << std::endl);
+				SongTuning::IsExtendedRangeTuner(nullptr); // Once, for the log: why it is or isn't Extended Range.
+				tunerSettleUntil = Clock::now() + TunerRecheckTime;
+			}
+			else if (resolved) {
+				tunerSettleUntil = Clock::now() + TunerPollTime; // Confirm it on the next poll.
+			}
+			else if (ExtendedRangePolicy::DecideDetection(false, ++failedTunerReads) == ExtendedRangePolicy::DetectionOutcome::GiveUp) {
+				LOG_INFO("(ER) Tuner unreadable after " << failedTunerReads << " reads; Extended Range off for this tuner" << std::endl);
+				failedTunerReads = 0;
+				ERMode::UseERInTuner = false;
+				ERMode::AttemptedERInTuner = true;
+				tunerSettleUntil = Clock::now() + TunerRecheckTime;
+			}
+			else {
+				tunerSettleUntil = Clock::now() + DetectionRetryTime;
+			}
 		}
+
+		if (!ERMode::AttemptedERInTuner) return; // Not decided yet - leave the strings alone.
 	}
 	else if (GameState::currentMenu != "SelectionListDialog") {
 		ERMode::AttemptedERInTuner = false;
 		ERMode::UseERInTuner = false;
 		tunerSettleUntil.reset();
+		tunerReading.Reset();
 		failedTunerReads = 0;
 	}
 

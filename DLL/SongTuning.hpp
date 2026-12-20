@@ -24,5 +24,6 @@ namespace SongTuning {
 	enum class Path { Unknown = -1, Lead = 0, Rhythm = 1, Bass = 2 };
 	Path GetPath(bool* resolved, unsigned playerIndex = 0); // The arrangement route; works in songs too, unlike the tuner.
 	bool IsOnBassPath(); // GetPath when the game can tell, else what the last tuner saw.
-	bool IsExtendedRangeTuner(bool* resolved = nullptr);
+	// quiet: no per-read log lines, for callers that read every poll and log the outcome themselves.
+	bool IsExtendedRangeTuner(bool* resolved = nullptr, bool quiet = false);
 };

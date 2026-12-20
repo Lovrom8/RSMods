@@ -13,6 +13,28 @@ namespace ExtendedRangePolicy {
 		return failedReads < kMaxFailedReads ? DetectionOutcome::Retry : DetectionOutcome::GiveUp;
 	}
 
+	// The tuner is read every poll instead of after a fixed wait. One read can catch the tuner mid-update, so an
+	// answer counts once two resolved reads in a row agree; an unresolved read starts over.
+	struct StableReading {
+		bool hasCandidate = false;
+		bool candidate = false;
+
+		// True when value is settled: the previous read was resolved and gave the same answer.
+		bool Feed(bool resolved, bool value) {
+			if (!resolved) {
+				hasCandidate = false;
+				return false;
+			}
+
+			const bool settled = hasCandidate && candidate == value;
+			hasCandidate = true;
+			candidate = value;
+			return settled;
+		}
+
+		void Reset() { hasCandidate = false; }
+	};
+
 	// What the custom-colour scheme should be before the string table is written.
 	enum class SchemeChoice { Untouched, Extended, Default };
 
