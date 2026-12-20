@@ -187,6 +187,7 @@ namespace ModManager {
 		AnchorPassSpeedup::Install();
 		ChartPrepSpeedup::Install();
 		LyricsRenderSpeedup::Install();
+		SongSearchHooks::Install();
 	}
 
 	/// <summary>

@@ -90,6 +90,7 @@
     <ClCompile Include="Cases\MenuRegistryTests.cpp" />
     <ClCompile Include="Cases\MetronomeTests.cpp" />
     <ClCompile Include="Cases\PlayerMuteTests.cpp" />
+    <ClCompile Include="Cases\SearchTypingGateTests.cpp" />
     <ClCompile Include="Cases\ProfilePatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ProxyLazyLoadTests.cpp" />
     <ClCompile Include="Cases\RenderThreadLogTests.cpp" />

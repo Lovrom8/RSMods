@@ -48,6 +48,7 @@ TEST(LnpSites, EverySpanParses) {
 		kDlcInstalledCheck, kFrameBudgetLoad, kFrameBudgetThirty, kBootLoftLight, kSetViewFrustum, kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
 		kBootCacheTimer, kBootAudioRelease, kBootMenuCleanup, kBootPhaseRead, kBootMountStepRead,
 		kSongListTickSlot, kSongListTick, kSongListRefreshFlagRead,
+		kNonStopPlayTickSlot, kNonStopPlayTick, kScoreAttackTickSlot, kScoreAttackTick,
 		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
 		kSustainHoldMethod2, kSustainHoldRunCalc, kSustainHold50,
@@ -129,6 +130,11 @@ TEST(LnpSites, CallTargets) {
 	EXPECT_TRUE(Target(kPitchRoute, 0x52) == kPitchReference.rva) << "pitch route call target";
 	EXPECT_TRUE(Expand(kSongListTickSlot.bytes, 0x001D0000, out)
 		&& (out == std::vector<unsigned char>{ 0x10, 0x13, 0x42, 0x00 })) << "LP song-list slot points to Tick";
+	EXPECT_TRUE(Target(kNonStopPlayTick, 4) == kSongListTick.rva) << "Non-Stop Play Tick calls the LAS Tick";
+	EXPECT_TRUE(Expand(kNonStopPlayTickSlot.bytes, 0, out) && ReadU32(out, 0) == kNonStopPlayTick.rva)
+		<< "Non-Stop Play slot points to its Tick";
+	EXPECT_TRUE(Expand(kScoreAttackTickSlot.bytes, 0, out) && ReadU32(out, 0) == kScoreAttackTick.rva)
+		<< "Score Attack slot points to its Tick";
 
 	EXPECT_TRUE(Expand(kPitchRoute.bytes, 0, out) && out.size() >= 0x40) << "pitch route span";
 	for (size_t at : { size_t(0x2C), size_t(0x3C) }) {

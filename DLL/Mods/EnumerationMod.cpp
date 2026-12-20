@@ -3,6 +3,7 @@
 #include "EnumerationDrain.hpp"
 #include "EnumerationWatchPolicy.hpp"
 #include "../LnpSiteCheck.hpp"
+#include "../Framework/SearchTypingGate.hpp"
 
 namespace {
 	constexpr auto kGameLoadedWait = std::chrono::seconds{ 5 };
@@ -29,6 +30,9 @@ namespace {
 	SongListTickFn g_originalSongListTick = nullptr;
 	MemUtil::PreparedPatchSet g_songListRefreshPatch;
 	bool g_songListRefreshInstallAttempted = false;
+	// The base screen's search-mode byte.
+	constexpr uintptr_t kSearchModeOffset = 0x30;
+	bool g_reportsSearchFlag = false;
 
 	// Hook-thread state for the bounded re-arm; row offsets are confirmed for the 2022 build only.
 	constexpr uintptr_t kRowsBeginOffset = 0x2C8;
@@ -186,6 +190,9 @@ namespace {
 
 	int __fastcall SongListTickHook(void* self, void* edx) {
 		auto* list = static_cast<unsigned char*>(self);
+		if (list && g_reportsSearchFlag)
+			SearchTypingGate::Report(list[kSearchModeOffset] != 0);
+
 		if (list && g_songListRefreshPending.load(std::memory_order_acquire)) {
 			std::uint32_t state = 0;
 			const uintptr_t stateAddress = reinterpret_cast<uintptr_t>(list) + 0x10C;
@@ -254,6 +261,7 @@ namespace {
 				kSeptember2022SongListTickPointer.end());
 			codeSitesMatch = MemUtil::MatchesBytes(originalTick, kSongListTickPrologue)
 				&& MemUtil::MatchesBytes(kSeptember2022RefreshFlagRead, kSongListRefreshFlagRead);
+			g_reportsSearchFlag = true;
 			break;
 		case Framework::GameVersion::Build::LearnAndPlayDec2024: {
 			const auto base = static_cast<std::uint32_t>(LnpSites::Base());
@@ -263,6 +271,7 @@ namespace {
 				&& LnpSites::Expand(LnpSites::kSongListTickSlot.bytes, base, expectedSlotBytes)
 				&& LnpSites::Matches(LnpSites::kSongListTick)
 				&& LnpSites::Matches(LnpSites::kSongListRefreshFlagRead);
+			g_reportsSearchFlag = true;
 			break;
 		}
 		default:

@@ -90,6 +90,9 @@
     <ClCompile Include="Mods\LyricsRenderSpeedup.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\SongSearchHooks.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\UltrawideRRDim.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -636,6 +639,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\LyricsRenderSpeedup.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\SongSearchHooks.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\UltrawideRRDim.hpp">
@@ -1250,6 +1256,9 @@
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="Framework\CommandTypes.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\SearchTypingGate.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
     <ClInclude Include="Framework\ConflictResolver.hpp">
