@@ -218,7 +218,7 @@ internal sealed partial class MainWindow : Window, ISearchViewport
             PageHost.GetVisualDescendants().OfType<V2.ModsPageView>().FirstOrDefault()?.Reveal(card);
 
         var found = targets
-            .Select(t => (Target: t, Control: PageHost.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => IsTarget(c.DataContext, t))))
+            .Select(t => (Target: t, Control: PageHost.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => IsTarget(c, t))))
             .Where(f => f.Control is not null)
             .ToList();
 
@@ -247,13 +247,16 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         Center(found[0].Control!);
     }
 
-    private static bool IsTarget(object? context, object target) => context == target || (target, context) switch
-    {
-        (ModCard card, ModCardViewModel vm) => vm.Card == card,
-        (ModCardEntry entry, ModEntryRowViewModel row) => row.Entry == entry,
-        (KeybindRowViewModel key, HotkeyRowViewModel row) => row.Key == key,
-        _ => false,
-    };
+    // A row that shows one of several settings of its view model names that setting in its Tag.
+    private static bool IsTarget(Control control, object target) =>
+        control.DataContext == target || control.Tag == target || (target, control.DataContext) switch
+        {
+            (ModCard card, ModCardViewModel vm) => vm.Card == card,
+            (ModCardEntry entry, ModEntryRowViewModel row) => row.Entry == entry,
+            (KeybindRowViewModel key, HotkeyRowViewModel row) => row.Key == key,
+            (SettingFieldViewModel field, FastProfileCardViewModel card) => card.Field == field,
+            _ => false,
+        };
 
     // A mod's card is outlined; a setting or a key gets a wash behind its row.
     private void Mark(Control found, object target)

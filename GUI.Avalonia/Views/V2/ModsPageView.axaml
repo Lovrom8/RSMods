@@ -138,16 +138,13 @@
             </Grid>
 
             <ItemsControl x:Name="SectionList" ItemsSource="{Binding VisibleSections}" IsVisible="{Binding IsCardsView}">
+                <!-- Not virtualized: a few sections of very different heights scroll by estimates that move the
+                     page, and a search result in them out of view. -->
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <VirtualizingStackPanel />
+                        <StackPanel Spacing="18" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.Styles>
-                    <Style Selector="ItemsControl#SectionList > ContentPresenter:not(:nth-last-child(1))">
-                        <Setter Property="Margin" Value="0,0,0,18" />
-                    </Style>
-                </ItemsControl.Styles>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ModSectionViewModel">
                         <StackPanel Spacing="10">
