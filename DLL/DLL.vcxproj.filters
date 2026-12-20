@@ -359,6 +359,9 @@
     <ClCompile Include="Mods\DisconnectedTunerMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\NonStopPlayLengthMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="MemUtil.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -603,6 +606,9 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="TuningLabelPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="NonStopPlayLengthPolicy.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="TuningPromptPolicy.hpp">
@@ -1100,6 +1106,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\NonStopPlayLengthMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">

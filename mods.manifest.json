@@ -1,5 +1,87 @@
 [
   {
+    "key": "NonStopPlayLength",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "NonStopPlayLength"
+    },
+    "type": "Enum",
+    "default": "off",
+    "label": "Nonstop Play Session Length",
+    "hint": "Replaces the play time chosen in Nonstop Play (5 to 90 minutes) and hides its slider. \"custom\" plays for the hours and minutes below; \"no limit\" keeps playing until you leave Nonstop Play, and skips the end-of-session results.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [
+      "off",
+      "custom",
+      "no limit"
+    ],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "NonStopPlayLengthMod",
+    "entry": "NonStopPlayLength",
+    "heading": "Practice",
+    "entryTitle": "Nonstop Play Session Length"
+  },
+  {
+    "key": "NonStopPlayLengthHours",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "NonStopPlayLengthHours"
+    },
+    "type": "Int",
+    "default": "2",
+    "label": "Hours",
+    "hint": "Hours in a Nonstop Play session. Added to the minutes; the total is kept between 1 minute and 24 hours.",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 24,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "NonStopPlayLength",
+      "equals": "custom"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "NonStopPlayLengthMod",
+    "entry": "NonStopPlayLength",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "NonStopPlayLengthMinutes",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "NonStopPlayLengthMinutes"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Minutes",
+    "hint": "Minutes in a Nonstop Play session, added to the hours.",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 59,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "NonStopPlayLength",
+      "equals": "custom"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "NonStopPlayLengthMod",
+    "entry": "NonStopPlayLength",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "DisconnectedTunerEnabled",
     "ini": {
       "section": "Toggle Switches",
