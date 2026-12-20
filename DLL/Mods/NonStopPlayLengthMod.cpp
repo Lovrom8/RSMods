@@ -5,6 +5,7 @@
 #include <array>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -236,37 +237,34 @@ namespace {
 	}
 
 	// A teardown that could not put the game's code back keeps its patch set, so nothing is rewritten over it.
-	void Fault(std::unique_ptr<MemUtil::PreparedPatchSet> set, const char* what) {
+	// A patch set that could not put the game's code back is kept, so nothing is ever written over it, and the mod
+	// throws so the framework marks it faulted.
+	[[noreturn]] void Fault(std::unique_ptr<MemUtil::PreparedPatchSet> set, const char* what) {
 		set->Report(what);
 		patches = std::move(set);
 		faulted = true;
-		LOG_ERROR("(" << kTag << ") The game's code could not be put back; the mod stays off until the game restarts"
-			<< std::endl);
+		throw std::runtime_error("Nonstop Play length: the game's code could not be put back");
 	}
 
+	// Runs once, while the game starts (see IsEnabled), before any menu exists.
 	void Install(const ModContext& c) {
-		if (faulted || patches)
+		if (faulted)
+			throw std::runtime_error("Nonstop Play length is faulted until the game restarts");
+		if (patches)
 			return;
 
-		// The first install runs while the game loads, which tolerates paused threads poorly, and no menu exists
-		// yet. Later ones pause the game's other threads so no stub is half-run while the code changes.
-		const bool startup = !optionsLoaded;
 		LoadOptions(c);
 		const auto requests = Requests();
 
 		auto prepared = std::make_unique<MemUtil::PreparedPatchSet>();
-		if (!startup)
-			prepared->RequireThreadExclusion();
 		if (!prepared->Prepare(requests)) {
 			prepared->Report("(NONSTOP PLAY LENGTH) Install");
 			throw std::runtime_error("Nonstop Play length could not be installed");
 		}
 
 		const MemUtil::PatchResult result = prepared->Commit();
-		if (result == MemUtil::PatchResult::RollbackIncomplete) {
+		if (result == MemUtil::PatchResult::RollbackIncomplete)
 			Fault(std::move(prepared), "(NONSTOP PLAY LENGTH) Install");
-			throw std::runtime_error("Nonstop Play length could not be installed or removed");
-		}
 		if (result != MemUtil::PatchResult::Installed) {
 			prepared->Report("(NONSTOP PLAY LENGTH) Install");
 			throw std::runtime_error("Nonstop Play length could not be installed");
@@ -278,23 +276,21 @@ namespace {
 	}
 
 	void Restore() {
-		if (!patches || faulted)
+		if (faulted)
+			throw std::runtime_error("Nonstop Play length is faulted until the game restarts");
+		if (!patches)
 			return;
 
-		patches->RequireThreadExclusion();
-		if (patches->Rollback() != MemUtil::PatchResult::Original) {
-			// Threads that couldn't be paused leave every byte as it was: still installed, and consistent.
-			if (patches->ExclusionFailed() && patches->Outcome().bytes == MemUtil::PatchByteState::Replacement) {
-				patches->Report("(NONSTOP PLAY LENGTH) Restore");
-				LOG_WARNING("(" << kTag << ") Could not pause the game to switch off; it stays on for now" << std::endl);
-				return;
-			}
+		if (patches->Rollback() != MemUtil::PatchResult::Original)
 			Fault(std::move(patches), "(NONSTOP PLAY LENGTH) Restore");
-			return;
-		}
 		patches.reset();
 		LOG_INFO("(" << kTag << ") Restored" << std::endl);
 	}
+
+	// Whether the mod is on, as read when the game started. Switching it while the game runs would change the slider
+	// under a menu that may already be built with the other choices, so it waits for the next start instead.
+	std::optional<bool> enabledAtStart;
+	bool toldAboutRestart = false;
 }
 
 SettingDefs NonStopPlayLengthMod::Settings() const {
@@ -302,7 +298,7 @@ SettingDefs NonStopPlayLengthMod::Settings() const {
 		SettingDef::Toggle(kEnabled, "Custom Nonstop Play Limits")
 			.Default("off")
 			.Hint("Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick "
-				"longer sessions, or no limit, in the game.")
+				"longer sessions, or no limit, in the game. Changes take effect the next time the game starts.")
 			.Heading(Framework::SettingHeading::Practice),
 		SettingDef::String(kOptions, "Play time choices")
 			.Hint("Minutes, separated by commas; 0 is no limit, which keeps playing until you leave Nonstop Play. "
@@ -315,7 +311,15 @@ SettingDefs NonStopPlayLengthMod::Settings() const {
 }
 
 bool NonStopPlayLengthMod::IsEnabled(const ModContext& c) const {
-	return c.IsOn(kEnabled);
+	const bool requested = c.IsOn(kEnabled);
+	if (!enabledAtStart)
+		enabledAtStart = requested;
+	else if (requested != *enabledAtStart && !toldAboutRestart) {
+		toldAboutRestart = true;
+		LOG_INFO("(" << kTag << ") Turning the mod " << (requested ? "on" : "off")
+			<< " takes effect the next time the game starts" << std::endl);
+	}
+	return *enabledAtStart;
 }
 
 void NonStopPlayLengthMod::OnEnabled(ModContext& c) {

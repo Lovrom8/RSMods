@@ -8,7 +8,7 @@
     "type": "Bool",
     "default": "off",
     "label": "Custom Nonstop Play Limits",
-    "hint": "Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick longer sessions, or no limit, in the game.",
+    "hint": "Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick longer sessions, or no limit, in the game. Changes take effect the next time the game starts.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,

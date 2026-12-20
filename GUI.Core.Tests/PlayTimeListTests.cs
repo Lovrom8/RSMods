@@ -277,4 +277,19 @@ public sealed class PlayTimeListTests
         field.Rows[1].Unit = PlayTimeRowViewModel.HoursUnit;
         Assert.Equal("15, 120", field.Value);
     }
+
+    [Fact]
+    public void RowsStateKeepsTheAmountHiddenUnderNoLimit()
+    {
+        var (_, field) = Create();
+        field.Value = "17";
+        field.Rows[0].Unit = PlayTimeRowViewModel.NoLimitUnit;
+        string state = field.RowsState;
+
+        field.Value = "45";
+        field.RowsState = state;
+        field.Rows[0].Unit = PlayTimeRowViewModel.MinutesUnit;
+
+        Assert.Equal("17", field.Value);
+    }
 }

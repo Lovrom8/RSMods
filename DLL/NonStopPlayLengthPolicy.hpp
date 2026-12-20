@@ -104,16 +104,32 @@ namespace NonStopPlayLengthPolicy {
 	// notches 0 to 17 (5 to 90 minutes). A choice the game also offers is stored as is. Any other choice is stored as
 	// a game length plus a code under 300 seconds that only this mod reads back, so with the mod off or RSMods removed
 	// the game sees an ordinary length near the choice (long choices and no limit fall back to 70 to 94 minutes).
+	// Codes never make a whole number of minutes: every such length reads back as plain seconds, whoever saved it.
 	namespace Profile {
 		inline constexpr std::uint32_t kFirst = 300;
 		inline constexpr std::uint32_t kEnd = 5700;
-		// Codes 1 to 9 hold short choices a few minutes from their game length; 10 to 299 hold the long ones.
-		inline constexpr std::uint32_t kLongCodes = 290;
+		// Codes 1 to 9 hold short choices a few minutes from their game length; 10 to 299, less the whole minutes
+		// (60, 120, 180, 240), hold the long ones.
+		inline constexpr std::uint32_t kFirstLongCode = 10;
+		inline constexpr std::uint32_t kLongCodes = 300 - kFirstLongCode - 4;
 		inline constexpr std::uint32_t kFirstLongMinutes = 91;
 		inline constexpr std::uint32_t kNoLimitIndex = kMaxMinutes - kFirstLongMinutes + 1;
 
 		inline bool IsGameLength(std::uint32_t minutes) {
 			return minutes >= 5 && minutes <= 90 && minutes % 5 == 0;
+		}
+
+		inline std::uint32_t LongCode(std::uint32_t ordinal) {
+			std::uint32_t code = kFirstLongCode + ordinal;
+			for (std::uint32_t wholeMinute = 60; wholeMinute < 300; wholeMinute += 60) {
+				if (code >= wholeMinute)
+					++code;
+			}
+			return code;
+		}
+
+		inline std::uint32_t LongOrdinal(std::uint32_t code) {
+			return code - kFirstLongCode - code / 60;
 		}
 	}
 
@@ -131,25 +147,23 @@ namespace NonStopPlayLengthPolicy {
 			longIndex = minutes - kFirstLongMinutes;
 		}
 		const std::uint32_t base = 90 - 5 * (longIndex / kLongCodes);
-		return base * 60 + 10 + longIndex % kLongCodes;
+		return base * 60 + LongCode(longIndex % kLongCodes);
 	}
 
 	// Reads a length from the profile. Anything this mod didn't write is taken as plain seconds.
 	inline Option FromProfile(std::uint32_t seconds) {
 		using namespace Profile;
-		if (seconds < kFirst || seconds >= kEnd)
+		if (seconds < kFirst || seconds >= kEnd || seconds % 60 == 0)
 			return { seconds };
 
 		const std::uint32_t base = seconds / 300 * 5;
 		const std::uint32_t code = seconds % 300;
-		if (code == 0)
-			return { seconds };
-		if (code < 10) {
+		if (code < kFirstLongCode) {
 			const std::int32_t minutes = static_cast<std::int32_t>(base + code) - 5;
 			return minutes >= 1 ? Option{ static_cast<std::uint32_t>(minutes) * 60 } : Option{ seconds };
 		}
 
-		const std::uint32_t longIndex = (90 - base) / 5 * kLongCodes + (code - 10);
+		const std::uint32_t longIndex = (90 - base) / 5 * kLongCodes + LongOrdinal(code);
 		if (longIndex < kNoLimitIndex)
 			return { (kFirstLongMinutes + longIndex) * 60 };
 		if (longIndex == kNoLimitIndex)

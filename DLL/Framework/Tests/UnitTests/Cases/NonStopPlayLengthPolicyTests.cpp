@@ -87,6 +87,15 @@ TEST(NonStopPlayLengthPolicy, ReadsLengthsItDidNotWriteAsSeconds) {
 	EXPECT_EQ(FromProfile(5 * 60 + 299).seconds, 5u * 60 + 299) << "a code no choice maps to";
 }
 
+TEST(NonStopPlayLengthPolicy, WholeMinutesAlwaysReadAsThemselves) {
+	// Earlier builds, and anything else that writes the profile, save whole minutes; none of them is a code.
+	for (std::uint32_t minutes = 1; minutes <= kMaxMinutes; ++minutes)
+		EXPECT_EQ(FromProfile(minutes * 60).seconds, minutes * 60) << minutes;
+	for (std::uint32_t minutes = 1; minutes <= kMaxMinutes; ++minutes)
+		EXPECT_TRUE(Profile::IsGameLength(minutes) || ToProfile({ minutes * 60 }) % 60 != 0) << minutes;
+	EXPECT_NE(ToProfile({ kNoLimitSeconds }) % 60, 0u);
+}
+
 TEST(NonStopPlayLengthPolicy, CapsTheNumberOfOptions) {
 	std::string many;
 	for (int minutes = 1; minutes <= 40; ++minutes)

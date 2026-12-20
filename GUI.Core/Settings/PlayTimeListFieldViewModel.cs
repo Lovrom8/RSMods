@@ -226,7 +226,8 @@ public sealed partial class PlayTimeRowViewModel : ObservableObject
     {
         _owner = owner;
         _unit = unit;
-        _amount = unit == NoLimitUnit ? null : amount;
+        // A no-limit row keeps the amount it had, hidden, for when its unit is switched back.
+        _amount = amount;
     }
 
     internal PlayTimeRowViewModel(PlayTimeListFieldViewModel owner, PlayTimeChoice choice)
