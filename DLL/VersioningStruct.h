@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Framework/GameVersion.hpp"
+#include "LnpSites.hpp"
+#include "SeptSites.hpp"
 
 enum class VersionType : int
 {
@@ -26,6 +28,10 @@ namespace GameVersion {
 	// Return zero on byte mismatch after logging the site, build and reason.
 	std::uintptr_t CheckedSite(const char* owner, const Framework::GameVersion::Site& site, const std::uint8_t* expected,
 		const std::uint8_t* mask, std::size_t size);
+
+	// The same check for a site both builds name in their tables, against the running build's span.
+	std::uintptr_t CheckedSite(const char* owner, const char* name, const SeptSites::Span& september,
+		const LnpSites::Span& learnAndPlay);
 
 	void LogIdentity();
 }

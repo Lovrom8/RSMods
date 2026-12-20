@@ -124,6 +124,11 @@ stores the originals. `SitePatch::PatchedSiteGroup` is the adapter used by host 
 the `MemUtil::PreparedPatchSet` that installs and restores those sites. `PreparedPatchSet` is the only
 code-memory writer.
 
+A site both builds have is a row in each table: `SeptSites.hpp` holds the September 2022 VA and bytes,
+`LnpSites.hpp` the Learn & Play RVA and bytes, under the same name. `GameVersion::CheckedSite(owner, name,
+SeptSites::kX, LnpSites::kX)` byte-checks the running build's row and logs a mismatch.
+`Tests/VerifySeptSites.py` and `Tests/VerifyLnpSites.py` check each table against its game image.
+
 - **Keep the owner with the patch.** Keep a group alive while its replacement bytes are installed.
   Restore only through the same group, and only while its replacement bytes still own the site. Never
   restore from inside a hook: code may already be executing its callback.

@@ -1,0 +1,44 @@
+#pragma once
+
+#include "SiteText.hpp"
+
+#include <cstdint>
+
+// September 2022 sites, the counterparts of the LnpSites spans with the same names. The image loads at its fixed
+// base, so sites are VAs and @VA is the absolute pointer itself.
+namespace SeptSites {
+	struct Span {
+		uint32_t va;
+		const char* bytes;
+	};
+
+	// Expand with base 0 writes each @VA operand as it is.
+	using SiteText::Expand;
+
+	// RSBootService::OnPreInit's frame budget load, through the 30.0 it loads.
+	inline constexpr Span kFrameBudgetLoad = { 0x005A43CF, "DD 05 @01224428 8B 46 04 DD 98 B0 00 00 00" };
+
+	// OnInit's boot timer branch and audio service release, and OnInit_Menu's teardown flag check.
+	inline constexpr Span kBootCacheTimer = { 0x005A4464, "80 7E 2F 00 D9 EE DD 5E 38 0F 85 56 02 00 00" };
+	inline constexpr Span kBootAudioRelease = { 0x005A46C9, "85 FF 0F 84 BC 04 00 00" };
+	inline constexpr Span kBootMenuCleanup = { 0x005A5A32, "38 43 2F 0F 85 6B 02 00 00 A1 @0135F564 C6 43 2F 01" };
+
+	// The boot phase switch, mov eax,[esi+48h]; cmp eax,3; ja, and the menu-init package step switch,
+	// mov eax,[ebx+28h]; inc eax; cmp eax,0Ah; ja.
+	inline constexpr Span kBootPhaseRead = { 0x005A4B8D, "8B 46 48 83 F8 03 77 45" };
+	inline constexpr Span kBootMountStepRead = { 0x005A5CB6, "8B 43 28 40 83 F8 0A 0F 87" };
+
+	// The file system's open (bool open(path, out*), thiscall).
+	inline constexpr Span kVfsOpen = { 0x0089DA50, "55 8B EC 83 E4 F8 83 EC 74" };
+
+	// The loft's first light set during registration, and NiCamera::SetViewFrustum.
+	inline constexpr Span kBootLoftLight = { 0x00775304, "83 7F 14 00 75 0C 6A 00 6A 00 53 33 C0 E8 5A 00 00 00" };
+	inline constexpr Span kSetViewFrustum = { 0x009D90C0, "55 8B EC 51 D9 42 10" };
+
+	// NiGFxFile OpenEx through its stack cookie operand, and the file methods TitleFade calls.
+	inline constexpr Span kGfxOpenEx = { 0x00C30330, "55 8B EC 83 E4 F8 83 EC 1C A1 @0125B240" };
+	inline constexpr Span kGfxTell = { 0x00C30500, "8B 49 08 8B 01 8B 50 0C FF D2 33 D2 C3" };
+	inline constexpr Span kGfxLength = { 0x00C30510, "8B 49 08 8B 01 8B 50 24 FF E2" };
+	inline constexpr Span kGfxRead = { 0x00C30530, "55 8B EC 56 8B F1 83 7E 08 00" };
+	inline constexpr Span kGfxSeek = { 0x00C305E0, "55 8B EC 83 79 08 00 75 07 83 C8 FF 5D C2 08 00 8B 45 0C 8B 49 08 56 8B 31 50 8B 45 08 99 52 8B 56 20 50 FF D2 0F B6 C0 5E 5D C2 08 00" };
+}

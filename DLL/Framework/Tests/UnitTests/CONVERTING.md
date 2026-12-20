@@ -68,6 +68,25 @@ whole run.
 - Steps that build on each other may be separate `TEST_F`s of one suite: gtest runs a suite's tests in the
   order they are written. Say so in the fixture's comment; such a suite can't run one step on its own.
 
+## Code that reads the game
+
+Code that follows the game's pointers and checks what it finds can run here against a fake game. Write it as
+a header in `DLL/GameReads/` whose functions take a `const Framework::GameMemory&`
+(`Framework/GameMemory.hpp`): `Read<T>` for a value, `ReadPointer` for a pointer (anything below 64 KB counts
+as null), `FollowChain` for a Cheat Engine chain. The DLL passes `MemUtil::LiveMemory()`.
+
+- A header in `GameReads/` includes nothing from Windows, `MemUtil.hpp` or `Offsets.hpp`, so it builds with
+  `BuildAndRun.sh`. Addresses that come from `Offsets` are parameters, as `SongSessionReads::SessionLayout` is.
+- A case lays out the objects in a `FakeGameMemory` (`FakeGameMemory.h`): `Put`, `PutPointer`, `PutChain`,
+  and `Erase` for a freed object. Only placed bytes can be read, so anything else fails as an unmapped page
+  does.
+- Game pointers are four bytes on every host: read them as `Framework::GameAddress`, never `uintptr_t`.
+- The fake is laid out from the same offsets the code uses, so these cases show how the code reacts to each
+  state of the game, not that an offset is right. Only a game boot shows that.
+
+`Cases/SongTuningReadsTests.cpp` and `Cases/SongSessionReadsTests.cpp` are the examples. What these tests
+can't show, and when converting a read is worth it, is in `DLL/Framework/docs/game-memory.md`.
+
 ## Windows-only cases
 
 They go in the same executable, and `BuildAndRun.sh` compiles every case with g++ or clang++. Guard the whole

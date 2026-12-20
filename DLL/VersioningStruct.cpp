@@ -72,6 +72,22 @@ namespace GameVersion {
 		return 0;
 	}
 
+	std::uintptr_t CheckedSite(const char* owner, const char* name, const SeptSites::Span& september,
+		const LnpSites::Span& learnAndPlay) {
+		const bool lnp = IsLearnAndPlay();
+		const char* text = lnp ? learnAndPlay.bytes : september.bytes;
+		const auto base = lnp ? static_cast<std::uint32_t>(ModuleBase()) : 0u;
+
+		std::vector<unsigned char> expected;
+		if (!SiteText::Expand(text, base, expected)) {
+			LOG_WARNING("(" << owner << ") " << name << ": malformed site text; no changes made" << std::endl);
+			return 0;
+		}
+
+		const Framework::GameVersion::Site site{ name, september.va, learnAndPlay.rva };
+		return CheckedSite(owner, site, expected.data(), nullptr, expected.size());
+	}
+
 	void LogIdentity() {
 		const auto& id = Identity();
 		LOG_INFO("(STARTUP) Executable: " << Framework::GameVersion::BuildName(Current()) << " (TimeDateStamp 0x" << std::hex

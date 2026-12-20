@@ -3,75 +3,67 @@
 #include "GameState.hpp"
 #include "MemUtil.hpp"
 #include "Offsets.hpp"
+#include "GameReads/SongSessionReads.hpp"
 #include <Windows.h>
 #include <cstdint>
-#include <cmath>
 
+// The game's session as the running game lays it out. The walk itself is in GameReads/SongSessionReads.hpp.
 namespace SongSession {
+	using Framework::GameAddress;
+
+	// The pointer at object + offset, or 0 when either is below 64 KB or the read fails.
 	inline uintptr_t ReadPointer(uintptr_t object, uintptr_t offset) {
-		if (object < 0x10000 || object > UINTPTR_MAX - offset)
-			return 0;
+		return MemUtil::LiveMemory().ReadPointer(static_cast<GameAddress>(object), static_cast<GameAddress>(offset)).value_or(0);
+	}
 
-		uintptr_t result;
-		if (!MemUtil::TryRead(object + offset, result) || result < 0x10000)
-			return 0;
-
-		return result;
+	// Read from Offsets on every call: the version's addresses are only known once the game is identified.
+	inline SongSessionReads::SessionLayout Layout() {
+		SongSessionReads::SessionLayout layout;
+		layout.root = static_cast<GameAddress>(Offsets::ptr_sessionRoot);
+		layout.splitScreenTypes = {
+			static_cast<GameAddress>(Offsets::ptr_multiplayerSessionVTable),
+			static_cast<GameAddress>(Offsets::ptr_multiplayerLearnASongVTable),
+			static_cast<GameAddress>(Offsets::ptr_multiplayerHeadToHeadVTable),
+			static_cast<GameAddress>(Offsets::ptr_multiplayerDuetVTable),
+		};
+		layout.songPlayerTypes = {
+			static_cast<GameAddress>(Offsets::ptr_songPlayerVTable),
+			static_cast<GameAddress>(Offsets::ptr_learnASongPlayerVTable),
+			static_cast<GameAddress>(Offsets::ptr_scoreAttackPlayerVTable),
+			static_cast<GameAddress>(Offsets::ptr_lessonPlayerVTable),
+		};
+		return layout;
 	}
 
 	// Check the vtable without calling into an object the game thread can release.
 	inline bool IsSplitScreen(uintptr_t vtable) {
-		return vtable && (vtable == Offsets::ptr_multiplayerSessionVTable ||
-			vtable == Offsets::ptr_multiplayerLearnASongVTable ||
-			vtable == Offsets::ptr_multiplayerHeadToHeadVTable ||
-			vtable == Offsets::ptr_multiplayerDuetVTable);
+		return SongSessionReads::IsOneOf(static_cast<GameAddress>(vtable), Layout().splitScreenTypes);
 	}
 
 	inline bool IsSongPlayer(uintptr_t vtable) {
-		return vtable && (vtable == Offsets::ptr_songPlayerVTable ||
-			vtable == Offsets::ptr_learnASongPlayerVTable ||
-			vtable == Offsets::ptr_scoreAttackPlayerVTable ||
-			vtable == Offsets::ptr_lessonPlayerVTable);
+		return SongSessionReads::IsOneOf(static_cast<GameAddress>(vtable), Layout().songPlayerTypes);
 	}
 
 	inline uintptr_t GetActiveGamePointer() {
-		const auto service = ReadPointer(Offsets::ptr_sessionRoot, 0);
-		const auto session = ReadPointer(service, 0x10);
-		return ReadPointer(session, 0x50);
+		return SongSessionReads::ActiveGame(MemUtil::LiveMemory(), Layout().root);
 	}
 
 	// Player indices are zero-based, with player one as the default.
 	inline uintptr_t GetCurrentPlayerPointer(unsigned playerIndex = 0) {
-		if (playerIndex > 1)
-			return 0;
-
-		auto player = GetActiveGamePointer();
-		auto vtable = ReadPointer(player, 0);
-		if (IsSplitScreen(vtable)) {
-			player = ReadPointer(player, playerIndex == 0 ? 0x30 : 0x34);
-			vtable = ReadPointer(player, 0);
-		}
-		else if (playerIndex != 0) {
-			return 0;
-		}
-
-		return IsSongPlayer(vtable) ? player : 0;
+		return SongSessionReads::CurrentPlayer(MemUtil::LiveMemory(), Layout(), playerIndex);
 	}
 
 	inline uintptr_t GetChart(unsigned playerIndex = 0) {
-		return ReadPointer(GetCurrentPlayerPointer(playerIndex), 0x78);
+		return SongSessionReads::Chart(MemUtil::LiveMemory(), Layout(), playerIndex);
 	}
 
 	// Read the player's clock directly. The beat display receives a copy each frame.
 	inline bool TryGetSongTimeForPlayer(uintptr_t player, float& seconds) {
-		float current;
-		if (!player || player > UINTPTR_MAX - 0x3B4)
+		const auto current = SongSessionReads::SongTime(MemUtil::LiveMemory(), static_cast<GameAddress>(player));
+		if (!current)
 			return false;
 
-		if (!MemUtil::TryRead(player + 0x3B4, current) || !std::isfinite(current))
-			return false;
-
-		seconds = current;
+		seconds = *current;
 		return true;
 	}
 
@@ -98,36 +90,8 @@ namespace SongSession {
 		const uintptr_t componentType = scoreAttack
 			? Offsets::ptr_scoreAttackCountersVTable
 			: Offsets::ptr_learnASongCountersVTable;
-		const bool hasExpectedTypes = playerType && componentType;
-		if (!hasExpectedTypes || ReadPointer(player, 0) != playerType)
-			return 0;
-
-		struct ComponentRange {
-			uintptr_t begin;
-			uintptr_t end;
-		};
-		const auto components = ReadPointer(player, 0x18);
-		ComponentRange range;
-		if (!components || components > UINTPTR_MAX - 4 || !MemUtil::TryRead(components + 4, range))
-			return 0;
-
-		// Multiplayer can omit components, changing their positions in the vector.
-		constexpr uintptr_t kEntrySize = 8;
-		constexpr uintptr_t kMaxEntries = 64;
-		if (range.begin < 0x10000 || range.end <= range.begin)
-			return 0;
-
-		const auto size = range.end - range.begin;
-		if (size % kEntrySize || size / kEntrySize > kMaxEntries)
-			return 0;
-
-		for (auto entry = range.begin; entry < range.end; entry += kEntrySize) {
-			const auto component = ReadPointer(entry, 4);
-			if (ReadPointer(component, 0) == componentType && ReadPointer(component, 0xC) == player)
-				return component;
-		}
-
-		return 0;
+		return SongSessionReads::NoteData(MemUtil::LiveMemory(), static_cast<GameAddress>(player),
+			static_cast<GameAddress>(playerType), static_cast<GameAddress>(componentType));
 	}
 
 	inline uintptr_t GetNoteData(bool scoreAttack, unsigned playerIndex = 0) {

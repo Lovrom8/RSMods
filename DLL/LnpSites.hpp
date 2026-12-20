@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SiteText.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -11,45 +13,12 @@ namespace LnpSites {
 		const char* bytes;
 	};
 
+	// Expand with the live module base relocates each @RVA operand.
+	using SiteText::Expand;
+
 	inline constexpr Span kDirectInputCallbackArgument = {
 		0x80112D, "68 @800E60 8D 96 8C 00 00 00 52 6A 00 50 8B 41 24 FF D0"
 	};
-
-	inline int HexDigit(char c) {
-		if (c >= '0' && c <= '9') return c - '0';
-		if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-		if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-		return -1;
-	}
-
-	// Expands a span's text for a module loaded at base. False on malformed text.
-	inline bool Expand(const char* text, uint32_t base, std::vector<unsigned char>& out) {
-		out.clear();
-		const char* p = text;
-		while (*p) {
-			if (*p == ' ') { ++p; continue; }
-			if (*p == '@') {
-				uint32_t rva = 0;
-				int digits = 0;
-				for (++p; *p && *p != ' '; ++p, ++digits) {
-					const int d = HexDigit(*p);
-					if (d < 0 || digits >= 8) return false;
-					rva = rva * 16 + static_cast<uint32_t>(d);
-				}
-				if (digits == 0) return false;
-				const uint32_t value = base + rva;
-				for (int i = 0; i < 4; ++i)
-					out.push_back(static_cast<unsigned char>(value >> (8 * i)));
-				continue;
-			}
-			const int hi = HexDigit(p[0]);
-			const int lo = hi < 0 ? -1 : HexDigit(p[1]);
-			if (lo < 0 || (p[2] != ' ' && p[2] != '\0')) return false;
-			out.push_back(static_cast<unsigned char>(hi * 16 + lo));
-			p += 2;
-		}
-		return !out.empty();
-	}
 
 	// Uplay dialog skips. Dialog and list vtables: Tick +0x18, transitionBegin +0x6C, cancel +0x110.
 	inline constexpr Span kUplayDialogCancel = { 0x2A9C20, "55 8B EC 83 E4 F8 83 EC 08 56 8B 35 @F6062C" };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "VersioningStruct.h"
+#include "Framework/GameMemory.hpp"
 #include <vector>
 #include <cstddef>
 
@@ -41,6 +42,12 @@ namespace Offsets {
 	extern VersioningStruct<uintptr_t> startupSplashResume;
 	extern VersioningStruct<uintptr_t> startupPreLoadClickVtable;
 	extern uintptr_t baseHandle; // Beginning of Rocksmith
+
+	// An offset from the start of Rocksmith as an address GameMemory reads, where a static pointer chain begins.
+	inline Framework::GameAddress GameAddressOf(uintptr_t offset) {
+		return static_cast<Framework::GameAddress>(baseHandle + offset);
+	}
+
 	inline VersioningStruct<uintptr_t> baseEnd; // End of Rocksmith
 
 	// Loft Settings
