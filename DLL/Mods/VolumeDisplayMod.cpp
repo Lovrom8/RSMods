@@ -48,11 +48,11 @@ void VolumeDisplayMod::OnInitialize(ModContext& c) {
 
 	commands.BindSetting(Setting::Key::MutePlayer1, KeyEdge::Up,
 		Availability::Active,
-		[this](ModContext&, const KeyEvent&) { ToggleMute(false); }, {}, "Mute Player 1");
+		[this](ModContext&, const KeyEvent&) { ToggleMute(false); }, volumeEnabled, "Mute Player 1");
 
 	commands.BindSetting(Setting::Key::MutePlayer2, KeyEdge::Up,
 		Availability::Active,
-		[this](ModContext&, const KeyEvent&) { ToggleMute(true); }, {}, "Mute Player 2");
+		[this](ModContext&, const KeyEvent&) { ToggleMute(true); }, volumeEnabled, "Mute Player 2");
 
 	commands.BindSetting(Setting::Key::DisplayMixer, KeyEdge::Up,
 		Availability::Active,
