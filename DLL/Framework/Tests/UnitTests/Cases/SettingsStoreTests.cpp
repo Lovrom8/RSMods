@@ -234,3 +234,29 @@ TEST_F(SettingsStoreSteps, Migration) {
 	FakeIni neither;
 	checkValues(neither, "Migration defaults: ", true, 7, "song", "default", "ffffff", "T");
 }
+
+TEST_F(SettingsStoreSteps, PlayerMuteKeyNamesMigrateFromExistingInis) {
+	const IMod* owner = Owner(10);
+	const std::vector<SettingDef> muteKeys = {
+		SettingDef{ .key = "MutePlayer1InSongKey", .ini = { "Audio Keybindings", "MutePlayer1InSongKey" },
+			.type = SettingType::Key, .def = "" }.MigratesFrom("Audio Keybindings", "MutePlayer1Key"),
+		SettingDef{ .key = "MutePlayer2InSongKey", .ini = { "Audio Keybindings", "MutePlayer2InSongKey" },
+			.type = SettingType::Key, .def = "" }.MigratesFrom("Audio Keybindings", "MutePlayer2Key"),
+	};
+	EXPECT_TRUE(Framework::SettingsSchema().Register(owner, muteKeys));
+
+	FakeIni legacy;
+	legacy.entries["Audio Keybindings|MutePlayer1Key"] = "X";
+	legacy.entries["Audio Keybindings|MutePlayer2Key"] = "C";
+	store.Load(legacy);
+	EXPECT_EQ(store.Value("MutePlayer1InSongKey"), "X");
+	EXPECT_EQ(store.Value("MutePlayer2InSongKey"), "C");
+
+	FakeIni current = legacy;
+	current.entries["Audio Keybindings|MutePlayer1InSongKey"] = "J";
+	store.Load(current);
+	EXPECT_EQ(store.Value("MutePlayer1InSongKey"), "J");
+	EXPECT_EQ(store.Value("MutePlayer2InSongKey"), "C");
+
+	Framework::SettingsSchema().RemoveMod(owner);
+}

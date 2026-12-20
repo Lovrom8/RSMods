@@ -1,13 +1,18 @@
 #include "Mods/PlayerMute.hpp"
 
 TEST(PlayerMute, OnlyDuringSongPlayback) {
+	using Framework::GamePhase;
 	for (auto menu : { "LearnASong_Game", "Split_Game", "NonStopPlay_Game", "ScoreAttack_Game",
 		"LearnASong_RiffRepeater", "RiffRepeater" })
-		EXPECT_TRUE(PlayerMute::CanToggle(menu)) << menu;
+		EXPECT_TRUE(PlayerMute::CanToggle(GamePhase::Song, menu)) << menu;
 
 	for (auto menu : { "", "LearnASong_Songs", "ProfileName", "MainMenu", "Tuner", "MixerMenu",
 		"LearnASong_Pause", "LearnASong_SongReview", "RiffRepeater_AdvancedSettings" })
-		EXPECT_FALSE(PlayerMute::CanToggle(menu)) << menu;
+		EXPECT_FALSE(PlayerMute::CanToggle(GamePhase::Menu, menu)) << menu;
+
+	EXPECT_FALSE(PlayerMute::CanToggle(GamePhase::Menu, "RiffRepeater"));
+	EXPECT_FALSE(PlayerMute::CanToggle(GamePhase::Loading, "LearnASong_Game"));
+	EXPECT_FALSE(PlayerMute::CanToggle(GamePhase::Song, "LearnASong_Songs"));
 }
 
 TEST(PlayerMute, ShowsNewStateAndRestartsTimeout) {

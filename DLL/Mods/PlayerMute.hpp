@@ -3,12 +3,16 @@
 #include <chrono>
 #include <string_view>
 
+#include "../Framework/GamePhase.hpp"
+
 namespace PlayerMute {
 	// IsInSong also includes the tuner and other menus.
-	constexpr bool CanToggle(std::string_view menu) noexcept {
-		return menu == "LearnASong_Game" || menu == "Split_Game" ||
+	constexpr bool CanToggle(Framework::GamePhase phase, std::string_view menu) noexcept {
+		const bool songPhase = phase == Framework::GamePhase::Song;
+		const bool playableMenu = menu == "LearnASong_Game" || menu == "Split_Game" ||
 			menu == "NonStopPlay_Game" || menu == "ScoreAttack_Game" ||
 			menu == "LearnASong_RiffRepeater" || menu == "RiffRepeater";
+		return songPhase && playableMenu;
 	}
 
 	class Popup {
