@@ -39,6 +39,59 @@ namespace RSMods.SetAndForget
             File.WriteAllText(tuningJsonPath, root.ToString());
         }
 
+        /// <summary>
+        /// Adds a tuning after all the others. A plain Dictionary.Add after a Remove reuses the removed entry's slot, which
+        /// would put the new tuning where the removed one was, and the file's order is one song lists can follow.
+        /// </summary>
+        public void Append(string name, TuningDefinitionInfo definition)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(name);
+            if (Tunings.ContainsKey(name))
+                throw new ArgumentException($"There is already a tuning named {name}.", nameof(name));
+
+            List<KeyValuePair<string, TuningDefinitionInfo>> order = Tunings.ToList();
+            order.Add(new(name, definition));
+            Rebuild(order);
+        }
+
+        /// <summary>Whether a tuning can move one place up (direction -1) or down (+1) in the file's order.</summary>
+        public bool CanMove(string name, int direction) => MoveTarget(Tunings.Keys.ToList(), name, direction) >= 0;
+
+        /// <summary>Moves a tuning one place up (direction -1) or down (+1) in the file's order; false when it can't.</summary>
+        public bool Move(string name, int direction)
+        {
+            List<KeyValuePair<string, TuningDefinitionInfo>> order = Tunings.ToList();
+            int to = MoveTarget(order.Select(entry => entry.Key).ToList(), name, direction);
+            if (to < 0)
+                return false;
+
+            int from = to - direction;
+            (order[from], order[to]) = (order[to], order[from]);
+            Rebuild(order);
+            return true;
+        }
+
+        // The index a one-step move lands on, or -1 for an unknown tuning, a bigger step or a move past either end.
+        private static int MoveTarget(List<string> names, string name, int direction)
+        {
+            int from = names.IndexOf(name);
+            int to = from + direction;
+            bool oneStep = direction is -1 or 1;
+            bool inside = from >= 0 && to >= 0 && to < names.Count;
+            return oneStep && inside ? to : -1;
+        }
+
+        // A new dictionary in the given order. It replaces Tunings in one step, so a reader on another thread sees either
+        // the old order or the new one.
+        private void Rebuild(IEnumerable<KeyValuePair<string, TuningDefinitionInfo>> order)
+        {
+            var rebuilt = new TuningDefinitionList();
+            foreach ((string name, TuningDefinitionInfo definition) in order)
+                rebuilt.Add(name, definition);
+
+            Tunings = rebuilt;
+        }
+
         public void AddLocalizationEntries(string localizationCsvPath, string tuningJsonPath)
         {
             HashSet<int> existingIndices = LoadExistingLocalizationIndices(localizationCsvPath);

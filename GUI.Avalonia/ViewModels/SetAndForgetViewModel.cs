@@ -30,6 +30,9 @@ internal sealed partial class SetAndForgetViewModel(
     private const string NewTuningName = "<New>";
     private readonly TuningService _tuning = tuning;
     private bool _initialized;
+
+    // Set while a move re-selects the moved tuning, so the fields keep edits that aren't saved yet.
+    private bool _keepTuningFields;
     private IReadOnlyList<SongData> _songs = [];
 
     public ObservableCollection<string> TuningNames { get; } = [];
@@ -76,7 +79,8 @@ internal sealed partial class SetAndForgetViewModel(
         nameof(AddDirectConnectCommand), nameof(AddArrangementScrollingCommand), nameof(ApplyFastLoadCommand), nameof(RestoreDefaultsCommand),
         nameof(ResetCacheCommand), nameof(RemoveTempFoldersCommand),
         nameof(ImportExistingSettingsCommand), nameof(AddTuningCommand), nameof(SaveTuningCommand),
-        nameof(RemoveTuningCommand), nameof(LoadSongsCommand), nameof(LoadCustomTuningFromSongCommand),
+        nameof(RemoveTuningCommand), nameof(MoveTuningUpCommand), nameof(MoveTuningDownCommand),
+        nameof(LoadSongsCommand), nameof(LoadCustomTuningFromSongCommand),
         nameof(LoadProfileTonesCommand), nameof(AssignDefaultToneCommand), nameof(AssignGuitarcadeToneCommand)
     )]
     private bool _isBusy;
@@ -112,7 +116,9 @@ internal sealed partial class SetAndForgetViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNewTuning))]
-    [NotifyCanExecuteChangedFor(nameof(AddTuningCommand), nameof(SaveTuningCommand), nameof(RemoveTuningCommand))]
+    [NotifyCanExecuteChangedFor(
+        nameof(AddTuningCommand), nameof(SaveTuningCommand), nameof(RemoveTuningCommand),
+        nameof(MoveTuningUpCommand), nameof(MoveTuningDownCommand))]
     private string? _selectedTuningName;
 
     [ObservableProperty]
@@ -164,11 +170,17 @@ internal sealed partial class SetAndForgetViewModel(
     private bool CanRun => !IsBusy && _initialized;
     private bool CanAddTuning => CanRun && IsNewTuning;
     private bool CanModifyTuning => CanRun && SelectedTuningName is not null && !IsNewTuning;
+    private bool CanMoveTuningUp => CanModifyTuning && _tuning.CanMove(SelectedTuningName!, -1);
+    private bool CanMoveTuningDown => CanModifyTuning && _tuning.CanMove(SelectedTuningName!, 1);
     private bool CanLoadCustomTuningFromSong => CanRun && HasLoadedSongs && SelectedCustomTuning is not null;
     private bool CanAssignDefaultTone => CanRun && !string.IsNullOrEmpty(SelectedProfileTone) && SelectedDefaultToneTarget is not null;
     private bool CanAssignGuitarcadeTone => CanRun && !string.IsNullOrEmpty(SelectedProfileTone) && SelectedGuitarcadeToneTarget is not null;
 
-    partial void OnSelectedTuningNameChanged(string? value) => LoadSelectedTuning(value);
+    partial void OnSelectedTuningNameChanged(string? value)
+    {
+        if (!_keepTuningFields)
+            LoadSelectedTuning(value);
+    }
 
     private void ClearCurrentTuning()
     {
@@ -430,7 +442,7 @@ internal sealed partial class SetAndForgetViewModel(
         TuningDefinitionInfo definition = CreateTuningDefinition();
         await RunModActionAsync(
             () => MutateTuningsAndSave(
-                () => _tuning.Tunings.Add(internalName, definition),
+                () => _tuning.Append(internalName, definition),
                 () => _tuning.Tunings.Remove(internalName)),
             "Adding tuning...",
             "Tuning added. Use Add custom tunings when you are ready to inject it into the game.",
@@ -469,6 +481,74 @@ internal sealed partial class SetAndForgetViewModel(
             "Tuning removed.",
             "Unable to remove tuning",
             () => ReloadTuningNames());
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMoveTuningUp))]
+    private Task MoveTuningUpAsync() => MoveTuningAsync(-1);
+
+    [RelayCommand(CanExecute = nameof(CanMoveTuningDown))]
+    private Task MoveTuningDownAsync() => MoveTuningAsync(1);
+
+    // Saves the new order straight away, without the success dialog the other tuning buttons show, so a tuning can be
+    // walked several places with repeated clicks.
+    private async Task MoveTuningAsync(int direction)
+    {
+        string internalName = SelectedTuningName!;
+        bool moved;
+        try
+        {
+            moved = await Task.Run(() => MoveAndSave(internalName, direction));
+        }
+        catch (Exception ex)
+        {
+            await dialogs.ShowErrorAsync($"Unable to move tuning.{Environment.NewLine}Error: {ex.Message}");
+            return;
+        }
+
+        if (!moved)
+            return;
+
+        ShowTuningMoved(internalName, direction);
+        StatusMessage = "Tuning order saved. Song lists follow it after a game restart when "
+            + "Sort Tunings in Tuning File Order is on.";
+    }
+
+    // The move is undone when the file can't be written, so the list and the file never disagree.
+    private bool MoveAndSave(string internalName, int direction)
+    {
+        if (!_tuning.Move(internalName, direction))
+            return false;
+
+        try
+        {
+            _tuning.Save();
+        }
+        catch
+        {
+            _tuning.Move(internalName, -direction);
+            throw;
+        }
+
+        return true;
+    }
+
+    // Moves the name in the list in place, so the fields keep any edits that aren't saved yet.
+    private void ShowTuningMoved(string internalName, int direction)
+    {
+        int from = TuningNames.IndexOf(internalName);
+        _keepTuningFields = true;
+        try
+        {
+            TuningNames.Move(from, from + direction);
+            SelectedTuningName = internalName;
+        }
+        finally
+        {
+            _keepTuningFields = false;
+        }
+
+        MoveTuningUpCommand.NotifyCanExecuteChanged();
+        MoveTuningDownCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanRun))]

@@ -1,5 +1,29 @@
 [
   {
+    "key": "TuningSortFollowsFile",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "TuningSortFollowsFile"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Sort Tunings in Tuning File Order",
+    "hint": "When a song list is sorted by tuning, the tunings follow their order in RSMods' custom tunings file (CustomMods/tuning.database.json). Tunings that aren't in the file come after them. Applies the next time a song list opens.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "TuningSortMod",
+    "entry": "TuningSortFollowsFile",
+    "heading": "Tuning",
+    "entryTitle": "Sort Tunings in Tuning File Order"
+  },
+  {
     "key": "NonStopPlayLengthEnabled",
     "ini": {
       "section": "Toggle Switches",

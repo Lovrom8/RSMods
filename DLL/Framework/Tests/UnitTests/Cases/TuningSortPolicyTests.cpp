@@ -1,0 +1,113 @@
+#include "Mods/TuningSortPolicy.hpp"
+
+#include <string>
+
+namespace {
+	using TuningSortPolicy::FromTuningFile;
+	using TuningSortPolicy::GameOrderKey;
+	using TuningSortPolicy::Offsets;
+
+	std::string Definition(const char* name, const Offsets& offsets) {
+		std::string strings;
+		for (std::size_t i = 0; i < offsets.size(); ++i) {
+			strings += (i ? ", " : "") + std::string("\"string") + std::to_string(i) + "\": "
+				+ std::to_string(offsets[i]);
+		}
+		return std::string("\"") + name + "\": { \"UIName\": \"" + name + "\", \"Strings\": { " + strings + " } }";
+	}
+
+	std::string TuningFile(const std::string& definitions) {
+		return "{ \"Static\": { \"Tuner\": { \"Entries\": [] }, \"TuningDefinitions\": { " + definitions + " } } }";
+	}
+
+	// The sum of the absolute offsets, as the game computes it.
+	int GameSum(const Offsets& offsets) {
+		int sum = 0;
+		for (const int offset : offsets)
+			sum += offset < 0 ? -offset : offset;
+		return sum;
+	}
+
+	int Key(const Offsets& offsets) {
+		return GameOrderKey(&offsets, GameSum(offsets));
+	}
+
+	constexpr Offsets kEStandard{ 0, 0, 0, 0, 0, 0 };
+	constexpr Offsets kDropD{ -2, 0, 0, 0, 0, 0 };
+	constexpr Offsets kEbStandard{ -1, -1, -1, -1, -1, -1 };
+	constexpr Offsets kFStandard{ 1, 1, 1, 1, 1, 1 };
+	constexpr Offsets kDadgad{ -2, 0, 0, 0, -2, -2 };
+	constexpr Offsets kOpenG{ -2, -2, 0, 0, 0, -2 };
+}
+
+TEST(TuningSortPolicy, GameOrderKeepsTheSumFirst) {
+	EXPECT_LT(Key(kEStandard), Key(kDropD));
+	EXPECT_LT(Key(kDropD), Key(kEbStandard));
+	EXPECT_LT(Key(kDadgad), Key(Offsets{ -4, -2, -2, -2, -2, -2 }));
+}
+
+TEST(TuningSortPolicy, GameOrderGivesEachTuningItsOwnGroup) {
+	EXPECT_NE(Key(kEbStandard), Key(kFStandard));
+	EXPECT_NE(Key(kEbStandard), Key(kDadgad));
+	EXPECT_NE(Key(kFStandard), Key(kDadgad));
+	EXPECT_LT(Key(kEbStandard), Key(kFStandard)) << "a flat string before its sharp twin";
+	EXPECT_LT(Key(kFStandard), Key(kDadgad)) << "string by string, lower offset first, like the game's key";
+	EXPECT_EQ(Key(kOpenG), Key(Offsets{ -2, -2, 0, 0, 0, -2 }));
+}
+
+TEST(TuningSortPolicy, GameOrderKeepsUncodedTuningsInTheirSum) {
+	const Offsets extreme{ -12, 0, 0, 0, 0, 0 };
+	const int sum = GameSum(extreme);
+
+	EXPECT_EQ(GameOrderKey(&extreme, sum), GameOrderKey(nullptr, sum)) << "too large to code shares the unread place";
+	EXPECT_GT(GameOrderKey(nullptr, sum), Key(Offsets{ -11, -1, 0, 0, 0, 0 })) << "last within its sum";
+	EXPECT_LT(GameOrderKey(nullptr, sum), Key(Offsets{ -11, -2, 0, 0, 0, 0 })) << "before the next sum";
+	EXPECT_EQ(GameOrderKey(nullptr, 1000), INT_MAX) << "a huge sum can't overflow";
+	EXPECT_EQ(GameOrderKey(nullptr, -5), GameOrderKey(nullptr, 0));
+}
+
+TEST(TuningSortPolicy, FileOrderFollowsTheFileNotTheNames) {
+	const auto order = FromTuningFile(TuningFile(Definition("ZStandard", kFStandard) + ", "
+		+ Definition("AStandard", kEStandard)));
+
+	ASSERT_TRUE(order.has_value());
+	EXPECT_EQ(order->Size(), 2u);
+	EXPECT_LT(order->Key(&kFStandard, 6), order->Key(&kEStandard, 0));
+}
+
+TEST(TuningSortPolicy, FileOrderPutsUnlistedTuningsAfterInTheGameOrder) {
+	const auto order = FromTuningFile(TuningFile(Definition("DADGAD", kDadgad) + ", "
+		+ Definition("EbStandard", kEbStandard)));
+
+	ASSERT_TRUE(order.has_value());
+	EXPECT_LT(order->Key(&kDadgad, 6), order->Key(&kEbStandard, 6));
+	EXPECT_LT(order->Key(&kEbStandard, 6), order->Key(&kEStandard, 0)) << "listed before unlisted";
+	EXPECT_EQ(order->Key(&kOpenG, 6), Key(kOpenG));
+	EXPECT_EQ(order->Key(nullptr, 3), GameOrderKey(nullptr, 3));
+}
+
+TEST(TuningSortPolicy, FileOrderSkipsDefinitionsWithoutUsableStrings) {
+	const std::string broken = "\"NoStrings\": { \"UIName\": \"x\" }, \"Short\": { \"Strings\": { \"string0\": 1 } }, "
+		"\"Fraction\": { \"Strings\": { \"string0\": 0.5, \"string1\": 0, \"string2\": 0, \"string3\": 0, "
+		"\"string4\": 0, \"string5\": 0 } }";
+	const auto order = FromTuningFile(TuningFile(broken + ", " + Definition("EStandard", kEStandard)));
+
+	ASSERT_TRUE(order.has_value());
+	EXPECT_EQ(order->Size(), 1u);
+}
+
+TEST(TuningSortPolicy, FileOrderGivesNothingForAnUnusableFile) {
+	EXPECT_FALSE(FromTuningFile("").has_value());
+	EXPECT_FALSE(FromTuningFile("{ not json").has_value());
+	EXPECT_FALSE(FromTuningFile("{ \"Static\": {} }").has_value());
+	EXPECT_FALSE(FromTuningFile(TuningFile("")).has_value());
+}
+
+TEST(TuningSortPolicy, FileOrderStopsAtTheLimit) {
+	TuningSortPolicy::Order order;
+	for (std::size_t i = 0; i < TuningSortPolicy::kMaxTunings; ++i)
+		EXPECT_TRUE(order.Add(Offsets{ static_cast<int>(i), 0, 0, 0, 0, 0 }));
+
+	EXPECT_FALSE(order.Add(kEStandard));
+	EXPECT_EQ(order.Size(), TuningSortPolicy::kMaxTunings);
+}
