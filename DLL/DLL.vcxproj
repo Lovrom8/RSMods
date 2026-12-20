@@ -441,6 +441,9 @@
     <ClCompile Include="Mods\NonStopPlayLengthMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="ObjectUtil.cpp" />
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../stdafx.h</PrecompiledHeaderFile>
@@ -702,6 +705,7 @@
     <ClInclude Include="Mods\TuningLabelsMod.hpp" />
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
     <ClInclude Include="Mods\NonStopPlayLengthMod.hpp" />
+    <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />

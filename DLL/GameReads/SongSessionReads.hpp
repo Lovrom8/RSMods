@@ -15,6 +15,13 @@ namespace SongSessionReads {
 	using Framework::GameAddress;
 	using Framework::GameMemory;
 
+	inline std::optional<GameAddress> TransientDatabase(const GameMemory& memory, GameAddress root) {
+		const auto database = memory.ReadPointer(root, 0);
+		if (!database) return std::nullopt;
+
+		return memory.ReadPointer(*database, 0x14);
+	}
+
 	// What tells the session's objects apart. SongSession fills it from Offsets for the running game version.
 	struct SessionLayout {
 		// The global that points at the session service.

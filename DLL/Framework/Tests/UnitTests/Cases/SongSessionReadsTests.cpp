@@ -76,6 +76,17 @@ namespace {
 	}
 }
 
+TEST(SongSessionReads, TransientDatabaseNeedsBothPointers) {
+	FakeGameMemory game;
+	EXPECT_FALSE(TransientDatabase(game, kRoot));
+
+	game.PutPointer(kRoot, kService);
+	EXPECT_FALSE(TransientDatabase(game, kRoot));
+
+	game.PutPointer(kService + 0x14, kSession);
+	EXPECT_EQ(TransientDatabase(game, kRoot), kSession);
+}
+
 TEST(SongSessionReads, NoPlayerOutsideASong) {
 	EXPECT_EQ(CurrentPlayer(FakeGameMemory{}, kLayout, 0), 0u) << "before the session service exists";
 	EXPECT_EQ(CurrentPlayer(SessionRunning(0), kLayout, 0), 0u) << "a session running nothing";
