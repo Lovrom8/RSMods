@@ -5,7 +5,8 @@
 #include <map>
 #include <string>
 
-const float M_PI = 3.14159265359f;
+// Not M_PI: math.h defines that as a macro on macOS and Linux, which breaks a declaration with that name.
+inline constexpr float kRSColorPi = 3.14159265359f;
 struct RSColor {
 	float r = 1.0f;
 	float g = 0.0f;
@@ -18,7 +19,7 @@ struct RSColor {
     RSColor(float R, float G, float B) : r(R), g(G), b(B) {}
 
     void setH(float H) {
-        const float rad = H * M_PI / 180.0f;
+        const float rad = H * kRSColorPi / 180.0f;
         const float U = cosf(rad);
         const float W = sinf(rad);
 

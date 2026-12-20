@@ -522,7 +522,6 @@ void ERMode::ResetString(int strIndex) {
 }
 
 std::vector<std::vector<RSColor>> defaultColors;
-}
 
 /// <summary>
 /// Set colors of strings depending on INI settings.
