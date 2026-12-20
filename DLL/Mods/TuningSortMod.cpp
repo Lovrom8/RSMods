@@ -22,12 +22,14 @@ namespace {
 	constexpr Site kSortKey{ "tuning sort key", 0x0056D0B0, 0x16E860 };
 	constexpr std::array<unsigned char, 6> kSortKeyPrologue = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x68 };
 
-	// The calls that keep the sum at a song row's +0x180, where the comparator and the header check read it.
-	constexpr std::array<Site, 4> kCalls = { {
+	// The calls whose rows keep the sum where the list's tuning comparator reads it: +0x180 in the Learn a Song rows,
+	// whose header check reads it too, and +0x160 in Score Attack's, whose sections follow the tuning names.
+	constexpr std::array<Site, 5> kCalls = { {
 		{ "song row", 0x00574658, 0x175CD1 },
 		{ "song row arrangement", 0x005752B0, 0x1768ED },
 		{ "Learn a Song list", 0x00658134, 0x258F53 },
 		{ "Learn a Song list, second path", 0x00658330, 0x25914F },
+		{ "Score Attack list", 0x0069EE67, 0x29F9D2 },
 	} };
 
 	using SortKeyFn = bool(__cdecl*)(std::uintptr_t tuning, int* sum, void* key);
