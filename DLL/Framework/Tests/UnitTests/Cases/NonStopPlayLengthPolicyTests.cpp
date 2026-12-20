@@ -1,6 +1,7 @@
 #include "NonStopPlayLengthPolicy.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,52 @@ TEST(NonStopPlayLengthPolicy, DropsInvalidEntries) {
 	EXPECT_TRUE(ParseOptions("nonsense").empty());
 	EXPECT_EQ(Minutes(ParseOptions("1440")), (std::vector<std::uint32_t>{ 1440 })) << "24 hours is the longest length";
 	EXPECT_EQ(Minutes(ParseOptions("0, 0")), (std::vector<std::uint32_t>{ 0 })) << "no limit is listed once";
+}
+
+TEST(NonStopPlayLengthPolicy, ParsingMatchesTheGui) {
+	// The same cases as the GUI's PlayTimeListTests.ParsesTheListLikeTheGame.
+	EXPECT_EQ(Minutes(ParseOptions("0000015, \t30\r\n")), (std::vector<std::uint32_t>{ 15, 30 }))
+		<< "leading zeros and ASCII blanks are fine";
+	EXPECT_TRUE(ParseOptions("\xC2\xA0" "15").empty()) << "other whitespace is not a number";
+	EXPECT_TRUE(ParseOptions("100001").empty()) << "absurdly large";
+}
+
+TEST(NonStopPlayLengthPolicy, ProfileOnlyHoldsLengthsTheGameUnderstands) {
+	std::vector<Option> every;
+	for (std::uint32_t minutes = 1; minutes <= kMaxMinutes; ++minutes)
+		every.push_back({ minutes * 60 });
+	every.push_back({ kNoLimitSeconds });
+
+	for (const Option& option : every) {
+		const std::uint32_t stored = ToProfile(option);
+		EXPECT_GE(stored, 300u) << option.Minutes();
+		EXPECT_LT(stored, 5700u) << option.Minutes();
+		EXPECT_LE(GameNotch(stored), 17u) << "the game's slider reads a valid notch for " << option.Minutes();
+		EXPECT_EQ(FromProfile(stored), option) << "the mod reads back " << option.Minutes();
+	}
+}
+
+TEST(NonStopPlayLengthPolicy, GameLengthsAreStoredAsTheGameStoresThem) {
+	for (std::uint32_t minutes = 5; minutes <= 90; minutes += 5) {
+		EXPECT_EQ(ToProfile({ minutes * 60 }), minutes * 60);
+		EXPECT_EQ(FromProfile(minutes * 60).seconds, minutes * 60);
+	}
+}
+
+TEST(NonStopPlayLengthPolicy, ShortChoicesStayCloseWithoutTheMod) {
+	for (std::uint32_t minutes = 1; minutes <= 90; ++minutes) {
+		const std::uint32_t stored = ToProfile({ minutes * 60 });
+		const auto gameMinutes = static_cast<std::int32_t>(stored / 60);
+		EXPECT_LE(std::abs(gameMinutes - static_cast<std::int32_t>(minutes)), 5) << minutes;
+	}
+	EXPECT_GE(ToProfile({ kNoLimitSeconds }) / 60, 70u) << "long choices fall back to a long game length";
+}
+
+TEST(NonStopPlayLengthPolicy, ReadsLengthsItDidNotWriteAsSeconds) {
+	EXPECT_EQ(FromProfile(7200).seconds, 7200u) << "a length saved by an earlier build";
+	EXPECT_TRUE(FromProfile(kNoLimitSeconds).IsNoLimit()) << "no limit saved by an earlier build";
+	EXPECT_EQ(FromProfile(0).seconds, 0u);
+	EXPECT_EQ(FromProfile(5 * 60 + 299).seconds, 5u * 60 + 299) << "a code no choice maps to";
 }
 
 TEST(NonStopPlayLengthPolicy, CapsTheNumberOfOptions) {

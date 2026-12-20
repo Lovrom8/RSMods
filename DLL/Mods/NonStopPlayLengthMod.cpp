@@ -27,6 +27,13 @@ namespace {
 	constexpr std::uint8_t kGetLengthPrologue[]{ 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x0C };
 	constexpr std::uint8_t kSetLengthPrologue[]{ 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xC0, 0x83, 0xEC, 0x34 };
 
+	// The calls that decide whether the session's time is up: the session's time check, and the same check where the
+	// session sets up its input. They get the real length back from what the profile holds.
+	constexpr std::array kTimeUpCalls{
+		Site{ "time up check", 0x004ECA7A, 0xED67A },
+		Site{ "input time check", 0x00672753, 0x273553 },
+	};
+
 	// The options menu reads the saved length here to pick the slider's starting notch.
 	constexpr Site kStartNotchCall{ "slider start notch", 0x00677D9E, 0x278ACE };
 	// Moving the slider saves (notch + 1) * 300 seconds here.
@@ -46,7 +53,9 @@ namespace {
 	// The game's localized "[n] MINUTES"; a label without the leading '$' is shown as written.
 	constexpr char kMinutesLabel[] = "$[35891]MINUTES";
 
-	// The choices, read by the game thread while the patches are in. They are only rewritten with the patches out.
+	// The choices, read by the game thread while the patches are in. They are built once, at the first install, and
+	// never change afterwards: a menu already on screen keeps the choices it was built with, and a stub that is still
+	// running while the patches come out never reads a half-written table. A new list takes effect at the next start.
 	std::array<Policy::Option, Policy::kMaxOptions> options{};
 	std::size_t optionCount = 0;
 	// Per choice, indexed by EBX in the stubs: the number printed into the label, and the label's start and end.
@@ -63,8 +72,11 @@ namespace {
 	SetLengthFn setLength = nullptr;
 
 	std::unique_ptr<MemUtil::PreparedPatchSet> patches;
-	// The list the installed patches were built from.
-	std::string installedList;
+	bool optionsLoaded = false;
+	// The list the choices were built from.
+	std::string loadedList;
+	// Set when the game's code could not be put back; the mod then leaves the sites alone until the game restarts.
+	bool faulted = false;
 	// Expected and replacement bytes, kept alive while a patch set is prepared.
 	std::array<std::uint8_t, 14> labelPushBytes{};
 	std::array<std::uint8_t, 3> loopEndBytes{};
@@ -86,22 +98,38 @@ namespace {
 		}
 	}
 
+	// Stands in for the time-up checks' read of the saved length: the real length of the choice the profile holds.
+	std::uint32_t __cdecl RealLength() {
+		return Policy::FromProfile(getLength()).seconds;
+	}
+
 	// Stands in for the menu's read of the saved length: the stand-in the game turns into the matching notch.
+	// The slider saves only when the player moves it, so if the saved length isn't one of the choices, or was saved
+	// in another form, the choice the slider starts on is saved now; otherwise the session would run for a length
+	// the slider doesn't show.
 	std::uint32_t __cdecl StartNotch() {
-		const std::size_t notch = Policy::ClosestOption(std::span(options.data(), optionCount), getLength());
+		const std::uint32_t saved = getLength();
+		const std::size_t notch = Policy::ClosestOption(std::span(options.data(), optionCount),
+			Policy::FromProfile(saved).seconds);
+		const std::uint32_t stored = Policy::ToProfile(options[notch]);
+		if (stored != saved)
+			setLength(stored);
 		return Policy::NotchStandIn(notch);
 	}
 
-	// Stands in for the slider's save: the game passes a stand-in for the notch; save that choice's real length.
+	// Stands in for the slider's save: the game passes a stand-in for the notch; save that choice.
 	void __stdcall SaveNotch(std::uint32_t standIn) {
 		const std::size_t notch = Policy::NotchFromStandIn(standIn);
 		if (notch < optionCount)
-			setLength(options[notch].seconds);
+			setLength(Policy::ToProfile(options[notch]));
 	}
 
 	void LoadOptions(const ModContext& c) {
-		installedList = c.Value(kOptions);
-		std::vector<Policy::Option> parsed = Policy::ParseOptions(installedList);
+		if (optionsLoaded)
+			return;
+		optionsLoaded = true;
+		loadedList = c.Value(kOptions);
+		std::vector<Policy::Option> parsed = Policy::ParseOptions(loadedList);
 		if (parsed.empty())
 			parsed = Policy::ParseOptions(Policy::kGameOptions);
 
@@ -192,6 +220,8 @@ namespace {
 		BuildLabelPushBytes();
 
 		std::vector<MemUtil::PreparedPatchRequest> requests{
+			CallRequest(kTimeUpCalls[0], get, reinterpret_cast<const void*>(&RealLength)),
+			CallRequest(kTimeUpCalls[1], get, reinterpret_cast<const void*>(&RealLength)),
 			CallRequest(kStartNotchCall, get, reinterpret_cast<const void*>(&StartNotch)),
 			CallRequest(kSaveNotchCall, set, reinterpret_cast<const void*>(&SaveNotch)),
 			JumpRequest(kLoopTop, kLoopTopBytes, &LoopTopStub, loopTopResume),
@@ -205,12 +235,39 @@ namespace {
 		return requests;
 	}
 
+	// A teardown that could not put the game's code back keeps its patch set, so nothing is rewritten over it.
+	void Fault(std::unique_ptr<MemUtil::PreparedPatchSet> set, const char* what) {
+		set->Report(what);
+		patches = std::move(set);
+		faulted = true;
+		LOG_ERROR("(" << kTag << ") The game's code could not be put back; the mod stays off until the game restarts"
+			<< std::endl);
+	}
+
 	void Install(const ModContext& c) {
+		if (faulted || patches)
+			return;
+
+		// The first install runs while the game loads, which tolerates paused threads poorly, and no menu exists
+		// yet. Later ones pause the game's other threads so no stub is half-run while the code changes.
+		const bool startup = !optionsLoaded;
 		LoadOptions(c);
 		const auto requests = Requests();
 
 		auto prepared = std::make_unique<MemUtil::PreparedPatchSet>();
-		if (!prepared->Prepare(requests) || prepared->Commit() != MemUtil::PatchResult::Installed) {
+		if (!startup)
+			prepared->RequireThreadExclusion();
+		if (!prepared->Prepare(requests)) {
+			prepared->Report("(NONSTOP PLAY LENGTH) Install");
+			throw std::runtime_error("Nonstop Play length could not be installed");
+		}
+
+		const MemUtil::PatchResult result = prepared->Commit();
+		if (result == MemUtil::PatchResult::RollbackIncomplete) {
+			Fault(std::move(prepared), "(NONSTOP PLAY LENGTH) Install");
+			throw std::runtime_error("Nonstop Play length could not be installed or removed");
+		}
+		if (result != MemUtil::PatchResult::Installed) {
 			prepared->Report("(NONSTOP PLAY LENGTH) Install");
 			throw std::runtime_error("Nonstop Play length could not be installed");
 		}
@@ -220,18 +277,23 @@ namespace {
 			<< std::endl);
 	}
 
-	// False if the game's code could not be put back, in which case the choices must not change under it.
-	bool Restore() {
-		if (!patches)
-			return true;
+	void Restore() {
+		if (!patches || faulted)
+			return;
 
+		patches->RequireThreadExclusion();
 		if (patches->Rollback() != MemUtil::PatchResult::Original) {
-			patches->Report("(NONSTOP PLAY LENGTH) Restore");
-			return false;
+			// Threads that couldn't be paused leave every byte as it was: still installed, and consistent.
+			if (patches->ExclusionFailed() && patches->Outcome().bytes == MemUtil::PatchByteState::Replacement) {
+				patches->Report("(NONSTOP PLAY LENGTH) Restore");
+				LOG_WARNING("(" << kTag << ") Could not pause the game to switch off; it stays on for now" << std::endl);
+				return;
+			}
+			Fault(std::move(patches), "(NONSTOP PLAY LENGTH) Restore");
+			return;
 		}
 		patches.reset();
 		LOG_INFO("(" << kTag << ") Restored" << std::endl);
-		return true;
 	}
 }
 
@@ -260,12 +322,10 @@ void NonStopPlayLengthMod::OnEnabled(ModContext& c) {
 	Install(c);
 }
 
-// The choice count is written into the game's code, so a new list is installed afresh.
+// The choices are built once per game start (see LoadOptions), so a new list waits for the next start.
 void NonStopPlayLengthMod::OnSettingsChanged(ModContext& c) {
-	if (!patches || c.Value(kOptions) == installedList)
-		return;
-	if (Restore())
-		Install(c);
+	if (optionsLoaded && c.Value(kOptions) != loadedList)
+		LOG_INFO("(" << kTag << ") The new play time choices take effect the next time the game starts" << std::endl);
 }
 
 void NonStopPlayLengthMod::OnDisabled(ModContext&) {

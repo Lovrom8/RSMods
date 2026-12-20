@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -37,10 +36,15 @@ namespace NonStopPlayLengthPolicy {
 	enum class LabelKind { Minutes, Hours, NoLimit };
 
 	namespace Detail {
+		// Space, tab, and the line and page breaks; the GUI trims the same set.
+		inline bool IsBlank(char c) {
+			return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+		}
+
 		inline std::string_view Trimmed(std::string_view text) {
-			while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())))
+			while (!text.empty() && IsBlank(text.front()))
 				text.remove_prefix(1);
-			while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())))
+			while (!text.empty() && IsBlank(text.back()))
 				text.remove_suffix(1);
 			return text;
 		}
@@ -51,7 +55,7 @@ namespace NonStopPlayLengthPolicy {
 				return false;
 			std::uint64_t number = 0;
 			for (const char c : text) {
-				if (!std::isdigit(static_cast<unsigned char>(c)))
+				if (c < '0' || c > '9')
 					return false;
 				number = number * 10 + static_cast<std::uint64_t>(c - '0');
 				if (number > 100000)
@@ -94,6 +98,68 @@ namespace NonStopPlayLengthPolicy {
 		if (options.size() > kMaxOptions)
 			options.resize(kMaxOptions);
 		return options;
+	}
+
+	// The profile only ever holds lengths the game's own slider understands: 300 to 5699 seconds, which it reads as
+	// notches 0 to 17 (5 to 90 minutes). A choice the game also offers is stored as is. Any other choice is stored as
+	// a game length plus a code under 300 seconds that only this mod reads back, so with the mod off or RSMods removed
+	// the game sees an ordinary length near the choice (long choices and no limit fall back to 70 to 94 minutes).
+	namespace Profile {
+		inline constexpr std::uint32_t kFirst = 300;
+		inline constexpr std::uint32_t kEnd = 5700;
+		// Codes 1 to 9 hold short choices a few minutes from their game length; 10 to 299 hold the long ones.
+		inline constexpr std::uint32_t kLongCodes = 290;
+		inline constexpr std::uint32_t kFirstLongMinutes = 91;
+		inline constexpr std::uint32_t kNoLimitIndex = kMaxMinutes - kFirstLongMinutes + 1;
+
+		inline bool IsGameLength(std::uint32_t minutes) {
+			return minutes >= 5 && minutes <= 90 && minutes % 5 == 0;
+		}
+	}
+
+	inline std::uint32_t ToProfile(const Option& option) {
+		using namespace Profile;
+		std::uint32_t longIndex = kNoLimitIndex;
+		if (!option.IsNoLimit()) {
+			const std::uint32_t minutes = std::clamp<std::uint32_t>(option.Minutes(), 1, kMaxMinutes);
+			if (IsGameLength(minutes))
+				return minutes * 60;
+			if (minutes < kFirstLongMinutes) {
+				const std::uint32_t base = std::clamp<std::uint32_t>((minutes + 2) / 5 * 5, 5, 90);
+				return base * 60 + (minutes + 5 - base);
+			}
+			longIndex = minutes - kFirstLongMinutes;
+		}
+		const std::uint32_t base = 90 - 5 * (longIndex / kLongCodes);
+		return base * 60 + 10 + longIndex % kLongCodes;
+	}
+
+	// Reads a length from the profile. Anything this mod didn't write is taken as plain seconds.
+	inline Option FromProfile(std::uint32_t seconds) {
+		using namespace Profile;
+		if (seconds < kFirst || seconds >= kEnd)
+			return { seconds };
+
+		const std::uint32_t base = seconds / 300 * 5;
+		const std::uint32_t code = seconds % 300;
+		if (code == 0)
+			return { seconds };
+		if (code < 10) {
+			const std::int32_t minutes = static_cast<std::int32_t>(base + code) - 5;
+			return minutes >= 1 ? Option{ static_cast<std::uint32_t>(minutes) * 60 } : Option{ seconds };
+		}
+
+		const std::uint32_t longIndex = (90 - base) / 5 * kLongCodes + (code - 10);
+		if (longIndex < kNoLimitIndex)
+			return { (kFirstLongMinutes + longIndex) * 60 };
+		if (longIndex == kNoLimitIndex)
+			return { kNoLimitSeconds };
+		return { seconds };
+	}
+
+	// The game's own reading of a saved length as a slider notch.
+	inline std::uint32_t GameNotch(std::uint32_t seconds) {
+		return (seconds / 60 - 5) / 5;
 	}
 
 	// Whole hours from two hours up read as hours; shorter or uneven lengths keep the game's "[n] MINUTES".

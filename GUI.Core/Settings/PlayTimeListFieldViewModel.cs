@@ -43,6 +43,41 @@ public sealed partial class PlayTimeListFieldViewModel : SettingFieldViewModel
         }
     }
 
+    /// <summary>
+    /// Every row as it stands, including one whose amount is being typed, such as "15 minutes;|minutes;0 no limit".
+    /// Undo uses this, so it puts back exactly the rows there were.
+    /// </summary>
+    public string RowsState
+    {
+        get => string.Join(";", Rows.Select(row =>
+            (row.Amount?.ToString(CultureInfo.InvariantCulture) ?? "") + "|" + row.Unit));
+        set
+        {
+            if (string.Equals(value, RowsState, StringComparison.Ordinal))
+                return;
+
+            _rebuilding = true;
+            try
+            {
+                Rows.Clear();
+                foreach (string state in value.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] parts = state.Split('|');
+                    if (parts.Length != 2 || !PlayTimeRowViewModel.Units.Contains(parts[1]))
+                        continue;
+                    decimal? amount = decimal.TryParse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture,
+                        out decimal parsed) ? parsed : null;
+                    Rows.Add(new PlayTimeRowViewModel(this, amount, parts[1]));
+                }
+            }
+            finally
+            {
+                _rebuilding = false;
+            }
+            OnRowsChanged();
+        }
+    }
+
     public bool CanAdd => Rows.Count < PlayTimeChoices.MaxChoices;
 
     /// <summary>The choices as the slider will show them, shortest first.</summary>
@@ -121,19 +156,26 @@ public sealed partial class PlayTimeListFieldViewModel : SettingFieldViewModel
             OnRowsChanged();
     }
 
-    // Rows keep the order they were written in, so a time doesn't jump while it is being typed; entries the game
-    // can't read are dropped.
+    // Rows keep the order they were written in, so a time doesn't jump while it is being typed. Entries the game
+    // can't read and repeats are dropped. A list longer than the slider is cut the way the DLL cuts it: the shortest
+    // choices are kept, in slider order.
     private void SetRows(string text)
     {
+        List<PlayTimeChoice> choices = [];
+        foreach (string entry in PlayTimeChoices.SplitEntries(text))
+        {
+            if (PlayTimeChoices.TryParseEntry(entry, out PlayTimeChoice choice) && !choices.Contains(choice))
+                choices.Add(choice);
+        }
+        if (choices.Count > PlayTimeChoices.MaxChoices)
+            choices = [.. PlayTimeChoices.Parse(text)];
+
         _rebuilding = true;
         try
         {
             Rows.Clear();
-            foreach (string entry in PlayTimeChoices.SplitEntries(text))
-            {
-                if (PlayTimeChoices.TryParseEntry(entry, out PlayTimeChoice choice) && Rows.Count < PlayTimeChoices.MaxChoices)
-                    Rows.Add(CreateRow(choice));
-            }
+            foreach (PlayTimeChoice choice in choices)
+                Rows.Add(CreateRow(choice));
         }
         finally
         {
@@ -151,6 +193,7 @@ public sealed partial class PlayTimeListFieldViewModel : SettingFieldViewModel
 
         IsDirty = !string.Equals(Value, _initialValue, StringComparison.Ordinal);
         OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(RowsState));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(Note));
         OnPropertyChanged(nameof(HasNote));
@@ -178,6 +221,13 @@ public sealed partial class PlayTimeRowViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Choice), nameof(Text), nameof(Label), nameof(HasAmount), nameof(Maximum))]
     private string _unit;
+
+    internal PlayTimeRowViewModel(PlayTimeListFieldViewModel owner, decimal? amount, string unit)
+    {
+        _owner = owner;
+        _unit = unit;
+        _amount = unit == NoLimitUnit ? null : amount;
+    }
 
     internal PlayTimeRowViewModel(PlayTimeListFieldViewModel owner, PlayTimeChoice choice)
     {

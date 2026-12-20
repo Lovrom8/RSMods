@@ -100,7 +100,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
         NumericSettingFieldViewModel value => value.Value,
         StringSettingFieldViewModel value => value.Value,
         EnumSettingFieldViewModel value => value.SelectedValue,
-        PlayTimeListFieldViewModel value => value.Value,
+        PlayTimeListFieldViewModel value => value.RowsState,
         _ => null,
     };
 
@@ -121,7 +121,7 @@ internal sealed partial class ModCardViewModel : ObservableObject
                 choice.SelectedValue = (string?)value;
                 break;
             case PlayTimeListFieldViewModel list:
-                list.Value = (string)value!;
+                list.RowsState = (string)value!;
                 break;
         }
     }

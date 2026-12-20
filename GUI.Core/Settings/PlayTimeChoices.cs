@@ -44,20 +44,32 @@ public static class PlayTimeChoices
 
     /// <summary>The list's entries as written, trimmed, without empty ones.</summary>
     public static IReadOnlyList<string> SplitEntries(string? text) =>
-        (text ?? "").Split(',').Select(entry => entry.Trim()).Where(entry => entry.Length > 0).ToList();
+        (text ?? "").Split(',').Select(TrimBlanks).Where(entry => entry.Length > 0).ToList();
 
     public static string JoinEntries(IEnumerable<string> entries) =>
-        string.Join(", ", entries.Select(entry => entry.Trim()).Where(entry => entry.Length > 0));
+        string.Join(", ", entries.Select(TrimBlanks).Where(entry => entry.Length > 0));
 
-    /// <summary>One entry as a play time: whole minutes from 1 to 24 hours, or 0 for no limit.</summary>
+    /// <summary>
+    /// One entry as a play time: whole minutes from 1 to 24 hours, or 0 for no limit. Like the DLL, only ASCII blanks
+    /// are trimmed, leading zeros are fine, and a number over 100000 is not read.
+    /// </summary>
     public static bool TryParseEntry(string? entry, out PlayTimeChoice choice)
     {
         choice = default;
-        string text = (entry ?? "").Trim();
-        if (text.Length == 0 || text.Length > 6 || !text.All(c => c is >= '0' and <= '9'))
+        string text = TrimBlanks(entry ?? "");
+        if (text.Length == 0)
             return false;
 
-        int minutes = int.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
+        int minutes = 0;
+        foreach (char c in text)
+        {
+            if (c is < '0' or > '9')
+                return false;
+            minutes = minutes * 10 + (c - '0');
+            if (minutes > 100000)
+                return false;
+        }
+
         if (minutes == 0)
         {
             choice = PlayTimeChoice.NoLimit;
@@ -69,6 +81,9 @@ public static class PlayTimeChoices
         choice = new PlayTimeChoice(minutes, false);
         return true;
     }
+
+    // Space, tab and the line and page breaks: the set the DLL trims.
+    private static string TrimBlanks(string text) => text.Trim(' ', '\t', '\n', '\v', '\f', '\r');
 
     /// <summary>
     /// The choices in slider order: by length, no limit last. Entries that aren't play times and repeats are dropped,

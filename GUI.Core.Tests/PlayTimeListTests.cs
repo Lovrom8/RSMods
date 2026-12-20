@@ -46,6 +46,10 @@ public sealed class PlayTimeListTests
             PlayTimeChoices.Parse("abc, -5, 30, 99999, 1441, 2h, 1 5, no limit, , 45, 30"));
         Assert.Equal(new[] { new PlayTimeChoice(1440, false) }, PlayTimeChoices.Parse("1440"));
         Assert.Equal(new[] { PlayTimeChoice.NoLimit }, PlayTimeChoices.Parse("0, 0"));
+        // The same cases as the DLL's NonStopPlayLengthPolicy.ParsingMatchesTheGui.
+        Assert.Equal(new[] { new PlayTimeChoice(15, false), new PlayTimeChoice(30, false) }, PlayTimeChoices.Parse("0000015, \t30\r\n"));
+        Assert.Empty(PlayTimeChoices.Parse("\u00A015"));
+        Assert.Empty(PlayTimeChoices.Parse("100001"));
         Assert.Empty(PlayTimeChoices.Parse(""));
         Assert.Equal(18, PlayTimeChoices.Parse(PlayTimeChoices.GameDefault).Count);
         Assert.Equal(PlayTimeChoices.MaxChoices, PlayTimeChoices.Parse(string.Join(",", Enumerable.Range(1, 40))).Count);
@@ -170,6 +174,10 @@ public sealed class PlayTimeListTests
         Assert.Equal("120, 180", field.Value);
 
         field.Value = "180, 0, 15, 15";
+        Assert.Equal("180, 0, 15", field.Value);
+        field.AddCommand.Execute(null);
+        field.Rows[3].Unit = PlayTimeRowViewModel.MinutesUnit;
+        field.Rows[3].Amount = 15;
         Assert.Equal("Repeated times are shown once.", field.Note);
         field.SortCommand.Execute(null);
         Assert.Equal("15, 180, 0", field.Value);
@@ -225,5 +233,48 @@ public sealed class PlayTimeListTests
         Assert.False(field.IsEnabled);
         coordinator.Find<BoolSettingFieldViewModel>("NonStopPlayLengthEnabled")!.Value = true;
         Assert.True(field.IsEnabled);
+    }
+
+    [Fact]
+    public void RepeatsAreDroppedBeforeTheListIsCut()
+    {
+        var (_, field) = Create();
+
+        field.Value = string.Join(", ", Enumerable.Repeat("15", PlayTimeChoices.MaxChoices)) + ", 0";
+
+        Assert.Equal("15, 0", field.Value);
+        Assert.Equal("In game: 15 minutes, No limit", field.Summary);
+    }
+
+    [Fact]
+    public void AListLongerThanTheSliderKeepsWhatTheGameKeeps()
+    {
+        var (_, field) = Create();
+        string text = "0, " + string.Join(", ", Enumerable.Range(1, 40).Reverse());
+
+        field.Value = text;
+
+        Assert.Equal(PlayTimeChoices.JoinEntries(PlayTimeChoices.Parse(text).Select(choice => choice.Text)), field.Value);
+        Assert.Equal(PlayTimeChoices.MaxChoices, field.Rows.Count);
+    }
+
+    [Fact]
+    public void RowsStateKeepsARowWhoseAmountIsBeingTyped()
+    {
+        var (_, field) = Create();
+        field.Value = "15, 30";
+        field.Rows[1].Amount = null;
+        string withEmptyRow = field.RowsState;
+
+        field.Rows[1].Amount = 60;
+        field.RowsState = withEmptyRow;
+
+        Assert.Equal(2, field.Rows.Count);
+        Assert.Null(field.Rows[1].Amount);
+        Assert.Equal("15", field.Value);
+
+        field.Rows[1].Amount = 2;
+        field.Rows[1].Unit = PlayTimeRowViewModel.HoursUnit;
+        Assert.Equal("15, 120", field.Value);
     }
 }
