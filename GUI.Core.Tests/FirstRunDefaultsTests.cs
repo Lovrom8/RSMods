@@ -42,7 +42,6 @@ public sealed class FirstRunDefaultsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("FixBrokenTones")]
     [InlineData("PreventMidSongPause")]
     public void AnInstallUpgradedFrom1xTurnsTheGameFixesOn(string key)
     {

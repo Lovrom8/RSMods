@@ -190,15 +190,6 @@ namespace ModManager {
 	}
 
 	/// <summary>
-	/// Applies bug prevention patches the user turns on in RSMods.ini. Needs the settings read first.
-	/// </summary>
-	void ApplySettingBasedBugPrevention() {
-		if (Settings::IsOn(Setting::FixBrokenTones)) {
-			BugPrevention::PreventStuckTone();
-		}
-	}
-
-	/// <summary>
 	/// Hook Game Functions For Our Own Uses (On Alt-Tab, Draw UI, etc).
 	/// </summary>
 	void GUI() {
@@ -241,7 +232,7 @@ namespace ModManager {
 	/// </summary>
 	void UpdateSettings() {
 		Settings::UpdateSettings();
-		ApplySettingBasedBugPrevention();
+		BugPrevention::PreventStuckTone();
 		Sleep(500);
 		CustomSongTitles::LoadSettings();
 		Sleep(500);

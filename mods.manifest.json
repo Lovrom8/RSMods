@@ -123,30 +123,6 @@
     "entryTitle": "Both Players Disconnected"
   },
   {
-    "key": "FixBrokenTones",
-    "ini": {
-      "section": "Mod Settings",
-      "name": "FixBrokenTones"
-    },
-    "type": "Bool",
-    "default": "on",
-    "label": "Fix Broken Tones",
-    "hint": "In some songs the tone system stops working until the game is restarted.\nThis tries to keep it working.\nTakes effect the next time the game starts.",
-    "category": "Toggle Switches",
-    "min": null,
-    "max": null,
-    "scale": null,
-    "choices": [],
-    "choicesSource": null,
-    "visibleWhen": null,
-    "editor": null,
-    "editedBy": null,
-    "mod": "GameFixesMod",
-    "entry": "FixBrokenTones",
-    "heading": "Game & Window",
-    "entryTitle": "Fix Broken Tones"
-  },
-  {
     "key": "PreventMidSongPause",
     "ini": {
       "section": "Mod Settings",

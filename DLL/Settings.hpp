@@ -136,7 +136,6 @@ namespace Settings {
 		inline constexpr char GuitarSpeakAlt[]         = "GuitarSpeakAlt";
 
 		// Fixes / misc toggles
-		inline constexpr char FixBrokenTones[]      = "FixBrokenTones";
 		inline constexpr char PreventMidSongPause[] = "PreventMidSongPause";
 		inline constexpr char BackupProfile[]           = "BackupProfile"; // Shared with the GUI, which also backs up when it opens.
 		inline constexpr char FastProfileLoadAndSave[]  = "FastProfileLoadAndSave";
