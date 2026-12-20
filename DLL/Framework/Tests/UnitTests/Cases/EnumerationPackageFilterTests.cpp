@@ -18,4 +18,7 @@ TEST(EnumerationPackageFilter, HeaderMagic) {
 	EXPECT_TRUE(EnumerationPackageFilter::HasPsarcMagic(valid.data(), valid.size()));
 	EXPECT_FALSE(EnumerationPackageFilter::HasPsarcMagic(invalid.data(), invalid.size()));
 	EXPECT_FALSE(EnumerationPackageFilter::HasPsarcMagic(valid.data(), 3));
+
+	constexpr std::array<unsigned char, 4> extended{ 'P', 'S', 'X', 'R' };
+	EXPECT_TRUE(EnumerationPackageFilter::HasPsarcMagic(extended.data(), extended.size()));
 }

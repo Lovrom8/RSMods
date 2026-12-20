@@ -285,6 +285,7 @@ std::unique_ptr<EnumerationPreparation::Prepared> EnumerationPreparation::Prepar
 	if (!EnumerationPackageFilter::HasPsarcSuffix(name))
 		return result;
 	bool ok = EnumerationPackage::Open(path, package);
+	result->isPackage = ok;
 	if (!ok || !EnumerationPackage::ReadIndex(package, header)) {
 		result->package = EnumerationPackage::Package{};
 		return result;
@@ -315,8 +316,12 @@ std::unique_ptr<EnumerationPreparation::Prepared> EnumerationPreparation::Prepar
 			return result;
 		}
 		auto file = std::move(package.file);
+		const uint64_t fileSize = package.fileSize;
+		const uint64_t writeTime = package.writeTime;
 		package = EnumerationPackage::Package{};
 		package.file = std::move(file);
+		package.fileSize = fileSize;
+		package.writeTime = writeTime;
 		ok = EnumerationPackage::ReadIndex(package, header);
 		if (!ok) {
 			result->package = EnumerationPackage::Package{};

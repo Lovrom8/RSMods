@@ -828,8 +828,10 @@ namespace {
 					const long long statTicks = EnumerationPackage::Clock() - statStart;
 					auto prepared = EnumerationPreparation::Prepare(wide, std::move(snapshot));
 					prepared->package.ioTicks += statTicks;
-					if (prepared->valid) {
+					// A package that cannot be prepared (plain or RSXR PSARCs) still installs the stock way.
+					if (prepared->valid || prepared->isPackage)
 						job->packageValid[index].store(true, std::memory_order_release);
+					if (prepared->valid) {
 						ready = true;
 						++job->preparedFiles;
 						job->ioTicks += prepared->package.ioTicks;

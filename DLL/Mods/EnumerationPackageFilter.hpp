@@ -19,8 +19,11 @@ namespace EnumerationPackageFilter {
 		return true;
 	}
 
+	// RS Extended Range packages use PSXR so a game without that mod never loads them.
 	inline bool HasPsarcMagic(const unsigned char* bytes, size_t size) {
 		constexpr std::array<unsigned char, 4> magic{ 'P', 'S', 'A', 'R' };
-		return size >= magic.size() && std::equal(magic.begin(), magic.end(), bytes);
+		constexpr std::array<unsigned char, 4> extendedMagic{ 'P', 'S', 'X', 'R' };
+		return size >= magic.size() && (std::equal(magic.begin(), magic.end(), bytes)
+			|| std::equal(extendedMagic.begin(), extendedMagic.end(), bytes));
 	}
 }
