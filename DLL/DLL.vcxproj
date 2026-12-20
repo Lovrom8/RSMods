@@ -45,6 +45,9 @@
     <ClCompile Include="Mods\DxvkFrameBudget.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\SongSearchHooks.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\UltrawideRRDim.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -528,6 +531,7 @@
     <ClInclude Include="Mods\ChartPrepSpeedup.hpp" />
     <ClInclude Include="Mods\LyricsRenderSpeedup.hpp" />
     <ClInclude Include="Mods\TuningSortPolicy.hpp" />
+    <ClInclude Include="Mods\SongSearchHooks.hpp" />
     <ClInclude Include="Mods\UltrawideRRDim.hpp" />
     <ClInclude Include="Mods\UltrawideMod.hpp" />
     <ClInclude Include="Mods\UltrawideState.hpp" />
@@ -741,6 +745,7 @@
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />
     <ClInclude Include="Framework\CommandRouter.hpp" />
     <ClInclude Include="Framework\CommandTypes.hpp" />
+    <ClInclude Include="Framework\SearchTypingGate.hpp" />
     <ClInclude Include="Framework\ConflictResolver.hpp" />
     <ClInclude Include="Framework\IMod.hpp" />
     <ClInclude Include="Framework\HudRegistry.hpp" />
