@@ -720,10 +720,10 @@
     "entryTitle": null
   },
   {
-    "key": "MutePlayer1InSongKey",
+    "key": "MutePlayer1Key",
     "ini": {
       "section": "Audio Keybindings",
-      "name": "MutePlayer1InSongKey"
+      "name": "MutePlayer1Key"
     },
     "type": "Key",
     "default": "",
@@ -744,10 +744,10 @@
     "entryTitle": null
   },
   {
-    "key": "MutePlayer2InSongKey",
+    "key": "MutePlayer2Key",
     "ini": {
       "section": "Audio Keybindings",
-      "name": "MutePlayer2InSongKey"
+      "name": "MutePlayer2Key"
     },
     "type": "Key",
     "default": "",

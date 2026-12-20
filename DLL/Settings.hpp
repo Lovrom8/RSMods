@@ -193,8 +193,8 @@ namespace Settings {
 			inline constexpr char VoiceOverVolume[]      = "VoiceOverVolumeKey";
 			inline constexpr char SFXVolume[]            = "SFXVolumeKey";
 			inline constexpr char DisplayMixer[]         = "DisplayMixerKey";
-			inline constexpr char MutePlayer1[]              = "MutePlayer1InSongKey";
-			inline constexpr char MutePlayer2[]              = "MutePlayer2InSongKey";
+			inline constexpr char MutePlayer1[]              = "MutePlayer1Key";
+			inline constexpr char MutePlayer2[]              = "MutePlayer2Key";
 			inline constexpr char ChangedSelectedVolume[]    = "ChangedSelectedVolumeKey";
 		}
 

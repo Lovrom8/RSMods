@@ -57,26 +57,6 @@ public sealed class FirstRunDefaultsTests : IDisposable
         Assert.Equal("on", StoredValue(setting));
     }
 
-    [Theory]
-    [InlineData(1, "X")]
-    [InlineData(2, "C")]
-    public void InSongMuteRequiresANewAudioBinding(int player, string legacyKey)
-    {
-        string path = _rsFolder.File("RSMods.ini");
-        string oldName = $"MutePlayer{player}Key";
-        File.WriteAllText(path, $"[Audio Keybindings]\n{oldName}={legacyKey}\n");
-        var ini = new IniManager(path);
-        ini.Load();
-
-        var keys = ManifestKeybinds.Audio(_manifest, ini);
-        var mute = keys.Single(k => k.DisplayName == $"Mute / Unmute Player {player} (in song)");
-        Assert.Empty(mute.GetKey());
-        Assert.False(ini.TryGetString("[Audio Keybindings]", $"MutePlayer{player}InSongKey", out _));
-        mute.SetKey("VK_F5");
-        Assert.Equal("VK_F5", ini.GetString("[Audio Keybindings]", $"MutePlayer{player}InSongKey"));
-        Assert.Equal(legacyKey, ini.GetString("[Audio Keybindings]", oldName));
-    }
-
     private static bool IsSeededToggle(SettingDescriptor setting) =>
         setting.Type == SettingType.Bool && string.IsNullOrEmpty(setting.Editor) && setting.MigratesFrom is null;
 

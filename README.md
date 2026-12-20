@@ -309,8 +309,8 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `VoiceOverVolumeKey` | `0` | Voice-over volume. |
 | `SFXVolumeKey` | `S` | SFX volume. |
 | `DisplayMixerKey` | `P` | Show selected volume / mixer display. |
-| `MutePlayer1InSongKey` | Unbound | Mute / unmute player 1 during a song, even with Volume Control off. |
-| `MutePlayer2InSongKey` | Unbound | Mute / unmute player 2 during a song, even with Volume Control off. |
+| `MutePlayer1Key` | Unbound | Mute / unmute player 1 during a song while Volume Control is on. |
+| `MutePlayer2Key` | Unbound | Mute / unmute player 2 during a song while Volume Control is on. |
 | `ChangedSelectedVolumeKey` | `B` | Cycle which volume the volume keys adjust. |
 
 ### `[Toggle Switches]`

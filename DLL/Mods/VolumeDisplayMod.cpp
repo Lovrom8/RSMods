@@ -36,10 +36,8 @@ SettingDefs VolumeDisplayMod::Settings() const {
 		AudioKey(Setting::Key::VoiceOverVolume, "Voice-Over Volume", "0"),
 		AudioKey(Setting::Key::SFXVolume, "SFX Volume", "S"),
 		AudioKey(Setting::Key::DisplayMixer, "Display Mixer", "P"),
-		AudioKey(Setting::Key::MutePlayer1, "Mute / Unmute Player 1 (in song)", "")
-			.MigratesFrom("Audio Keybindings", "MutePlayer1Key"),
-		AudioKey(Setting::Key::MutePlayer2, "Mute / Unmute Player 2 (in song)", "")
-			.MigratesFrom("Audio Keybindings", "MutePlayer2Key"),
+		AudioKey(Setting::Key::MutePlayer1, "Mute / Unmute Player 1 (in song)", ""),
+		AudioKey(Setting::Key::MutePlayer2, "Mute / Unmute Player 2 (in song)", ""),
 		AudioKey(Setting::Key::ChangedSelectedVolume, "Change Selected Volume", "B"),
 	};
 }
