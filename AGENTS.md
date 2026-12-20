@@ -8,7 +8,7 @@
   and is tested by `GUI.Core.Tests/`.
 - `Installer.Core/` + `Installer/` - the installer, tested by `Installer.Core.Tests/`.
 - `mods.manifest.json` - the DLL's settings schema, which the GUI renders its settings and keybinding pages from.
-- `Build/` - publish and scaffolding scripts; `appveyor.yml` is the CI pipeline and the reference for the full build.
+- `Build/` - publish and scaffolding scripts; `.github/workflows/windows.yml` is the CI pipeline and the reference for the full build.
 - `docs/` and `DLL/Framework/docs/` - design notes and migration plans.
 - `docs/gui-performance.md` - performance rules every configurator change follows (15% CPU budget).
 

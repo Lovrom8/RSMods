@@ -13,7 +13,7 @@
 # xinput1_3.dll was last built, so it catches the common "rebuilt the DLL but
 # forgot to re-dump the manifest" mistake. If it can't run (no PowerShell or no
 # built DLL, as on a Mac) it warns and lets the commit through, because
-# appveyor's "Verify manifest currency" step is the authoritative gate. The
+# CI's "Verify manifest currency" step is the authoritative gate. The
 # exception is a commit that changes the manifest itself: only the DLL writes
 # that file, so one nothing here can check is blocked.
 #

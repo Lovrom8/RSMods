@@ -48,7 +48,7 @@ they pass: run the whole exe, or one mode per run with
 `UnitTests.exe --gtest_filter=MemoryProtection<Mode>Isolated.*`. Never filter on `MemoryProtection*`,
 which runs every mode in one process.
 
-For a complete local check follow CI's order (`appveyor.yml`, `build_script`): test GUI.Core,
+For a complete local check follow CI's order (`.github/workflows/windows.yml`, the `build` job): test GUI.Core,
 publish the configurator, create the payload, test Installer.Core, test the mod framework, build
 the native DLL, verify the manifest, publish the installer.
 
