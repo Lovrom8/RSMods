@@ -1,83 +1,52 @@
 [
   {
-    "key": "NonStopPlayLength",
+    "key": "NonStopPlayLengthEnabled",
     "ini": {
       "section": "Toggle Switches",
-      "name": "NonStopPlayLength"
+      "name": "NonStopPlayLengthEnabled"
     },
-    "type": "Enum",
+    "type": "Bool",
     "default": "off",
-    "label": "Nonstop Play Session Length",
-    "hint": "Replaces the play time chosen in Nonstop Play (5 to 90 minutes) and hides its slider. \"custom\" plays for the hours and minutes below; \"no limit\" keeps playing until you leave Nonstop Play, and skips the end-of-session results.",
+    "label": "Custom Nonstop Play Times",
+    "hint": "Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick longer sessions, or no limit, in the game.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
     "scale": null,
-    "choices": [
-      "off",
-      "custom",
-      "no limit"
-    ],
+    "choices": [],
     "choicesSource": null,
     "visibleWhen": null,
     "editor": null,
     "editedBy": null,
     "mod": "NonStopPlayLengthMod",
-    "entry": "NonStopPlayLength",
+    "entry": "NonStopPlayLengthEnabled",
     "heading": "Practice",
-    "entryTitle": "Nonstop Play Session Length"
+    "entryTitle": "Custom Nonstop Play Times"
   },
   {
-    "key": "NonStopPlayLengthHours",
+    "key": "NonStopPlayLengthOptions",
     "ini": {
       "section": "Mod Settings",
-      "name": "NonStopPlayLengthHours"
+      "name": "NonStopPlayLengthOptions"
     },
-    "type": "Int",
-    "default": "2",
-    "label": "Hours",
-    "hint": "Hours in a Nonstop Play session. Added to the minutes; the total is kept between 1 minute and 24 hours.",
-    "category": "Mod Settings",
-    "min": 0,
-    "max": 24,
+    "type": "String",
+    "default": "5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90",
+    "label": "Play time choices",
+    "hint": "Comma-separated. A number is minutes, \"h\" marks hours, and \"no limit\" keeps playing until you leave Nonstop Play. For example: 15, 30, 45, 60, 90, 2h, 3h, 6h, no limit. Up to 31 choices of up to 24 hours each. The game's own choices are 5 to 90 minutes in steps of 5.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
     "scale": null,
     "choices": [],
     "choicesSource": null,
     "visibleWhen": {
-      "key": "NonStopPlayLength",
-      "equals": "custom"
+      "key": "NonStopPlayLengthEnabled",
+      "equals": "on"
     },
     "editor": null,
     "editedBy": null,
     "mod": "NonStopPlayLengthMod",
-    "entry": "NonStopPlayLength",
-    "heading": null,
-    "entryTitle": null
-  },
-  {
-    "key": "NonStopPlayLengthMinutes",
-    "ini": {
-      "section": "Mod Settings",
-      "name": "NonStopPlayLengthMinutes"
-    },
-    "type": "Int",
-    "default": "0",
-    "label": "Minutes",
-    "hint": "Minutes in a Nonstop Play session, added to the hours.",
-    "category": "Mod Settings",
-    "min": 0,
-    "max": 59,
-    "scale": null,
-    "choices": [],
-    "choicesSource": null,
-    "visibleWhen": {
-      "key": "NonStopPlayLength",
-      "equals": "custom"
-    },
-    "editor": null,
-    "editedBy": null,
-    "mod": "NonStopPlayLengthMod",
-    "entry": "NonStopPlayLength",
+    "entry": "NonStopPlayLengthEnabled",
     "heading": null,
     "entryTitle": null
   },

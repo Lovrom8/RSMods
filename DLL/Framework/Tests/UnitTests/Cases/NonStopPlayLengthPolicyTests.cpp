@@ -1,42 +1,88 @@
 #include "NonStopPlayLengthPolicy.hpp"
 
-#include <climits>
 #include <cstdint>
+#include <string>
+#include <vector>
 
-using NonStopPlayLengthPolicy::Mode;
-using NonStopPlayLengthPolicy::ParseMode;
-using NonStopPlayLengthPolicy::SessionSeconds;
+using namespace NonStopPlayLengthPolicy;
 
-TEST(NonStopPlayLengthPolicy, ParseMode) {
-	EXPECT_EQ(ParseMode("off"), Mode::Game) << "off keeps the game's own length";
-	EXPECT_EQ(ParseMode("custom"), Mode::Custom);
-	EXPECT_EQ(ParseMode("no limit"), Mode::NoLimit);
-	EXPECT_EQ(ParseMode(""), Mode::Game) << "a missing value keeps the game's own length";
-	EXPECT_EQ(ParseMode("unlimited"), Mode::Game) << "an unknown value keeps the game's own length";
+namespace {
+	std::vector<std::uint32_t> Minutes(const std::vector<Option>& options) {
+		std::vector<std::uint32_t> out;
+		for (const Option& option : options)
+			out.push_back(option.IsNoLimit() ? 0 : option.Minutes());
+		return out;
+	}
 }
 
-TEST(NonStopPlayLengthPolicy, HoursAndMinutesBecomeSeconds) {
-	EXPECT_EQ(SessionSeconds(Mode::Custom, 0, 15), 15u * 60u) << "minutes only";
-	EXPECT_EQ(SessionSeconds(Mode::Custom, 2, 0), 2u * 60u * 60u) << "two hours, past the game's 90 minute limit";
-	EXPECT_EQ(SessionSeconds(Mode::Custom, 1, 30), 90u * 60u) << "hours and minutes add up";
-	EXPECT_EQ(SessionSeconds(Mode::Custom, 6, 0), 6u * 60u * 60u);
-	EXPECT_EQ(SessionSeconds(Mode::Custom, 0, 150), 150u * 60u) << "minutes past an hour still count";
+TEST(NonStopPlayLengthPolicy, GameOptionsMatchTheGame) {
+	const auto options = ParseOptions(kGameOptions);
+	ASSERT_EQ(options.size(), 18u) << "the game's slider has 18 notches";
+	for (std::size_t i = 0; i < options.size(); ++i) {
+		EXPECT_EQ(options[i].seconds, NotchStandIn(i)) << "notch " << i << " keeps the game's own length";
+		EXPECT_EQ(LabelFor(options[i]), LabelKind::Minutes);
+	}
 }
 
-TEST(NonStopPlayLengthPolicy, CustomLengthIsClamped) {
-	EXPECT_EQ(SessionSeconds(Mode::Custom, 0, 0), 60u) << "zero would end every session at once";
-	EXPECT_EQ(SessionSeconds(Mode::Custom, -1, -5), 60u);
-	EXPECT_EQ(SessionSeconds(Mode::Custom, 30, 0), 24u * 60u * 60u) << "capped at 24 hours";
-	EXPECT_EQ(SessionSeconds(Mode::Custom, INT_MAX, INT_MAX), 24u * 60u * 60u) << "no overflow on huge values";
+TEST(NonStopPlayLengthPolicy, ParsesMinutesHoursAndNoLimit) {
+	const auto options = ParseOptions("15, 90m, 2h, 1h30, 6H, No Limit");
+	EXPECT_EQ(Minutes(options), (std::vector<std::uint32_t>{ 15, 90, 120, 360, 0 }))
+		<< "sorted, 1h30 merges with 90 minutes, no limit last";
+	EXPECT_TRUE(options.back().IsNoLimit());
+	EXPECT_EQ(options.back().seconds, kNoLimitSeconds);
+}
+
+TEST(NonStopPlayLengthPolicy, DropsInvalidEntries) {
+	EXPECT_EQ(Minutes(ParseOptions("abc, 0, -5, 30, 99999, 25h, 2x, , 45")), (std::vector<std::uint32_t>{ 30, 45 }));
+	EXPECT_TRUE(ParseOptions("").empty()) << "empty means the game's own choices";
+	EXPECT_TRUE(ParseOptions("nonsense").empty());
+	EXPECT_EQ(Minutes(ParseOptions("24h")), (std::vector<std::uint32_t>{ 1440 })) << "24 hours is the longest length";
+}
+
+TEST(NonStopPlayLengthPolicy, CapsTheNumberOfOptions) {
+	std::string many;
+	for (int minutes = 1; minutes <= 40; ++minutes)
+		many += std::to_string(minutes) + ",";
+	many += "no limit";
+
+	const auto options = ParseOptions(many);
+	EXPECT_EQ(options.size(), kMaxOptions);
+	EXPECT_EQ(options.back().Minutes(), 31u) << "the shortest lengths are kept";
+}
+
+TEST(NonStopPlayLengthPolicy, Labels) {
+	EXPECT_EQ(LabelFor({ 90 * 60 }), LabelKind::Minutes) << "90 keeps the game's '90 MINUTES'";
+	EXPECT_EQ(LabelFor({ 60 * 60 }), LabelKind::Minutes) << "one hour stays as the game shows it";
+	EXPECT_EQ(LabelFor({ 150 * 60 }), LabelKind::Minutes) << "uneven lengths stay in minutes";
+	EXPECT_EQ(LabelFor({ 120 * 60 }), LabelKind::Hours);
+	EXPECT_EQ(LiteralLabel({ 120 * 60 }), "2 HOURS");
+	EXPECT_EQ(LiteralLabel({ 360 * 60 }), "6 HOURS");
+	EXPECT_EQ(LabelFor({ kNoLimitSeconds }), LabelKind::NoLimit);
+	EXPECT_EQ(LiteralLabel({ kNoLimitSeconds }), "NO LIMIT");
+}
+
+TEST(NonStopPlayLengthPolicy, ClosestOption) {
+	const auto options = ParseOptions("15, 60, 2h, no limit");
+	EXPECT_EQ(ClosestOption(options, 60 * 60), 1u) << "an exact match";
+	EXPECT_EQ(ClosestOption(options, kNoLimitSeconds), 3u) << "no limit finds itself";
+	EXPECT_EQ(ClosestOption(options, 50 * 60), 1u) << "a length no longer listed lands on the nearest";
+	EXPECT_EQ(ClosestOption(options, 5 * 60), 0u);
+	EXPECT_EQ(ClosestOption(options, 3 * 60 * 60), 2u) << "three hours is nearer two hours than no limit";
+}
+
+TEST(NonStopPlayLengthPolicy, NotchStandInsRoundTripThroughTheGame) {
+	for (std::size_t index = 0; index < kMaxOptions; ++index) {
+		const std::uint32_t standIn = NotchStandIn(index);
+		EXPECT_EQ(NotchFromStandIn(standIn), index);
+		// The game's own conversion from a saved length to a notch.
+		EXPECT_EQ((standIn / 60 - 5) / 5, index) << "the menu build lands on notch " << index;
+	}
+	EXPECT_EQ(NotchFromStandIn(0), 0u) << "a zero stand-in can't underflow";
 }
 
 TEST(NonStopPlayLengthPolicy, NoLimitNeverRunsOut) {
-	const std::uint32_t seconds = SessionSeconds(Mode::NoLimit, 0, 15);
-	EXPECT_EQ(seconds, NonStopPlayLengthPolicy::kNoLimitSeconds) << "the custom length is ignored";
-
 	// The game loads the length as a signed int and only corrects negative values, so it must stay positive.
-	EXPECT_GT(static_cast<std::int32_t>(seconds), 0);
+	EXPECT_GT(static_cast<std::int32_t>(kNoLimitSeconds), 0);
 	constexpr double kFiftyYears = 50.0 * 365.0 * 24.0 * 60.0 * 60.0;
-	EXPECT_GT(static_cast<double>(static_cast<std::int32_t>(seconds)), kFiftyYears)
-		<< "decades of play before the time check could pass";
+	EXPECT_GT(static_cast<double>(static_cast<std::int32_t>(kNoLimitSeconds)), kFiftyYears);
 }
