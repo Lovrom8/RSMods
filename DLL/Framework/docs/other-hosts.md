@@ -78,4 +78,4 @@ bindings, settings and fault isolation.
   still show on a Mac.
 - **How a host dumps its manifest:** the call is `SettingsSchema().DumpManifestJson()`, but a mods library that needs the
   game loaded to link needs some way to run it during a build.
-- **CI coverage:** AppVeyor's `-VerifyManifest` runs on `develop` only, so a stale manifest can sit on a feature branch.
+- **CI coverage:** the Windows build's `-VerifyManifest` runs on `develop` and pull requests, so a stale manifest can sit on a feature branch until its pull request.

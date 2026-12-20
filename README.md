@@ -1,6 +1,6 @@
 # The Rocksmith Mods that nobody asked for
 
-[![Build status](https://ci.appveyor.com/api/projects/status/github/Lovrom8/rsmods?svg=true)](https://ci.appveyor.com/project/Lovrom8/rsmods)
+[![Windows build](https://github.com/Lovrom8/RSMods/actions/workflows/windows.yml/badge.svg?branch=develop)](https://github.com/Lovrom8/RSMods/actions/workflows/windows.yml)
 
 ## RSMods 2.0
 2.0 is the biggest update we've ever made: a brand new configurator, a pile of new mods, and a rewrite of nearly everything under the hood. See [the changelog](CHANGELOG.md) for the whole list.

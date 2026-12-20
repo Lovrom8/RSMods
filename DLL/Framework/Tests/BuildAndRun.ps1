@@ -2,7 +2,7 @@
 # Builds and runs the framework unit tests: UnitTests\UnitTests.vcxproj (Google Test), Release|Win32.
 #
 # Run locally:   pwsh DLL/Framework/Tests/BuildAndRun.ps1 [-DumpManifest [-ManifestPath <file>]]
-# CI entrypoint: appveyor.yml (the `test_script` step runs this script on the develop branch).
+# CI entrypoint: .github/workflows/windows.yml (the "Test mod framework" step).
 #
 # Exits non-zero if the tests fail to build or any test fails.
 
