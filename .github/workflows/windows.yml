@@ -1,6 +1,7 @@
 # The full Windows build: every test suite, the native DLL, the configurator payload and the installer.
-# Each develop push keeps its DLL and PDB on the version's symbols release, and a new version in
-# Directory.Build.props is released with its installer.
+# Each develop push keeps its DLL and PDB on the version's symbols release and replaces the development
+# build. A new version in Directory.Build.props gets its own pre-release, which is promoted to the
+# stable release by hand.
 name: Windows build
 
 on:
@@ -125,4 +126,19 @@ jobs:
           else
             gh release create "$tag" build/Build/Artifacts/installer-publish/win-x64/RS2014-Mod-Installer.exe \
               --prerelease --target "$GITHUB_SHA" --title "$tag" --notes ""
+          fi
+
+      # One pre-release that every develop push replaces, so its download link always gets the newest build.
+      # The tag moves with it; a push made with the workflow's token starts no other workflow.
+      - name: Update the development build
+        run: |
+          tag=RSModsInstaller-develop
+          installer=build/Build/Artifacts/installer-publish/win-x64/RS2014-Mod-Installer.exe
+          notes="Built from develop at $GITHUB_SHA, version $VERSION. Not a stable release."
+          git push --force origin "$GITHUB_SHA:refs/tags/$tag"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$installer" --clobber
+            gh release edit "$tag" --notes "$notes"
+          else
+            gh release create "$tag" "$installer" --prerelease --title "RSMods development build" --notes "$notes"
           fi
