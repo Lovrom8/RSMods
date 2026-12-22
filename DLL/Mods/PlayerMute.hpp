@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <string>
 #include <string_view>
 
 #include "../Framework/GamePhase.hpp"
@@ -15,21 +16,41 @@ namespace PlayerMute {
 		return songPhase && playableMenu;
 	}
 
+	// One mixer channel's mute, and the volume to go back to.
+	class ChannelMute {
+		bool muted = false;
+		float volumeBeforeMute = 100.f;
+
+	public:
+		// Returns the volume to set. A channel turned up since it was muted is audible again, so it gets muted.
+		float Toggle(float currentVolume) noexcept {
+			const bool silenced = muted && currentVolume <= 0.f;
+			if (silenced) {
+				muted = false;
+				return volumeBeforeMute;
+			}
+
+			volumeBeforeMute = currentVolume;
+			muted = true;
+			return 0.f;
+		}
+
+		bool IsMuted() const noexcept { return muted; }
+	};
+
 	class Popup {
 		using Time = std::chrono::steady_clock::time_point;
 		Time until{};
-		std::string_view message;
+		std::string message;
 
 	public:
-		void Show(bool player2, bool muted, Time now) {
-			message = player2
-				? (muted ? "Player 2 muted" : "Player 2 unmuted")
-				: (muted ? "Player 1 muted" : "Player 1 unmuted");
+		void Show(std::string_view channel, bool muted, Time now) {
+			message = std::string(channel) + (muted ? " muted" : " unmuted");
 			until = now + std::chrono::seconds(3);
 		}
 
 		std::string_view Text(Time now) const {
-			return now < until ? message : std::string_view{};
+			return now < until ? std::string_view(message) : std::string_view{};
 		}
 	};
 }

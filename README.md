@@ -72,7 +72,7 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
 ### Audio
 
 * **Volume Control**
-  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now change the volume on the fly, without going in to the mixer. Every mixer channel has its own key (song, both players, microphone, voice-over and SFX), plus a hidden Master Volume.
+  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now change the volume on the fly, without going in to the mixer. Every mixer channel has its own key (song, both players, microphone, voice-over and SFX), plus a hidden Master Volume. You can also set separate volume down keys, and keys that mute the master volume, the song or either player.
 
 * **Remove song previews**
   * In case you don't like hearing song previews while scrolling through your song list, they can also be disabled.
@@ -295,7 +295,7 @@ All keybinds use [Virtual-Key names](https://docs.microsoft.com/en-us/windows/wi
 Visual key reference: ![Virtual keys](https://i.imgur.com/lpNv3yG.png). Stream Deck users often use `VK_F13`–`VK_F24`.
 
 ### `[Audio Keybindings]`
-Same VKey format. Mixer and volume adjustment keys require `VolumeControl = on`. Use Control with the key to decrease volume. Step size is `VolumeControlInterval`.
+Same VKey format. Mixer and volume adjustment keys require `VolumeControl = on`. Use Control with the key to decrease volume, or give the channel its own volume down key. Step size is `VolumeControlInterval`.
 
 Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them set in an earlier version. The old bindings are ignored. A popup shows each change.
 
@@ -308,7 +308,10 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `MicrophoneVolumeKey` | `9` | Microphone volume. |
 | `VoiceOverVolumeKey` | `0` | Voice-over volume. |
 | `SFXVolumeKey` | `S` | SFX volume. |
+| `MasterVolumeDownKey`, `SongVolumeDownKey`, `Player1VolumeDownKey`, `Player2VolumeDownKey`, `MicrophoneVolumeDownKey`, `VoiceOverVolumeDownKey`, `SFXVolumeDownKey` | Unbound | Turn that channel down without holding Control. |
 | `DisplayMixerKey` | `P` | Show selected volume / mixer display. |
+| `MuteMasterKey` | Unbound | Mute / unmute everything while Volume Control is on. |
+| `MuteSongKey` | Unbound | Mute / unmute the song while Volume Control is on. |
 | `MutePlayer1Key` | Unbound | Mute / unmute player 1 during a song while Volume Control is on. |
 | `MutePlayer2Key` | Unbound | Mute / unmute player 2 during a song while Volume Control is on. |
 | `ChangedSelectedVolumeKey` | `B` | Cycle which volume the volume keys adjust. |

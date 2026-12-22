@@ -191,7 +191,16 @@ namespace Settings {
 			inline constexpr char MicrophoneVolume[]     = "MicrophoneVolumeKey";
 			inline constexpr char VoiceOverVolume[]      = "VoiceOverVolumeKey";
 			inline constexpr char SFXVolume[]            = "SFXVolumeKey";
+			inline constexpr char MasterVolumeDown[]     = "MasterVolumeDownKey";
+			inline constexpr char SongVolumeDown[]       = "SongVolumeDownKey";
+			inline constexpr char Player1VolumeDown[]    = "Player1VolumeDownKey";
+			inline constexpr char Player2VolumeDown[]    = "Player2VolumeDownKey";
+			inline constexpr char MicrophoneVolumeDown[] = "MicrophoneVolumeDownKey";
+			inline constexpr char VoiceOverVolumeDown[]  = "VoiceOverVolumeDownKey";
+			inline constexpr char SFXVolumeDown[]        = "SFXVolumeDownKey";
 			inline constexpr char DisplayMixer[]         = "DisplayMixerKey";
+			inline constexpr char MuteMaster[]               = "MuteMasterKey";
+			inline constexpr char MuteSong[]                 = "MuteSongKey";
 			inline constexpr char MutePlayer1[]              = "MutePlayer1Key";
 			inline constexpr char MutePlayer2[]              = "MutePlayer2Key";
 			inline constexpr char ChangedSelectedVolume[]    = "ChangedSelectedVolumeKey";
