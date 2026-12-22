@@ -960,6 +960,78 @@
     "entryTitle": null
   },
   {
+    "key": "MuteMicrophoneKey",
+    "ini": {
+      "section": "Audio Keybindings",
+      "name": "MuteMicrophoneKey"
+    },
+    "type": "Key",
+    "default": "",
+    "label": "Mute / Unmute Microphone",
+    "hint": "",
+    "category": "Audio Keybindings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "VolumeDisplayMod",
+    "entry": "VolumeControlEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "MuteVoiceOverKey",
+    "ini": {
+      "section": "Audio Keybindings",
+      "name": "MuteVoiceOverKey"
+    },
+    "type": "Key",
+    "default": "",
+    "label": "Mute / Unmute Voice-Over",
+    "hint": "",
+    "category": "Audio Keybindings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "VolumeDisplayMod",
+    "entry": "VolumeControlEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "MuteSFXKey",
+    "ini": {
+      "section": "Audio Keybindings",
+      "name": "MuteSFXKey"
+    },
+    "type": "Key",
+    "default": "",
+    "label": "Mute / Unmute SFX",
+    "hint": "",
+    "category": "Audio Keybindings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "VolumeDisplayMod",
+    "entry": "VolumeControlEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "ChangedSelectedVolumeKey",
     "ini": {
       "section": "Audio Keybindings",
