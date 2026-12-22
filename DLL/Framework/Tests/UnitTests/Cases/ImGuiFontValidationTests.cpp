@@ -195,9 +195,10 @@ TEST(ImGuiFontValidation, JudgesTheLastUnicodeSubtableAsStbTruetypeUsesIt) {
 	AppendFont(variationLast, 0x00010000, Tables(CmapWith({ { 3, 1, 4 }, { 0, 5, 14 } })));
 	EXPECT_FALSE(Compatible(variationLast));
 
-	// A record stb_truetype skips (symbol) after the Unicode one does not change its pick.
+	// A record stb_truetype skips (symbol) after the Unicode one does not change its pick. Its
+	// subtable is a format nothing reads, so choosing it by mistake fails the check.
 	File symbolLast;
-	AppendFont(symbolLast, 0x00010000, Tables(CmapWith({ { 3, 1, 4 }, { 3, 0, 4 } })));
+	AppendFont(symbolLast, 0x00010000, Tables(CmapWith({ { 3, 1, 4 }, { 3, 0, 2 } })));
 	EXPECT_TRUE(Compatible(symbolLast));
 }
 
