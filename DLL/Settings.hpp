@@ -204,6 +204,9 @@ namespace Settings {
 			inline constexpr char MuteSong[]                 = "MuteSongKey";
 			inline constexpr char MutePlayer1[]              = "MutePlayer1Key";
 			inline constexpr char MutePlayer2[]              = "MutePlayer2Key";
+			inline constexpr char MuteMicrophone[]           = "MuteMicrophoneKey";
+			inline constexpr char MuteVoiceOver[]            = "MuteVoiceOverKey";
+			inline constexpr char MuteSFX[]                  = "MuteSFXKey";
 			inline constexpr char ChangedSelectedVolume[]    = "ChangedSelectedVolumeKey";
 		}
 

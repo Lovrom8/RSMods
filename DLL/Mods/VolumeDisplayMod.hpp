@@ -32,12 +32,15 @@ private:
 		{ Settings::Setting::Key::SFXVolume,        Settings::Setting::Key::SFXVolumeDown,        Settings::Setting::Channel::SFX,       "SFX Volume: "        },
 	} };
 
-	// The channels with a mute key. The players' keys only work during a song.
-	static constexpr std::array<Mute, 4> mutes = { {
-		{ Settings::Setting::Key::MuteMaster,  Settings::Setting::Channel::Master,  "Master",   false },
-		{ Settings::Setting::Key::MuteSong,    Settings::Setting::Channel::Music,   "Song",     false },
-		{ Settings::Setting::Key::MutePlayer1, Settings::Setting::Channel::Player1, "Player 1", true  },
-		{ Settings::Setting::Key::MutePlayer2, Settings::Setting::Channel::Player2, "Player 2", true  },
+	// The mute keys, one per channel. The players' keys only work during a song.
+	static constexpr std::array<Mute, 7> mutes = { {
+		{ Settings::Setting::Key::MuteMaster,     Settings::Setting::Channel::Master,    "Master",     false },
+		{ Settings::Setting::Key::MuteSong,       Settings::Setting::Channel::Music,     "Song",       false },
+		{ Settings::Setting::Key::MutePlayer1,    Settings::Setting::Channel::Player1,   "Player 1",   true  },
+		{ Settings::Setting::Key::MutePlayer2,    Settings::Setting::Channel::Player2,   "Player 2",   true  },
+		{ Settings::Setting::Key::MuteMicrophone, Settings::Setting::Channel::Mic,       "Microphone", false },
+		{ Settings::Setting::Key::MuteVoiceOver,  Settings::Setting::Channel::VoiceOver, "Voice-Over", false },
+		{ Settings::Setting::Key::MuteSFX,        Settings::Setting::Channel::SFX,       "SFX",        false },
 	} };
 
 	std::array<PlayerMute::ChannelMute, mutes.size()> channelMutes;
