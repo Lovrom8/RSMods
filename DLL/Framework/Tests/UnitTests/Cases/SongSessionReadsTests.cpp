@@ -136,6 +136,25 @@ TEST(SongSessionReads, ChartBelongsToThePlayer) {
 	EXPECT_EQ(Chart(loading, kLayout, 0), 0u) << "a player whose chart hasn't loaded";
 }
 
+// Issue #71: RSMods 2.0 reached the chart through the end pointer of the session's queued mode name (+0x18, end at
+// +0x28). Score Attack's name is too long for the string's inline buffer, so playing it once moved the name to the
+// heap and every later song's tuning read failed until the game restarted.
+TEST(SongSessionReads, ChartSurvivesALongQueuedModeName) {
+	constexpr Address kQueuedNameEnd = kSession + 0x28;
+	constexpr Address kInlineName = kSession + 0x18;
+	constexpr Address kHeapName = 0x70000000;
+
+	for (const Address type : { kLearnASongPlayer, kScoreAttackPlayer }) {
+		FakeGameMemory game = SinglePlayerSong(type);
+		game.PutPointer(kPlayerOne + kPlayerChart, 0x60000000);
+
+		game.PutPointer(kQueuedNameEnd, kInlineName);
+		EXPECT_EQ(Chart(game, kLayout, 0), 0x60000000u) << "a short name, stored inline";
+
+		game.PutPointer(kQueuedNameEnd, kHeapName);
+		EXPECT_EQ(Chart(game, kLayout, 0), 0x60000000u) << "after a long name moved to the heap";
+	}
+}
 TEST(SongSessionReads, SongTimeReadsTheClock) {
 	FakeGameMemory game = SinglePlayerSong(kLearnASongPlayer);
 	game.Put(kPlayerOne + kPlayerSongTime, 12.5f);

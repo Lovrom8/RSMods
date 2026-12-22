@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "SongSession.hpp"
 #include "SongTuning.hpp"
+#include "ExtendedRangePolicy.hpp"
 #include "LnpSiteCheck.hpp"
 #include "GameReads/SongTuningReads.hpp"
 #include "GameDumps.hpp"
@@ -308,6 +309,28 @@ Tuning SongTuning::GetTuningAtTuner(bool logFailures) {
 	return Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
 }
 
+namespace {
+	// The song's reference pitch, or nullopt when the game has none to read.
+	std::optional<int> ReadReference() {
+		bool resolved = false;
+		const int reference = SongTuning::GetTrueTuning(&resolved);
+		return resolved ? std::optional<int>(reference) : std::nullopt;
+	}
+
+	std::optional<bool> DecideExtendedRange(int lowestTuning, bool dropTuning, std::optional<int> reference) {
+		return ExtendedRangePolicy::DecideTuning(lowestTuning, dropTuning, Settings::GetModSetting(Setting::ExtendedRangeMode),
+			Settings::IsOn(Setting::ExtendedRangeDropTuning), reference);
+	}
+
+	void LogExtendedRange(const char* where, bool extended, int lowestTuning, bool dropTuning, std::optional<int> reference) {
+		LOG_INFO("(ER) Extended Range " << (extended ? "on" : "off") << " for this " << where << ": lowest string " << lowestTuning
+			<< ", drop tuned " << std::boolalpha << dropTuning
+			<< ", reference " << (reference ? std::to_string(*reference) : std::string("unreadable"))
+			<< ", starts at " << Settings::GetModSetting(Setting::ExtendedRangeMode)
+			<< ", drop tunings " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
+	}
+}
+
 /// <returns>Should we Display The Extended Range Colors?</returns>
 bool SongTuning::IsExtendedRangeSong(bool* resolved) {
 	if (resolved) *resolved = false;
@@ -329,7 +352,7 @@ bool SongTuning::IsExtendedRangeSong(bool* resolved) {
 
 	const auto& strings = *currentTuning;
 	auto tuning = Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
-	int lowestTuning = GetHighestLowestString(tuning)[1];
+	const int lowestTuning = GetHighestLowestString(tuning)[1];
 
 	// When a charter makes a bad bass tuning, and leaves the last two strings blank, let's fix that.
 	if (Settings::IsOn(Setting::ExtendedRangeFixBassTuning)) {
@@ -338,30 +361,21 @@ bool SongTuning::IsExtendedRangeSong(bool* resolved) {
 	}
 	const bool dropTuning = IsSongInDrop(tuning);
 
-	// The reference must be readable before the bass fix can be decided.
-	bool referenceResolved = false;
-	const int reference = GetTrueTuning(&referenceResolved);
-	if (!referenceResolved) return false;
+	const auto reference = ReadReference();
+	const auto extended = DecideExtendedRange(lowestTuning, dropTuning, reference);
+	static bool reportedReference = false;
+	if (!extended) {
+		if (!reportedReference) {
+			reportedReference = true;
+			LOG_WARNING("Extended Range could not read the reference pitch, which decides a lowest string of " << lowestTuning << std::endl);
+		}
+		return false;
+	}
+	reportedReference = false;
 	if (resolved) *resolved = true;
 
-	// Bass below C standard fix (A220 range)
-	if (reference <= 260)
-		lowestTuning -= 12;
-
-	// Does the user's settings allow us to toggle on drop tunings (ER on B, trigger on C# Drop B)
-	if (Settings::IsOn(Setting::ExtendedRangeDropTuning) && lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) && dropTuning) {
-		LOG_INFO("Successful: IsExtendedRangeSong in DROP where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << std::endl);
-		return true;
-	}
-
-	// Does the user's settings allow us to toggle Extended Range Mode for this tuning
-	if (lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) && (!dropTuning || lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) - 2)) {
-		LOG_INFO("Successful: IsExtendedRangeSong in standard where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " minus 2. Drop Tuned: " << std::boolalpha << dropTuning << std::endl);
-		return true;
-	}
-
-	LOG_INFO("Failed: IsExtendedRangeSong. Drop at " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " but received " << lowestTuning << " with drop tuning " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
-	return false;
+	LogExtendedRange("song", *extended, lowestTuning, dropTuning, reference);
+	return *extended;
 }
 
 /// <returns>Should we Display The Extended Range Colors In The Tuner?</returns>
@@ -400,40 +414,21 @@ bool SongTuning::IsExtendedRangeTuner(bool* resolved, bool quiet) {
 	}
 	reportedTuning = false;
 
-	bool referenceResolved = false;
-	const int reference = GetTrueTuning(&referenceResolved);
-	if (!referenceResolved) return false;
-	if (resolved) *resolved = true;
-
-	int lowestTuning = tunerSongTuning.lowE;
-
-	// Bass below C standard fix (A220 range)
-	if (reference <= 260)
-		lowestTuning -= 12;
-
-	bool inDrop = IsSongInDrop(tunerSongTuning);
-
 	// The games stores tunings in unsigned chars (bytes) so we need to convert it to our int Extended Range toggle.
+	int lowestTuning = tunerSongTuning.lowE;
 	if (lowestTuning > 24)
 		lowestTuning -= 256;
 
-	// Does the user's settings allow us to toggle on drop tunings (ER on B, trigger on C# Drop B)
-	if (Settings::IsOn(Setting::ExtendedRangeDropTuning) && inDrop && lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode)) {
-		if (!quiet)
-			LOG_INFO("Successful: IsExtendedRangeTuner in DROP where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << std::endl);
-		return true;
-	}
-
-	// Does the user's settings allow us to toggle Extended Range Mode for this tuning
-	if (lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) && (!inDrop || lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) - 2)) {
-		if (!quiet)
-			LOG_INFO("Successful: IsExtendedRangeTuner in standard where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " minus 2. Drop Tuned: " << std::boolalpha << inDrop << std::endl);
-		return true;
-	}
+	const bool inDrop = IsSongInDrop(tunerSongTuning);
+	const auto reference = ReadReference();
+	const auto extended = DecideExtendedRange(lowestTuning, inDrop, reference);
+	if (!extended)
+		return false;
+	if (resolved) *resolved = true;
 
 	if (!quiet)
-		LOG_INFO("Failed: IsExtendedRangeTuner. Drop at " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " but received " << lowestTuning << " with drop tuning " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
-	return false;
+		LogExtendedRange("tuner", *extended, lowestTuning, inDrop, reference);
+	return *extended;
 }
 
 /// <summary>
