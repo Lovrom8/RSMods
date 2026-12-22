@@ -72,7 +72,7 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
 ### Audio
 
 * **Volume Control**
-  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now change the volume on the fly, without going in to the mixer. Every mixer channel has its own key (song, both players, microphone, voice-over and SFX), plus a hidden Master Volume. You can also set separate volume down keys, and keys that mute the master volume, the song or either player.
+  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now change the volume on the fly, without going in to the mixer. Every mixer channel has its own key (song, both players, microphone, voice-over and SFX), plus a hidden Master Volume. You can also set separate volume down keys, and keys that mute any of these channels.
 
 * **Remove song previews**
   * In case you don't like hearing song previews while scrolling through your song list, they can also be disabled.
@@ -314,6 +314,9 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `MuteSongKey` | Unbound | Mute / unmute the song while Volume Control is on. |
 | `MutePlayer1Key` | Unbound | Mute / unmute player 1 during a song while Volume Control is on. |
 | `MutePlayer2Key` | Unbound | Mute / unmute player 2 during a song while Volume Control is on. |
+| `MuteMicrophoneKey` | Unbound | Mute / unmute the microphone while Volume Control is on. |
+| `MuteVoiceOverKey` | Unbound | Mute / unmute the voice-over while Volume Control is on. |
+| `MuteSFXKey` | Unbound | Mute / unmute the sound effects while Volume Control is on. |
 | `ChangedSelectedVolumeKey` | `B` | Cycle which volume the volume keys adjust. |
 
 ### `[Toggle Switches]`

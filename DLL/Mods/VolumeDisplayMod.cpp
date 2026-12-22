@@ -47,6 +47,9 @@ SettingDefs VolumeDisplayMod::Settings() const {
 		AudioKey(Setting::Key::MuteSong, "Mute / Unmute Song", ""),
 		AudioKey(Setting::Key::MutePlayer1, "Mute / Unmute Player 1 (in song)", ""),
 		AudioKey(Setting::Key::MutePlayer2, "Mute / Unmute Player 2 (in song)", ""),
+		AudioKey(Setting::Key::MuteMicrophone, "Mute / Unmute Microphone", ""),
+		AudioKey(Setting::Key::MuteVoiceOver, "Mute / Unmute Voice-Over", ""),
+		AudioKey(Setting::Key::MuteSFX, "Mute / Unmute SFX", ""),
 		AudioKey(Setting::Key::ChangedSelectedVolume, "Change Selected Volume", "B"),
 	};
 }
