@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Framework/Framework.hpp"
+#include "LoopMute.hpp"
 #include "RiffRepeater.hpp"
 
 #include <chrono>
@@ -36,6 +37,7 @@ private:
 	void SyncLinearSpeeds(Framework::ModContext& c);
 	void PublishHud(Framework::ModContext& c);
 	void UpdateLoopState(Framework::ModContext& c);
+	void SyncLoopMute(const Framework::ModContext& c);
 	void ResolveSongID();
 	void ResetSongLookup();
 	void ResetRunState();
@@ -45,6 +47,7 @@ private:
 	float loopStart = 0.f;
 	float loopEnd = 0.f;
 	std::optional<std::chrono::steady_clock::time_point> loopSeekAt;  // Last seek back, until the timer is seen before loopEnd
+	LoopMute loopMute_;
 	bool linearPatchUnavailable_ = false;
 	bool linearPatchFaulted_ = false;
 	uintptr_t runPlayer_ = 0;

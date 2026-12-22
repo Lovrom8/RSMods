@@ -7,6 +7,9 @@ namespace VolumeControl {
 	void DecreaseVolume(int amountToDecrease, std::string mixerToDecrease);
 	float CurrentVolume(const char* mixer);
 	void SetVolume(const char* mixer, float volume);
+	void SilenceSong();
+	void RestoreSong();
+	bool IsSongSilenced();
 	MemUtil::PatchResult DisableSongPreviewAudio();
 	MemUtil::PatchResult EnableSongPreviewAudio();
 	MemUtil::PatchResult AllowAltTabbingWithAudio();

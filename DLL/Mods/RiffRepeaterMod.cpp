@@ -5,6 +5,7 @@
 #include "../SitePatchGroup.hpp"
 #include "../VersioningStruct.h"
 #include "ScoreAttackSpeedPolicy.hpp"
+#include "VolumeControl.hpp"
 
 #include <array>
 #include <atomic>
@@ -189,6 +190,9 @@ SettingDefs RiffRepeaterMod::Settings() const {
 			.Range(0, 5000)
 			.Scale(0.001)
 			.WithVisibleWhen(Setting::AllowLooping),
+		Toggle(Setting::LoopingAlternateMute, "LoopingAlternateMute", "Mute Every Other Loop")
+			.Hint("Mutes the song on every other pass of the loop, so you can hear yourself play without it.")
+			.WithVisibleWhen(Setting::AllowLooping),
 		Toggle(Setting::RRSpeedAboveOneHundred, "RRSpeedAboveOneHundred", "Riff Repeater Speed Above 100%")
 			.Hint("Allow you to play a song faster than 100% speed in Riff Repeater.")
 			.Heading(Framework::SettingHeading::Practice),
@@ -305,12 +309,14 @@ void RiffRepeaterMod::SetLoopStart(const KeyEvent& event) {
 	loopStart = songTime;
 	if (loopEnd <= loopStart) loopEnd = 0.f;
 	loopSeekAt.reset();
+	loopMute_.Restart();
 }
 
 void RiffRepeaterMod::SetLoopEnd(const KeyEvent& event) {
 	if (event.control) {
 		loopEnd = 0.f;
 		loopSeekAt.reset();
+		loopMute_.Restart();
 		return;
 	}
 
@@ -321,12 +327,15 @@ void RiffRepeaterMod::SetLoopEnd(const KeyEvent& event) {
 	loopEnd = songTime;
 	if (loopEnd <= loopStart) loopEnd = 0.f;
 	loopSeekAt.reset();
+	loopMute_.Restart();
 }
 
 void RiffRepeaterMod::ClearLoop() {
 	loopStart = 0.f;
 	loopEnd = 0.f;
 	loopSeekAt.reset();
+	loopMute_.Restart();
+	VolumeControl::RestoreSong();
 }
 
 void RiffRepeaterMod::ResetRunState() {
@@ -338,6 +347,8 @@ void RiffRepeaterMod::ResetRunState() {
 }
 
 void RiffRepeaterMod::OnSongExit(ModContext& c) {
+	VolumeControl::RestoreSong();
+
 	const bool openingConfirmation = c.phase == GamePhase::Menu && GameState::currentMenu == "SelectionListDialog";
 	if (openingConfirmation) {
 		const auto player = SongSession::GetCurrentPlayerPointer();
@@ -527,6 +538,7 @@ void RiffRepeaterMod::OnSongTick(ModContext& c) {
 	}
 
 	UpdateLoopState(c);
+	SyncLoopMute(c);
 	PublishHud(c);
 }
 
@@ -555,6 +567,10 @@ void RiffRepeaterMod::UpdateLoopState(ModContext& c) {
 		return;
 
 	if (songTime < loopEnd) {
+		const bool seekLanded = loopSeekAt.has_value();
+		if (seekLanded)
+			loopMute_.NextPass();
+
 		loopSeekAt.reset();
 		return;
 	}
@@ -569,6 +585,21 @@ void RiffRepeaterMod::UpdateLoopState(ModContext& c) {
 	const float seekFrom = std::max(0.f, loopStart - leadUp);
 	SeekSong(static_cast<AkTimeMs>(seekFrom * 1000.f), loopStart);
 	loopSeekAt = now;
+}
+
+// The pause menu has the game's own mixer, so the song's real volume is back while it is open.
+void RiffRepeaterMod::SyncLoopMute(const ModContext& c) {
+	const bool enabled = c.IsOn(Setting::AllowLooping) && c.IsOn(Setting::LoopingAlternateMute);
+	const bool looping = loopStart != 0.f && loopEnd != 0.f;
+	const bool playing = GameState::Menus::IsInLearnASongModes() && !GameState::Menus::IsInLearnASongPauseModes();
+
+	const bool silent = enabled && looping && playing && loopMute_.IsSilentPass();
+	if (silent) {
+		VolumeControl::SilenceSong();
+	}
+	else {
+		VolumeControl::RestoreSong();
+	}
 }
 
 void RiffRepeaterMod::PublishHud(ModContext& c) {
@@ -593,6 +624,8 @@ void RiffRepeaterMod::PublishHud(ModContext& c) {
 	loopSnapshot.visible = loopVisible;
 	if (loopVisible) {
 		loopSnapshot.text = "Loop: " + SongTimer::FormatTime(loopStart) + " - " + SongTimer::FormatTime(loopEnd);
+		if (VolumeControl::IsSongSilenced())
+			loopSnapshot.text += " (song muted)";
 	}
 
 	c.Hud().Set("loop-timer", { HudAnchor::TopCenter, 10 }, std::move(loopSnapshot));
