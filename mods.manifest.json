@@ -1549,7 +1549,7 @@
     "type": "Int",
     "default": "0",
     "label": "Looping Leadup (seconds)",
-    "hint": "Lead-up replayed before the loop restarts, in milliseconds.",
+    "hint": "Extra seconds replayed before the loop start so you can prepare.",
     "category": "Mod Settings",
     "min": 0,
     "max": 5000,

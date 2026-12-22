@@ -183,7 +183,7 @@ SettingDefs RiffRepeaterMod::Settings() const {
 			.Hint("Enables setting loop start and end points with keybinds.")
 			.Heading(Framework::SettingHeading::Practice),
 		Numeric(Setting::LoopingLeadUp, "Looping Leadup (seconds)")
-			.Hint("Lead-up replayed before the loop restarts, in milliseconds.")
+			.Hint("Extra seconds replayed before the loop start so you can prepare.")
 			.Ini("Mod Settings", "LoopingLeadUp")
 			.Default("0")
 			.Range(0, 5000)
