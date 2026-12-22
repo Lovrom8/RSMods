@@ -40,3 +40,43 @@ TEST(ExtendedRangePolicy, StableReading) {
 	reading.Reset();
 	EXPECT_FALSE(reading.Feed(true, false)) << "a reset tuner starts over";
 }
+
+// Player settings used below: Extended Range from B standard (-5) down.
+TEST(ExtendedRangePolicy, TuningDecidedWithTheReference) {
+	EXPECT_EQ(DecideTuning(-5, false, -5, false, 440), true) << "B standard at A440";
+	EXPECT_EQ(DecideTuning(-4, false, -5, false, 440), false) << "C standard at A440";
+	EXPECT_EQ(DecideTuning(0, false, -5, false, 220), true) << "E standard at A220 sounds an octave lower";
+	EXPECT_EQ(DecideTuning(0, false, -5, false, 260), true) << "260 Hz still counts as an octave down";
+	EXPECT_EQ(DecideTuning(0, false, -5, false, 261), false) << "above 260 Hz does not";
+}
+
+TEST(ExtendedRangePolicy, DropTuningsNeedTheSettingOrTwoMoreSemitones) {
+	EXPECT_EQ(DecideTuning(-5, true, -5, true, 440), true) << "drop tuning with drop tunings on";
+	EXPECT_EQ(DecideTuning(-5, true, -5, false, 440), false) << "drop tuning with drop tunings off";
+	EXPECT_EQ(DecideTuning(-7, true, -5, false, 440), true) << "two semitones past the threshold the other strings qualify too";
+}
+
+// Issue #71: the game has no reference pitch in Disconnected mode, which turned Extended Range off for every song.
+TEST(ExtendedRangePolicy, MissingReferenceKeepsALowTuningExtended) {
+	EXPECT_EQ(DecideTuning(-5, false, -5, false, std::nullopt), true) << "B standard is low enough at any reference";
+	EXPECT_EQ(DecideTuning(-3, true, -2, true, std::nullopt), true) << "so is Eb drop Db from D standard down";
+}
+
+TEST(ExtendedRangePolicy, MissingReferenceLeavesAHighTuningOpen) {
+	EXPECT_EQ(DecideTuning(0, false, -5, false, std::nullopt), std::nullopt) << "E standard could still be an A220 bass chart";
+	EXPECT_EQ(DecideTuning(-5, true, -5, false, std::nullopt), std::nullopt) << "a drop tuning that only qualifies an octave down";
+}
+
+TEST(ExtendedRangePolicy, MissingReferenceNeverContradictsAReadOne) {
+	for (int lowest = -24; lowest <= 24; ++lowest) {
+		for (const bool drop : { false, true }) {
+			for (const bool allowDrop : { false, true }) {
+				if (DecideTuning(lowest, drop, -5, allowDrop, std::nullopt) != true)
+					continue;
+
+				EXPECT_EQ(DecideTuning(lowest, drop, -5, allowDrop, 440), true) << lowest;
+				EXPECT_EQ(DecideTuning(lowest, drop, -5, allowDrop, 220), true) << lowest;
+			}
+		}
+	}
+}

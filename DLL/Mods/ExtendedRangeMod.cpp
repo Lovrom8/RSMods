@@ -270,7 +270,7 @@ void ExtendedRangeMod::OnSongTick(ModContext& c) {
 		}
 		songSettleUntil.reset();
 		if (!resolved)
-			LOG_INFO("(ER) Song tuning unreadable after " << failedSongReads << " reads; Extended Range off for this song" << std::endl);
+			LOG_INFO("(ER) Song tuning or reference pitch unreadable after " << failedSongReads << " reads; Extended Range off for this song" << std::endl);
 		failedSongReads = 0;
 
 		ERMode::UseERExclusivelyInThisSong = useER;

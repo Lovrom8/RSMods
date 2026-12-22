@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 // Extended Range detection retries and colour-scheme choice, with no game calls, so both are testable.
 namespace ExtendedRangePolicy {
 	// Unreadable tuning is retried about once a second, then the song or tuner is decided as not Extended Range.
@@ -11,6 +13,28 @@ namespace ExtendedRangePolicy {
 	inline DetectionOutcome DecideDetection(bool resolved, unsigned failedReads) {
 		if (resolved) return DetectionOutcome::Accept;
 		return failedReads < kMaxFailedReads ? DetectionOutcome::Retry : DetectionOutcome::GiveUp;
+	}
+
+	// A chart with a reference pitch this low (A220) sounds an octave under its written tuning, as low bass charts do.
+	inline constexpr int kOctaveDownReference = 260;
+
+	// Is a tuning low enough for Extended Range? lowest and threshold are semitones from E standard. A drop tuning
+	// counts from the threshold when the player allows it, otherwise only once its other five strings are that low too.
+	inline bool IsLowEnough(int lowest, bool dropTuning, int threshold, bool allowDropTunings) {
+		const bool wholeTuningCounts = !dropTuning || allowDropTunings;
+		return lowest <= (wholeTuningCounts ? threshold : threshold - 2);
+	}
+
+	// Extended Range or not, or nullopt when that depends on a reference pitch that could not be read. The reference
+	// only ever lowers a tuning, so one that is already low enough needs no reference. The game has none in
+	// Disconnected mode.
+	inline std::optional<bool> DecideTuning(int lowest, bool dropTuning, int threshold, bool allowDropTunings,
+		std::optional<int> reference) {
+		if (IsLowEnough(lowest, dropTuning, threshold, allowDropTunings)) return true;
+		if (!reference) return std::nullopt;
+
+		return *reference <= kOctaveDownReference
+			&& IsLowEnough(lowest - 12, dropTuning, threshold, allowDropTunings);
 	}
 
 	// The tuner is read every poll instead of after a fixed wait. One read can catch the tuner mid-update, so an
