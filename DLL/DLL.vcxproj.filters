@@ -1246,6 +1246,9 @@
     <ClInclude Include="ImGuiFontManager.hpp">
       <Filter>D3D</Filter>
     </ClInclude>
+    <ClInclude Include="ImGuiFontValidation.hpp">
+      <Filter>D3D</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\GamePhase.hpp">
       <Filter>Framework</Filter>
     </ClInclude>

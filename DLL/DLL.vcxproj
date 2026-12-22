@@ -569,6 +569,7 @@
     <ClInclude Include="D3DInfo.h" />
     <ClInclude Include="D3DOverlay.hpp" />
     <ClInclude Include="ImGuiFontManager.hpp" />
+    <ClInclude Include="ImGuiFontValidation.hpp" />
     <ClInclude Include="D3D\GdiplusManager.hpp" />
     <ClInclude Include="GameState.hpp" />
     <ClInclude Include="Keybindings.hpp" />

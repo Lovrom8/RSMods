@@ -71,6 +71,7 @@
     <ClCompile Include="Cases\EnumerationPackageFilterTests.cpp" />
     <ClCompile Include="Cases\EnumerationWatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ExtendedRangePolicyTests.cpp" />
+    <ClCompile Include="Cases\ImGuiFontValidationTests.cpp" />
     <ClCompile Include="Cases\ScoreAttackReturnPolicyTests.cpp" />
     <ClCompile Include="Cases\FpsCounterReadoutTests.cpp" />
     <ClCompile Include="Cases\GameFolderPathTests.cpp" />
