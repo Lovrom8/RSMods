@@ -104,6 +104,40 @@ namespace ImGuiFontTests {
 		return file;
 	}
 
+	struct Encoding {
+		uint16_t platform, encoding, format;
+	};
+
+	// A cmap with one encoding record per entry, in order, each pointing at its own subtable.
+	// Formats 12 and 13 put a 32-bit length after a reserved field, format 14 (Unicode variation
+	// sequences) right after the format.
+	File CmapWith(const std::vector<Encoding>& encodings) {
+		constexpr uint32_t kSubtableSize = 16;
+		File c;
+		Put16(c, 0);
+		Put16(c, static_cast<uint16_t>(encodings.size()));
+
+		const uint32_t first = 4 + static_cast<uint32_t>(encodings.size()) * 8;
+		for (size_t i = 0; i < encodings.size(); ++i) {
+			Put16(c, encodings[i].platform);
+			Put16(c, encodings[i].encoding);
+			Put32(c, first + static_cast<uint32_t>(i) * kSubtableSize);
+		}
+
+		for (const Encoding& e : encodings) {
+			const size_t start = c.size();
+			Put16(c, e.format);
+			if (e.format == 12 || e.format == 13) {
+				Put16(c, 0);
+				Put32(c, kSubtableSize);
+			}
+			else if (e.format == 14) Put32(c, 10);
+			else Put16(c, kSubtableSize);
+			c.resize(start + kSubtableSize, 0);
+		}
+		return c;
+	}
+
 	bool Compatible(const File& file, int fontNo = 0) {
 		return IsStbTruetypeCompatible(file, fontNo);
 	}
@@ -147,6 +181,25 @@ TEST(ImGuiFontValidation, RefusesACollectionSliceWithItsHeaderStripped) {
 
 	EXPECT_FALSE(Compatible(slice));
 	EXPECT_FALSE(ResolveTtcIndexByOffset(slice, 0).has_value());
+}
+
+TEST(ImGuiFontValidation, JudgesTheLastUnicodeSubtableAsStbTruetypeUsesIt) {
+	// stb_truetype walks every encoding record and keeps the last Unicode one. MS Gothic lists a
+	// variation-sequence subtable (0/5, format 14) first and its Windows tables after it.
+	File variationFirst;
+	AppendFont(variationFirst, 0x00010000, Tables(CmapWith({ { 0, 5, 14 }, { 3, 1, 4 }, { 3, 10, 12 } })));
+	EXPECT_TRUE(Compatible(variationFirst));
+
+	// The other way round stb_truetype ends on format 14, which it cannot look glyphs up in.
+	File variationLast;
+	AppendFont(variationLast, 0x00010000, Tables(CmapWith({ { 3, 1, 4 }, { 0, 5, 14 } })));
+	EXPECT_FALSE(Compatible(variationLast));
+
+	// A record stb_truetype skips (symbol) after the Unicode one does not change its pick. Its
+	// subtable is a format nothing reads, so choosing it by mistake fails the check.
+	File symbolLast;
+	AppendFont(symbolLast, 0x00010000, Tables(CmapWith({ { 3, 1, 4 }, { 3, 0, 2 } })));
+	EXPECT_TRUE(Compatible(symbolLast));
 }
 
 TEST(ImGuiFontValidation, RefusesSymbolEncodedFonts) {

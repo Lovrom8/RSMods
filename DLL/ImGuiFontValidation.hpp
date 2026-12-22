@@ -70,7 +70,9 @@ namespace ImGuiFontValidation {
 			return true;
 		}
 
-		// stb_truetype takes the first subtable it can use: Windows Unicode, or the Unicode platform.
+		// stb_truetype walks every encoding record and keeps the last one it recognises (Windows Unicode,
+		// or any Unicode-platform record), so judge that one. A font that lists a variation-sequence
+		// subtable (0/5, format 14) before its Windows tables, as MS Gothic does, still reads fine.
 		inline bool CmapIsUsable(Bytes data, const Table& cmap) {
 			uint16_t count = 0;
 			if (!ReadU16(data, cmap.offset + 2, count)) return false;
@@ -85,10 +87,7 @@ namespace ImGuiFontValidation {
 					|| !ReadU32(data, record + 4, subtable)) return false;
 
 				const bool unicode = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
-				if (unicode) {
-					indexMap = cmap.offset + subtable;
-					break;
-				}
+				if (unicode) indexMap = cmap.offset + subtable;
 			}
 			if (indexMap == 0 || indexMap + 2 > data.size()) return false;
 
