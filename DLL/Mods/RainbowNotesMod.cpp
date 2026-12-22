@@ -1,6 +1,8 @@
 #include "../stdafx.h"
 #include "RainbowNotesMod.hpp"
 #include "ExtendedRangeMode.hpp"
+#include "../ExtendedRangePolicy.hpp"
+#include "../SongSession.hpp"
 #include "../D3D/D3D.hpp"
 #include "../D3D/D3DHelper.hpp"
 #include "../D3D/D3DHooks.hpp"
@@ -47,52 +49,59 @@ void RainbowNotesMod::OnInitialize(ModContext& c) {
 		},
 		"Rainbow Notes");
 
-	// Priority 10 (above ER): note stems, bends, slides, and accents.
-	// Sets rainbow texture on stage 1 and passes so higher-layering mods can interact,
-	// while ER detects RainbowNotes is active and skips stems to preserve this layer.
-	c.Draw().Register("RainbowNotesStems", 10, DrawPath::Indexed, [](DrawContext& ctx) -> DrawResult {
-		if (!ctx.inSong) return { DrawOutcome::Pass };
+	// Unified Rainbow Notes interceptor (top of note cluster: Rainbow > Twitch > Custom/ER).
+	c.Draw().Register("RainbowNotes", DrawMesh::kPriorityRainbowNotes, DrawPath::Both, [](DrawContext& ctx) -> DrawResult {
 		if (!ERMode::RainbowNotesEnabled.load(std::memory_order_relaxed)) return { DrawOutcome::Pass };
 
-		int h = ERMode::customNoteColorH.load(std::memory_order_relaxed);
-		if (h <= 0) return { DrawOutcome::Pass };
-		if (h > 179) h %= 180;
+		ERMode::RefreshGameRamps(ctx.device);
 
-		if (DrawMesh::IsNoteStemOrAccent(ctx) && DrawMesh::IsNoteStemCrc(ctx)) {
-			if (h < static_cast<int>(ERMode::rainbowTextures.size()) && ERMode::rainbowTextures[h]) {
+		int h = ERMode::customNoteColorH.load(std::memory_order_relaxed);
+		if (h < 0) return { DrawOutcome::Pass };
+		const int count = static_cast<int>(ERMode::rainbowTextures.size());
+		if (count <= 0) return { DrawOutcome::Pass };
+		if (h >= count) h %= count;
+		if (!ERMode::rainbowTextures[h]) return { DrawOutcome::Pass };
+
+		const bool inLesson = ERMode::inLesson.load(std::memory_order_relaxed);
+		const bool inSession = ERMode::inSessionMode.load(std::memory_order_relaxed);
+		const bool liveSession = ExtendedRangePolicy::IsLiveSession(
+			SongSession::GetChart(0), SongSession::GetChart(1), inLesson, inSession);
+		if (ERMode::ClassifyStage1Texture(D3DHooks::stage1Texture) != ExtendedRangePolicy::RampKind::NotRamp) {
+			if (liveSession)
+				return { DrawOutcome::ReplaceTexture, 1, ERMode::rainbowTextures[h] };
+			return { DrawOutcome::Pass };
+		}
+
+		if (!ctx.inSong && !inLesson && !inSession) return { DrawOutcome::Pass };
+
+		if (ctx.path == DrawPath::Primitive) {
+			if (DrawMesh::IsNoteTail(ctx)) {
+				return { DrawOutcome::ReplaceTexture, 1, ERMode::rainbowTextures[h] };
+			}
+		}
+		else { // Indexed
+			if (DrawMesh::IsNoteHead(ctx)) {
+				return { DrawOutcome::ReplaceTexture, 1, ERMode::rainbowTextures[h] };
+			}
+			if (DrawMesh::IsNoteStemOrAccent(ctx) && DrawMesh::IsNoteStemCrc(ctx)) {
 				return { DrawOutcome::ReplaceTexture, 1, ERMode::rainbowTextures[h] };
 			}
 		}
 
 		return { DrawOutcome::Pass };
 	});
+}
 
-	// Priority 40 (below ER & Twitch): rainbow note heads and tails.
-	c.Draw().Register("RainbowNotesHeadsTails", 40, DrawPath::Both, [](DrawContext& ctx) -> DrawResult {
-		if (!ctx.inSong) return { DrawOutcome::Pass };
-		if (!ERMode::RainbowNotesEnabled.load(std::memory_order_relaxed)) return { DrawOutcome::Pass };
+void RainbowNotesMod::OnSettingsChanged(ModContext& c) {
+	if (!c.IsOn(Setting::RainbowNotesEnabled) && ERMode::IsRainbowNotesEnabled()) {
+		ERMode::SetRainbowNotes(false);
+	}
+}
 
-		int h = ERMode::customNoteColorH.load(std::memory_order_relaxed);
-		if (h <= 0) return { DrawOutcome::Pass };
-		if (h > 179) h %= 180;
-
-		if (ctx.path == DrawPath::Primitive) {
-			if (DrawMesh::IsNoteTail(ctx)) {
-				if (h < static_cast<int>(ERMode::rainbowTextures.size()) && ERMode::rainbowTextures[h]) {
-					return { DrawOutcome::ReplaceTexture, 1, ERMode::rainbowTextures[h] };
-				}
-			}
-		}
-		else { // Indexed
-			if (DrawMesh::IsNoteHead(ctx)) {
-				if (h < static_cast<int>(ERMode::rainbowTextures.size()) && ERMode::rainbowTextures[h]) {
-					return { DrawOutcome::ReplaceTexture, 1, ERMode::rainbowTextures[h] };
-				}
-			}
-		}
-
-		return { DrawOutcome::Pass };
-	});
+void RainbowNotesMod::OnDisabled(ModContext&) {
+	if (ERMode::IsRainbowNotesEnabled()) {
+		ERMode::SetRainbowNotes(false);
+	}
 }
 
 static Framework::ModRegistrar<RainbowNotesMod> _rainbowNotesReg;

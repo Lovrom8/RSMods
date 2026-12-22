@@ -90,4 +90,7 @@ TEST(CollectColors, ColoredStringKeepsItsHue) {
 	EXPECT_FALSE(IsGrey(colors.at("Glow_CB"))) << "a colored string's highlight keeps a hue";
 	EXPECT_NEAR(CollectColors::ToHSL(colors.at("Glow_CB")).h, CollectColors::ToHSL(blue).h, 8.0f)
 		<< "the highlight is near the picked hue";
+	EXPECT_FALSE(IsGrey(colors.at("NotewayAccent_CB"))) << "colorblind noteway accent is tinted, not pure white";
+	EXPECT_NEAR(CollectColors::ToHSL(colors.at("NotewayAccent_CB")).h, CollectColors::ToHSL(blue).h, 8.0f)
+		<< "colorblind noteway accent is near the picked hue";
 }

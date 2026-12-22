@@ -298,7 +298,8 @@ namespace ModManager {
 		GameState::currentMenu = GameState::GetCurrentMenu(); // This loads without checking if memory is safe... This can cause crashes if used when GameLoaded is false.
 		GameState::LessonMode = GameState::Menus::IsInLessonModes();
 
-		if (GameState::IsInSong())
+		GameState::UpdateSplitSong();
+		if (GameState::Menus::IsInSongModes())
 			return;
 
 		GameState::previousMenu = GameState::currentMenu;

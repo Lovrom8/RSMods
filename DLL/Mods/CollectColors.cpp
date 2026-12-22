@@ -200,17 +200,10 @@ RSColor CollectColors::GetNotewayNormalColor(int stringHue, float stringSaturati
 /// </summary>
 /// <param name="stringHue"> - Hue of input color</param>
 /// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetNotewayAccentColor(int stringHue, bool colorBlind) {
-	if (colorBlind) {
-		H = 0;
-		S = 0.0f;
-		L = 1.0f;
-	}
-	else {
-		H = stringHue + 3;
-		S = 0.909f;
-		L = 0.761f;
-	}
+RSColor CollectColors::GetNotewayAccentColor(int stringHue, bool /*colorBlind*/) {
+	H = stringHue + 3;
+	S = 0.909f;
+	L = 0.761f;
 
 	return GetColor();
 }
@@ -596,7 +589,7 @@ ColorMap CollectColors::BuildStringColors(const RSColor& stringColor, int strIdx
 
 	ColorMap colors = {
 		{"Ambient" + ext, GetAmbientStringColor(hue, colorBlind)},
-		{"Disabled" + ext, GetDisabledStringColor(hue, S, L, colorBlind)},
+		{"Disabled" + ext, GetDisabledStringColor(hue, sat, light, colorBlind)},
 		{"Enabled" + ext, stringColor},
 		{"Glow" + ext, GetGlowStringColor(hue)},
 		{"PegsTuning" + ext, GetTuningPegColor(hue)},
@@ -606,7 +599,7 @@ ColorMap CollectColors::BuildStringColors(const RSColor& stringColor, int strIdx
 		{"PegsOutTune" + ext, GetPegOutTuneColor()},
 		{"TextIndicator" + ext, GetRegTextIndicatorColor(hue, colorBlind)},
 		{"ForkParticles" + ext, GetRegForkParticlesColor(hue, colorBlind)},
-		{"NotewayNormal" + ext, GetNotewayNormalColor(hue, S, L, colorBlind)},
+		{"NotewayNormal" + ext, GetNotewayNormalColor(hue, sat, light, colorBlind)},
 		{"NotewayAccent" + ext, GetNotewayAccentColor(hue, colorBlind)},
 		{"NotewayPreview" + ext, GetNotewayPreviewColor(hue, colorBlind)},
 		{"GC_Main" + ext, GetGuitarcadeMainColor(hue, strIdx, colorBlind)},

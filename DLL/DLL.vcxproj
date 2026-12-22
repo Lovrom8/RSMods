@@ -584,6 +584,7 @@
     <ClInclude Include="IniPatch.hpp" />
     <ClInclude Include="SongKeyPolicy.hpp" />
     <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
+    <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />

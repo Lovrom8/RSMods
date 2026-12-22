@@ -41,6 +41,14 @@ namespace Offsets {
 	extern VersioningStruct<uintptr_t> startupSplashSite;
 	extern VersioningStruct<uintptr_t> startupSplashResume;
 	extern VersioningStruct<uintptr_t> startupPreLoadClickVtable;
+
+	// Gamebryo NiTexture global list and source-texture vtables (Sept 2022 fixed VA, LNP module-relative).
+	extern VersioningStruct<uintptr_t> niTextureListHead;
+	extern VersioningStruct<uintptr_t> niTextureListCs;
+	extern VersioningStruct<uintptr_t> niSourceTextureVt54;
+	extern VersioningStruct<uintptr_t> niSourceTextureVt50;
+	extern VersioningStruct<uintptr_t> niRendDataVt;
+	extern VersioningStruct<uintptr_t> tunerManagerGlobal;
 	extern uintptr_t baseHandle; // Beginning of Rocksmith
 
 	// An offset from the start of Rocksmith as an address GameMemory reads, where a static pointer chain begins.

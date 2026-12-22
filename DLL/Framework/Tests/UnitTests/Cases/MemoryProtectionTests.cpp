@@ -1075,6 +1075,58 @@ static void TestMultiplayerTransitions() {
 	EXPECT_TRUE(!AllowSongFallback(true, false));
 }
 
+static void TestTunerSelector(uintptr_t& playerType) {
+	std::vector<uint32_t> manager(0x350 / 4);
+	uintptr_t address = reinterpret_cast<uintptr_t>(manager.data());
+	auto& slot = Offsets::ptr_stringColor.Get();
+	const auto original = slot;
+	slot = reinterpret_cast<uintptr_t>(&address);
+
+	auto& first = manager[0x348 / 4];
+	auto& second = manager[0x34C / 4];
+	EXPECT_EQ(0u, SongSession::GetCurrentPlayerPointer());
+	for (const auto menu : { "LearnASong_PreSongTuner", "LearnASong_PreSongTunerMP" }) {
+		GameState::currentMenu = menu;
+		GameState::ToggleCB(true);
+		EXPECT_EQ(1u, first);
+		EXPECT_EQ(0u, second);
+		GameState::ToggleCB(false);
+		EXPECT_EQ(0u, first);
+	}
+
+	GameState::currentMenu = "LearnASong_PreSongTuner";
+	GameState::ToggleCB(true, 1);
+	EXPECT_EQ(0u, second);
+	GameState::currentMenu = "NonStopPlay_PreSongTunerMP";
+	GameState::ToggleCB(true, 1);
+	EXPECT_EQ(0u, first);
+	EXPECT_EQ(1u, second);
+	GameState::ToggleCB(true);
+	GameState::RestoreCB(1);
+	EXPECT_EQ(1u, first);
+	EXPECT_EQ(0u, second);
+	GameState::RestoreCB();
+	EXPECT_EQ(0u, first);
+
+	GameState::currentMenu = "LearnASong_PauseTunerMP";
+	GameState::ToggleCB(true);
+	EXPECT_EQ(0u, first);
+
+	GameState::currentMenu = "GuidedExperience_Game";
+	first = 1;
+	GameState::ToggleCB(false);
+	EXPECT_EQ(0u, first);
+	GameState::RestoreCB();
+	EXPECT_EQ(1u, first);
+
+	playerType = Offsets::ptr_lessonPlayerVTable.Get();
+	first = 1;
+	GameState::ToggleCB(false);
+	EXPECT_EQ(0u, first);
+	GameState::RestoreCB();
+	slot = original;
+}
+
 static void TestSongSession(VersionType version) {
 	testVersion = version;
 	const bool remastered = version == VersionType::RemasteredSeptember2022;
@@ -1093,6 +1145,7 @@ static void TestSongSession(VersionType version) {
 	auto& serviceSlot = Offsets::ptr_sessionRoot.Get();
 	const auto originalSlot = serviceSlot;
 	serviceSlot = reinterpret_cast<uintptr_t>(&serviceAddress);
+	TestTunerSelector(player[0]);
 
 	const float seconds = 12.5f;
 	memcpy(&player[0x3B4 / 4], &seconds, sizeof(seconds));
@@ -1494,14 +1547,6 @@ TEST_F(MemoryProtectionIsolated, MultiplayerTransitions) {
 	TestMultiplayerTransitions();
 }
 
-TEST_F(MemoryProtectionIsolated, SongSessionSeptember2022) {
-	TestSongSession(VersionType::RemasteredSeptember2022);
-}
-
-TEST_F(MemoryProtectionIsolated, SongSessionLearnAndPlay) {
-	TestSongSession(VersionType::LPDecember2024);
-}
-
 TEST_F(MemoryProtectionIsolated, SyscallFromPe) {
 	TestSyscallFromPe();
 }
@@ -1547,6 +1592,15 @@ TEST_F(MemoryProtectionIsolated, DocumentedFallback) {
 	EXPECT_TRUE(MemUtil::FindPattern<uint32_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages.get())),
 		68, const_cast<PBYTE>(signature), "xxxx")
 		== static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages + 64)));
+}
+
+// Selector writes need the protection stub installed by DocumentedFallback.
+TEST_F(MemoryProtectionIsolated, SongSessionSeptember2022) {
+	TestSongSession(VersionType::RemasteredSeptember2022);
+}
+
+TEST_F(MemoryProtectionIsolated, SongSessionLearnAndPlay) {
+	TestSongSession(VersionType::LPDecember2024);
 }
 
 TEST_F(MemoryProtectionIsolated, PreparedSetWithoutAllocation) {

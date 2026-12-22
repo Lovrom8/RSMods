@@ -25,6 +25,7 @@ namespace GameState {
 	using namespace std::string_view_literals;
 
 	bool IsInSong();
+	void UpdateSplitSong();
 	// True when the active game is a split-screen session.
 	bool IsMultiplayer();
 	std::string CurrentSelectedUser();
@@ -34,7 +35,9 @@ namespace GameState {
 
 	std::string GetCurrentMenu(bool GameNotLoaded = false);
 	std::string ReadCurrentMenu();
-	void ToggleCB(bool enabled);
+	void ToggleCB(bool enabled, unsigned player = 0);
+	void RestoreCB(unsigned player);
+	void RestoreCB();
 
 	inline static std::string lastMenu = "";
 	inline std::atomic_bool canGetRealMenu = false;
@@ -105,6 +108,11 @@ namespace GameState {
 	inline constexpr std::array lessonModes = { // These are the Guided Experience / Lessons modes.
 		"GuidedExperience_Game"sv,
 		"GuidedExperience_Pause"sv
+	};
+
+	inline constexpr std::array sessionModes = { // Session Mode gameplay and pause menus.
+		"SessionMode_Game"sv,
+		"SessionMode_PauseGame"sv
 	};
 
 	inline constexpr std::array preSongTuners = { // Tuning menus where we aren't in the song
@@ -239,6 +247,18 @@ namespace GameState {
 		"UplayAccountCreationDialog"sv // User needs to create a uPlay account.
 	};
 
+	// A menu overlay can replace Split_Game while both players keep playing.
+	using SplitCharts = std::array<uintptr_t, 2>;
+
+	inline bool KeepSplitSong(std::string_view menu, SplitCharts previous, SplitCharts charts) {
+		if (!charts[0] || !charts[1]) return false;
+		if (menu == "Split_Game") return true;
+		if (previous != charts) return false;
+
+		const bool leaving = menu == "MainMenu" || menu == "MP_Main" || menu == "MP_Options";
+		return !leaving && !Contains(menu, scoreScreens) && !Contains(menu, preSongTuners);
+	}
+
 	namespace Menus {
 		bool IsInMultiplayerTunerMenus();
 		bool IsInScoreMenus();
@@ -253,6 +273,7 @@ namespace GameState {
 		bool IsInLASPlayingModes();
 		bool IsOnScoreScreens();
 		bool IsInLessonModes();
+		bool IsInSessionModes();
 		bool IsInMenusWithDisallowedAutoEnter();
 		bool IsInCalibrationMenus();
 		bool IsInSongModeWithoutSong();

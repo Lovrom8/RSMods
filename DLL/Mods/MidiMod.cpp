@@ -123,92 +123,9 @@ namespace {
 	// The game's functions, through their Detours trampolines.
 	uintptr_t hasTuningChanged = 0, hasCentsOffsetChanged = 0;
 
-	constexpr double kOctaveDownCents = -1200.0;
-	constexpr int kMaxStringOffset = 24;
-
-	// The game's tuning objects: string0..string5 and CentOffset as numbers.
-	struct JsonNode {
-		struct VTable {
-			void(__thiscall* addRef)(JsonNode*);
-			void(__thiscall* release)(JsonNode*);
-			void* unused[3];
-			JsonNode* (__thiscall* child)(JsonNode*, const char* key); // +0x14
-			void* unused2[14];
-			JsonNode* (__thiscall* asNumber)(JsonNode*);                 // +0x50
-		}* vtable;
-	};
-
-	struct GameTuning {
-		int offsets[6] = {};
-		double cents = 0.0;
-	};
-
-	JsonNode* ResolveTuning(unsigned player, bool previous) {
-		JsonNode* tuning = nullptr;
-		if (previous) {
-			const uintptr_t address = Offsets::func_resolvePreviousTuning.GetValue();
-			__asm {
-				lea eax, tuning
-				push eax
-				mov eax, player
-				call address
-				add esp, 4
-			}
-		}
-		else {
-			const uintptr_t address = Offsets::func_resolveCurrentTuning.GetValue();
-			__asm {
-				push edi
-				mov eax, player
-				lea edi, tuning
-				call address
-				pop edi
-			}
-		}
-		return tuning;
-	}
-
-	bool ReadNumber(JsonNode* tuning, const char* key, double* value) {
-		JsonNode* child = tuning->vtable->child(tuning, key);
-		JsonNode* number = child ? child->vtable->asNumber(child) : nullptr;
-		if (!number)
-			return false;
-		*value = *reinterpret_cast<const double*>(reinterpret_cast<const char*>(number) + 8);
-		return true;
-	}
-
-	// An A220 chart raises every string by 12 to sound the same as at A440, so it comes back as A440 offsets.
-	bool ReadTuning(unsigned player, bool previous, GameTuning* out) {
-		bool read = false;
-		__try {
-			JsonNode* tuning = ResolveTuning(player, previous);
-			if (!tuning)
-				return false;
-
-			read = true;
-			for (int i = 0; i < 6 && read; i++) {
-				char key[] = "string0";
-				key[6] = static_cast<char>('0' + i);
-				double value = 0.0;
-				const bool inRange = ReadNumber(tuning, key, &value) && value >= -kMaxStringOffset && value <= kMaxStringOffset;
-				read = inRange && std::trunc(value) == value;
-				if (read)
-					out->offsets[i] = static_cast<int>(value);
-			}
-			if (!ReadNumber(tuning, "CentOffset", &out->cents))
-				out->cents = 0.0;
-			tuning->vtable->release(tuning);
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {
-			return false;
-		}
-
-		if (out->cents == kOctaveDownCents) {
-			for (int& offset : out->offsets)
-				offset -= 12;
-		}
-		return read && std::isfinite(out->cents);
-	}
+	using SongTuning::GameTuning;
+	using SongTuning::ReadTuning;
+	using SongTuning::kOctaveDownCents;
 
 	bool IsOctaveReference(double cents) {
 		return cents == 0.0 || cents == kOctaveDownCents;
@@ -285,7 +202,7 @@ namespace {
 
 		static constexpr unsigned char tuningChangedPrologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x2C, 0xA1 };
 		static constexpr unsigned char centsChangedPrologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x56, 0x57 };
-		static constexpr unsigned char currentPrologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x14, 0x56, 0x8B, 0xF0 };
+		using SongTuning::currentPrologue;
 		static constexpr unsigned char previousPrologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0x53, 0x56, 0x57, 0x8B, 0xF8 };
 		if (!MemUtil::MatchesBytes(tuningChanged, tuningChangedPrologue) || !MemUtil::MatchesBytes(centsChanged, centsChangedPrologue) ||
 			!MemUtil::MatchesBytes(current, currentPrologue) || !MemUtil::MatchesBytes(previous, previousPrologue)) {

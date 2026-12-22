@@ -4,12 +4,11 @@
 // StageMatchesAny; never inline the raw stride/prim numbers or call D3D::CRCForTexture directly. The CRC
 // tag values live in namespace D3D::Crc (see D3D.hpp).
 //
-// Priority ladder (for reference):
+// Priority ladder (for reference; higher number runs later and wins ReplaceTexture):
 //   -10  CustomHighwayColorsMod  (highway textures; runs before note cluster)
-//    10  RainbowNotesStems        (stems / bend-slide indicators)
-//    20  ExtendedRangeNotes       (note heads, tails, stems)
-//    30  TwitchNotes              (remove / transparent / solid overlay)
-//    40  RainbowNotesHeadsTails   (heads + tails, runs last in cluster)
+//    20  ExtendedRangeNotes      (Custom/ER note heads, tails, stems)
+//    30  TwitchNotes             (remove / transparent / solid overlay)
+//    40  RainbowNotes            (Rainbow heads, tails, stems; wins over Twitch and ER)
 
 #include <initializer_list>
 #include "../Framework/DrawRegistry.hpp"
@@ -18,6 +17,11 @@
 #include "../D3D/D3D.hpp"
 
 namespace DrawMesh {
+
+    // Unified note-cluster priority stack: Rainbow > Twitch > Custom/ER.
+    inline constexpr int kPriorityExtendedRangeNotes = 20;
+    inline constexpr int kPriorityTwitchNotes = 30;
+    inline constexpr int kPriorityRainbowNotes = 40;
 
     // --- Mesh geometry constants ---
     // Vertex strides that identify note geometry; use these instead of raw literals.
@@ -28,6 +32,11 @@ namespace DrawMesh {
 
     inline bool IsNoteHead(const Framework::DrawContext& ctx) {
         return IsToBeRemoved(sevenstring, ctx.mesh) || IsExtraRemoved(noteModifiers, ctx.thicc);
+    }
+
+    // Primary note-head mesh where stage 1 holds the game's note color ramp.
+    inline bool IsPrimaryNoteHead(const Framework::DrawContext& ctx) {
+        return ctx.mesh == Mesh{ 36, 40, 76 };
     }
 
     // Note stem, accent, bend indicator, or slide indicator.

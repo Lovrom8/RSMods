@@ -341,7 +341,7 @@ unsigned WINAPI MainThread() {
 		bool wantsFastTick = false;
 		if (GameState::GameLoaded) {
 			ModManager::HandlePostGameLoadedMods();
-			wantsFastTick = Framework::Registry().Tick(GameState::IsInSong() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
+			wantsFastTick = Framework::Registry().Tick(GameState::Menus::IsInSongModes() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
 		}
 		else {
 			ModManager::UpdateGameLoadingState();

@@ -20,6 +20,8 @@ namespace D3DHooks {
 	inline IDirect3DPixelShader9* pShader;
 
 	inline IDirect3DTexture9* texture;
+	// Render-thread mirror of the texture last bound on stage 1 (cleared on Reset).
+	inline IDirect3DBaseTexture9* stage1Texture = nullptr;
 	inline D3DSURFACE_DESC sDesc;
 	inline D3DLOCKED_RECT pLockedRect;
 

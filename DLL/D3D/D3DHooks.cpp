@@ -192,6 +192,8 @@ HRESULT APIENTRY D3DHooks::Hook_StretchRect(LPDIRECT3DDEVICE9 pDevice, IDirect3D
 HRESULT APIENTRY D3DHooks::Hook_SetTexture(LPDIRECT3DDEVICE9 pDevice, DWORD Stage, IDirect3DBaseTexture9* pTexture) {
 	const HRESULT result = oSetTexture(pDevice, Stage, pTexture);
 	if (SUCCEEDED(result)) {
+		if (Stage == 1)
+			stage1Texture = pTexture;
 		DeviceEvent::TextureBound e{ pDevice, Stage, pTexture };
 		Framework::Draw().Device().textureBound.Dispatch(e);
 	}
@@ -274,6 +276,7 @@ HRESULT APIENTRY D3DHooks::Hook_SetStreamSource(LPDIRECT3DDEVICE9 pDevice, UINT 
 /// <param name="pPresentationParameters"> - Pointer to a D3DPRESENT_PARAMETERS structure, describing the new presentation parameters. This value cannot be NULL.</param>
 /// <returns>Possible return values include: D3D_OK, D3DERR_DEVICELOST, D3DERR_DEVICEREMOVED, D3DERR_DRIVERINTERNALERROR, or D3DERR_OUTOFVIDEOMEMORY.</returns>
 HRESULT APIENTRY D3DHooks::Hook_Reset(IDirect3DDevice9* pDevice, D3DPRESENT_PARAMETERS* pPresentationParameters) {
+	stage1Texture = nullptr;
 	// Release device-dependent resources before Reset. The ImGui backend owns the HUD font texture now,
 	// so invalidating it is all the overlay needs.
 	ImGui_ImplDX9_InvalidateDeviceObjects();

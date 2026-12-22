@@ -43,6 +43,7 @@ private:
 
 	static inline std::atomic<bool> s_active = false;
 	static inline std::atomic<NoteTexture> s_noteTexture = NoteTexture::None;
+	static inline std::atomic<ExtendedRangePolicy::RampVariant> s_rampVariant = ExtendedRangePolicy::RampVariant::Split;
 	using Clock = std::chrono::steady_clock;
 
 	// Tuning takes ~1.5s to settle before the game's numbers are trustworthy. This used to be a
@@ -62,18 +63,30 @@ private:
 	// Once decided, the tuner is read again this often while it stays open, in case an early read was wrong.
 	static constexpr std::chrono::milliseconds TunerRecheckTime{ 500 };
 
-	// Set while a detection is pending; cleared once it runs or the phase it belongs to ends.
-	std::optional<Clock::time_point> songSettleUntil;
-	std::optional<Clock::time_point> tunerSettleUntil;
-	// Unreadable tuning reads since the song or tuner began; see ExtendedRangePolicy::DecideDetection.
-	unsigned failedSongReads = 0;
-	unsigned failedTunerReads = 0;
-	ExtendedRangePolicy::StableReading tunerReading;
+	struct Player {
+		bool AttemptedERInTuner = false;
+		bool UseERInTuner = false;
+		bool UseERExclusivelyInThisSong = false;
+		bool AttemptedERInThisSong = false;
+		std::optional<Clock::time_point> songSettleUntil;
+		std::optional<Clock::time_point> tunerSettleUntil;
+		unsigned songChart = 0;
+		unsigned failedSongReads = 0;
+		unsigned failedTunerReads = 0;
+		std::optional<bool> manualOverride;
+		ExtendedRangePolicy::StableReading songReading;
+		ExtendedRangePolicy::StableReading tunerReading;
+	};
+	Player players[2];
+	bool multiplayer = false;
 
+	void BeginSong(const Framework::ModContext& c, unsigned index, bool carryTuner = false);
+	void PollSong(Framework::ModContext& c, unsigned index);
+	void PollTuner(Framework::ModContext& c, unsigned index);
 	std::vector<float> textureInputs; // The settings the last regen request was for (MainThread).
 
-	void ApplyColors();
-	static void UpdateNoteTexture(const Framework::ModContext& c);
+	void ApplyColors(bool manual = false);
+	void UpdateNoteTexture(const Framework::ModContext& c);
 	static LPDIRECT3DTEXTURE9 NoteTextureForDraw() noexcept;
 	static Clock::time_point SettleDeadline(const Framework::ModContext& c);
 	static bool SkipTuningSettle(const Framework::ModContext& c);

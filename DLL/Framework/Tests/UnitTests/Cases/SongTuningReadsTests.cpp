@@ -173,8 +173,11 @@ TEST(SongTuningReads, TrueTuningRejectsBrokenChainsAndPitches) {
 
 TEST(SongTuningReads, LearnAndPlayReadsTheLiveObject) {
 	const FakeGameMemory game = LearnAndPlay(kGuitar, kBass);
-	EXPECT_EQ(ReadLpPitchReference(game, kManagerGlobal, 0, kLeadPitch), 432.0f) << "lead reads its own object";
-	EXPECT_EQ(ReadLpPitchReference(game, kManagerGlobal, 2, kBassPitch), 220.0f) << "bass reads its own object";
+	EXPECT_EQ(LpCaptureChannel(0), 0) << "player 0 uses capture channel 0";
+	EXPECT_EQ(LpCaptureChannel(1), 2) << "player 1 uses capture channel 2";
+	EXPECT_EQ(LpCaptureChannel(2), -1) << "out-of-range player has no capture channel";
+	EXPECT_EQ(ReadLpPitchReference(game, kManagerGlobal, LpCaptureChannel(0), kLeadPitch), 432.0f) << "player 0 reads its own object";
+	EXPECT_EQ(ReadLpPitchReference(game, kManagerGlobal, LpCaptureChannel(1), kBassPitch), 220.0f) << "player 1 reads its own object";
 }
 
 TEST(SongTuningReads, LearnAndPlayRejectsOtherObjects) {

@@ -29,12 +29,17 @@ namespace SongTuningReads {
 	// The tuner only names the tuning from the string offsets while this is nonzero.
 	inline constexpr GameAddress kTunerHasTuning = 0x1FC;
 
-	// Learn & Play's pitch manager holds the live pitch object of the lead route at +0x10 and of bass at +0x14.
+	// Learn & Play's pitch manager holds player 0's capture channel (ECX 0) at +0x10 and player 1's (ECX 2) at +0x14.
 	inline constexpr GameAddress kLpLeadRouteSlot = 0x10;
 	inline constexpr GameAddress kLpBassRouteSlot = 0x14;
 	// Guitar class, note ceiling and lowest note, three ints in a row.
 	inline constexpr GameAddress kLpPitchFields = 0x11EC;
 	inline constexpr GameAddress kLpPitchReference = 0x135C;
+
+	// Maps a player seat (0 or 1) to Learn & Play's capture channel index (0 or 2).
+	inline constexpr int LpCaptureChannel(unsigned playerIndex) noexcept {
+		return playerIndex == 0 ? 0 : (playerIndex == 1 ? 2 : -1);
+	}
 
 	inline bool IsStringOffset(int offset) {
 		return offset >= -kMaxStringOffset && offset <= kMaxStringOffset;
@@ -153,8 +158,8 @@ namespace SongTuningReads {
 		return current && *current == object;
 	}
 
-	// Learn & Play's reference pitch in hertz for route 0 (lead) or 2 (bass), read from the pitch object a hook
-	// captured. nullopt unless the object is still the live one and its fields look like a guitar's or a bass's.
+	// Learn & Play's reference pitch in hertz for capture channel 0 (player 0) or 2 (player 1), read from the pitch
+	// object a hook captured. nullopt unless the object is still the live one and its fields look like a guitar or bass.
 	inline std::optional<float> ReadLpPitchReference(const GameMemory& memory, GameAddress managerGlobal, int route,
 		GameAddress object) {
 		const bool knownRoute = route == 0 || route == 2;
