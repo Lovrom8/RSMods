@@ -41,4 +41,13 @@ namespace SeptSites {
 	inline constexpr Span kGfxLength = { 0x00C30510, "8B 49 08 8B 01 8B 50 24 FF E2" };
 	inline constexpr Span kGfxRead = { 0x00C30530, "55 8B EC 56 8B F1 83 7E 08 00" };
 	inline constexpr Span kGfxSeek = { 0x00C305E0, "55 8B EC 83 79 08 00 75 07 83 C8 FF 5D C2 08 00 8B 45 0C 8B 49 08 56 8B 31 50 8B 45 08 99 52 8B 56 20 50 FF D2 0F B6 C0 5E 5D C2 08 00" };
+
+	// Score Attack return: the screen transition's entry, the transient database flag setter, the Learn a Song
+	// button's flag clear and transition call, and the LAS options call into Score Attack. Each call span ends
+	// at the call to the transition.
+	inline constexpr Span kStageTransition = { 0x0076DD90, "55 8B EC 83 E4 F8 83 EC 14 53 56 57 8B F8 A1 @01357654 85 C0 74 03 8B 40 10 83 78 20 06 74 33" };
+	inline constexpr Span kSetGameSectionFlag = { 0x0041B9E0, "55 8B EC 51 56 57 8D 45 08 50 8B 45 08 E8 3E 02 00 00 8B 7D 08 85 FF 74 6B 8B 55 0C 8D 4D 08 51 8B 0C 95 @012F589C" };
+	inline constexpr Span kSwitchToLasFlagCall = { 0x00692F80, "A1 @013604CC 85 C0 74 11 8B 40 14 85 C0 74 0A 6A 00 6A 00 50 E8 46 8A D8 FF" };
+	inline constexpr Span kSwitchToLasCall = { 0x00692FA4, "51 8B 0D @0135F62C 8B C4 C7 00 00 00 00 00 8B 41 28 8D 54 24 38 52 50 8D 44 24 28 E8 CB AD 0D 00" };
+	inline constexpr Span kLasToScoreAttackCall = { 0x0064495B, "51 8B 0D @0135F62C 8B C4 66 89 9F 68 04 00 00 89 18 8B 41 28 8D 55 CC 52 50 8D 45 E4 E8 13 94 12 00" };
 }

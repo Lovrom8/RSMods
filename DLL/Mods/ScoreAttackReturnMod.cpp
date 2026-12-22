@@ -1,91 +1,25 @@
 #include "../stdafx.h"
 #include "ScoreAttackReturnMod.hpp"
+#include "../ScoreAttackReturnPolicy.hpp"
 #include "../GameReads/SongSessionReads.hpp"
 
 namespace {
 	MemUtil::PreparedPatchSet backStage;
 	MemUtil::PatchResult result = MemUtil::PatchResult::Original;
+	// The running build's sites, set by ResolveSites. The values are the September 2022 ones.
+	std::uintptr_t kEntry = 0x76DD90;
 	std::uintptr_t kResume = 0x76DD96;
+	// Return addresses of the LAS to Score Attack call and of the Learn a Song button call.
+	std::uintptr_t kLasCaller = 0x64497D;
+	std::uintptr_t kScoreAttackCaller = 0x692FC5;
+	std::uintptr_t kSetFlag = 0x41B9E0;
+	std::uintptr_t kTransientRoot = 0x13604CC;
 
-	// STLport stores short strings in the first 16 bytes of the object.
-	struct StageName {
-		union {
-			const char* data;
-			char local[16];
-		};
-		const char* end;
-		const char* limit;
-
-		std::string_view View() const noexcept {
-			const char* first = limit == local + sizeof(local) ? local : data;
-			return { first, static_cast<size_t>(end - first) };
-		}
-	};
+	using namespace ScoreAttackReturnPolicy;
 	static_assert(sizeof(StageName) == 24);
-
-	struct SavedName {
-		StageName name;
-		char text[80];
-
-		bool Save(std::string_view value) noexcept {
-			if (value.empty() || value.size() >= sizeof(text)) return false;
-
-			std::copy(value.begin(), value.end(), text);
-			text[value.size()] = 0;
-			name.data = text;
-			name.end = text + value.size();
-			name.limit = text + sizeof(text);
-			return true;
-		}
-	};
-
-	// TransitionStage borrows both names. The caller still owns its original strings.
-	struct Transition {
-		std::uintptr_t caller;
-		void* manager;
-		const StageName* id;
-	};
-
-	struct Origin {
-		SavedName id;
-		SavedName alias;
-		bool ready;
-
-		void Save(const Transition& transition, std::string_view target) noexcept {
-			ready = id.Save(transition.id->View()) && alias.Save(target);
-		}
-
-		// The names point into their own buffers, so a plain struct copy would point at the source.
-		void CopyFrom(const Origin& other) noexcept {
-			ready = other.ready && id.Save(other.id.name.View()) && alias.Save(other.alias.name.View());
-		}
-	};
-	// The last LAS and Score Attack song options seen, saved when entered.
-	thread_local Origin las{};
-	thread_local Origin scoreAttack{};
-
-	// Trips nest (LAS -> Score Attack -> LAS ...): each level remembers the options screen it started from.
-	enum class Mode { Las, ScoreAttack };
-	struct Trip {
-		Mode from;
-		Origin origin;
-	};
-	thread_local Trip trips[4]{};
-	thread_local unsigned depth = 0;
-
-	void Open(Mode from, const Origin& origin) noexcept {
-		if (!origin.ready) return;
-		if (depth == std::size(trips)) {
-			for (unsigned i = 1; i < depth; ++i) {
-				trips[i - 1].from = trips[i].from;
-				trips[i - 1].origin.CopyFrom(trips[i].origin);
-			}
-			--depth;
-		}
-		trips[depth].from = from;
-		trips[depth].origin.CopyFrom(origin);
-		++depth;
-	}
+	static_assert(offsetof(StageName, end) == 0x10);
+	static_assert(offsetof(StageName, limit) == 0x14);
+	thread_local State state{};
 
 #ifdef _DEBUG
 	struct Decision {
@@ -114,10 +48,10 @@ namespace {
 #endif
 
 	void SetScoreAttackFlag(int value) noexcept {
-		const auto transient = SongSessionReads::TransientDatabase(MemUtil::LiveMemory(), 0x13604CC);
+		const auto transient = SongSessionReads::TransientDatabase(MemUtil::LiveMemory(), kTransientRoot);
 		using SetFlag = void(__stdcall*)(std::uintptr_t, int, int);
 		if (transient)
-			reinterpret_cast<SetFlag>(0x41B9E0)(*transient, 0, value);
+			reinterpret_cast<SetFlag>(kSetFlag)(*transient, 0, value);
 	}
 
 	// Mirror UIMenu_SA_SongOptions::SwitchToLas at 0x692F80.
@@ -127,75 +61,46 @@ namespace {
 
 	void __stdcall Route(Transition& transition, const StageName*& alias) noexcept {
 		const auto target = alias->View();
-		const auto caller = transition.caller;
-		// The game passes short aliases (scoreattack_songs, las_options, main), not the stage names.
-		const bool saList = target == "scoreattack_songs";
-		Trip* const top = depth ? &trips[depth - 1] : nullptr;
-
-		// LAS song options -> Score Attack. Stock also backs out of a LAS visit opened from Score Attack
-		// through this call: then it closes that trip instead of opening a new one.
-		if (caller == 0x64497D) {
-			if (top && top->from == Mode::ScoreAttack) {
-				--depth;
-				Record(transition, target, "back in Score Attack from LAS");
+		const auto route = state.Route(transition, target, kLasCaller, kScoreAttackCaller);
+		switch (route.action) {
+		case Action::RedirectLas:
+		case Action::RedirectScoreAttack: {
+			const auto& origin = *route.origin;
+			transition.id = &origin.id.name;
+			alias = &origin.alias.name;
+			if (route.flag == 0) {
+				ClearScoreAttackFlag();
+				Record(transition, target, "return to LAS options");
 			}
 			else {
-				Open(Mode::Las, las);
-				Record(transition, target, "entered Score Attack from LAS");
+				SetScoreAttackFlag(route.flag);
+				Record(transition, target, "return to Score Attack options");
 			}
-			scoreAttack.Save(transition, target);
 			return;
 		}
-
-		// Score Attack song options -> LAS (the stock Learn a Song button), or back to the LAS it came from.
-		if (caller == 0x692FC5) {
-			if (top && top->from == Mode::Las) {
-				--depth;
-				Record(transition, target, "back in LAS from Score Attack");
-			}
-			else {
-				Open(Mode::ScoreAttack, scoreAttack);
-				Record(transition, target, "entered LAS from Score Attack");
-			}
-			las.Save(transition, target);
+		case Action::OpenLas:
+			Record(transition, target, "entered Score Attack from LAS");
 			return;
-		}
-
-		// Leaving a Score Attack session that LAS opened (its song list or the main menu) returns to that LAS
-		// song. Score Attack's own options screen after a song is part of the session and stays.
-		if (top && top->from == Mode::Las && (saList || target == "main")) {
-			transition.id = &top->origin.id.name;
-			alias = &top->origin.alias.name;
-			las.CopyFrom(top->origin);
-			--depth;
-			ClearScoreAttackFlag();
-			Record(transition, target, "return to LAS options");
+		case Action::CloseScoreAttack:
+			Record(transition, target, "back in Score Attack from LAS");
 			return;
-		}
-
-		// Leaving a LAS visit that Score Attack opened returns to that Score Attack song. The Learn a Song button
-		// cleared the Score Attack flag; the menu constructor at 0x6929D0 sets it again and so does this.
-		if (top && top->from == Mode::ScoreAttack && (saList || target == "las_songs" || target == "main")) {
-			transition.id = &top->origin.id.name;
-			alias = &top->origin.alias.name;
-			scoreAttack.CopyFrom(top->origin);
-			--depth;
-			SetScoreAttackFlag(1);
-			Record(transition, target, "return to Score Attack options");
+		case Action::OpenScoreAttack:
+			Record(transition, target, "entered LAS from Score Attack");
 			return;
-		}
-
-		if (target == "las_options") {
-			las.Save(transition, target);
+		case Action::CloseLas:
+			Record(transition, target, "back in LAS from Score Attack");
+			return;
+		case Action::SaveLas:
 			Record(transition, target, "saved LAS options");
-		}
-		else if (target == "scoreattack_options") {
-			scoreAttack.Save(transition, target);
+			return;
+		case Action::SaveScoreAttack:
 			Record(transition, target, "saved Score Attack options");
-		}
-		else if (target == "main") {
-			depth = 0;
+			return;
+		case Action::Leave:
 			Record(transition, target, "leave");
+			return;
+		case Action::Pass:
+			return;
 		}
 	}
 
@@ -217,14 +122,47 @@ namespace {
 	}
 }
 
+namespace {
+	// Byte-checks every site of the running build and keeps their addresses. A mismatch is logged and leaves the
+	// feature off.
+	bool ResolveSites() {
+		const auto entry = GameVersion::CheckedSite("SCORE ATTACK RETURN", "stage transition",
+			SeptSites::kStageTransition, LnpSites::kStageTransition);
+		const auto setFlag = GameVersion::CheckedSite("SCORE ATTACK RETURN", "set game section flag",
+			SeptSites::kSetGameSectionFlag, LnpSites::kSetGameSectionFlag);
+		const auto flagCall = GameVersion::CheckedSite("SCORE ATTACK RETURN", "Learn a Song flag clear",
+			SeptSites::kSwitchToLasFlagCall, LnpSites::kSwitchToLasFlagCall);
+		const auto lasCall = GameVersion::CheckedSite("SCORE ATTACK RETURN", "Learn a Song transition",
+			SeptSites::kSwitchToLasCall, LnpSites::kSwitchToLasCall);
+		const auto scoreAttackCall = GameVersion::CheckedSite("SCORE ATTACK RETURN", "Score Attack transition",
+			SeptSites::kLasToScoreAttackCall, LnpSites::kLasToScoreAttackCall);
+		if (!entry || !setFlag || !flagCall || !lasCall || !scoreAttackCall)
+			return false;
+
+		// The flag clear starts with mov eax,[root], the transient database root. Each call span ends at its
+		// transition call, so the return address the hook sees is the span's length from its start.
+		kEntry = entry;
+		kResume = entry + 6;
+		kSetFlag = setFlag;
+		kTransientRoot = *reinterpret_cast<const std::uintptr_t*>(flagCall + 1);
+		kLasCaller = scoreAttackCall + 34;
+		kScoreAttackCaller = lasCall + 33;
+		return true;
+	}
+}
+
 bool ScoreAttackReturnMod::IsEnabled(const Framework::ModContext&) const {
-	return GameVersion::IsSeptember2022();
+	if (!GameVersion::IsSeptember2022() && !GameVersion::IsLearnAndPlay())
+		return false;
+
+	static const bool sitesMatch = ResolveSites();
+	return sitesMatch;
 }
 
 void ScoreAttackReturnMod::OnEnabled(Framework::ModContext&) {
 	static constexpr std::uint8_t original[]{ 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8 };
 	MemUtil::PreparedPatchRequest request{};
-	request.address = reinterpret_cast<LPVOID>(0x0076DD90);
+	request.address = reinterpret_cast<LPVOID>(kEntry);
 	request.kind = MemUtil::PreparedPatchKind::Jump;
 	request.expectedBytes = original;
 	request.replacementTarget = reinterpret_cast<std::uintptr_t>(TransitionHook);

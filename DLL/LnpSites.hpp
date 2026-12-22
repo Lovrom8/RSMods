@@ -212,4 +212,11 @@ namespace LnpSites {
 	inline constexpr Span kMpInputPlayerTwoReset = { 0x2708D0, "51 53 57 6A 01 32 DB E8" };
 	inline constexpr Span kMpInputSongDisconnectedCall = { 0x242DB9, "E8 F2 12 22 00 88 44 24 47" };
 	inline constexpr Span kMpInputConnectServiceRef = { 0x4640BF, "83 3D @F75E90 00" };
+
+	// Score Attack return: the same sites as the SeptSites spans of these names.
+	inline constexpr Span kStageTransition = { 0x36E3A0, "55 8B EC 83 E4 F8 83 EC 14 53 56 57 8B F8 A1 @F58654 85 C0 74 03 8B 40 10 83 78 20 06 74 33" };
+	inline constexpr Span kSetGameSectionFlag = { 0x1BBF0, "55 8B EC 51 56 57 8D 45 08 50 8B 45 08 E8 3E 02 00 00 8B 7D 08 85 FF 74 6B 8B 55 0C 8D 4D 08 51 8B 0C 95 @EF689C" };
+	inline constexpr Span kSwitchToLasFlagCall = { 0x293BF0, "A1 @F614CC 85 C0 74 11 8B 40 14 85 C0 74 0A 6A 00 6A 00 50 E8 E6 7F D8 FF" };
+	inline constexpr Span kSwitchToLasCall = { 0x293C14, "51 8B 0D @F6062C 8B C4 C7 00 00 00 00 00 8B 41 28 8D 54 24 38 52 50 8D 44 24 28 E8 6B A7 0D 00" };
+	inline constexpr Span kLasToScoreAttackCall = { 0x24565B, "51 8B 0D @F6062C 8B C4 66 89 9F 68 04 00 00 89 18 8B 41 28 8D 55 CC 52 50 8D 45 E4 E8 23 8D 12 00" };
 }
