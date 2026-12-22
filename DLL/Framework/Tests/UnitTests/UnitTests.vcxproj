@@ -86,6 +86,7 @@
     <ClCompile Include="Cases\InstructionPatchTests.cpp" />
     <ClCompile Include="Cases\InstrumentPolicyTests.cpp" />
     <ClCompile Include="Cases\LnpSitesTests.cpp" />
+    <ClCompile Include="Cases\LoopMuteTests.cpp" />
     <ClCompile Include="Cases\MainThreadInboxTests.cpp" />
     <ClCompile Include="Cases\MemoryPatchTransactionTests.cpp" />
     <ClCompile Include="Cases\MemoryProtectionTests.cpp" />

@@ -1568,6 +1568,33 @@
     "entryTitle": null
   },
   {
+    "key": "LoopingAlternateMute",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "LoopingAlternateMute"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Mute Every Other Loop",
+    "hint": "Mutes the song on every other pass of the loop, so you can hear yourself play without it.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AllowLooping",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "RiffRepeaterMod",
+    "entry": "AllowLooping",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "RRSpeedAboveOneHundred",
     "ini": {
       "section": "Toggle Switches",

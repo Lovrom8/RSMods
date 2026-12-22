@@ -1072,6 +1072,9 @@
     <ClInclude Include="Mods\PlayerMute.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\LoopMute.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\VolumeDisplayMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>

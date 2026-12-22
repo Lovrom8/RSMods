@@ -58,7 +58,7 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
  Riff Repeater Speed Increment - we suggest you use 2 as the minimum value here. This means every key press will increase the speed of the track by 2%. This gives you the most flexibility on how fast you want the song to be.
 
 * **Enable looping**
-  * Allows you to loop sections of songs. This differs from Riff Repeater as we let you pick sections by the amount of time using specialized keybindings to set the loop beginning and the loop end.
+  * Allows you to loop sections of songs. This differs from Riff Repeater as we let you pick sections by the amount of time using specialized keybindings to set the loop beginning and the loop end. You can also mute the song on every other loop, to hear yourself play without it.
 
 * **Allow rewinding**
   * If you mess up a section and want to retry it, you can go back in time for a set amount of seconds.
@@ -368,6 +368,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `LinearRiffRepeater` | `off` | on/off | Linear RR speed (68% UI = 68% real). |
 | `AltOutputSampleRate` | `off` | on/off | Use non-48 kHz output sample rate. |
 | `AllowLooping` | `off` | on/off | Custom loop markers (LoopStart/End keys). |
+| `LoopingAlternateMute` | `off` | on/off | Mute the song on every other pass of a custom loop. Requires `AllowLooping = on`. |
 | `AllowRewind` | `off` | on/off | Rewind key. |
 | `UseCustomNSPTimer` | `off` | on/off | Custom Non-stop Play inter-song timer. |
 | `DisplayCurrentAccuracy` | `off` | on/off | Show current accuracy on screen. |

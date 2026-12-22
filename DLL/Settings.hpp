@@ -116,6 +116,7 @@ namespace Settings {
 		inline constexpr char ShowCurrentNoteOnScreen[] = "ShowCurrentNoteOnScreen";
 		inline constexpr char DisplayCurrentAccuracy[]  = "DisplayCurrentAccuracy";
 		inline constexpr char LoopingLeadUp[]           = "LoopingLeadUp";
+		inline constexpr char LoopingAlternateMute[]    = "LoopingAlternateMute";
 
 		// Guitar Speak
 		inline constexpr char GuitarSpeakWhileTuning[] = "GuitarSpeakWhileTuning";
