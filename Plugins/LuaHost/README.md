@@ -1,8 +1,8 @@
 # LuaHost (prototype)
 
 An RSMods plugin that runs each `.lua` file in its `scripts` folder as a mod of its own, in Lua 5.4. It needs an RSMods with
-`rsmods.notes`, with song time and seeking in `rsmods.playback` for `game.time` and `game.seek`, and with `rsmods.objects` for
-`game.objects`.
+`rsmods.notes`, with song time and seeking in `rsmods.playback` for `game.time` and `game.seek`, with `rsmods.objects` for
+`game.objects`, and with `rsmods.screen` for `screen`.
 
 - **Change a script while the game runs:** save the file and it restarts within a second. A new file needs a game restart.
 - **A script that fails stops,** with the file, line and reason in red on screen and in `RSMods_debug.txt`. Fix it and save.
@@ -33,6 +33,8 @@ An RSMods plugin that runs each `.lua` file in its `scripts` folder as a mod of 
 | `game.time()` | seconds into the song; nil outside one |
 | `game.seek(seconds)` | jumps back in the song; returns false for a place ahead, or outside Learn a Song |
 | `game.objects(kind)` | a group of things in the game to resize, move or recolour; see below |
+| `screen.saturation(amount, in, hold, out)` | fades the picture to grey (0) or usual colours (1) and back; the last three are seconds, 60 at most together |
+| `screen.color(red, green, blue, in, hold, out)` | the same for a tint: 1 is as usual, less takes that colour away, more adds it. `screen.color(1.1, 1, 1, 1, 2, 1)` is a gentle red, 1.3 a strong one |
 | `log(...)`, `print(...)` | writes to `RSMods_debug.txt` |
 | `request_fast_tick()` | asks for the next tick sooner, about 33 ms instead of 250 |
 
@@ -51,16 +53,22 @@ numbers:resize(2)
 | Call | Does |
 |---|---|
 | `group:resize(times)` | makes them that many times bigger than the game does; 0.5 is half |
+| `group:hide()` | shrinks them until they can't be seen; replaces `resize` |
 | `group:move(x, y, z)` | moves them from where the game puts them; `z` is up |
+| `group:rotate(x, y, z)` | turns them by that many degrees |
 | `group:color(red, green, blue)`, `group:ambient_color(...)` | recolours lights; 1 is full, more is brighter |
 | `group:restore()` | gives them back to the game |
-| `group:list()` | what there is now: `kind`, `size`, `position`, `color`, `ambient_color`; nil on the first call, so ask again next tick |
+| `group:list()` | what there is now: `kind`, `size`, `position`, `rotation`, `color`, `ambient_color`; nil on the first call, so ask again next tick |
 
 - **Changes last until you restore them,** and show only during a song. They also reach things that appear later. When the
   script stops, fails or is saved again, everything goes back.
 - **Always relative to the game's own value:** `resize(2)` twice is still twice as big.
-- **September 2022 only so far.** Elsewhere the calls return false, and the log says so.
-- **Notes, gutters and other moving parts of the note highway can't be changed.** Hiding isn't there either.
+- **The calls return false when the game can't be changed,** and the log says why.
+- **Moving parts of the note highway only change size,** such as the gutters and beat lines. The notes in play can't be
+  changed at all.
+- **Fades change the stage behind the highway.** The notes, the fretboard and the text keep their colours.
+  A tint doesn't show while the stage is all grey.
+- **A fade returns false while the last one of the same kind still runs.** It ends by itself, even when the script stops.
 
 Kinds seen to work: `MeshGuitarNumber0` to `9` (fret numbers), `GRVenueActor*` (curtains and the like),
 `GRLoftCabinetScreen` (the amp's screen), and the lights `GRVenuePointLight`, `GRLoftSpotLight` and `GRLoftAmbientLight`, the

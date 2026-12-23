@@ -266,8 +266,18 @@ namespace {
 	// group:resize(times)
 	int Resize(lua_State* L) {
 		const float times = NumberArgument(L, 2);
-		luaL_argcheck(L, times > 0, 2, "a size above 0 expected");
+		luaL_argcheck(L, times >= 0, 2, "a size of 0 or more expected");
 		return Change(L, RSObjectSize, { times });
+	}
+
+	// group:hide()
+	int Hide(lua_State* L) {
+		return Change(L, RSObjectSize, { 0 });
+	}
+
+	// group:rotate(x, y, z)
+	int Rotate(lua_State* L) {
+		return Change(L, RSObjectRotation, { NumberArgument(L, 2), NumberArgument(L, 3), NumberArgument(L, 4) });
 	}
 
 	// group:move(x, y, z)
@@ -321,6 +331,8 @@ namespace {
 				SetField(L, "color", object.color);
 			if (has(RSObjectAmbientColor))
 				SetField(L, "ambient_color", object.ambientColor);
+			if (has(RSObjectRotation))
+				SetField(L, "rotation", object.rotation);
 			lua_rawseti(L, -2, static_cast<lua_Integer>(i) + 1);
 		}
 		return 1;
@@ -341,7 +353,7 @@ namespace {
 	}
 
 	void AddObjectGroups(lua_State* L) {
-		const luaL_Reg methods[] = { { "resize", &Resize }, { "move", &Move }, { "color", &Color },
+		const luaL_Reg methods[] = { { "resize", &Resize }, { "hide", &Hide }, { "move", &Move }, { "rotate", &Rotate }, { "color", &Color },
 			{ "ambient_color", &AmbientColor }, { "restore", &RestoreGroup }, { "list", &ListGroup }, { nullptr, nullptr } };
 		luaL_newmetatable(L, kObjectGroup);
 		luaL_newlib(L, methods);
@@ -351,6 +363,31 @@ namespace {
 		// Out of the script's reach, so it can't call __gc itself.
 		SetField(L, "__metatable", false);
 		lua_pop(L, 1);
+	}
+
+	// --- screen ---
+
+	// The last three arguments of a fade: seconds to get there, to stay and to come back.
+	int Fade(lua_State* L, RSScreenEffect effect, const std::array<float, 3>& amount, int secondsAt) {
+		constexpr float kLongest = 60;
+		const std::array<float, 3> seconds{ NumberArgument(L, secondsAt), NumberArgument(L, secondsAt + 1),
+			NumberArgument(L, secondsAt + 2) };
+		for (int i = 0; i < 3; ++i)
+			luaL_argcheck(L, seconds[i] >= 0, secondsAt + i, "0 seconds or more expected");
+		luaL_argcheck(L, seconds[0] + seconds[1] + seconds[2] <= kLongest, secondsAt, "a fade may last 60 seconds at most");
+
+		lua_pushboolean(L, HostOf(L).FadeScreen(effect, amount, seconds[0], seconds[1], seconds[2]));
+		return 1;
+	}
+
+	// screen.saturation(amount, in, hold, out)
+	int FadeSaturation(lua_State* L) {
+		return Fade(L, RSScreenSaturation, { NumberArgument(L, 1) }, 2);
+	}
+
+	// screen.color(red, green, blue, in, hold, out)
+	int FadeColor(lua_State* L) {
+		return Fade(L, RSScreenColor, { NumberArgument(L, 1), NumberArgument(L, 2), NumberArgument(L, 3) }, 4);
 	}
 
 	int FastTick(lua_State* L) {
@@ -419,6 +456,10 @@ namespace {
 		luaL_newlib(L, game);
 		lua_setglobal(L, "game");
 		AddObjectGroups(L);
+
+		const luaL_Reg screen[] = { { "saturation", &FadeSaturation }, { "color", &FadeColor }, { nullptr, nullptr } };
+		luaL_newlib(L, screen);
+		lua_setglobal(L, "screen");
 	}
 
 	void PushNote(lua_State* L, const RSNoteJudged& note) {

@@ -131,6 +131,12 @@ namespace {
 		void RestoreObjects(const std::string& kind) override { changes += kind + " back;"; }
 		std::optional<std::vector<RSObject>> Objects(const std::string&) override { return objects; }
 
+		std::vector<RSScreenFade> fades;
+		bool FadeScreen(RSScreenEffect effect, const std::array<float, 3>& amount, float in, float hold, float out) override {
+			fades.push_back({ sizeof(RSScreenFade), effect, { amount[0], amount[1], amount[2] }, in, hold, out });
+			return fades.size() == 1;
+		}
+
 		std::string hotkeys;
 		SavedData saved;
 		std::optional<std::string> AddHotkey(const std::string& name, const std::string& key, const std::string&) override {
@@ -227,21 +233,34 @@ namespace {
 		Recorder host;
 		Script script(host);
 		CHECK(!script.Load("t.lua", "local n = game.objects('Num*') n:resize(3) n:move(1, 2, 3) n:color(4, 0, 0) "
-			"n:ambient_color(0, 5, 0) n:restore() print(n:list(), getmetatable(n)) "
+			"n:ambient_color(0, 5, 0) n:rotate(0, 0, 45) n:hide() n:restore() print(n:list(), getmetatable(n)) "
 			"function show() local o = n:list()[1] print(#n:list(), o.kind, o.size, o.position[3], o.color) end"));
-		CHECK(host.changes == "Num* 0 3 0 0;Num* 1 1 2 3;Num* 2 4 0 0;Num* 3 0 5 0;Num* back;");
+		CHECK(host.changes == "Num* 0 3 0 0;Num* 1 1 2 3;Num* 2 4 0 0;Num* 3 0 5 0;Num* 4 0 0 45;Num* 0 0 0 0;Num* back;");
 		CHECK(host.log == "nil\tfalse\n");
 
-		RSObject object{ sizeof(RSObject), 1u << RSObjectSize | 1u << RSObjectPosition, "Num1", 0.5f, { 1, 2, 9 }, {}, {} };
+		RSObject object{ sizeof(RSObject), 1u << RSObjectSize | 1u << RSObjectPosition, "Num1", 0.5f, { 1, 2, 9 }, {}, {}, {} };
 		host.objects = std::vector<RSObject>{ object, object };
 		host.log.clear();
 		CHECK(!script.Call("show") && host.log == "2\tNum1\t0.5\t9.0\tnil\n");
 
 		CHECK(Mentions(RunAlone("game.objects('')").error, "name of a kind"));
-		CHECK(Mentions(RunAlone("game.objects('a'):resize(0)").error, "above 0"));
+		CHECK(Mentions(RunAlone("game.objects('a'):resize(-1)").error, "0 or more"));
 		CHECK(Mentions(RunAlone("game.objects('a'):move(1, 2)").error, "number expected"));
 		CHECK(Mentions(RunAlone("game.objects('a'):color(0/0, 0, 0)").error, "finite"));
 		CHECK(Mentions(RunAlone("local a = game.objects('a') a.resize('b', 2)").error, "rsmods.objects"));
+	}
+
+	void ScreenTests() {
+		std::puts("-- screen");
+		Recorder host;
+		Script script(host);
+		CHECK(!script.Load("t.lua", "print(screen.saturation(0, 1, 2, 3), screen.color(1, 0.5, 0, 0, 0, 4))"));
+		CHECK(host.log == "true\tfalse\n" && host.fades.size() == 2);
+		CHECK(host.fades[0].effect == RSScreenSaturation && host.fades[0].amount[0] == 0 && host.fades[0].out == 3);
+		CHECK(host.fades[1].effect == RSScreenColor && host.fades[1].amount[1] == 0.5f && host.fades[1].out == 4);
+		CHECK(Mentions(RunAlone("screen.saturation(0, 1, -2, 3)").error, "0 seconds or more"));
+		CHECK(Mentions(RunAlone("screen.saturation(0, 50, 50, 3)").error, "60 seconds"));
+		CHECK(Mentions(RunAlone("screen.color(1, 0, 0)").error, "number expected"));
 	}
 
 	// The game's objects, with their settings by kind.
@@ -495,6 +514,7 @@ int main(int, char** arguments) {
 	SandboxTests();
 	SavedDataTests();
 	ObjectTests();
+	ScreenTests();
 	HostTests();
 	fs::remove_all(kPlugin);
 	std::printf(failures ? "%d CHECKS FAILED\n" : "ALL LUA HOST TESTS PASSED\n", failures);

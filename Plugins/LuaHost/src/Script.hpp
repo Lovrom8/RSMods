@@ -35,6 +35,9 @@ public:
 	virtual void RestoreObjects(const std::string& kind) = 0;
 	virtual std::optional<std::vector<RSObject>> Objects(const std::string& kind) = 0;
 
+	// False while an earlier fade of the same effect still runs, and when this game can't.
+	virtual bool FadeScreen(RSScreenEffect effect, const std::array<float, 3>& amount, float in, float hold, float out) = 0;
+
 	// A key the player can rebind, `key` being its default or empty for none. Returns why it was refused.
 	virtual std::optional<std::string> AddHotkey(const std::string& name, const std::string& key, const std::string& label) = 0;
 

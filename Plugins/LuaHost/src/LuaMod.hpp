@@ -60,6 +60,7 @@ private:
 	bool ChangeObjects(const std::string& kind, RSObjectSetting setting, const std::array<float, 3>& amount) override;
 	void RestoreObjects(const std::string& kind) override;
 	std::optional<std::vector<RSObject>> Objects(const std::string& kind) override;
+	bool FadeScreen(RSScreenEffect effect, const std::array<float, 3>& amount, float in, float hold, float out) override;
 	std::optional<std::string> AddHotkey(const std::string& name, const std::string& key, const std::string& label) override;
 	const nlohmann::json* Saved(const std::string& key) override;
 	std::optional<std::string> Save(const std::string& key, nlohmann::json value) override;

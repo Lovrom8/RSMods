@@ -78,6 +78,7 @@ namespace {
 		bool ChangeObjects(const std::string&, RSObjectSetting, const std::array<float, 3>&) override { return true; }
 		void RestoreObjects(const std::string&) override {}
 		std::optional<std::vector<RSObject>> Objects(const std::string&) override { return std::nullopt; }
+		bool FadeScreen(RSScreenEffect, const std::array<float, 3>&, float, float, float) override { return true; }
 		const nlohmann::json* Saved(const std::string&) override { return nullptr; }
 		std::optional<std::string> Save(const std::string&, nlohmann::json) override { return std::nullopt; }
 	};
@@ -302,7 +303,7 @@ bool LuaMod::ChangeObjects(const std::string& kind, RSObjectSetting setting, con
 	const bool changed = ctx_->ChangeObjects(kind, setting, amount);
 	if (!changed && !warnedOfObjects_) {
 		warnedOfObjects_ = true;
-		WarnOf("things in the game can't be changed here; so far that takes the September 2022 game");
+		WarnOf("things in the game can't be changed here; RSMods_debug.txt says why under GAME OBJECTS");
 	}
 	return changed;
 }
@@ -313,6 +314,10 @@ void LuaMod::RestoreObjects(const std::string& kind) {
 
 std::optional<std::vector<RSObject>> LuaMod::Objects(const std::string& kind) {
 	return ctx_->Objects(kind);
+}
+
+bool LuaMod::FadeScreen(RSScreenEffect effect, const std::array<float, 3>& amount, float in, float hold, float out) {
+	return ctx_->FadeScreen(effect, amount, in, hold, out);
 }
 
 std::optional<std::string> LuaMod::AddHotkey(const std::string& name, const std::string& key, const std::string&) {
