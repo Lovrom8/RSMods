@@ -14,6 +14,7 @@
 #include "EnumerationCache.hpp"
 #include "EnumerationOwnership.hpp"
 #include "EnumerationPackageFilter.hpp"
+#include "EnumerationBootPriority.hpp"
 #include <algorithm>
 #include <atomic>
 #include <intrin.h>
@@ -56,6 +57,12 @@ namespace {
 	TickFn originalTick = nullptr;
 	std::atomic<bool> installed = false;
 	std::atomic<bool> enumerationHooksReady = false;
+	std::atomic<bool> bootPriorityPending = false;
+	EnumerationBootPriority::BootPriorityGate bootPriorityGate;
+
+	void PublishBootPriorityPending() {
+		bootPriorityPending.store(bootPriorityGate.IsPending(), std::memory_order_release);
+	}
 	bool preparationFallbackToStock = false;
 	double ticksPerMs = 0.0;
 
@@ -1844,6 +1851,22 @@ namespace {
 		if (scanCount == 0) {
 			LogSettings();
 			EnumerationEnvironment::LogAsync(SamplePaths(service, queueAtStart, 32));
+			EnumerationCache::Load();
+			const auto begin = *reinterpret_cast<const uintptr_t*>(service + off_queueBegin);
+			const unsigned int priorityCount = EnumerationBootPriority::PartitionEngineStringQueue(
+				reinterpret_cast<unsigned char*>(begin), queueAtStart,
+				[service](unsigned int index) {
+					const std::string_view path = QueuedPath(service, index);
+					if (const auto* record = EnumerationCache::FindByPath(path)) {
+						return EnumerationBootPriority::IsNonSongManifestNames(
+							std::string_view(reinterpret_cast<const char*>(record->names.data()), record->names.size()));
+					}
+					return EnumerationBootPriority::IsLikelyNonSongPath(path);
+				});
+			bootPriorityGate.OnBootScanStart(queueAtStart, priorityCount);
+			PublishBootPriorityPending();
+			if (priorityCount > 0)
+				LOG_INFO("(ENUMERATION) Prioritized " << priorityCount << " non-song package(s) to the front of boot scan 1" << std::endl);
 		}
 
 		// Probe only changed rescan paths so a copy never stalls ready packages.
@@ -1969,6 +1992,10 @@ namespace {
 			<< " assetStepsAtFinish=" << AssetLoadDrain::ExtraSteps()
 			<< " longestFrameMs=" << longestFrameMs << std::endl);
 		draining = false;
+		if (scanCount == 1) {
+			bootPriorityGate.OnBootScanEnd();
+			PublishBootPriorityPending();
+		}
 		EnumerationPreparation::LogIndexStats();
 		LazyVfs::Report("scan done");
 		EndWarmWait(Now());
@@ -2168,6 +2195,10 @@ namespace {
 		}
 
 		const unsigned int remaining = QueueLength(service);
+		if (scanCount == 1) {
+			bootPriorityGate.OnBootScanProgress(remaining, WaitingLoads() > 0 || IsLoadSlotBusy(service));
+			PublishBootPriorityPending();
+		}
 		progressRemaining.store(remaining, std::memory_order_release);
 		if (!progressDeferred) {
 			progressProcessed.store(queueAtStart >= remaining ? queueAtStart - remaining : 0, std::memory_order_release);
@@ -2198,6 +2229,8 @@ namespace {
 	}
 
 	void DrainFailed() {
+		bootPriorityGate.OnBootScanEnd();
+		PublishBootPriorityPending();
 		AssetLoadDrain::SetBootActive(false);
 		maxPerTick = 0;
 		maxLoadsPerTick = 0;
@@ -2426,6 +2459,10 @@ namespace {
 		}
 
 		BeforeOriginalTick(service);
+		if (!draining && scanCount == 0) {
+			bootPriorityGate.OnPreScanTick(service[off_request] != 0 || service[off_installing] != 0);
+			PublishBootPriorityPending();
+		}
 		frameStartTicks = Now();
 		// Subtract drain time from the prior frame before calculating headroom.
 		if (previousFrameTicks)
@@ -2446,6 +2483,10 @@ namespace {
 
 		if (!TryDrain(service))
 			DrainFailed();
+		if (!draining && scanCount == 0) {
+			bootPriorityGate.OnPreScanTick(service[off_request] != 0 || service[off_installing] != 0);
+			PublishBootPriorityPending();
+		}
 		AfterDrain();
 		FireSongListRefresh(service);
 		previousEnumerationMs = MsSince(frameStartTicks);
@@ -2601,6 +2642,10 @@ void EnumerationDrain::Install() {
 
 bool EnumerationDrain::IsInstalled() {
 	return installed.load(std::memory_order_acquire);
+}
+
+bool EnumerationDrain::IsBootNonSongInstallPending() {
+	return installed.load(std::memory_order_acquire) && bootPriorityPending.load(std::memory_order_acquire);
 }
 
 EnumerationDrain::Progress EnumerationDrain::GetProgress() {
