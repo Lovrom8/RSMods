@@ -13,10 +13,12 @@ extern "C" {
 
 typedef struct {
 	RSInterfaceHeader hdr;
-	/* MainThread. Any declared key, the plugin's own or core's. */
+	/* The reads are for MainThread and take any declared key. Only the plugin's own are stable: a release may rename or
+	 * drop one of core's, and a key nobody declares reads as 0 or an empty string. */
 	int32_t (RSCALL *isOn)(RSCtx ctx, RSStr key);
 	int32_t (RSCALL *getInt)(RSCtx ctx, RSStr key);
-	/* Copies at most cap bytes into buf and returns the full length, so a caller can size buf and ask again. */
+	/* The value as text, whatever its type. Copies at most cap bytes into buf and returns the full length, so a caller
+	 * can size buf and ask again. */
 	uint32_t (RSCALL *getString)(RSCtx ctx, RSStr key, char* buf, uint32_t cap);
 	/* Any thread. Saves a setting `mod` itself declared, in its own section [Plugin.<mod's id>], to RSMods.ini in the
 	 * background. `value` is what the file stores: "on" or "off", a whole number in the setting's range, one of its

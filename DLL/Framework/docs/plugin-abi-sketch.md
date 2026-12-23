@@ -131,7 +131,7 @@ typedef struct {
 } RSModsV1;
 ```
 
-### `rsmods.settings` v1 — reads (mirrors `IsOn` / `Int` / `Value`)
+### `rsmods.settings` v1 — reads (mirrors `IsOn` / `Int` / `Value`) and saving
 
 ```c
 typedef struct {
@@ -140,6 +140,8 @@ typedef struct {
 	int32_t  (RSCALL *isOn)(RSCtx ctx, RSStr key);
 	int32_t  (RSCALL *getInt)(RSCtx ctx, RSStr key);
 	uint32_t (RSCALL *getString)(RSCtx ctx, RSStr key, char* buf, uint32_t cap); // Returns length needed
+	// Any thread. Saves a setting `mod` declared to RSMods.ini; RSErr for another key or a value it can't hold.
+	RSResult (RSCALL *save)(RSMod mod, RSStr key, RSStr value);
 } RSSettingsV1;
 ```
 
@@ -275,6 +277,8 @@ typedef struct {
 	RSResult (RSCALL *registerOverlay)(RSCtx ctx, const RSMenuDesc* overlay); // Every frame while Active
 	// Once, render thread, outside a frame: add to ImGui::GetIO().Fonts and keep the ImFont*s.
 	RSResult (RSCALL *registerFonts)(RSCtx ctx, RSResult (RSCALL *addFonts)(void* user), void* user);
+	// Render thread, from an overlay's draw, every frame it wants the mouse and keyboard with the menu closed.
+	void     (RSCALL *claimInput)(void);
 } RSImGuiV1;
 ```
 

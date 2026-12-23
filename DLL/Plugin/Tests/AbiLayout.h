@@ -82,10 +82,11 @@ RS_LAYOUT(offsetof(RSStr, len) == 4);
 RS_LAYOUT(sizeof(RSInterfaceHeader) == 8);
 RS_LAYOUT(offsetof(RSInterfaceHeader, version) == 4);
 
-RS_LAYOUT(sizeof(RSHost) == 20);
+RS_LAYOUT(sizeof(RSHost) == 24);
 RS_LAYOUT(offsetof(RSHost, hostVersion) == 4);
 RS_LAYOUT(offsetof(RSHost, getInterface) == 12);
 RS_LAYOUT(offsetof(RSHost, queryInterface) == 16);
+RS_LAYOUT(offsetof(RSHost, getInterfaceSized) == 20);
 
 RS_LAYOUT(sizeof(RSModDesc) == 76);
 RS_LAYOUT(offsetof(RSModDesc, id) == 4);

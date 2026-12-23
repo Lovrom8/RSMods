@@ -123,7 +123,8 @@ public static class ModCatalog
             string? description = Descriptions.TryGetValue(key, out string? d) ? d : isToggle ? Root.Hint : null;
             IReadOnlyList<SettingFieldViewModel> fields = isToggle ? Fields : [Root, .. Fields];
 
-            string category = string.IsNullOrEmpty(rootDescriptor.Heading) ? Categories[^1] : rootDescriptor.Heading;
+            // A plugin made for a newer RSMods may name a heading this one doesn't have.
+            string category = Categories.FirstOrDefault(known => known == rootDescriptor.Heading) ?? Categories[^1];
 
             return new ModEntryViewModel(key, title, description, category, Root, fields, Keybinds);
         }

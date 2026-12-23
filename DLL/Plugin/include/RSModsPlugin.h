@@ -1,9 +1,10 @@
-/* RSMods plugin ABI: the bootstrap. This header never changes; everything else hangs off getInterface.
+/* RSMods plugin ABI: the bootstrap. Everything else hangs off getInterface.
  *
  * Rules every interface follows (DLL/Framework/docs/plugin-abi-sketch.md):
  * - C types only, every function pointer RSCALL. No C++ type, reference or exception crosses.
  * - An interface's major is the version passed to getInterface; the host returns exactly it or NULL.
- *   Its minor is hdr.structSize: fields are only appended, so check RS_HAS_FIELD before using a newer one.
+ *   Its minor is hdr.structSize: fields are only appended, so check RS_HAS_FIELD before using one appended after
+ *   v1 was released, or ask for the interface with getInterfaceSized.
  * - Zero is the old behaviour: a field an older side doesn't have reads as zero.
  * - Strings are borrowed for one call. Handles (RSMod, RSCtx) are opaque, and an RSCtx is valid only during
  *   the call that received it.
@@ -64,7 +65,10 @@ typedef struct {
 
 /* True when `table` (a pointer to interface table Type) is new enough to have `field`. */
 #define RS_HAS_FIELD(Type, table, field) \
-	((table) != NULL && (table)->hdr.structSize >= offsetof(Type, field) + sizeof(((Type*)0)->field))
+	((table) != NULL && (table)->hdr.structSize >= RS_SIZE_THROUGH(Type, field))
+
+/* How large a Type has to be to hold `field`. */
+#define RS_SIZE_THROUGH(Type, field) ((uint32_t)(offsetof(Type, field) + sizeof(((Type*)0)->field)))
 
 typedef struct {
 	uint32_t structSize;
@@ -75,6 +79,9 @@ typedef struct {
 	/* As getInterface, but never recorded: for an interface the plugin copes without, or a newer major it falls
 	 * back from. Ask for the major it can't do without through getInterface. */
 	const RSInterfaceHeader* (RSCALL *queryInterface)(RSStr name, uint32_t version);
+	/* As getInterface, for a plugin that can't do without a field appended to the interface after its release: NULL
+	 * when the host's table is smaller than minSize, RS_SIZE_THROUGH(Type, field). The size is recorded too. */
+	const RSInterfaceHeader* (RSCALL *getInterfaceSized)(RSStr name, uint32_t version, uint32_t minSize);
 } RSHost;
 
 /* The plugin's single export, defined as:

@@ -10,7 +10,7 @@ namespace RSMods.Core.Tests;
 /// </summary>
 public sealed partial class PluginInterfacesTests
 {
-    private static readonly IReadOnlyList<PluginInterface> Offered = [new("rsmods.mods", 1), new("rsmods.hud", 1)];
+    private static readonly IReadOnlyList<PluginInterface> Offered = [new("rsmods.mods", 1, 28), new("rsmods.hud", 1, 12)];
 
     private static string PluginFolder(TemporaryDirectory game, string id, string? requires)
     {
@@ -40,9 +40,24 @@ public sealed partial class PluginInterfacesTests
         Assert.Equal(["rsmods.hud v2", "rsmods.game v1"], missing.Select(m => m.ToString()));
     }
 
+    [Fact]
+    public void AnInterfaceWhoseTableIsTooSmallIsMissing()
+    {
+        using var game = new TemporaryDirectory();
+        string folder = PluginFolder(game, "DropPedal", """
+            [{ "interface": "rsmods.mods", "version": 1, "size": 28 }, { "interface": "rsmods.hud", "version": 1, "size": 16 }]
+            """);
+
+        var missing = PluginInterfaces.Missing(folder, "DropPedal", Offered);
+
+        Assert.Equal(["a newer rsmods.hud v1"], missing.Select(m => m.ToString()));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("""[{ "interface": "rsmods.mods", "version": 1 }]""")]
+    [InlineData("""[{ "interface": "rsmods.mods", "version": 1, "size": 24 }]""")]
+    [InlineData("""[{ "interface": "rsmods.game", "version": 1, "size": "big" }]""")]
     [InlineData("not json")]
     [InlineData("""{ "interface": "rsmods.game", "version": 1 }""")]
     [InlineData("""[{ "interface": "rsmods.game" }]""")]
@@ -84,11 +99,13 @@ public sealed partial class PluginInterfacesTests
         Assert.Contains("DropPedal needs rsmods.game v2", problem);
     }
 
-    // The DLL offers every interface DLL/Plugin/include declares, at the version it declares.
+    // The DLL offers every interface DLL/Plugin/include declares, at the version it declares and the size AbiLayout.h
+    // pins its table to.
     [Fact]
     public void OfferedMatchesTheDllsHeaders()
     {
         string include = Path.Combine(RepositoryRoot(), "DLL", "Plugin", "include");
+        string layout = File.ReadAllText(Path.Combine(RepositoryRoot(), "DLL", "Plugin", "Tests", "AbiLayout.h"));
         var declared = new List<PluginInterface>();
         foreach (string header in Directory.EnumerateFiles(include, "RSMods*.h"))
         {
@@ -98,7 +115,13 @@ public sealed partial class PluginInterfacesTests
                 string prefix = name.Groups["prefix"].Value;
                 Match version = Regex.Match(text, $@"#define {prefix}_VERSION (?<version>\d+)");
                 Assert.True(version.Success, $"{prefix}_INTERFACE in {Path.GetFileName(header)} has no {prefix}_VERSION");
-                declared.Add(new PluginInterface(name.Groups["name"].Value, uint.Parse(version.Groups["version"].Value)));
+
+                string table = InterfaceTable().Match(text).Groups["table"].Value;
+                Match size = Regex.Match(layout, $@"sizeof\({table}\) == (?<size>\d+)");
+                Assert.True(size.Success, $"AbiLayout.h doesn't pin the size of {table}");
+
+                declared.Add(new PluginInterface(name.Groups["name"].Value, uint.Parse(version.Groups["version"].Value),
+                    uint.Parse(size.Groups["size"].Value)));
             }
         }
 
@@ -107,6 +130,9 @@ public sealed partial class PluginInterfacesTests
 
     [GeneratedRegex("#define (?<prefix>RS_[A-Z]+)_INTERFACE \"(?<name>[a-z.]+)\"")]
     private static partial Regex InterfaceName();
+
+    [GeneratedRegex(@"^\} (?<table>RS[A-Za-z]+V\d+);", RegexOptions.Multiline)]
+    private static partial Regex InterfaceTable();
 
     private static string RepositoryRoot()
     {

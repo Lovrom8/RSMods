@@ -136,16 +136,18 @@ namespace Framework::PluginHost {
 	// Whether a plugin was given rsmods.game, so the DLL reads the game for it only then. Any thread.
 	bool GameWanted();
 
-	// An interface and the major a plugin was given.
+	// An interface and the major a plugin was given, with the table size it asked for: 0 when any would do.
 	struct InterfaceVersion {
 		std::string name;
 		std::uint32_t version = 0;
+		std::uint32_t minSize = 0;
 
 		bool operator==(const InterfaceVersion&) const = default;
 	};
 
-	// Whether this host has the interface at that major. rsmods.imgui counts only once it is provided.
-	bool Offers(std::string_view name, std::uint32_t version);
+	// Whether this host has the interface at that major, with a table of at least minSize bytes. rsmods.imgui counts
+	// only once it is provided.
+	bool Offers(std::string_view name, std::uint32_t version, std::uint32_t minSize = 0);
 
 	// Calls a plugin's RSModsPluginMain, the only time its mods may register. MainThread, after
 	// Registry().InstantiatePending() and before the settings are first read, so a plugin's settings load with every

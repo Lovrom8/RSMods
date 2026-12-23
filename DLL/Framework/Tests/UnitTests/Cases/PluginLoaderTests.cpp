@@ -14,6 +14,7 @@
 #include "PluginLoader.hpp"
 #include "Framework/Framework.hpp"
 #include "Framework/SettingsStore.hpp"
+#include "Lib/Json/json.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <filesystem>
@@ -57,11 +58,17 @@ namespace {
 		std::ofstream(plugins / "NeedsNewer" / "NeedsNewer.requires.json")
 			<< R"([{ "interface": "rsmods.mods", "version": 1 }, { "interface": "rsmods.game", "version": 2 }])";
 		std::ofstream(plugins / "LoaderTestPlugin" / "LoaderTestPlugin.requires.json")
-			<< R"([{ "interface": "rsmods.mods", "version": 1 }])";
+			<< R"([{ "interface": "rsmods.mods", "version": 1, "size": 28 }])";
+
+		// And one needing a function no host's rsmods.mods v1 has yet.
+		Place(built, plugins, "NeedsLarger", L"LoaderTestPlugin.dll", L"NeedsLarger.dll");
+		Place(built, plugins, "NeedsLarger", L"LoaderTestHelper.dll", L"LoaderTestHelper.dll");
+		std::ofstream(plugins / "NeedsLarger" / "NeedsLarger.requires.json")
+			<< R"([{ "interface": "rsmods.mods", "version": 1, "size": 4096 }])";
 
 		std::ofstream ini(scratch / "RSMods.ini");
 		ini << "[Plugins]\nLoaderTestPlugin = on\nSwitchedOff = off\nNoExport = on\nMissing = on\nNot an id = on\n"
-			<< "NeedsNewer = on\n";
+			<< "NeedsNewer = on\nNeedsLarger = on\n";
 		return plugins;
 	}
 
@@ -122,7 +129,17 @@ TEST_F(PluginLoaderIsolated, WhatLoaded) {
 	EXPECT_EQ(GetModuleHandleW(L"SwitchedOff.dll"), nullptr) << "a plugin switched off isn't loaded";
 	EXPECT_EQ(GetModuleHandleW(L"Not an id.dll"), nullptr) << "a folder whose name isn't an id is skipped";
 	EXPECT_EQ(GetModuleHandleW(L"NeedsNewer.dll"), nullptr) << "a plugin needing an interface this host lacks isn't loaded";
+	EXPECT_EQ(GetModuleHandleW(L"NeedsLarger.dll"), nullptr) << "nor is one needing more of an interface than it has";
 	EXPECT_TRUE(SurvivesFreeLibrary(L"LoaderTestPlugin.dll")) << "a loaded plugin is pinned";
+}
+
+// What DumpPluginManifest writes beside a plugin.
+TEST(PluginLoader, RequiresJsonNamesASizeOnlyWhenOneWasAskedFor) {
+	const std::string text = PluginLoader::RequiresJson({ { "rsmods.mods", 1 }, { "rsmods.hud", 1, 16 } });
+
+	const nlohmann::json expected = nlohmann::json::parse(
+		R"([{ "interface": "rsmods.mods", "version": 1 }, { "interface": "rsmods.hud", "version": 1, "size": 16 }])");
+	EXPECT_EQ(nlohmann::json::parse(text), expected);
 }
 
 // 3. Startup goes on, and the plugin's mod is driven like any other.

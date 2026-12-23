@@ -88,13 +88,21 @@ namespace Framework {
 			throw std::invalid_argument("Unknown setting type: " + name);
 		}
 
-		inline SettingHeading ParseHeading(const std::string& name) {
+		inline std::optional<SettingHeading> FindHeading(const std::string& name) {
 			for (SettingHeading heading : { SettingHeading::Practice, SettingHeading::Tuning, SettingHeading::HighwayAndScenery, SettingHeading::Colors,
 				SettingHeading::OnScreenInfo, SettingHeading::Audio, SettingHeading::SongsAndProfiles, SettingHeading::GameAndWindow }) {
 				if (name == SettingHeadingName(heading))
 					return heading;
 			}
-			throw std::invalid_argument("Unknown setting heading: " + name);
+			return std::nullopt;
+		}
+
+		inline SettingHeading ParseHeading(const std::string& name) {
+			const std::optional<SettingHeading> heading = FindHeading(name);
+			if (!heading)
+				throw std::invalid_argument("Unknown setting heading: " + name);
+
+			return *heading;
 		}
 	}
 
@@ -136,8 +144,12 @@ namespace Framework {
 		return def;
 	}
 
-	// Reads back what DeclarationJson writes.
-	inline SettingDef SettingFromDeclaration(const nlohmann::json& item) {
+	// Reads back what DeclarationJson writes. A plugin built against a newer SDK may name a heading this build doesn't
+	// have; its setting is then listed without one instead of being refused.
+	inline SettingDef SettingFromDeclaration(nlohmann::json item) {
+		if (!SettingJsonDetail::FindHeading(SettingJsonDetail::StringOrEmpty(item, "heading")))
+			item["heading"] = nullptr;
+
 		SettingDef def = SettingFromJson(item);
 		def.entryTitle = SettingJsonDetail::StringOrEmpty(item, "entryTitle");
 		def.listedUnder = SettingJsonDetail::StringOrEmpty(item, "listedUnder");

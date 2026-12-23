@@ -197,8 +197,29 @@ namespace PluginLoader {
 				LOG_WARNING("[Plugins] " << id << ": " << id << ".manifest.json doesn't match the DLL's settings; run DumpPluginManifest again" << std::endl);
 		}
 
-		// The interfaces <Id>.requires.json names that this host doesn't have, as "rsmods.game v1". Without the file,
-		// or with one that can't be read, nothing is missing: the plugin's own RSModsPluginMain still refuses then.
+		// "size" is optional: the table size the plugin needs, for one that uses fields appended to an interface later.
+		std::optional<Framework::PluginHost::InterfaceVersion> RequiredInterface(const nlohmann::json& entry) {
+			const bool complete = entry.is_object() && entry.contains("interface") && entry["interface"].is_string()
+				&& entry.contains("version") && entry["version"].is_number_unsigned();
+			if (!complete)
+				return std::nullopt;
+
+			const bool sized = entry.contains("size");
+			if (sized && !entry["size"].is_number_unsigned())
+				return std::nullopt;
+
+			return Framework::PluginHost::InterfaceVersion{ entry["interface"].get<std::string>(),
+				entry["version"].get<std::uint32_t>(), sized ? entry["size"].get<std::uint32_t>() : 0 };
+		}
+
+		// "rsmods.game v2", or "a newer rsmods.game v1" when only the table is too small.
+		std::string Described(const Framework::PluginHost::InterfaceVersion& required) {
+			const bool majorOffered = Framework::PluginHost::Offers(required.name, required.version);
+			return std::format("{}{} v{}", majorOffered ? "a newer " : "", required.name, required.version);
+		}
+
+		// The interfaces <Id>.requires.json names that this host doesn't have, for the log. Without the file, or with
+		// one that can't be read, nothing is missing: the plugin's own RSModsPluginMain still refuses then.
 		std::vector<std::string> MissingInterfaces(const std::filesystem::path& folder, const std::string& id) {
 			std::ifstream file(folder / (id + ".requires.json"));
 			if (!file)
@@ -212,17 +233,14 @@ namespace PluginLoader {
 
 			std::vector<std::string> missing;
 			for (const nlohmann::json& entry : required) {
-				const bool complete = entry.is_object() && entry.contains("interface") && entry["interface"].is_string()
-					&& entry.contains("version") && entry["version"].is_number_unsigned();
-				if (!complete) {
+				const auto needed = RequiredInterface(entry);
+				if (!needed) {
 					LOG_WARNING("[Plugins] " << id << ": " << id << ".requires.json can't be read, so it is ignored" << std::endl);
 					return {};
 				}
 
-				const std::string name = entry["interface"].get<std::string>();
-				const std::uint32_t version = entry["version"].get<std::uint32_t>();
-				if (!Framework::PluginHost::Offers(name, version))
-					missing.push_back(std::format("{} v{}", name, version));
+				if (!Framework::PluginHost::Offers(needed->name, needed->version, needed->minSize))
+					missing.push_back(Described(*needed));
 			}
 			return missing;
 		}
@@ -237,8 +255,13 @@ namespace PluginLoader {
 
 	std::string RequiresJson(const std::vector<Framework::PluginHost::InterfaceVersion>& granted) {
 		nlohmann::ordered_json required = nlohmann::ordered_json::array();
-		for (const Framework::PluginHost::InterfaceVersion& entry : granted)
-			required.push_back({ { "interface", entry.name }, { "version", entry.version } });
+		for (const Framework::PluginHost::InterfaceVersion& entry : granted) {
+			nlohmann::ordered_json item{ { "interface", entry.name }, { "version", entry.version } };
+			if (entry.minSize)
+				item["size"] = entry.minSize;
+
+			required.push_back(std::move(item));
+		}
 
 		return required.dump(2);
 	}

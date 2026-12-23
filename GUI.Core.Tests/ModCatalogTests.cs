@@ -47,6 +47,19 @@ public sealed class ModCatalogTests
     }
 
     [Fact]
+    public void AHeadingThisReleaseDoesNotKnowIsListedUnderOther()
+    {
+        var manifest = new ManifestService("""
+            [{ "key": "LightsEnabled", "ini": { "section": "Plugin.Lights", "name": "Enabled" }, "type": "Bool",
+               "default": "off", "label": "Lights", "category": "Plugins", "heading": "Stage Lights" }]
+            """);
+
+        var entry = Assert.Single(new SettingsCoordinator(manifest).Mods);
+
+        Assert.Equal("Other", entry.Category);
+    }
+
+    [Fact]
     public void NoFieldIsListedTwice()
     {
         var listed = Coordinator.Mods

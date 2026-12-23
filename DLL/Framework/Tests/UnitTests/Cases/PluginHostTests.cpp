@@ -82,6 +82,7 @@ namespace {
 		std::optional<float> soughtTo;
 		std::string folder;
 		const RSHost* host = nullptr;
+		std::string levelAsText;
 	} g_observed;
 
 	// Halves every sample, with no delay.
@@ -114,6 +115,7 @@ namespace {
 			return {
 				Toggle("PluginHostedEnabled", "Plugin hosted").Ini("Plugin.PluginHostedMod", "Enabled"),
 				KeyBind("PluginHostedKey", "Plugin hosted key", "VK_F9").Ini("Plugin.PluginHostedMod", "Key"),
+				Numeric("PluginHostedLevel", "Plugin hosted level").Ini("Plugin.PluginHostedMod", "Level").Range(-10, 100),
 			};
 		}
 
@@ -122,6 +124,7 @@ namespace {
 		void OnInitialize(Context& ctx) override {
 			++g_observed.initialized;
 			g_observed.folder = ctx.Folder().generic_string();
+			g_observed.levelAsText = ctx.Value("PluginHostedLevel");
 			g_observed.bindFromInitialize = ctx.BindKey("PluginHostedKey", &CountPress);
 			g_observed.processorFromInitialize = ctx.AddProcessor(g_halver);
 		}
@@ -443,6 +446,17 @@ namespace {
 		}
 	};
 
+	// As from an SDK whose framework has a heading this host doesn't.
+	void RegisterModWithNewHeading(const RSHost* host) {
+		const auto* mods = reinterpret_cast<const RSModsV1*>(host->getInterface(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION));
+		RSModDesc desc{};
+		desc.structSize = sizeof(desc);
+		desc.id = RS_STR("NewHeadingMod");
+		desc.settingsJson = RS_STR(R"([{ "key": "NewHeadingEnabled", "ini": { "section": "Plugin.NewHeadingMod", "name": "Enabled" },
+			"type": "Bool", "default": "off", "label": "New heading", "heading": "Stage Lights" }])");
+		mods->registerMod(&desc, nullptr);
+	}
+
 	class FailingEnabledMod final : public RSModsSdk::Mod {
 	public:
 		std::string_view Id() const override { return "FailingEnabledMod"; }
@@ -648,7 +662,9 @@ namespace {
 		g_observed.host = host;
 		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
 			&shift, &patch, &playback, &hook, &saving, &notes, &objects };
-		return RSModsSdk::Start(host, mods) ? 1 : 0;
+		const bool started = RSModsSdk::Start(host, mods);
+		RegisterModWithNewHeading(host);
+		return started ? 1 : 0;
 	}
 
 	int32_t RSCALL RefusingPluginMain(const RSHost*) {
@@ -671,9 +687,17 @@ namespace {
 		return host->queryInterface(RS_STR(RS_HUD_INTERFACE), RS_HUD_VERSION) != nullptr ? 1 : 0;
 	}
 
-	bool Granted(std::string_view name, std::uint32_t version) {
+	// Asks for more of rsmods.hud than the host has, and for less and then all of rsmods.mods.
+	int32_t RSCALL SizedPluginMain(const RSHost* host) {
+		const bool larger = host->getInterfaceSized(RS_STR(RS_HUD_INTERFACE), RS_HUD_VERSION, sizeof(RSHudV1) + 4) != nullptr;
+		host->getInterfaceSized(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION, RS_SIZE_THROUGH(RSModsV1, folder));
+		host->getInterfaceSized(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION, RS_SIZE_THROUGH(RSModsV1, log));
+		return larger ? 0 : 1;
+	}
+
+	bool Granted(std::string_view name, std::uint32_t version, std::uint32_t minSize = 0) {
 		const std::vector<PluginHost::InterfaceVersion>& granted = PluginHost::LastGranted();
-		return std::ranges::find(granted, PluginHost::InterfaceVersion{ std::string(name), version }) != granted.end();
+		return std::ranges::find(granted, PluginHost::InterfaceVersion{ std::string(name), version, minSize }) != granted.end();
 	}
 
 	void Press(unsigned int virtualKey) {
@@ -754,6 +778,9 @@ TEST_F(PluginHostIsolated, Loading) {
 	EXPECT_TRUE(SettingsSchema().Has("PluginHostedEnabled") && SettingsSchema().Has("PluginHostedKey"))
 		<< "its settings reach the schema";
 
+	const Framework::SettingDef* newHeading = SettingsSchema().Find("NewHeadingEnabled");
+	EXPECT_TRUE(newHeading && !newHeading->heading) << "a setting under a heading this host doesn't know is kept, without one";
+
 	const Framework::SettingDef* enabled = SettingsSchema().Find("PluginHostedEnabled");
 	EXPECT_TRUE(enabled && enabled->ini.section == "Plugin.PluginHostedMod") << "in the plugin's own INI section";
 }
@@ -790,6 +817,13 @@ TEST_F(PluginHostIsolated, Interfaces) {
 	EXPECT_TRUE(queried && Granted(RS_MODS_INTERFACE, 1) && PluginHost::LastGranted().size() == 1)
 		<< "a queried interface is returned but not recorded";
 
+	EXPECT_TRUE(PluginHost::RunPluginMain(&SizedPluginMain, "SizedPlugin", "RSMods test host"))
+		<< "an interface larger than the host's is NULL";
+	EXPECT_TRUE(Granted(RS_MODS_INTERFACE, 1, RS_SIZE_THROUGH(RSModsV1, folder)) && PluginHost::LastGranted().size() == 1)
+		<< "the largest size asked for is recorded, once";
+	EXPECT_TRUE(PluginHost::Offers(RS_HUD_INTERFACE, 1, sizeof(RSHudV1)));
+	EXPECT_FALSE(PluginHost::Offers(RS_HUD_INTERFACE, 1, sizeof(RSHudV1) + 4));
+
 	EXPECT_TRUE(PluginHost::Offers(RS_MODS_INTERFACE, 1) && PluginHost::Offers(RS_AUDIO_INTERFACE, 1))
 		<< "Offers knows its interfaces";
 	EXPECT_TRUE(!PluginHost::Offers(RS_HUD_INTERFACE, 2) && !PluginHost::Offers("rsmods.nothing", 1))
@@ -813,16 +847,18 @@ TEST_F(PluginHostIsolated, Startup) {
 
 	FakeIni ini;
 	ini.entries["Plugin.PluginHostedMod|Enabled"] = "on";
+	ini.entries["Plugin.PluginHostedMod|Level"] = "12";
 	SettingValues().Load(ini);
 	Registry().DispatchInitialize();
 
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 11u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 12u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
+	EXPECT_EQ(g_observed.levelAsText, "12") << "a number reads as text too";
 	EXPECT_EQ(g_observed.folder, "/game/Plugins/TestPlugin") << "a mod knows its plugin's folder";
 }
 

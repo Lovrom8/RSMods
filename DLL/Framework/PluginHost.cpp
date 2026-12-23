@@ -388,6 +388,11 @@ namespace Framework::PluginHost {
 			}
 
 			const std::string ownSection = OwnSection(id);
+			const std::string heading = SettingJsonDetail::StringOrEmpty(item, "heading");
+			if (!heading.empty() && !setting.heading)
+				LOG_WARNING("[Plugins] " << id << ": ignoring the heading '" << heading << "' of setting " << setting.key
+					<< ", which this RSMods doesn't know" << std::endl);
+
 			if (setting.ini.section != ownSection)
 				LOG_WARNING("[Plugins] " << id << ": setting " << setting.key << " is in [" << setting.ini.section
 					<< "]; keep plugin settings in [" << ownSection << "]" << std::endl);
@@ -504,7 +509,9 @@ namespace Framework::PluginHost {
 
 		uint32_t RSCALL GetString(RSCtx ctx, RSStr key, char* buf, uint32_t cap) {
 			return Guarded<uint32_t>("settings.getString", 0, [&] {
-				const std::string value = FromCtx(ctx).Value(View(key));
+				const SettingDef* setting = SettingsSchema().Find(View(key));
+				const bool isInt = setting && setting->type == SettingType::Int;
+				const std::string value = isInt ? std::to_string(FromCtx(ctx).Int(View(key))) : FromCtx(ctx).Value(View(key));
 				if (buf)
 					value.copy(buf, value.size() < cap ? value.size() : cap);
 
@@ -1476,10 +1483,16 @@ namespace Framework::PluginHost {
 			return nullptr;
 		}
 
-		void Record(std::string_view name, std::uint32_t version) {
-			InterfaceVersion granted{ std::string(name), version };
-			if (std::ranges::find(g_granted, granted) == g_granted.end())
-				g_granted.push_back(std::move(granted));
+		// One entry per interface, at the largest size asked for.
+		void Record(std::string_view name, std::uint32_t version, std::uint32_t minSize) {
+			for (InterfaceVersion& granted : g_granted) {
+				if (granted.name == name && granted.version == version) {
+					granted.minSize = (std::max)(granted.minSize, minSize);
+					return;
+				}
+			}
+
+			g_granted.push_back({ std::string(name), version, minSize });
 		}
 
 		const RSInterfaceHeader* RSCALL QueryInterface(RSStr name, uint32_t version) {
@@ -1490,18 +1503,24 @@ namespace Framework::PluginHost {
 			return table;
 		}
 
-		const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
+		const RSInterfaceHeader* RSCALL GetInterfaceSized(RSStr name, uint32_t version, uint32_t minSize) {
 			const RSInterfaceHeader* table = QueryInterface(name, version);
+			if (!table || table->structSize < minSize)
+				return nullptr;
 
 			const bool recording = std::this_thread::get_id() == g_recordingThread.load();
-			if (table && recording)
-				Record(View(name), version);
+			if (recording)
+				Record(View(name), version, minSize);
 
 			return table;
 		}
 
+		const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
+			return GetInterfaceSized(name, version, 0);
+		}
+
 		// Static, since a plugin may keep the pointer.
-		RSHost g_host{ sizeof(RSHost), {}, &GetInterface, &QueryInterface };
+		RSHost g_host{ sizeof(RSHost), {}, &GetInterface, &QueryInterface, &GetInterfaceSized };
 	}
 
 	void ProvideImGui(const ImGuiAccess& access) {
@@ -1585,8 +1604,9 @@ namespace Framework::PluginHost {
 		return g_gameWanted;
 	}
 
-	bool Offers(std::string_view name, std::uint32_t version) {
-		return Find(name, version) != nullptr;
+	bool Offers(std::string_view name, std::uint32_t version, std::uint32_t minSize) {
+		const RSInterfaceHeader* table = Find(name, version);
+		return table && table->structSize >= minSize;
 	}
 
 	const std::vector<InterfaceVersion>& LastGranted() {

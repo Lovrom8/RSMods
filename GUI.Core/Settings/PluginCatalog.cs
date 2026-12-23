@@ -17,7 +17,7 @@ namespace RSMods.Core.Settings;
 public sealed record InstalledPlugin(string Id, string? Version, string? Author, string Sha256, bool Verified, bool Enabled)
 {
     /// <summary>Interfaces the plugin needs that this release's DLL lacks, so the game won't load it.</summary>
-    public IReadOnlyList<PluginInterface> MissingInterfaces { get; init; } = [];
+    public IReadOnlyList<MissingInterface> MissingInterfaces { get; init; } = [];
 }
 
 /// <summary>A reviewed plugin build, by the SHA-256 of its DLL.</summary>
