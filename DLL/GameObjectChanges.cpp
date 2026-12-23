@@ -18,6 +18,8 @@ namespace {
 	// The game asks this about every object; returning false keeps the object out of the game's own list.
 	using ObjectFilter = bool(__cdecl*)(void* object, void* argument);
 	using ListObjectsFn = int(__cdecl*)(ObjectFilter filter, void* argument, void* list);
+	using ServiceFn = void*(__thiscall*)(void* services, std::uint32_t service);
+	using AsServiceFn = bool(__thiscall*)(void* object, std::uint32_t service, void** found);
 	using ReadHolderFn = int(__thiscall*)(void* holder, std::uint32_t settingId, void* value);
 
 	// Set on MainThread before the first change is accepted, then only read.
@@ -91,6 +93,24 @@ namespace {
 		}
 	}
 
+	// The object that knows the id of every setting name, asked for the way the game does.
+	void* SettingNames() {
+		constexpr std::uint32_t kSettingNamesService = 0x07001001;
+		constexpr int kServiceSlot = 15;
+		constexpr int kAsServiceSlot = 5;
+
+		// The function that lists the objects starts by loading the game's services: mov ecx, [address].
+		constexpr uintptr_t kServicesOperand = 6;
+		void* const services = **reinterpret_cast<void***>(listObjects + kServicesOperand);
+		void* const object = reinterpret_cast<ServiceFn>((*static_cast<void***>(services))[kServiceSlot])(services, kSettingNamesService);
+		if (!object)
+			return nullptr;
+
+		void* names = nullptr;
+		const auto asService = reinterpret_cast<AsServiceFn>((*static_cast<void***>(object))[kAsServiceSlot]);
+		return asService(object, kSettingNamesService, &names) ? names : nullptr;
+	}
+
 	bool ReadHolder(void* object, const ObjectReads::Setting& setting, RawValue& value) {
 		void* const holder = HolderOf(object, reinterpret_cast<void*>(setting.description));
 		if (!holder)
@@ -113,12 +133,22 @@ namespace {
 		return false;
 	}
 
-	// These four hold no objects of their own, as __try requires. A crash in the game's code comes back as false.
+	// These five hold no objects of their own, as __try requires. A crash in the game's code comes back as false.
 	bool TryList(std::vector<GameObject>* objects) {
 		// An empty list points at itself.
 		void* list[2] = { list, list };
 		__try {
 			reinterpret_cast<ListObjectsFn>(listObjects)(&NoteObject, objects, list);
+			return true;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return false;
+		}
+	}
+
+	bool TrySettingNames(void*& names) {
+		__try {
+			names = SettingNames();
 			return true;
 		}
 		__except (EXCEPTION_EXECUTE_HANDLER) {
@@ -191,12 +221,17 @@ namespace {
 			return returned;
 		}
 
+		bool FindNames() {
+			if (available && !names_)
+				Survived(TrySettingNames(names_), "finding the names of settings");
+			return names_ != nullptr;
+		}
+
 		std::optional<ObjectReads::Setting> Find(const GameObject& object, ObjectSetting setting) {
 			const auto& memory = MemUtil::LiveMemory();
 			auto& id = settingIds_[static_cast<std::size_t>(setting)];
-			// The search is slow, and a kind's settings never change.
-			if (!id && searched_.insert({ object.kind, setting }).second)
-				id = ObjectReads::FindSettingId(memory, object.address, NameOf(setting));
+			if (!id && FindNames())
+				id = ObjectReads::FindSettingId(memory, reinterpret_cast<GameAddress>(names_), NameOf(setting));
 			if (!id)
 				return std::nullopt;
 
@@ -216,7 +251,7 @@ namespace {
 		}
 
 		std::array<std::optional<std::uint32_t>, Framework::kObjectSettings> settingIds_{};
-		std::set<std::pair<std::array<char, 64>, ObjectSetting>> searched_;
+		void* names_ = nullptr;
 	};
 
 	uintptr_t Checked(const char* name, const SeptSites::Span& september, const LnpSites::Span& learnAndPlay) {

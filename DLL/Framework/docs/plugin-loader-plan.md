@@ -653,6 +653,7 @@ change. A plugin says what it wants, and the host makes the same native calls th
 - **Objects the game moves itself only change size,** through the function the game resizes them with, since it never looks
   at their settings. Those it draws many at once, such as the notes in play, are left out.
 - **Both builds.** Learn & Play's functions were found by their code, with the same object layout and setting ids.
+- **Setting ids come from the game's own list of names.** A setting's description holds a text too, but not its name.
 
 **The interface hasn't been tried in the game.** `Scale`, `Position` and the colours have, in September 2022, from a script
 in the game's own Lua.

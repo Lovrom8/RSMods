@@ -11,6 +11,7 @@ namespace {
 	constexpr Address kKind = 0x51000000;
 	constexpr Address kNodes = 0x52000000;
 	constexpr Address kLongText = 0x53000000;
+	constexpr Address kNames = 0x54000000;
 
 	void PutText(FakeGameMemory& game, Address at, const std::string& text, Address elsewhere = 0) {
 		const Address start = elsewhere != 0 ? elsewhere : at;
@@ -27,12 +28,11 @@ namespace {
 		return kNodes + static_cast<Address>(number) * 0x100;
 	}
 
-	void PutSetting(FakeGameMemory& game, int number, const SettingNode& node, const std::string& name, std::uint32_t type) {
+	void PutSetting(FakeGameMemory& game, int number, const SettingNode& node, std::uint32_t type) {
 		const Address description = NodeAt(number) + 0x40;
 		SettingNode placed = node;
 		placed.description = description;
 		game.Put(NodeAt(number), placed);
-		PutText(game, description + 0x20, name);
 		game.Put(description + 0x50, type);
 	}
 
@@ -42,9 +42,31 @@ namespace {
 		game.Put(kObject + 0xD8, std::uint32_t{ 8 });
 		PutText(game, kKind + 0x18, "MeshGuitarNumber1", kLongText);
 		game.PutPointer(kKind + 0x40, NodeAt(0));
-		PutSetting(game, 0, { 0, 0, NodeAt(1), NodeAt(2), 50, 0 }, "Rotation", kPointType);
-		PutSetting(game, 1, { 0, 0, 0, 0, 20, 0 }, "Scale", kFloatType);
-		PutSetting(game, 2, { 0, 0, 0, 0, 0x90000000, 0 }, "Position", kPointType);
+		PutSetting(game, 0, { 0, 0, NodeAt(1), NodeAt(2), 50, 0 }, kPointType);
+		PutSetting(game, 1, { 0, 0, 0, 0, 20, 0 }, kFloatType);
+		PutSetting(game, 2, { 0, 0, 0, 0, 0x90000000, 0 }, kPointType);
+		return game;
+	}
+
+	Address NameAt(int number) {
+		return kNames + 0x1000 + static_cast<Address>(number) * 0x100;
+	}
+
+	void PutName(FakeGameMemory& game, int number, Address left, Address right, const std::string& name, std::uint32_t id) {
+		SettingNameNode node{};
+		node.left = left;
+		node.right = right;
+		node.id = id;
+		game.Put(NameAt(number), node);
+		PutText(game, NameAt(number) + 0x10, name, name.size() < 16 ? 0 : NameAt(number) + 0x80);
+	}
+
+	FakeGameMemory GameWithNames() {
+		FakeGameMemory game;
+		game.PutPointer(kNames + 0xA8, NameAt(0));
+		PutName(game, 0, NameAt(1), NameAt(2), "Position", 0x90000000);
+		PutName(game, 1, 0, 0, "InstancingExtraOffset", 7);
+		PutName(game, 2, 0, 0, "Scale", 20);
 		return game;
 	}
 }
@@ -64,12 +86,17 @@ TEST(ObjectReads, RefusesANameThatDoesNotFit) {
 	EXPECT_FALSE(KindName(game, kObject));
 }
 
-TEST(ObjectReads, FindsASettingByNameAndThenById) {
-	const auto game = GameWithObject();
-	EXPECT_EQ(FindSettingId(game, kObject, "Position"), 0x90000000u);
-	EXPECT_EQ(FindSettingId(game, kObject, "Scale"), 20u);
-	EXPECT_FALSE(FindSettingId(game, kObject, "Pos"));
+TEST(ObjectReads, FindsTheIdOfASettingName) {
+	const auto game = GameWithNames();
+	EXPECT_EQ(FindSettingId(game, kNames, "Position"), 0x90000000u);
+	EXPECT_EQ(FindSettingId(game, kNames, "InstancingExtraOffset"), 7u);
+	EXPECT_EQ(FindSettingId(game, kNames, "Scale"), 20u);
+	EXPECT_FALSE(FindSettingId(game, kNames, "Pos"));
+	EXPECT_FALSE(FindSettingId(FakeGameMemory{}, kNames, "Scale"));
+}
 
+TEST(ObjectReads, FindsASettingById) {
+	const auto game = GameWithObject();
 	const auto scale = FindSetting(game, kObject, 20);
 	ASSERT_TRUE(scale);
 	EXPECT_EQ(scale->type, kFloatType);
@@ -80,9 +107,12 @@ TEST(ObjectReads, FindsASettingByNameAndThenById) {
 
 TEST(ObjectReads, ABrokenTreeEnds) {
 	auto game = GameWithObject();
-	PutSetting(game, 1, { 0, 0, NodeAt(1), NodeAt(1), 20, 0 }, "Scale", kFloatType);
-	EXPECT_FALSE(FindSettingId(game, kObject, "Missing"));
+	PutSetting(game, 1, { 0, 0, NodeAt(1), NodeAt(1), 20, 0 }, kFloatType);
 	EXPECT_FALSE(FindSetting(game, kObject, 5));
+
+	auto names = GameWithNames();
+	PutName(names, 2, NameAt(2), NameAt(2), "Scale", 20);
+	EXPECT_FALSE(FindSettingId(names, kNames, "Zoom"));
 }
 
 TEST(ObjectReads, KnowsWhatTheGameMovesAndDrawsItself) {

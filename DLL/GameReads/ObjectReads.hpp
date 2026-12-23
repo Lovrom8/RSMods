@@ -19,6 +19,7 @@ namespace ObjectReads {
 	inline constexpr GameAddress kObjectFlags = 0xD8;
 	inline constexpr GameAddress kKindName = 0x18;
 	inline constexpr GameAddress kKindSettingsRoot = 0x40;
+	inline constexpr GameAddress kSettingNamesRoot = 0xA8;
 
 	// The game moves these itself, past their settings.
 	inline constexpr std::uint32_t kMovedByGame = 0x1;
@@ -48,10 +49,9 @@ namespace ObjectReads {
 	};
 	static_assert(sizeof(TextHeader) == 0x18);
 
-	using ShortText = std::array<char, 64>;
-
 	// Nullopt for text that can't be read or doesn't fit.
-	inline std::optional<ShortText> ReadText(const GameMemory& memory, GameAddress address) {
+	template <std::size_t Size>
+	std::optional<std::array<char, Size>> ReadText(const GameMemory& memory, GameAddress address) {
 		const auto header = memory.Read<TextHeader>(address);
 		if (!header)
 			return std::nullopt;
@@ -59,7 +59,7 @@ namespace ObjectReads {
 		// Short text leaves the field after its end pointing at that end.
 		const bool isInside = header->limit == address + offsetof(TextHeader, end);
 		const GameAddress start = isInside ? address : header->start;
-		ShortText text{};
+		std::array<char, Size> text{};
 		const bool fits = header->end >= start && header->end - start < text.size();
 		if (!fits || !memory.ReadBytes(start, text.data(), header->end - start))
 			return std::nullopt;
@@ -67,9 +67,9 @@ namespace ObjectReads {
 		return text;
 	}
 
-	inline std::optional<ShortText> KindName(const GameMemory& memory, GameAddress object) {
+	inline std::optional<std::array<char, 64>> KindName(const GameMemory& memory, GameAddress object) {
 		const auto kind = memory.ReadPointer(object, kObjectKind);
-		return kind ? ReadText(memory, *kind + kKindName) : std::nullopt;
+		return kind ? ReadText<64>(memory, *kind + kKindName) : std::nullopt;
 	}
 
 	struct ObjectTraits {
@@ -96,7 +96,6 @@ namespace ObjectReads {
 	};
 	static_assert(sizeof(SettingNode) == 0x18);
 
-	inline constexpr GameAddress kDescriptionName = 0x20;
 	inline constexpr GameAddress kDescriptionType = 0x50;
 
 	inline std::optional<GameAddress> SettingsOf(const GameMemory& memory, GameAddress object) {
@@ -104,29 +103,33 @@ namespace ObjectReads {
 		return kind ? memory.ReadPointer(*kind, kKindSettingsRoot) : std::nullopt;
 	}
 
-	// The id of the setting called `name`, the same for every kind that has it. Nullopt when this object's kind doesn't.
-	// Walks all of the kind's settings, so ask once.
-	inline std::optional<std::uint32_t> FindSettingId(const GameMemory& memory, GameAddress object, std::string_view name) {
-		const auto root = SettingsOf(memory, object);
-		if (!root)
-			return std::nullopt;
+	// A node of the tree that holds the id of every setting name in the game, sorted by name.
+	struct SettingNameNode {
+		std::uint32_t color;
+		GameAddress parent;
+		GameAddress left;
+		GameAddress right;
+		TextHeader name;
+		std::uint32_t id;
+	};
+	static_assert(offsetof(SettingNameNode, name) == 0x10 && offsetof(SettingNameNode, id) == 0x28);
 
-		// Bounded, so a broken tree can't keep us here.
-		std::array<GameAddress, 512> pending{ *root };
-		std::size_t count = 1;
-		for (std::size_t next = 0; next < count; ++next) {
-			const auto node = memory.Read<SettingNode>(pending[next]);
-			if (!node)
+	// The id of the setting called `name`, the same for every kind that has it. `names` is the game's list of names.
+	// A setting's own description also holds a text, but that isn't its name.
+	inline std::optional<std::uint32_t> FindSettingId(const GameMemory& memory, GameAddress names, std::string_view name) {
+		constexpr int kDeepestTree = 64;
+
+		GameAddress next = memory.ReadPointer(names, kSettingNamesRoot).value_or(0);
+		for (int depth = 0; next != 0 && depth < kDeepestTree; ++depth) {
+			const auto node = memory.Read<SettingNameNode>(next);
+			const auto text = ReadText<256>(memory, next + offsetof(SettingNameNode, name));
+			if (!node || !text)
 				return std::nullopt;
 
-			const auto found = ReadText(memory, node->description + kDescriptionName);
-			if (found && name == found->data())
+			const int order = name.compare(text->data());
+			if (order == 0)
 				return node->id;
-
-			for (const GameAddress child : { node->left, node->right }) {
-				if (child != 0 && count < pending.size())
-					pending[count++] = child;
-			}
+			next = order < 0 ? node->left : node->right;
 		}
 
 		return std::nullopt;
