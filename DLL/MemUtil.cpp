@@ -1088,6 +1088,46 @@ namespace MemUtil {
 			DWORD currentThreadId_ = 0;
 			FailureInfo failure_{};
 
+			// Windows can run 64-bit worker threads in a 32-bit process. Toolhelp leaves them out here but
+			// NtGetNextThread returns them, so Recheck would take one for a new thread on every pass.
+			// Expects the listed ids sorted and leaves them sorted.
+			bool AddUnlistedThreads(std::array<DWORD, maxExclusionThreads>& ids, size_t& count, unsigned pass) {
+				// Prepare reports an unresolved dispatch, once there are threads to stop.
+				if (!ResolveNextThreadDispatch())
+					return true;
+
+				const size_t listedCount = count;
+				HANDLE thread = nullptr;
+				for (;;) {
+					HANDLE next = nullptr;
+					const NTSTATUS status = GetNextThread(GetCurrentProcess(), thread, &next);
+					if (thread)
+						CloseHandle(thread);
+					if (status == statusNoMoreEntries)
+						break;
+					if (!NT_SUCCESS(status) || !next) {
+						failure_ = { ExclusionFailure::Snapshot, 0, static_cast<DWORD>(status), pass };
+						return false;
+					}
+					thread = next;
+
+					const DWORD id = GetThreadId(thread);
+					const bool listed = std::binary_search(ids.begin(), ids.begin() + listedCount, id);
+					const bool exited = WaitForSingleObject(thread, 0) == WAIT_OBJECT_0;
+					if (id == currentThreadId_ || listed || exited)
+						continue;
+					if (count == ids.size()) {
+						failure_ = { ExclusionFailure::TooManyThreads, id, ERROR_MORE_DATA, pass };
+						CloseHandle(thread);
+						return false;
+					}
+					ids[count++] = id;
+				}
+
+				std::sort(ids.begin(), ids.begin() + count);
+				return true;
+			}
+
 			bool SnapshotIds(std::array<DWORD, maxExclusionThreads>& ids, size_t& count, unsigned pass) {
 				count = 0;
 				HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -1125,7 +1165,7 @@ namespace MemUtil {
 				}
 				CloseHandle(snapshot);
 				std::sort(ids.begin(), ids.begin() + count);
-				return true;
+				return AddUnlistedThreads(ids, count, pass);
 			}
 
 			bool IsStillListed(DWORD id, bool& listed, unsigned pass) {
