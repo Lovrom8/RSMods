@@ -223,7 +223,7 @@ namespace {
 		const auto id = memory.Read<std::int64_t>(address + ObjectReads::kObjectId);
 		const auto kind = ObjectReads::KindName(memory, address);
 		const auto traits = ObjectReads::Traits(memory, address);
-		if (id && kind && traits && !traits->inBatch)
+		if (id && kind && traits)
 			objects.push_back({ *id, address, *kind, traits->moving });
 		return false;
 	}
@@ -313,8 +313,11 @@ namespace {
 			if (setting != ObjectSetting::SurfaceColor)
 				return IsSteered(object, setting) ? 2 : 1;
 
+			// Recolouring the object's own materials would show only on batches made from it later.
+			const auto traits = ObjectReads::Traits(MemUtil::LiveMemory(), object.address);
+			const bool hasOwnMaterials = traits && !traits->inBatch;
 			materialCount_ = 0;
-			if (available)
+			if (available && hasOwnMaterials)
 				Survived(TryFindMaterials(&object.id, materials_, materialCount_), "finding an object's materials");
 			return materialCount_;
 		}

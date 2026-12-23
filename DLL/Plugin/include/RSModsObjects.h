@@ -43,7 +43,7 @@ typedef struct {
 	/* While the mod is Active. Three finite numbers, of which a size and a field of view use the first. Replaces the mod's earlier change of
 	 * the same kind and setting. It shows only during a song, within about a tenth of a second, and goes away with the
 	 * mod. What the game places itself can't be moved or turned, and what it draws many at once, such as the notes, gutters
-	 * and beat lines in play, can't be reached at all. RSErr on a game whose objects can't be changed. */
+	 * and beat lines in play, can't be recoloured. RSErr on a game whose objects can't be changed. */
 	RSResult (RSCALL *change)(RSCtx ctx, RSStr kind, RSObjectSetting setting, const float* amount);
 	/* Undoes the mod's changes to `kind`, spelled as in `change`; an empty kind undoes all of them. */
 	RSResult (RSCALL *restore)(RSCtx ctx, RSStr kind);

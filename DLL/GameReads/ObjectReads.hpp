@@ -23,7 +23,8 @@ namespace ObjectReads {
 
 	// The game moves these itself, past their settings.
 	inline constexpr std::uint32_t kMovedByGame = 0x1;
-	// Drawn many at once from a table of the game's own, such as the notes in play.
+
+	// Drawn many at once, such as the notes in play. Copies follow the object, but share a material of their own.
 	inline constexpr std::uint32_t kDrawnInBatch = 0x4;
 
 	// The camera of the note highway. The game steers it between two places, so its own place can't be changed.

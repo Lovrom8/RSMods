@@ -655,13 +655,16 @@ change. A plugin says what it wants, and the host makes the same native calls th
 - **Hiding is a size of 0.** The game accepts `IsVisible` on the fret numbers and still draws them. It hides its own
   spares by parking them far below the stage.
 - **Objects the game moves itself only change size,** through the function the game resizes them with, since it never looks
-  at their settings. Those it draws many at once, such as the notes in play, are left out.
+  at their settings.
+- **What the game draws many at once is resized the same way.** The notes, gutters and beat lines in play are copies that
+  hang under the object's own model, so they follow its size. They share one copied material for the whole batch, so
+  recolouring them is left out.
 - **Both builds.** Learn & Play's functions were found by their code, with the same object layout and setting ids.
 - **Setting ids come from the game's own list of names.** A setting's description holds a text too, but not its name.
 
 **Tried in the September 2022 game (2026-12-23):** hiding and turning the fret numbers, hiding the venue, whose back wall
-stays, recolouring fret numbers and fret bars, and the camera's field of view. The gutters and beat lines in play don't
-change, since a list holds only the spares. Not tried: moving the camera by its rail, and anything on Learn & Play.
+stays, recolouring fret numbers and fret bars, and the camera's field of view. Not tried: what the game draws many at
+once, moving the camera by its rail, and anything on Learn & Play.
 `ObjectChangesTests`, `ObjectReadsTests` and `PluginHostTests` cover the rest on every platform.
 
 ### 22. Fades of the whole picture: `rsmods.screen`
