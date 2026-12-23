@@ -5,6 +5,7 @@
 #include "../D3D/D3D.hpp"
 #include "../GameState.hpp"
 #include "../MemUtil.hpp"
+#include "../NoteData.h"
 #include "DrawMeshTags.hpp"
 
 #include <cstdarg>
@@ -35,17 +36,26 @@ namespace {
 	// The skyline's purple phrase bars and the orange section line under them.
 	enum SkylinePart { Bars, SectionLine };
 
+	template <typename NoteData>
+	bool ReadTotals(uintptr_t address, int32_t& missed, int32_t& hit) {
+		NoteData data;
+		if (!MemUtil::TryRead(address, data))
+			return false;
+
+		missed = data.getTotalMisses();
+		hit = data.getTotalHits();
+		return hit >= 0 && missed >= 0;
+	}
+
 	bool ReadMissTotals(uintptr_t player, int32_t& missed, int32_t& hit) {
 		const bool scoreAttack = SongSession::IsScoreAttackPlayer(player);
 		const uintptr_t data = SongSession::GetNoteDataForPlayer(player, scoreAttack);
 		if (!data)
 			return false;
 
-		const uintptr_t hitOffset = scoreAttack ? 0x4C : 0x30;
-		const uintptr_t missedOffset = scoreAttack ? 0x50 : 0x40;
-		const bool read = MemUtil::TryRead(data + hitOffset, hit) && MemUtil::TryRead(data + missedOffset, missed);
-
-		return read && hit >= 0 && missed >= 0;
+		return scoreAttack
+			? ReadTotals<ScoreAttackNoteData>(data, missed, hit)
+			: ReadTotals<LearnASongNoteData>(data, missed, hit);
 	}
 
 	/// Byte offset of POSITION in stream 0, or -1 when it isn't a float position.
