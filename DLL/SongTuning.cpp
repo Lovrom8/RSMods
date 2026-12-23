@@ -2,6 +2,7 @@
 #include "SongSession.hpp"
 #include "SongTuning.hpp"
 #include "ExtendedRangePolicy.hpp"
+#include "Mods/ExtendedRangeMode.hpp"
 #include "LnpSiteCheck.hpp"
 #include "GameReads/SongTuningReads.hpp"
 #include "GameDumps.hpp"
@@ -479,6 +480,10 @@ bool SongTuning::IsExtendedRangeSong(bool* resolved, unsigned playerIndex) {
 		if (resolved) *resolved = true;
 		return false;
 	}
+	if (ExtendedRangePolicy::ShouldSkipExtendedRangeForRsxr(ERMode::GetRsxrPlayerStringCount(static_cast<int>(playerIndex)))) {
+		if (resolved) *resolved = true;
+		return false;
+	}
 
 	const auto currentTuning = GetCurrentTuning(false, playerIndex);
 	static bool reportedTuning = false;
@@ -518,6 +523,10 @@ bool SongTuning::IsExtendedRangeSong(bool* resolved, unsigned playerIndex) {
 bool SongTuning::IsExtendedRangeTuner(bool* resolved, bool quiet, unsigned playerIndex) {
 	if (resolved) *resolved = false;
 	if (!Settings::IsOn(Setting::ExtendedRangeEnabled)) {
+		if (resolved) *resolved = true;
+		return false;
+	}
+	if (ExtendedRangePolicy::ShouldSkipExtendedRangeForRsxr(ERMode::GetRsxrPlayerStringCount(static_cast<int>(playerIndex)))) {
 		if (resolved) *resolved = true;
 		return false;
 	}

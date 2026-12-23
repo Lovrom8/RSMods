@@ -99,6 +99,11 @@ namespace Settings {
 	std::string ReturnSettingValue(const std::string&) { return {}; }
 }
 
+// SongTuning.cpp asks ERMode for RSXR's string count; no RSXR is present here.
+namespace ERMode {
+	int GetRsxrPlayerStringCount(int) noexcept { return 0; }
+}
+
 namespace {
 	const char* g_wineExport = "wine_get_build_id";
 	const char* g_hostName = nullptr;
