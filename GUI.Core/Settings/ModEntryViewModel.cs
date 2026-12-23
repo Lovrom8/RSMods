@@ -44,6 +44,7 @@ public sealed partial class ModEntryViewModel : ObservableObject
     public string Title { get; }
     public string? Description { get; }
     public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+    public string? CommunityLabel => ModPresentation.CommunityLabel(Root.Descriptor.PluginId);
 
     /// <summary>The list heading the mod is grouped under.</summary>
     public string Category { get; }

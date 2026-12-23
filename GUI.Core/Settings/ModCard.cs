@@ -41,6 +41,10 @@ public sealed class ModCard : ObservableObject, IModSwitch
     public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
     public ModPlacement Placement { get; }
 
+    /// <summary>The community plugin the mod comes from; null for RSMods' own mods.</summary>
+    public string? PluginId { get; init; }
+    public string? CommunityLabel => ModPresentation.CommunityLabel(PluginId);
+
     /// <summary>The Mods list category; own-page mods keep theirs for search and the flat sorts.</summary>
     public string Category => Placement.Category;
     public string CategoryName => ModPresentation.CategoryName(Placement.Category);

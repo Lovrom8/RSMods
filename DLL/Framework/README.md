@@ -216,7 +216,8 @@ The player switches a plugin on in the configurator's Plugins page (`[Plugins] <
 copying it in isn't enough. The page marks a plugin verified when its SHA-256 is one the RSMods team has
 reviewed, and asks before switching on one that isn't. Upgrading RSMods keeps the `Plugins` folder.
 
-A plugin whose mod uses the id of a mod that is already there gets none of its settings shown, as the game
+A plugin's mods are listed under "Community plugins" on the Mods page, each naming its plugin, and never among RSMods'
+own. A plugin whose mod uses the id of a mod that is already there gets none of its settings shown, as the game
 refuses that mod.
 
 To appear in the configurator's updates list, put `Releases: owner/repo 1.2.3` in the DLL's version info as

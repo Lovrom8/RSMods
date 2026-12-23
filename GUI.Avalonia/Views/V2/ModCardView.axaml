@@ -26,6 +26,7 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel Spacing="3">
                     <TextBlock Classes="cardtitle" Text="{Binding Name}" />
+                    <TextBlock Classes="communitylabel" IsVisible="{Binding Card.CommunityLabel, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding Card.CommunityLabel}" />
                     <TextBlock Classes="muted" IsVisible="{Binding HasDescription}" Text="{Binding Description}" />
                 </StackPanel>
                 <ToggleSwitch

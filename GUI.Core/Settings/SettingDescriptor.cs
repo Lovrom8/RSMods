@@ -62,4 +62,8 @@ public sealed record SettingDescriptor(
     /// <summary>Where an <c>exe:</c> editor's program is: the plugin's folder for a plugin's setting, else null for RSMods.exe's.</summary>
     [JsonIgnore]
     public string? SetupFolder { get; init; }
+
+    /// <summary>The plugin that declares the setting; null for RSMods' own mods.</summary>
+    [JsonIgnore]
+    public string? PluginId { get; init; }
 }

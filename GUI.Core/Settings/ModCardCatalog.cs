@@ -32,8 +32,9 @@ public static class ModCardCatalog
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
         var cards = new List<ModCard>();
-        foreach (string modId in manifestOrder.Select(d => d.Mod).OfType<string>().Distinct(StringComparer.Ordinal))
+        foreach (SettingDescriptor first in manifestOrder.Where(d => d.Mod is not null).DistinctBy(d => d.Mod, StringComparer.Ordinal))
         {
+            string modId = first.Mod!;
             List<ModEntryViewModel> modEntries = entriesByMod.TryGetValue(modId, out var list) ? list : [];
             IReadOnlyList<string> order = ModPresentation.EntryOrder.TryGetValue(modId, out var o) ? o : [];
 
@@ -48,7 +49,10 @@ public static class ModCardCatalog
             string? description = ModPresentation.ModDescriptions.TryGetValue(modId, out string? d) ? d
                 : cardEntries.FirstOrDefault()?.Description;
 
-            cards.Add(new ModCard(modId, name, description, ModPresentation.PlacementFor(modId), cardEntries));
+            ModPlacement placement = first.PluginId is null
+                ? ModPresentation.PlacementFor(modId)
+                : ModPresentation.CommunityPlacement(modId);
+            cards.Add(new ModCard(modId, name, description, placement, cardEntries) { PluginId = first.PluginId });
         }
 
         return cards;

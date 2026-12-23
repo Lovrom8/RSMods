@@ -54,7 +54,11 @@ public static class PluginManifests
             }
 
             string pluginFolder = Path.Combine(pluginsFolder, id);
-            settings.AddRange(fragment.Select(d => d.Editor is null ? d : d with { SetupFolder = pluginFolder }));
+            settings.AddRange(fragment.Select(d => d with
+            {
+                PluginId = id,
+                SetupFolder = d.Editor is null ? null : pluginFolder,
+            }));
             taken.UnionWith(fragment.Select(d => d.Key));
             takenMods.UnionWith(fragment.Select(d => d.Mod).OfType<string>());
         }

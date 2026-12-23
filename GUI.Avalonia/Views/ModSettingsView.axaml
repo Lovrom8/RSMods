@@ -118,6 +118,10 @@
                             <StackPanel Spacing="6">
                                 <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding SelectedMod.Entry.Title, FallbackValue=''}" />
                                 <TextBlock
+                                    Classes="communitylabel"
+                                    IsVisible="{Binding SelectedMod.Entry.CommunityLabel, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                                    Text="{Binding SelectedMod.Entry.CommunityLabel, FallbackValue=''}" />
+                                <TextBlock
                                     Classes="hint" FontSize="13"
                                     IsVisible="{Binding SelectedMod.Entry.HasDescription, FallbackValue=False}"
                                     Text="{Binding SelectedMod.Entry.Description, FallbackValue=''}" />

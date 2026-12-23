@@ -28,6 +28,9 @@ public static class ModPresentation
 {
     public const string OtherCategory = "Other";
 
+    /// <summary>Where every plugin's mods go, so they are never listed among RSMods' own.</summary>
+    public const string CommunityCategory = "Community plugins";
+
     // Category, its order on the Mods list, the page that sets the mod up, and the mod's order on that page.
     public static readonly IReadOnlyList<ModPlacement> Placements =
     [
@@ -277,6 +280,9 @@ public static class ModPresentation
             ? placement
             : new ModPlacement(modId, OtherCategory, 99, ModPage.Mods, 0);
 
+    /// <summary>The placement of a plugin's mod: after every category of RSMods' own.</summary>
+    public static ModPlacement CommunityPlacement(string modId) => new(modId, CommunityCategory, 100, ModPage.Mods, 0);
+
     /// <summary>The mod's row in <see cref="Placements"/>, its order inside a category; unknown mods sort last.</summary>
     public static int PlacementIndex(string modId)
     {
@@ -287,6 +293,9 @@ public static class ModPresentation
         }
         return Placements.Count;
     }
+
+    /// <summary>What marks a plugin's mod wherever mods are listed; null for RSMods' own.</summary>
+    public static string? CommunityLabel(string? pluginId) => pluginId is null ? null : $"Community plugin: {pluginId}";
 
     public static string CategoryName(string category) =>
         CategoryNames.TryGetValue(category, out string? name) ? name : category;

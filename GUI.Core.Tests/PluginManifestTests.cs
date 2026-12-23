@@ -116,6 +116,21 @@ public sealed class PluginManifestTests
     }
 
     [Fact]
+    public void APluginsModIsListedApartFromRsModsOwn()
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "DropPedal", Setting("DropPedalEnabled"));
+        SwitchOn(game, "DropPedal");
+        var manifest = new ManifestService(Core, game.Path);
+
+        var cards = ModCardCatalog.Build(manifest.AllSettings, new SettingsCoordinator(manifest).Mods);
+        var sorted = ModCardCatalog.Sort(cards, ModCardSort.Category);
+
+        Assert.Equal([null, "DropPedal"], sorted.Select(c => c.PluginId));
+        Assert.Equal([ModPresentation.OtherCategory, ModPresentation.CommunityCategory], sorted.Select(c => c.Category));
+    }
+
+    [Fact]
     public void AKeyRepeatedInsideOneFragmentLeavesItOut()
     {
         using var game = new TemporaryDirectory();
