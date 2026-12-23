@@ -81,6 +81,16 @@ jobs:
         timeout-minutes: 5
         run: ./DLL/Framework/Tests/BuildAndRun.ps1 -VerifyManifest
 
+      # Builds the example plugin from the package, so a header the SDK needs can't be left out of it.
+      - name: Pack the plugin SDK
+        run: ./Build/Pack-Sdk.ps1 -VerifyBuild
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-sdk
+          path: Build/Artifacts/RSModsSdk-*.zip
+          if-no-files-found: error
+
       - name: Publish installer
         run: ./Build/Publish-Installer.ps1
 

@@ -166,8 +166,8 @@ Pick the plugin unless it needs what only the source route has.
 
 ### Writing one
 
-Include `DLL/Plugin/include/RSModsSdk.hpp`, which needs `DLL/Framework/SettingJson.hpp` beside it, so build
-against an RSMods checkout or a copy of both folders. A mod derives from `RSModsSdk::Mod`, which mirrors `IMod`
+Build against an RSMods checkout, or against the zip that `Build/Pack-Sdk.ps1` makes of the same folders, and include
+`DLL/Plugin/include/RSModsSdk.hpp`. `DLL/Plugin/Examples/Probe` is a complete plugin with a project file to copy. A mod derives from `RSModsSdk::Mod`, which mirrors `IMod`
 and runs under the same rules, on `MainThread`. Declare settings with the framework's builders, and list every
 mod in `RSModsSdk::PluginMods`. `RSModsSdkMain.hpp` writes the plugin's one export around it; include it in exactly
 one source file:

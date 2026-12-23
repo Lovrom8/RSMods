@@ -1,0 +1,28 @@
+# The probe
+
+A plugin that uses every interface of the plugin ABI once and says what worked. Run it before a release that touches
+the plugin host, and on both editions of the game. It is also an example of a plugin that uses the whole SDK.
+
+## Build it
+
+```
+msbuild RSModsProbe.vcxproj /p:Configuration=Release /p:Platform=Win32
+powershell ..\..\..\..\Build\Pack-Plugin.ps1 -Dll bin\Release\RSModsProbe\RSModsProbe.dll -RSMods <RSMods>\xinput1_3.dll
+```
+
+This writes `bin\Release\RSModsProbe.rsmod`. Install it with "Install from file" on the configurator's Plugins page and
+switch it on there.
+
+## Run it
+
+1. Start the game. The probe's window shows each check and what it still waits for; F8 hides and shows it.
+2. Click the text field and type `probe`. The game shouldn't react to the keys.
+3. Open a menu or two.
+4. Play a song in Learn a Song for half a minute. The window closes by itself. The fret numbers double in size for three
+   seconds, the picture fades to grey and back, the song stops for a second, and later it jumps back five seconds.
+5. Leave the song and answer the three questions in the window.
+
+Every result goes to `RSMods_debug.txt` as it comes in, and all of them to `report.txt` in the probe's folder.
+
+The guitar input is only checked when another plugin feeds it to RSMods. The patch check is skipped while "Bypass Two Real
+Tone Cables Warning" is on, since that mod changes the same bytes. Switch the probe off afterwards, or it does all this again in the next session.

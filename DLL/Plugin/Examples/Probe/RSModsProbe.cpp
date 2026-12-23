@@ -1,0 +1,478 @@
+// A plugin that uses every interface once and says what worked, so one session in the game checks a release's whole
+// plugin ABI. It is also the SDK's example. README.md beside it says how to build and run it.
+#include "../../include/RSModsSdkMain.hpp"
+
+#include <Windows.h>
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "ProbeReport.hpp"
+#include "ProbeWindow.hpp"
+
+namespace {
+	using Probe::Check;
+	using Probe::State;
+	using RSModsSdk::Context;
+	using RSModsSdk::SettingDef;
+
+	constexpr std::string_view kSection = "Plugin.RSModsProbe";
+	constexpr std::string_view kEnabled = "RSModsProbeEnabled";
+	constexpr std::string_view kKey = "RSModsProbeKey";
+	constexpr std::string_view kRuns = "RSModsProbeRuns";
+	constexpr std::string_view kSongTests = "RSModsProbeSongTests";
+
+	// Shared with DetectionMod, which is a mod of its own because of the claim it needs. MainThread only.
+	Probe::Report g_report;
+	int g_wantedCents = 0;
+
+	// --- The game's code ---
+
+	// The jump in the check for two Real Tone Cables, which only runs when the game looks at its inputs. The test before
+	// it is kept, so for the one tick the patch is in, the game skips a warning at most.
+	constexpr std::uint32_t kPatchSeptember2022 = 0x007C0C64;
+	constexpr std::uint32_t kPatchLearnAndPlay = 0x003C1A34;
+	constexpr std::array<std::uint8_t, 4> kPatchOriginal{ 0x84, 0xC0, 0x74, 0x6B };
+	constexpr std::array<std::uint8_t, 4> kPatchReplacement{ 0x84, 0xC0, 0x90, 0x90 };
+
+	// Tells the position in one of the interface's files: mov ecx,[ecx+8]; mov eax,[ecx]. The game calls it whenever it
+	// loads a menu.
+	constexpr std::uint32_t kHookSeptember2022 = 0x00C30500;
+	constexpr std::uint32_t kHookLearnAndPlay = 0x0082F990;
+	constexpr std::string_view kHookBytes = "8B 49 08 8B 01";
+
+	const std::uint8_t* PatchAddress(RSGameBuild build) {
+		if (build == RSBuildSeptember2022)
+			return reinterpret_cast<const std::uint8_t*>(static_cast<std::uintptr_t>(kPatchSeptember2022));
+		if (build == RSBuildLearnAndPlayDec2024)
+			return reinterpret_cast<const std::uint8_t*>(GetModuleHandleW(nullptr)) + kPatchLearnAndPlay;
+
+		return nullptr;
+	}
+
+	bool Holds(const std::uint8_t* address, const std::array<std::uint8_t, 4>& bytes) {
+		return std::memcmp(address, bytes.data(), bytes.size()) == 0;
+	}
+
+	// --- Sound ---
+
+	// Counts what it hears and changes nothing.
+	class Listener final : public RSModsSdk::PlaybackProcessor, public RSModsSdk::InputProcessor {
+	public:
+		std::atomic<std::uint32_t> musicBlocks{ 0 };
+		std::atomic<std::uint32_t> mixBlocks{ 0 };
+		std::atomic<std::uint32_t> inputBlocks{ 0 };
+
+		bool ProcessMusic(const RSPlaybackBlock&, float* const*) noexcept override {
+			++musicBlocks;
+			return false;
+		}
+
+		bool ProcessMix(const RSPlaybackBlock&, float* const*) noexcept override {
+			++mixBlocks;
+			return false;
+		}
+
+		bool Process(std::uint32_t, float* const*, std::uint32_t, std::uint32_t, bool) noexcept override {
+			++inputBlocks;
+			return false;
+		}
+	};
+
+	// --- What it does to a song ---
+
+	constexpr std::string_view kFretNumbers = "MeshGuitarNumber*";
+	constexpr float kSeekBack = 5.0f;
+
+	// Runs once, in the first Learn a Song song, at these seconds of play.
+	class SongTests {
+	public:
+		void Restart() {
+			playing_ = 0.0;
+			next_ = 0;
+			lastTick_ = std::chrono::steady_clock::now();
+		}
+
+		void Tick(Context& ctx, bool pausedByPlayer) {
+			const auto now = std::chrono::steady_clock::now();
+			const std::chrono::duration<double> passed = now - std::exchange(lastTick_, now);
+			if (!pausedByPlayer)
+				playing_ += passed.count();
+
+			if (next_ < kSteps.size() && playing_ >= kSteps[next_].at) {
+				(this->*kSteps[next_].run)(ctx);
+				++next_;
+			}
+		}
+
+	private:
+		struct Step {
+			double at;
+			void (SongTests::*run)(Context& ctx);
+		};
+
+		std::chrono::steady_clock::time_point lastTick_;
+		double playing_ = 0.0;
+		std::size_t next_ = 0;
+		bool objectsChanged_ = false;
+		bool pauseAccepted_ = false;
+		float pausedAt_ = 0.0f;
+		float soughtFrom_ = 0.0f;
+
+		static const std::array<Step, 11> kSteps;
+
+		// The first call only asks the game for its objects, and two seconds without one end the answers.
+		void AskForObjects(Context& ctx) {
+			(void)ctx.Objects(kFretNumbers);
+		}
+
+		void GrowObjects(Context& ctx) {
+			objectsChanged_ = ctx.ChangeObjects(kFretNumbers, RSObjectSize, { 2 });
+		}
+
+		void RestoreObjects(Context& ctx) {
+			const auto objects = ctx.Objects(kFretNumbers);
+			ctx.RestoreObjects(kFretNumbers);
+
+			const std::size_t listed = objects ? objects->size() : 0;
+			g_report.Settle(Check::Objects, objectsChanged_ && listed > 0,
+				std::string(objectsChanged_ ? "changed, " : "refused, ") + std::to_string(listed) + " listed");
+		}
+
+		void Fade(Context& ctx) {
+			g_report.Settle(Check::Fade, ctx.FadeScreen(RSScreenSaturation, { 0 }, 1, 1, 1));
+		}
+
+		void Pause(Context& ctx) {
+			pauseAccepted_ = ctx.PauseSong(true);
+			pausedAt_ = ctx.SongTime().value_or(-1.0f);
+		}
+
+		void Resume(Context& ctx) {
+			const float now = ctx.SongTime().value_or(-1.0f);
+			const bool resumed = ctx.PauseSong(false);
+
+			const bool stoodStill = pausedAt_ >= 0.0f && std::abs(now - pausedAt_) < 0.3f;
+			g_report.Settle(Check::Pause, pauseAccepted_ && resumed && stoodStill,
+				"from " + std::to_string(pausedAt_) + " to " + std::to_string(now) + " s");
+		}
+
+		void Seek(Context& ctx) {
+			soughtFrom_ = ctx.SongTime().value_or(0.0f);
+			if (!ctx.SeekSong(soughtFrom_ - kSeekBack))
+				g_report.Settle(Check::Seek, State::Failed, "refused");
+		}
+
+		// A second later, so a jump back of five has to show.
+		void CheckSeek(Context& ctx) {
+			const float now = ctx.SongTime().value_or(soughtFrom_);
+			g_report.Settle(Check::Seek, now < soughtFrom_ - 1.0f,
+				"from " + std::to_string(soughtFrom_) + " to " + std::to_string(now) + " s");
+		}
+
+		void Shift(Context&) { g_wantedCents = 100; }
+
+		void CheckShift(Context&) {
+			// DetectionMod has settled it by now, unless it never got to run or the host had no reference for it.
+			g_report.Settle(Check::Detection, State::Skipped, "no reference read; another mod may control the tuning");
+			g_wantedCents = 0;
+		}
+
+		void Finish(Context& ctx) {
+			ctx.Log("The song tests are over; press the probe's key to answer its questions");
+		}
+	};
+
+	const std::array<SongTests::Step, 11> SongTests::kSteps{ {
+		{ 9, &SongTests::GrowObjects },
+		{ 11, &SongTests::AskForObjects },
+		{ 12, &SongTests::RestoreObjects },
+		{ 13, &SongTests::Fade },
+		{ 18, &SongTests::Pause },
+		{ 19, &SongTests::Resume },
+		{ 22, &SongTests::Seek },
+		{ 23, &SongTests::CheckSeek },
+		{ 25, &SongTests::Shift },
+		{ 27, &SongTests::CheckShift },
+		{ 28, &SongTests::Finish },
+	} };
+
+	// --- The mods ---
+
+	class ProbeMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "RSModsProbe"; }
+
+		RSModsSdk::SettingDefs Settings() const override {
+			return {
+				SettingDef::Toggle(kEnabled, "Plugin Probe").Default("on").Ini(kSection, "Enabled")
+					.Hint("Uses every plugin interface once and reports what worked."),
+				SettingDef::KeyBind(kKey, "Show or hide the probe", "VK_F8").Ini(kSection, "Key"),
+				SettingDef::Toggle(kSongTests, "Test in a song").Default("on").Ini(kSection, "SongTests")
+					.Hint("In the first Learn a Song song it resizes things, fades the picture, pauses and jumps back."),
+				SettingDef::Numeric(kRuns, "Times it has run").Range(0, 1000000).Default("0").Ini(kSection, "Runs"),
+			};
+		}
+
+		bool IsEnabled(const Context& ctx) const override { return ctx.IsOn(kEnabled); }
+
+		void OnInitialize(Context& ctx) override {
+			ctx.Log("The probe is initialized");
+			ctx.Log("This line tests a warning; nothing is wrong", RSLogWarning);
+
+			CheckSettings(ctx);
+			CheckFolder(ctx);
+
+			window_.Register(ctx);
+			if (!ctx.BindKey(kKey, [this](Context&) { OnKey(); }))
+				g_report.Settle(Check::Key, State::Failed, "the binding was refused");
+			if (!ctx.OnNoteJudged([](Context&, const RSNoteJudged& note) { OnNote(note); }))
+				g_report.Settle(Check::Notes, State::Failed, "the listener was refused");
+
+			if (!ctx.AddProcessor(static_cast<RSModsSdk::PlaybackProcessor&>(listener_))) {
+				g_report.Settle(Check::Music, State::Failed, "the processor was refused");
+				g_report.Settle(Check::Mix, State::Failed, "the processor was refused");
+			}
+			if (!ctx.AddProcessor(static_cast<RSModsSdk::InputProcessor&>(listener_)))
+				g_report.Settle(Check::GuitarInput, State::Failed, "the processor was refused");
+		}
+
+		void OnSettingsChanged(Context& ctx) override {
+			if (savedRuns_ > 0 && ctx.Int(kRuns) == savedRuns_)
+				g_report.Settle(Check::SettingSave, State::Passed, "run " + std::to_string(savedRuns_));
+		}
+
+		void OnEnabled(Context& ctx) override {
+			if (ctx.Build() == RSBuildUnknown) {
+				g_report.Settle(Check::Patch, State::Skipped, "an unknown game build");
+				g_report.Settle(Check::Hook, State::Skipped, "an unknown game build");
+				return;
+			}
+
+			ApplyPatch(ctx);
+			PlaceHook(ctx);
+		}
+
+		void OnTick(Context& ctx) override {
+			if (!saveAsked_)
+				SaveRuns(ctx);
+			if (patched_)
+				RevertPatch(ctx);
+
+			CheckCounters();
+			CheckGame(ctx);
+			ShowProgress(ctx);
+			if (g_report.Settled() != written_)
+				WriteReport(ctx);
+		}
+
+		void OnSongEnter(Context&) override {
+			window_.SetOpen(false);
+			songTests_.Restart();
+		}
+
+		void OnSongTick(Context& ctx) override {
+			ctx.RequestFastTick();
+			CheckSong(ctx);
+
+			const auto state = ctx.State();
+			const bool testable = state && state->mode == RSModeLearnASong && !state->multiplayer;
+			if (testable && ctx.IsOn(kSongTests))
+				songTests_.Tick(ctx, state->paused);
+		}
+
+		void OnSongExit(Context&) override {
+			g_wantedCents = 0;
+			window_.SetOpen(true);
+		}
+
+	private:
+		Probe::Window window_{ g_report };
+		Listener listener_;
+		SongTests songTests_;
+		std::atomic<std::uint32_t> hookCalls_{ 0 };
+		std::filesystem::path reportFile_;
+		std::size_t written_ = 0;
+		Probe::Results logged_;
+		int savedRuns_ = 0;
+		bool saveAsked_ = false;
+		bool patched_ = false;
+
+		void OnKey() {
+			g_report.Settle(Check::Key, State::Passed);
+			window_.Toggle();
+		}
+
+		static void OnNote(const RSNoteJudged& note) {
+			const std::string judged = note.hit ? "a hit at " : "a miss at ";
+			g_report.Settle(Check::Notes, State::Passed, judged + std::to_string(note.noteTime) + " s");
+		}
+
+		// Any game thread.
+		RSHookNext CountCall(RSHookRegisters&) noexcept {
+			++hookCalls_;
+			return RSHookRun;
+		}
+
+		void CheckSettings(Context& ctx) {
+			const bool number = ctx.Value(kRuns) == std::to_string(ctx.Int(kRuns));
+			const bool key = !ctx.Value(kKey).empty();
+			g_report.Settle(Check::Settings, number && key, "runs " + ctx.Value(kRuns) + ", key " + ctx.Value(kKey));
+		}
+
+		void CheckFolder(Context& ctx) {
+			const std::filesystem::path folder = ctx.Folder();
+			if (!folder.empty())
+				reportFile_ = folder / "report.txt";
+
+			const bool writable = !reportFile_.empty() && std::ofstream(reportFile_).good();
+			g_report.Settle(Check::Folder, writable, writable ? "" : "can't write there");
+		}
+
+		void SaveRuns(Context& ctx) {
+			saveAsked_ = true;
+			savedRuns_ = ctx.Int(kRuns) + 1;
+			if (!ctx.Saver().Save(kRuns, std::to_string(savedRuns_)))
+				g_report.Settle(Check::SettingSave, State::Failed, "refused");
+		}
+
+		void ApplyPatch(Context& ctx) {
+			if (!g_report.IsWaiting(Check::Patch))
+				return;
+			if (!Holds(PatchAddress(ctx.Build()), kPatchOriginal)) {
+				g_report.Settle(Check::Patch, State::Skipped, "RSMods' own two-cable bypass is on");
+				return;
+			}
+
+			const std::vector<std::uint8_t> replacement(kPatchReplacement.begin(), kPatchReplacement.end());
+			patched_ = ctx.ApplyPatch({
+				.name = "probe",
+				.september2022 = { { .address = kPatchSeptember2022, .expected = "84 C0 74 6B", .replacement = replacement } },
+				.learnAndPlayDec2024 = { { .address = kPatchLearnAndPlay, .expected = "84 C0 74 6B", .replacement = replacement } },
+			});
+			if (!patched_)
+				g_report.Settle(Check::Patch, State::Failed, "refused");
+		}
+
+		void RevertPatch(Context& ctx) {
+			patched_ = false;
+			const std::uint8_t* address = PatchAddress(ctx.Build());
+
+			const bool applied = Holds(address, kPatchReplacement);
+			const bool reverted = ctx.RevertPatch("probe") && Holds(address, kPatchOriginal);
+			g_report.Settle(Check::Patch, applied && reverted, std::string(applied ? "" : "not applied, ")
+				+ (reverted ? "reverted" : "not reverted"));
+		}
+
+		void PlaceHook(Context& ctx) {
+			const auto count = RSModsSdk::Hook<&ProbeMod::CountCall>(this);
+			const bool placed = ctx.PlaceHooks({
+				.name = "probe",
+				.september2022 = { { .address = kHookSeptember2022, .expected = kHookBytes, .run = count } },
+				.learnAndPlayDec2024 = { { .address = kHookLearnAndPlay, .expected = kHookBytes, .run = count } },
+			});
+			if (!placed)
+				g_report.Settle(Check::Hook, State::Failed, "refused");
+		}
+
+		void CheckCounters() {
+			if (hookCalls_ > 0)
+				g_report.Settle(Check::Hook, State::Passed);
+			if (listener_.musicBlocks > 0)
+				g_report.Settle(Check::Music, State::Passed);
+			if (listener_.mixBlocks > 0)
+				g_report.Settle(Check::Mix, State::Passed);
+			if (listener_.inputBlocks > 0)
+				g_report.Settle(Check::GuitarInput, State::Passed);
+		}
+
+		void CheckGame(Context& ctx) {
+			const bool known = ctx.Build() != RSBuildUnknown;
+			if (ctx.State())
+				g_report.Settle(Check::Game, known, "build " + std::to_string(ctx.Build()));
+		}
+
+		void CheckSong(Context& ctx) {
+			if (const auto song = ctx.Song()) {
+				std::string tuning;
+				for (const int offset : song->tuning)
+					tuning += " " + std::to_string(offset);
+				g_report.Settle(Check::Song, !song->songKey.empty(), song->songKey + ", tuning" + tuning
+					+ ", A = " + std::to_string(song->referenceHz));
+			}
+
+			if (const auto time = ctx.SongTime(); time && *time > 0.0f)
+				g_report.Settle(Check::SongTime, State::Passed, std::to_string(*time) + " s");
+		}
+
+		void ShowProgress(Context& ctx) const {
+			const std::string line = "Probe: " + std::to_string(g_report.Settled()) + " of " + std::to_string(Probe::kCheckCount);
+			ctx.SetHud("progress", { .anchor = RSHudBottomRight, .text = line });
+		}
+
+		// Everything to the plugin's folder, and what is new to RSMods_debug.txt.
+		void WriteReport(Context& ctx) {
+			const Probe::Results results = g_report.Snapshot();
+			written_ = g_report.Settled();
+
+			std::ofstream file(reportFile_);
+			for (std::size_t i = 0; i < results.size(); ++i) {
+				const std::string line = Probe::Line(i, results[i]);
+				file << line << "\n";
+
+				if (results[i].state != logged_[i].state)
+					ctx.Log(line, results[i].state == State::Failed ? RSLogError : RSLogInfo);
+			}
+			logged_ = results;
+		}
+	};
+
+	// Only this mod is switched off when another one, such as MIDI auto-tuning, controls the tuning.
+	class DetectionMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "RSModsProbeDetection"; }
+		std::vector<std::string_view> ClaimsExclusive() const override { return { "tuning-controller" }; }
+		bool IsEnabled(const Context& ctx) const override { return ctx.IsOn(kEnabled); }
+
+		void OnSongTick(Context& ctx) override {
+			if (g_wantedCents == 0 && shiftedCents_ == 0)
+				return;
+
+			if (shiftedCents_ != g_wantedCents) {
+				shiftedCents_ = g_wantedCents;
+				if (!ctx.ShiftDetection(0, shiftedCents_))
+					g_report.Settle(Check::Detection, State::Failed, "refused");
+			}
+			else if (const auto hz = ctx.AuthoredReferenceHz(0)) {
+				g_report.Settle(Check::Detection, *hz > 100.0f && *hz < 1000.0f, "A = " + std::to_string(*hz));
+			}
+		}
+
+		// The host has put the shift back by then.
+		void OnDisabled(Context&) override { shiftedCents_ = 0; }
+
+		void OnSongExit(Context& ctx) override {
+			if (std::exchange(shiftedCents_, 0) != 0)
+				(void)ctx.ShiftDetection(0, 0);
+		}
+
+	private:
+		int shiftedCents_ = 0;
+	};
+}
+
+std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
+	static ProbeMod probe;
+	static DetectionMod detection;
+	return { &probe, &detection };
+}
