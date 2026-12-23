@@ -216,6 +216,8 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   `ctx.RestoreObjects()` or when the mod stops.
 - `ctx.FadeScreen(RSScreenSaturation, { 0 }, 1, 2, 1)` asks the game to fade the stage behind the highway to grey and
   back; the notes, the fretboard and the text keep their colours.
+- An overlay gets clicks and typing with the F9 menu closed only in the frames it asks for them: call
+  `imgui->claimInput()` from its draw while a window that takes input is up.
 - Save the plugin's own data in `ctx.Folder()`, its folder in `RSMods\Plugins`, not beside the game.
 - An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
   test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.

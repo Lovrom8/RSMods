@@ -36,6 +36,7 @@
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
 #include "DetectionReference.hpp"
+#include "InputCapture.hpp"
 #include "KeyNames.hpp"
 #include "ModContext.hpp"
 #include "ModRegistry.hpp"
@@ -1359,6 +1360,14 @@ namespace Framework::PluginHost {
 				g_imgui.allocators(allocFn, freeFn, user);
 		}
 
+		void RSCALL ClaimInput() {
+			Input().ClaimForOverlay();
+		}
+
+		void* RSCALL ImGuiDevice() {
+			return g_imgui.device ? g_imgui.device() : nullptr;
+		}
+
 		// --- The tables ---
 
 		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick, &Folder,
@@ -1371,7 +1380,7 @@ namespace Framework::PluginHost {
 			&ProcessTap, &ReleaseTap };
 		// imguiVersionNum is filled in by ProvideImGui.
 		RSImGuiV1 g_imguiTable{ { sizeof(RSImGuiV1), RS_IMGUI_VERSION }, 0, &ImGuiContext, &ImGuiAllocators,
-			&RegisterMenu, &RegisterOverlay, &RegisterFonts };
+			&RegisterMenu, &RegisterOverlay, &RegisterFonts, &ClaimInput, &ImGuiDevice };
 
 		struct InterfaceEntry {
 			std::string_view name;

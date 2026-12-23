@@ -130,3 +130,35 @@ TEST(InputCapture, ReleaseRestoresInput) {
 	EXPECT_TRUE(!ic.FilterKeyboardDeviceState(true, sizeof(keys), &keys) && keys.keys[0x2A] == 0x80)
 		<< "released -> keyboard state passes";
 }
+
+TEST(InputCapture, KeyboardHeldUntilKeysAreUp) {
+	InputCapture ic;
+	ic.UpdateKeyboardCapture(false, true);
+	EXPECT_FALSE(ic.IsKeyboardCaptured()) << "a held key alone doesn't start the capture";
+
+	ic.UpdateKeyboardCapture(true, true);
+	EXPECT_TRUE(ic.IsKeyboardCaptured()) << "typing does";
+	ic.UpdateKeyboardCapture(false, true);
+	EXPECT_TRUE(ic.IsKeyboardCaptured()) << "the key that closed the field is still down";
+	ic.UpdateKeyboardCapture(false, false);
+	EXPECT_FALSE(ic.IsKeyboardCaptured()) << "released with it";
+	ic.UpdateKeyboardCapture(false, true);
+	EXPECT_FALSE(ic.IsKeyboardCaptured()) << "the next key is the game's";
+}
+
+TEST(InputCapture, OverlayClaimLastsOneFrame) {
+	InputCapture ic;
+	EXPECT_FALSE(ic.OverlayWantsInput()) << "nothing claimed";
+
+	ic.BeginOverlays();
+	ic.ClaimForOverlay();
+	EXPECT_FALSE(ic.OverlayWantsInput()) << "a claim counts once every overlay has drawn";
+	ic.EndOverlays();
+	EXPECT_TRUE(ic.OverlayWantsInput()) << "claimed in the last frame";
+	EXPECT_FALSE(ic.IsMouseCaptured() || ic.IsKeyboardCaptured()) << "a claim alone keeps nothing from the game";
+
+	ic.BeginOverlays();
+	EXPECT_TRUE(ic.OverlayWantsInput()) << "the last frame's claim holds while the next is drawn";
+	ic.EndOverlays();
+	EXPECT_FALSE(ic.OverlayWantsInput()) << "an overlay that stops drawing gives the input back";
+}

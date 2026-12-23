@@ -281,6 +281,10 @@ namespace Menu {
 		ImGui::PopStyleVar(3);
 	}
 
+	bool InputWanted() {
+		return menuEnabled || Framework::Input().OverlayWantsInput();
+	}
+
 	bool HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
 		std::scoped_lock lock(g_inputQueue);
 		return ImGui_ImplWin32_WndProcHandler(window, message, wParam, lParam) != 0;
@@ -327,11 +331,13 @@ namespace Menu {
 
 		const auto entries = Framework::Menus().GetEntries();
 
+		Framework::Input().BeginOverlays();
 		for (const auto& entry : entries) {
 			if (!entry.overlay || !entry.drawFn) continue;
 
 			RunGuarded(entry.owner, entry.id, "overlay", entry.drawFn);
 		}
+		Framework::Input().EndOverlays();
 
 		if (Menu::menuEnabled) {
 

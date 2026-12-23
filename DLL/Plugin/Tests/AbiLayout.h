@@ -179,13 +179,15 @@ RS_LAYOUT(offsetof(RSMenuDesc, user) == 28);
 RS_LAYOUT(offsetof(RSMenuDesc, availability) == 32);
 RS_LAYOUT(offsetof(RSMenuDesc, flags) == 36);
 
-RS_LAYOUT(sizeof(RSImGuiV1) == 32);
+RS_LAYOUT(sizeof(RSImGuiV1) == 40);
 RS_LAYOUT(offsetof(RSImGuiV1, imguiVersionNum) == 8);
 RS_LAYOUT(offsetof(RSImGuiV1, context) == 12);
 RS_LAYOUT(offsetof(RSImGuiV1, allocators) == 16);
 RS_LAYOUT(offsetof(RSImGuiV1, registerMenu) == 20);
 RS_LAYOUT(offsetof(RSImGuiV1, registerOverlay) == 24);
 RS_LAYOUT(offsetof(RSImGuiV1, registerFonts) == 28);
+RS_LAYOUT(offsetof(RSImGuiV1, claimInput) == 32);
+RS_LAYOUT(offsetof(RSImGuiV1, device) == 36);
 
 RS_LAYOUT(sizeof(RSGameState) == 24);
 RS_LAYOUT(offsetof(RSGameState, mode) == 4);

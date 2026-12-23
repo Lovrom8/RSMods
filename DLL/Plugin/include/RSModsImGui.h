@@ -49,6 +49,17 @@ typedef struct {
 	RSResult (RSCALL *registerOverlay)(RSCtx ctx, const RSMenuDesc* overlay);
 	/* From onInitialize only. Runs once for the game's lifetime. */
 	RSResult (RSCALL *registerFonts)(RSCtx ctx, RSFontLoadFn addFonts, void* user);
+	/* Render thread, from an overlay's draw. Gives ImGui the mouse and keyboard while the settings menu is closed; an
+	 * overlay gets neither without it. It lasts one frame, so call it in every frame a window that takes input is up.
+	 * While claimed, the game gets no mouse input ImGui wants and no keys typed into a text field; it still gets every
+	 * other key. */
+	void (RSCALL *claimInput)(void);
+	/* Render thread, from a draw or font callback; NULL anywhere else. The game's IDirect3DDevice9, not AddRef'd, for
+	 * creating textures to draw with ImGui: a texture's ImTextureID is (ImTextureID)(intptr_t)texture. Create them in
+	 * D3DPOOL_MANAGED, since a D3DPOOL_DEFAULT one makes the game's device reset fail. ImGui draws after the callbacks
+	 * return, so release a texture only from a later frame's callback. Don't draw with the device or change its
+	 * state. */
+	void* (RSCALL *device)(void);
 } RSImGuiV1;
 
 #ifdef __cplusplus

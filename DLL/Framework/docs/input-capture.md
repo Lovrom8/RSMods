@@ -30,11 +30,25 @@ object under the loader lock can deadlock. The vtable bookkeeping (originals per
 inside the hook, restore) is `MemUtil::VTablePatcher`. `EndScene` sets the flag after rendering the ImGui frame, and
 `DLL_PROCESS_DETACH` restores the original vtable slots.
 
-**Keyboard** goes through `WndProc` instead. While the menu is open and an ImGui widget is active
+**Keyboard, hotkeys:** `WndProc` handles these. While the menu is open and an ImGui widget is active
 (a text field being typed into, a slider being dragged), key messages stop there, so they can't also
 fire mod hotkeys. The test is `ImGui::IsAnyItemActive()`, not `io.WantCaptureKeyboard`: keyboard nav
 is on, which makes the latter true whenever the menu has focus, and that would swallow the F9
 that closes the menu.
 
-Mods don't call this. Anything drawn through `MenuRegistry` is inside the menu, so the host's flag
-already covers it.
+**Keyboard, the game:** Rocksmith reads it through DirectInput too. While a text field is typed into on the
+calibration instrument panel or in an overlay that claimed the input, `FilterKeyboardDeviceState` and
+`FilterKeyboardDeviceData` blank the game's reads as well. `UpdateKeyboardCapture` holds that until every key is up,
+since the Enter or Escape that closed the field is still down. The F9 menu's own text fields don't do this.
+
+## Overlays that take input
+
+A menu drawer needs nothing: with the menu open ImGui already gets the input. An overlay is drawn with the menu closed
+too, when ImGui gets neither clicks nor new keys. One with a window to click or type in calls
+`Framework::Input().ClaimForOverlay()` from its draw, in every frame that window is up; a plugin calls `claimInput` of
+`rsmods.imgui`. `Menu::InputWanted()` is then true, and `WndProc` and `EndScene` treat the frame as if the menu were
+open.
+
+The claim lasts one frame. `Menu.cpp` clears it before the overlays draw and publishes it after, so an overlay that
+closes, or whose mod faults or is switched off, gives the input back without having to say so. A claim alone keeps
+nothing from the game: the mouse is captured only over an ImGui window, the keyboard only while typing.

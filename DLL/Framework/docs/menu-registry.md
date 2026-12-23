@@ -60,7 +60,8 @@ c.Menu().RegisterOverlay("tuning", 0, [this] {
 - Uses the host's ImGui context and font atlas, so it owns no device resources and needs nothing on
   device reset. For text lines, `ctx.Hud()` is still simpler and lays out with the other mods.
 - Draw into a background draw list, or open a window with `ImGuiWindowFlags_NoInputs` unless it should
-  take the mouse; with the menu closed, the game still gets the mouse (`input-capture.md`).
+  take the mouse. For a window that should take clicks or typing with the menu closed, call
+  `Framework::Input().ClaimForOverlay()` in every frame it is up (`input-capture.md`).
 - Runs on the render thread: read mod state through atomics or a snapshot, not `Settings`.
 
 ### Fonts

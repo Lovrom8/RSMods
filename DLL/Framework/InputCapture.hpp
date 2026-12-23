@@ -20,6 +20,23 @@ namespace Framework {
 		void SetKeyboardCaptured(bool captured) { keyboardCaptured.store(captured, std::memory_order_relaxed); }
 		[[nodiscard]] bool IsKeyboardCaptured() const { return keyboardCaptured.load(std::memory_order_relaxed); }
 
+		// Render thread, once per ImGui frame. After a text field closes, the capture holds until every key is up:
+		// the Enter or Escape that closed it is still down, and the game would read it.
+		void UpdateKeyboardCapture(bool textInputWanted, bool anyKeyDown) {
+			SetKeyboardCaptured(textInputWanted || (IsKeyboardCaptured() && anyKeyDown));
+		}
+
+		// Render thread, from an overlay's draw, in every frame it wants the mouse and keyboard with the settings menu
+		// closed. A claim lasts one frame, so an overlay that closes or faults gives the input back by itself.
+		void ClaimForOverlay() { overlayClaimed.store(true, std::memory_order_relaxed); }
+
+		// Render thread: the host brackets the overlays' draws with these.
+		void BeginOverlays() { overlayClaimed.store(false, std::memory_order_relaxed); }
+		void EndOverlays() { overlayWantsInput.store(overlayClaimed.load(std::memory_order_relaxed), std::memory_order_relaxed); }
+
+		// Any thread: whether an overlay claimed the input in the last frame.
+		[[nodiscard]] bool OverlayWantsInput() const { return overlayWantsInput.load(std::memory_order_relaxed); }
+
 		// Wheel is blanked too: scrolling a panel used to scroll the song list behind it.
 		bool FilterDeviceState(bool isMouse, uint32_t size, void* state) const {
 			if (!isMouse || state == nullptr || !IsMouseCaptured())
@@ -60,6 +77,8 @@ namespace Framework {
 	private:
 		std::atomic<bool> mouseCaptured{ false };
 		std::atomic<bool> keyboardCaptured{ false };
+		std::atomic<bool> overlayClaimed{ false };
+		std::atomic<bool> overlayWantsInput{ false };
 	};
 
 	inline InputCapture& Input() {

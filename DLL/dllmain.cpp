@@ -106,17 +106,17 @@ const bool ensureForcedTopMode = false;
 /// <param name="lParam"> - Data Sent</param>
 /// <returns>Verification that message was sent.</returns>
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
-	const bool menuEnabled = Menu::menuEnabled;
+	const bool menuInput = Menu::InputWanted();
 	const bool instrumentInput = Menu::ImGuiInit && CalibrationMod::InstrumentPanelWantsInput();
 	if (instrumentInput)
 		Framework::Input().SetMouseCaptured(true);
 	const bool wantTextInput = Menu::ImGuiInit && ImGui::GetIO().WantTextInput;
 	const bool calibrationVisible = CalibrationMod::OverlayVisible()
 		|| CalibrationMod::InstrumentPanelVisible();
-	if (menuEnabled && Menu::HandleMessage(hWnd, msg, keyPressed, lParam))
+	if (menuInput && Menu::HandleMessage(hWnd, msg, keyPressed, lParam))
 		return true;
 
-	if (!menuEnabled) {
+	if (!menuInput) {
 		bool sendToImGui = false;
 		switch (msg) {
 			case WM_CHAR:
@@ -159,7 +159,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 
 	// Typing into a text field or nudging a slider mustn't also fire mod hotkeys. Not io.WantCaptureKeyboard:
 	// with keyboard nav on it's true whenever the menu has focus, which would eat the key that closes it.
-	if (Menu::ImGuiInit && ((Menu::menuEnabled && ImGui::IsAnyItemActive())
+	if (Menu::ImGuiInit && ((menuInput && ImGui::IsAnyItemActive())
 		|| wantTextInput)) {
 		switch (msg) {
 			case WM_KEYDOWN:
@@ -248,6 +248,32 @@ void UpdateGameWindowStacking() {
 	}
 }
 
+static bool AnyKeyDown() {
+	for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_GamepadStart; ++key) {
+		if (ImGui::IsKeyDown(static_cast<ImGuiKey>(key)))
+			return true;
+	}
+
+	return false;
+}
+
+/// <summary>
+/// Keeps from the game the mouse and keyboard input that the ImGui frame just drawn wants.
+/// </summary>
+static void CaptureInputForImGui() {
+	const ImGuiIO& io = ImGui::GetIO();
+	const bool instrumentPanel = CalibrationMod::InstrumentPanelVisible();
+
+	const bool mouseShared = Menu::InputWanted() || CalibrationMod::OverlayVisible() || instrumentPanel;
+	Framework::Input().SetMouseCaptured((mouseShared && io.WantCaptureMouse) || CalibrationMod::InstrumentPanelWantsInput());
+
+	const bool typing = (instrumentPanel || Framework::Input().OverlayWantsInput()) && io.WantTextInput;
+	Framework::Input().UpdateKeyboardCapture(typing, AnyKeyDown());
+}
+
+// The device our overlay is being drawn to, for the plugins' ImGui callbacks; null the rest of the time.
+static std::atomic<IDirect3DDevice9*> overlayDevice{ nullptr };
+
 /// <summary>
 /// Hook on game boot. Initialize all our own UI elements (text on screen, and ImGUI).
 /// </summary>
@@ -275,10 +301,10 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 
 	Framework::Draw().RunFrame(pDevice); // Before the ImGui frame, so a mod's HUD layout change lands this frame.
 	Menu::Init(pDevice, (LONG_PTR)WndProc);
+	overlayDevice = pDevice;
 	Menu::RenderImGuiMenu();
-	Framework::Input().SetMouseCaptured(((Menu::menuEnabled || CalibrationMod::OverlayVisible() || CalibrationMod::InstrumentPanelVisible())
-		&& ImGui::GetIO().WantCaptureMouse) || CalibrationMod::InstrumentPanelWantsInput());
-	Framework::Input().SetKeyboardCaptured(CalibrationMod::InstrumentPanelVisible() && ImGui::GetIO().WantTextInput);
+	overlayDevice = nullptr;
+	CaptureInputForImGui();
 	D3D::LoadTextures(pDevice);
 	D3DHooks::CheckRecreateTextures(pDevice);
 	Framework::Draw().RunPendingReleases();
@@ -313,6 +339,10 @@ unsigned WINAPI StallMonitorThread() {
 	return 0;
 }
 
+static void* OverlayDevice() {
+	return overlayDevice.load();
+}
+
 static void* CurrentImGuiContext() {
 	return ImGui::GetCurrentContext();
 }
@@ -335,9 +365,12 @@ static Framework::PluginHost::PatchAccess PatchingForPlugins() {
 	return access;
 }
 
+/// <summary>
+/// Saves a plugin's setting the way the in-game settings window saves the player's change.
+/// </summary>
 static void SaveSettingForPlugin(const Framework::SettingDef& setting, std::string value) {
-	SettingEdits::Apply({ setting.key, setting.ini.section, setting.ini.name, std::move(value), setting.label,
-		setting.type == Framework::SettingType::Int });
+	const bool isInt = setting.type == Framework::SettingType::Int;
+	SettingEdits::Apply({ setting.key, setting.ini.section, setting.ini.name, std::move(value), setting.label, isInt });
 }
 
 /// <summary>
@@ -345,7 +378,7 @@ static void SaveSettingForPlugin(const Framework::SettingDef& setting, std::stri
 /// load with every other mod's.
 /// </summary>
 static void LoadPlugins() {
-	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators });
+	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators, &OverlayDevice });
 	Framework::PluginHost::ProvideSettings({ &SaveSettingForPlugin });
 	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install });
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());

@@ -26,6 +26,8 @@ namespace Framework::PluginHost {
 		int versionNum = 0;
 		void* (*context)() = nullptr;
 		void (*allocators)(void** allocFn, void** freeFn, void** user) = nullptr;
+		// The IDirect3DDevice9 being drawn to, or nullptr outside an ImGui callback.
+		void* (*device)() = nullptr;
 	};
 
 	// MainThread, before any plugin runs.

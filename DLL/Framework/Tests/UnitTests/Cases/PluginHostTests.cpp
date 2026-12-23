@@ -6,6 +6,7 @@
 
 #include "Framework/Framework.hpp"
 #include "Framework/GameModes.hpp"
+#include "Framework/InputCapture.hpp"
 #include "Framework/KeyNames.hpp"
 #include "Framework/PlaybackChain.hpp"
 #include "Framework/ObjectChanges.hpp"
@@ -719,6 +720,11 @@ namespace {
 		return &context;
 	}
 
+	void* FakeDevice() {
+		static int device = 0;
+		return &device;
+	}
+
 	class PluginHostIsolated : public testing::Test {
 	protected:
 		static void TearDownTestSuite() {
@@ -764,10 +770,11 @@ TEST_F(PluginHostIsolated, Interfaces) {
 	EXPECT_EQ(Interface("rsmods.draw", 1), nullptr) << "an unknown interface is NULL";
 	EXPECT_EQ(Interface(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION), nullptr) << "rsmods.imgui is NULL until the DLL provides ImGui";
 
-	PluginHost::ProvideImGui({ 19200, &FakeImGuiContext, nullptr });
+	PluginHost::ProvideImGui({ 19200, &FakeImGuiContext, nullptr, &FakeDevice });
 	const auto* imgui = reinterpret_cast<const RSImGuiV1*>(Interface(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION));
 	EXPECT_TRUE(imgui && imgui->imguiVersionNum == 19200 && imgui->context() == FakeImGuiContext())
 		<< "rsmods.imgui once provided";
+	EXPECT_TRUE(imgui && imgui->device() == FakeDevice());
 
 	EXPECT_FALSE(PluginHost::RunPluginMain(&RefusingPluginMain, "RefusingPlugin", "RSMods test host"))
 		<< "a plugin that refuses is reported";
@@ -1434,4 +1441,19 @@ TEST_F(PluginHostIsolated, ScreenFades) {
 	EXPECT_EQ(fade.effect, ScreenEffect::Color);
 	EXPECT_EQ(fade.amount, (std::array<float, 3>{ 1, 0.5f, 0 }));
 	EXPECT_TRUE(fade.in == 1 && fade.hold == 2 && fade.out == 3);
+}
+
+// 25. An overlay's claim reaches the framework, and only for the frame it was made in.
+TEST_F(PluginHostIsolated, OverlayInput) {
+	const auto* imgui = reinterpret_cast<const RSImGuiV1*>(Interface(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION));
+	ASSERT_NE(imgui, nullptr) << "rsmods.imgui was provided";
+
+	Input().BeginOverlays();
+	imgui->claimInput();
+	Input().EndOverlays();
+	EXPECT_TRUE(Input().OverlayWantsInput());
+
+	Input().BeginOverlays();
+	Input().EndOverlays();
+	EXPECT_FALSE(Input().OverlayWantsInput());
 }

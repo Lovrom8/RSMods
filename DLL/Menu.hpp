@@ -13,6 +13,9 @@ namespace Menu
 	void RenderImGuiMenu();
 	bool IsOverlayCall();
 
+	// Any thread. Whether ImGui gets the mouse and keyboard: the menu is open, or an overlay claimed them.
+	bool InputWanted();
+
 	// Window thread. Both queue input for the next ImGui frame, which the render thread may be starting meanwhile.
 	// HandleMessage returns true for a message the game must not get.
 	bool HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
