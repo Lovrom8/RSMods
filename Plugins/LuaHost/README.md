@@ -1,0 +1,77 @@
+# LuaHost (prototype)
+
+An RSMods plugin that runs each `.lua` file in its `scripts` folder as a mod of its own, in Lua 5.4. It needs an RSMods with
+`rsmods.notes`, and with song time and seeking in `rsmods.playback` for `game.time` and `game.seek`.
+
+- **Change a script while the game runs:** save the file and it restarts within a second. A new file needs a game restart.
+- **A script that fails stops,** with the file, line and reason in red on screen and in `RSMods_debug.txt`. Fix it and save.
+- **To switch a script off,** move it out of the folder. File names may hold letters, digits, `-` and `_`.
+
+## What a script can define
+
+| Function | Runs |
+|---|---|
+| `on_song_enter()`, `on_song_exit()` | when a song starts and ends; a script saved mid-song also gets `on_song_enter` |
+| `on_note(note)` | for every note the game judges, up to about 33 ms later |
+| `on_song_tick()` | regularly during a song |
+| `on_tick()` | regularly, everywhere |
+
+`note` has `hit`, `counted` (part of the game's totals), `note_time`, `hit_time` (hits only), `string` (0 is the lowest) and
+`fret` (single notes only), `chord` (chords only) and `player` (1 or 2). Times are in seconds.
+
+## What a script can call
+
+| Call | Does |
+|---|---|
+| `hud.set(id, text, { color = 0xRRGGBB, order = 50 })` | shows or changes a line at the top left; the options may be left out |
+| `hud.clear(id)` | removes it |
+| `game.state()` | `mode`, `paused`, `multiplayer`, `song_key`; nil while the game loads |
+| `game.song()` | `song_key`, `path`, `tuning` (semitones from E Standard, low string first), `reference_hz`; nil outside a song |
+| `hotkey(name, default, label, function)` | runs the function on a key press; see below |
+| `store.get(key, default)`, `store.set(key, value)` | reads and keeps a number, text or true/false between games; `nil` removes it |
+| `game.time()` | seconds into the song; nil outside one |
+| `game.seek(seconds)` | jumps back in the song; returns false for a place ahead, or outside Learn a Song |
+| `log(...)`, `print(...)` | writes to `RSMods_debug.txt` |
+| `request_fast_tick()` | asks for the next tick sooner, about 33 ms instead of 250 |
+
+Lua's own `string`, `table`, `math`, `utf8` and `coroutine` are there. Files, programs, native libraries, `require` and `load`
+are not. Each call may run 2 million instructions, and each script may use 16 MB.
+
+### Hotkeys
+
+```lua
+hotkey("toggle", "F6", "Note streak: show or hide", function() ... end)
+```
+
+Call it at the top level of the script, as early as you can: RSMods reads the hotkeys before the game is ready, when
+`game.song()` is still nil. The default is `A` to `Z`, `0` to `9`, `F1` to `F10`, or `""` for none. The player can pick any
+key in `RSMods.ini`, using the names RSMods uses there:
+
+```ini
+[Plugin.Lua-note_streak]
+toggle = VK_F5
+```
+
+Give every hotkey a key of its own: when two share one, only one of them works.
+
+A hotkey added while the game runs works after a restart. A changed function works as soon as the script is saved.
+
+### Saved data
+
+Each script has its own file, `saves\<script>.json` in the plugin's folder. It is written when a song ends, when the game
+closes, and at most every 10 seconds in between. A script can keep 1,000 values, with texts up to 4 KB.
+
+## Limits of the prototype
+
+- No settings besides hotkeys yet.
+- The configurator lists the hotkeys only of the scripts that were there when the plugin was packed.
+- The instruction limit counts Lua code. One call into Lua's own functions, such as a slow `string.find` pattern, isn't cut short.
+
+## Building
+
+    sh test.sh                                      # tests, on macOS or Linux
+    powershell Build.ps1 -RSModsDll <xinput1_3.dll>  # the plugin, on Windows; -Test runs the tests too
+
+The DLL is one built from this checkout. CI doesn't build LuaHost yet.
+
+`lua/` is Lua 5.4.9 from lua.org, unchanged, without its two command-line programs.
