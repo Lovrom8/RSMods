@@ -35,7 +35,8 @@ internal sealed partial class ModCardViewModel : ObservableObject
         _source = source;
 
         Rows = isFull
-            ? card.Entries.Select(e => new ModEntryRowViewModel(e, ShowsHeader(card, e), source, hiddenValues)).ToList()
+            ? card.Entries.Select(e => new ModEntryRowViewModel(e, ShowsHeader(card, e), source, hiddenValues,
+                hasSeparateMidiPlayers: HasSeparateMidiPlayers)).ToList()
             : [];
 
         // The list card has no key rows of its own; these carry the note and the Use and Choose buttons.
@@ -137,7 +138,9 @@ internal sealed partial class ModCardViewModel : ObservableObject
 
     public IReadOnlyList<ModEntryRowViewModel> Rows { get; }
 
-    public bool ShowSwitch => IsFull ? Card.HasSwitch : Card.ShowsSwitchOnList;
+    private bool HasSeparateMidiPlayers => Card.ModId == "MidiMod" && Card.IsGroup;
+
+    public bool ShowSwitch => IsFull ? Card.HasSwitch && !HasSeparateMidiPlayers : Card.ShowsSwitchOnList;
 
     public bool ShowExclusiveAltTabHint =>
         ShowSwitch && _source.IsExclusiveFullscreen &&
@@ -228,10 +231,12 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
 {
     private readonly ModCardSource _source;
 
-    public ModEntryRowViewModel(ModCardEntry entry, bool showHeader, ModCardSource source, IReadOnlySet<string>? hiddenValues)
+    public ModEntryRowViewModel(ModCardEntry entry, bool showHeader, ModCardSource source, IReadOnlySet<string>? hiddenValues,
+        bool hasSeparateMidiPlayers = false)
     {
         Entry = entry;
         ShowHeader = showHeader;
+        Title = hasSeparateMidiPlayers && entry.Key == "AutoTuneForSong" ? "Auto Tune for Song (Player 1)" : entry.Title;
         _source = source;
         Values = hiddenValues is null ? entry.Values : entry.Values.Where(v => !hiddenValues.Contains(v.Key)).ToList();
         Keys = entry.HasKeybinds ? source.ModSettings.KeybindsFor(entry.Key) : [];
@@ -254,10 +259,14 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
 
         if (entry.Key == "PreventMidSongPause")
             source.FullscreenChanged += OnFullscreenChanged;
+
+        if (entry.Key is "AutoTuneForSong" or "AutoTuneForSongP2")
+            source.ModSettings.SoftwarePedalSelectionChanged += (_, _) => OnPropertyChanged(nameof(SoftwarePedal));
     }
 
     public ModCardEntry Entry { get; }
-    public string Title => Entry.Title;
+    public string Title { get; }
+    public SoftwarePedalViewModel? SoftwarePedal => _source.ModSettings.SoftwarePedalFor(Entry.Key);
     public string? Description => Entry.Description;
     public bool HasDescription => ShowHeader && Entry.HasDescription;
 
@@ -277,7 +286,7 @@ internal sealed partial class ModEntryRowViewModel : ObservableObject
 
     /// <summary>A switched-off entry says why its settings are greyed out.</summary>
     public bool ShowOffNote => Entry.CanSwitch && !Entry.IsOn && (HasValues || HasKeys);
-    public string OffNote => "Turn on " + Entry.Title + " to change these.";
+    public string OffNote => "Turn on " + Title + " to change these.";
     public bool ShowExclusiveAltTabHint =>
         _source.IsExclusiveFullscreen && Entry.Key == "PreventMidSongPause" && Entry.IsOn;
 

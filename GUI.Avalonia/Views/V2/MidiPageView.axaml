@@ -4,7 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:RSMods.ViewModels"
     xmlns:v2="clr-namespace:RSMods.Views.V2"
-    xmlns:views="clr-namespace:RSMods.Views"
     x:DataType="vm:MidiPageViewModel">
 
     <UserControl.DataTemplates>
@@ -30,10 +29,6 @@
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
-
-                <Border Classes="modcard" IsVisible="{Binding ShowSoftwarePedal}">
-                    <views:SoftwarePedalControl DataContext="{Binding SoftwarePedal}" />
-                </Border>
             </StackPanel>
         </v2:PageColumn>
     </ScrollViewer>

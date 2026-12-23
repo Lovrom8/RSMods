@@ -2,6 +2,7 @@
 #include "MidiMod.hpp"
 #include "Midi.hpp"
 #include "../SongTuning.hpp"
+#include "../SongSession.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -13,7 +14,6 @@ using Framework::Numeric;
 using Framework::Enum;
 using Framework::String;
 using Framework::ModContext;
-using Framework::GamePhase;
 using Framework::KeyEdge;
 using Framework::Availability;
 using Framework::KeyEvent;
@@ -35,6 +35,14 @@ namespace {
 
 	constexpr int kMinTuningOffset = -3;
 	constexpr int kMaxTuningOffset = 12;
+	constexpr auto kP2Channel = "MidiChannelP2";
+
+	std::string PlayerKey(std::string_view key, unsigned seat) {
+		std::string result(key);
+		if (seat == 1)
+			result += "P2";
+		return result;
+	}
 
 	// The offset is semitones below E Standard. Named as the HUD names it, so the picker and the game agree.
 	std::vector<SettingDef::ValueLabel> TuningOffsetLabels() {
@@ -47,7 +55,7 @@ namespace {
 }
 
 SettingDefs MidiMod::Settings() const {
-	return {
+	SettingDefs defs{
 		Toggle(Setting::AutoTuneForSong, "AutoTuneForSong", "Auto Tune For Song")
 			.Hint("If you have a drop tuning pedal with a MIDI port, we will attempt to automatically tune.")
 			.Heading(Framework::SettingHeading::Tuning),
@@ -114,10 +122,41 @@ SettingDefs MidiMod::Settings() const {
 		Framework::KeyBind(Setting::Key::TuningOffset, "Change Tuning Offset", "O"),
 		Framework::KeyBind(Setting::Key::ManualMidiAutoTune, "Tune MIDI Pedal", ""),
 	};
+	const auto firstCount = defs.size();
+	defs.reserve(firstCount * 2 + 1);
+	for (size_t i = 0; i < firstCount; ++i) {
+		auto second = defs[i];
+		second.key += "P2";
+		second.ini.name += "P2";
+		second.label += " (Player 2)";
+		if (second.visibleWhen)
+			second.visibleWhen->key += "P2";
+		if (second.key == "AutoTuneForSongP2") {
+			second.hint = "Auto-tune Player 2 in local multiplayer.";
+			second.def = "off";
+		}
+		if (second.type == Framework::SettingType::Key) {
+			second.def.clear();
+			second.listedUnder = "AutoTuneForSongP2";
+		}
+		if (second.editor == "Midi") {
+			defs.push_back(std::move(second).WithEditor("MidiP2"));
+			continue;
+		}
+		defs.push_back(std::move(second));
+	}
+	defs.push_back(Numeric(kP2Channel, "Hardware MIDI Channel (Player 2)")
+		.Hint("From 0 to 15. Set the hardware pedal to receive on this channel. Software pedals use their mapping channels.")
+		.Ini("Mod Settings", kP2Channel)
+		.Default("0")
+		.Range(0, 15)
+		.WithVisibleWhen("AutoTuneForSongP2"));
+	return defs;
 }
 
 namespace {
-	std::atomic<bool> gateActive = false, tunesInTuner = false;
+	std::atomic<bool> gateActive = false;
+	std::atomic<int> gateOffset = 0;
 	std::atomic<bool> multiplayerFlow = false;
 
 	// The game's functions, through their Detours trampolines.
@@ -132,10 +171,18 @@ namespace {
 	}
 
 	bool PedalPlaysCurrentTuning(unsigned player, GameTuning* current) {
-		if (!gateActive || !tunesInTuner || player != 0 || multiplayerFlow || GameState::IsMultiplayer())
+		if (!gateActive || player != 0 || multiplayerFlow || GameState::IsMultiplayer())
+			return false;
+		if (!ReadTuning(player, false, current))
 			return false;
 
-		return ReadTuning(player, false, current) && Midi::PedalCoversTuning(current->offsets);
+		const int strings = SongTuning::IsOnBassPath() ? 4 : 6;
+		for (int i = 1; i < strings; ++i) {
+			if (current->offsets[i] != current->offsets[0])
+				return false;
+		}
+
+		return std::abs(current->offsets[0] + gateOffset.load()) <= 12;
 	}
 
 	// Preserve the native result if the previous tuning is unknown or needs a manual change.
@@ -221,10 +268,33 @@ namespace {
 	}
 }
 
-// Every feature here serves auto-tune, and OnDisabled reverts the pedal, so switching it off needs no latch of its
-// own. Gating also keeps the tuning-controller claim honest: it only contends while auto-tune is actually on.
+bool MidiMod::MultiplayerHere() const {
+	const auto& menu = GameState::currentMenu;
+	if (GameState::Menus::IsInMultiplayerTunerMenus())
+		return true;
+
+	if (menu == "Split_Game" || menu == "SplitDuet_Pause" || menu == "SplitH2H_Pause")
+		return true;
+
+	if (Contains(menu, GameState::sessionModes))
+		return multiplayer || GameState::IsMultiplayer();
+
+	if (Contains(menu, GameState::songModes)) {
+		if (GameState::IsMultiplayer())
+			return true;
+		// The next setlist chart may not have built its session yet.
+		return multiplayer && menu.starts_with("NonStopPlay_") && !SongSession::GetActiveGamePointer();
+	}
+
+	return multiplayer && MidiRouting::IsLaunchTransition(menu);
+}
+
 bool MidiMod::IsEnabled(const ModContext& c) const {
-	return c.IsOn(Setting::AutoTuneForSong);
+	return c.IsOn(Setting::AutoTuneForSong) || (c.IsOn("AutoTuneForSongP2") && MultiplayerHere());
+}
+
+bool MidiMod::SeatAvailable(unsigned seat) const {
+	return MidiRouting::SeatAvailable(seat, seats[0].enabled, seats[1].enabled, multiplayer);
 }
 
 std::vector<std::string_view> MidiMod::ClaimsExclusive() const {
@@ -232,176 +302,234 @@ std::vector<std::string_view> MidiMod::ClaimsExclusive() const {
 }
 
 void MidiMod::OnInitialize(ModContext& c) {
-	Midi::tuningOffset = c.Int(Setting::TuningOffset);
+	for (unsigned seat = 0; seat < seats.size(); ++seat) {
+		c.Commands().BindSetting(
+			PlayerKey(Setting::Key::TuningOffset, seat), KeyEdge::Up, Availability::Active,
+			[this, seat](ModContext&, const KeyEvent& event) {
+				auto& offset = seats[seat].pedal.tuningOffset;
+				offset += (event.shift || event.control) ? -1 : 1;
+				offset = std::clamp(offset, kMinTuningOffset, kMaxTuningOffset);
+				RefreshGate();
+				LOG_INFO("(MIDI) Player " << seat + 1 << " tuning offset: " << offset << std::endl);
+			},
+			[this, seat](const ModContext&, const KeyEvent&) {
+				return SeatAvailable(seat) && (seat == 0 || MultiplayerHere());
+			});
 
-	// This command changes tuning-controller state, so it must never bypass conflict suppression.
-	c.Commands().BindSetting(
-		Setting::Key::TuningOffset,
-		KeyEdge::Up,
-		Availability::Active,
-		[](ModContext&, const KeyEvent& event) {
-			// A higher offset is a lower tuning. Shift goes up as the hint says; Control did before and still does.
-			Midi::tuningOffset += (event.shift || event.control) ? -1 : 1;
-			Midi::tuningOffset = std::clamp(Midi::tuningOffset, kMinTuningOffset, kMaxTuningOffset);
-			LOG_INFO("Triggered Mod Setting: Tuning Offset is now set to " << Midi::tuningOffset << std::endl);
-		},
-		[](const ModContext& context, const KeyEvent&) {
-			return context.IsOn(Setting::AutoTuneForSong);
-		});
-
-	c.Commands().BindSetting(
-		Setting::Key::ManualMidiAutoTune,
-		KeyEdge::Up,
-		Availability::Active,
-		[](ModContext&, const KeyEvent&) {
-			Midi::userWantsToUseAutoTuning = true;
-		},
-		[](const ModContext& context, const KeyEvent&) {
-			return context.When(Setting::AutoTuneForSongWhen) == When::Manual &&
-				GameState::Menus::IsInTuningMenus();
-		});
+		c.Commands().BindSetting(
+			PlayerKey(Setting::Key::ManualMidiAutoTune, seat), KeyEdge::Up, Availability::Active,
+			[this, seat](ModContext&, const KeyEvent&) {
+				seats[seat].attempt.manualRequested = true;
+			},
+			[this, seat](const ModContext&, const KeyEvent&) {
+				const bool canRequest = GameState::Menus::IsInTuningMenus() ||
+					(seat == 1 && MidiRouting::IsPlayingSong(GameState::currentMenu));
+				const bool hasOutput = seat == 0 || (MultiplayerHere() && !sharedChannel);
+				return SeatAvailable(seat) && hasOutput && !seats[seat].automatic && canRequest;
+			});
+	}
 
 	c.Menu().Register("midi", "MIDI", 10, [this] { DrawMenu(); });
 }
 
 void MidiMod::OnSettingsChanged(ModContext& c) {
-	Midi::tuningOffset = c.Int(Setting::TuningOffset);
-	tunesInTuner = c.When(Setting::AutoTuneForSongWhen) == When::Tuner;
+	if (!active)
+		return;
+	if (c.IsOn(Setting::AutoTuneForSong))
+		InstallTunerGate();
+	Midi::ScanDevices();
+	debugDevices.store(std::make_shared<const std::vector<MIDIOUTCAPSA>>(Midi::midiOutDevices));
+
+	for (unsigned index = 0; index < seats.size(); ++index) {
+		auto& seat = seats[index];
+		const auto key = [index](std::string_view name) { return PlayerKey(name, index); };
+		const Midi::Setup setup{
+			c.Value(key(Setting::AutoTuneForSongDevice)),
+			c.Value(key(Setting::MidiInDevice)),
+			c.IsOn(key(Setting::ChordsMode)),
+			c.Int(key(Setting::TuningPedal)),
+			index == 1 ? c.Int(kP2Channel) : 0,
+			c.Value(key(Setting::AutoTuneForSoftwareSemitoneSettings)),
+			c.Value(key(Setting::AutoTuneForSoftwareSemitoneTriggers)),
+			c.Value(key(Setting::AutoTuneForSoftwareTrueTuningSettings)),
+			c.Value(key(Setting::AutoTuneForSoftwareTrueTuningTriggers)),
+		};
+
+		const bool enabled = c.IsOn(key(Setting::AutoTuneForSong));
+		Midi::Player configured;
+		Midi::Configure(configured, setup, index == 0);
+		const bool outputChanged = configured.output != seat.pedal.output || configured.outputName != seat.pedal.outputName;
+		if (setup != seat.setup || enabled != seat.enabled || outputChanged) {
+			FinishSong(seat);
+			seat.setup = setup;
+			seat.pedal = std::move(configured);
+		}
+		seat.enabled = enabled;
+		seat.automatic = c.When(key(Setting::AutoTuneForSongWhen)) == When::Tuner;
+		seat.pedal.tuningOffset = c.Int(key(Setting::TuningOffset));
+		seat.inputPort = Midi::FindInput(setup.input, index == 0);
+		seat.showOffset = Settings::GetKeyBind(key(Setting::Key::TuningOffset)) != 0;
+	}
+
+	const bool overlap = seats[0].enabled && Midi::OutputsOverlap(seats[0].pedal, seats[1].pedal);
+	if (overlap && seats[1].enabled) {
+		FinishSong(seats[1]);
+		if (!sharedChannel)
+			LOG_WARNING("(MIDI) Player 2 output overlaps Player 1. Choose a different port or MIDI channel." << std::endl);
+	}
+	sharedChannel = overlap && seats[1].enabled;
+	RefreshGate();
 }
 
-// The pedal is tuned in the song when no tuner opens (AutoTuneInSong), so only When == Tuner can pass the tuner.
+void MidiMod::RefreshGate() {
+	const auto& first = seats[0];
+	gateOffset = first.pedal.tuningOffset;
+	gateActive = active && first.enabled && first.automatic && first.pedal.output >= 0 && first.pedal.pedal.supportsDropTuning;
+}
+
 void MidiMod::OnEnabled(ModContext& c) {
-	InstallTunerGate();
-	tunesInTuner = c.When(Setting::AutoTuneForSongWhen) == When::Tuner;
 	multiplayerFlow = MidiTuning::IsMultiplayerFlow(GameState::currentMenu, false);
-	gateActive = true;
+	active = true;
+	OnSettingsChanged(c);
 }
 
 void MidiMod::OnTick(ModContext& c) {
-	if (c.phase == GamePhase::Loading)
+	if (c.phase == Framework::GamePhase::Loading)
 		return;
 
-	multiplayerFlow = MidiTuning::IsMultiplayerFlow(GameState::currentMenu, multiplayerFlow.load());
-	ScanForMidiDevices(c);
+	const auto& menu = GameState::currentMenu;
+	multiplayer = MultiplayerHere();
+	multiplayerFlow = MidiTuning::IsMultiplayerFlow(menu, multiplayerFlow.load());
+	UpdateInputs();
 	Midi::ProcessMidiInputEvents();
-}
+	SendDebugMessages();
 
-// Two independent one-time setup steps: load the auto-tune pedal settings once AutoTuneForSong is on, 
-// and spin up the MIDI-in listener once a MidiInDevice is configured (it only serves auto-tune).
-void MidiMod::ScanForMidiDevices(ModContext& c) {
-	if (!Midi::scannedForMidiDevices && c.IsOn(Setting::AutoTuneForSong)) {
-		Midi::scannedForMidiDevices = true;
-		Midi::ReadMidiSettingsFromINI(
-			c.Value(Setting::ChordsMode),
-			c.Int(Setting::TuningPedal),
-			c.Value(Setting::AutoTuneForSongDevice),
-			c.Value(Setting::MidiInDevice));
-	}
-
-	if (!midiInStarted && c.IsOn(Setting::AutoTuneForSong) && c.Value(Setting::MidiInDevice) != "") {
-		midiInStarted = true;
-		Midi::FindMidiInDevices(c.Value(Setting::MidiInDevice));
-		midiIn = std::jthread(Midi::ListenToMidiIn);
-	}
-}
-
-// While the pre-song tuner is up, tune the pedal from the tuner's tuning readout (When == Tuner only).
-void MidiMod::AutoTuneInTuner(ModContext& c) {
-	const bool preSong = GameState::Menus::IsInPreSongTuner();
-	if (preSong && GameState::Menus::IsInMultiplayerTunerMenus() && c.When(Setting::AutoTuneForSongWhen) == When::Tuner) {
-		CancelTunerRead();
-		Midi::tunerAutoTuneFailed = true;
-		Midi::alreadyAttemptedTuningInTuner = true;
-		return;
-	}
-
-	if (!tunerReadUntil) {
-		if (!preSong ||
-			!c.IsOn(Setting::AutoTuneForSong) ||
-			c.When(Setting::AutoTuneForSongWhen) != When::Tuner ||
-			Midi::alreadyAttemptedTuningInTuner ||
-			Midi::alreadyAutomatedTuningInThisSong) {
-			return;
+	const bool tuner = GameState::Menus::IsInPreSongTuner();
+	const bool playing = MidiRouting::IsPlayingSong(menu);
+	if (menu.starts_with("NonStopPlay_"))
+		nonstop = true;
+	else if (menu == "LearnASong_Game" || menu == "ScoreAttack_Game" ||
+		(c.phase != Framework::GamePhase::Song && !tuner && !MidiRouting::IsLaunchTransition(menu)))
+		nonstop = false;
+	for (unsigned index = 0; index < seats.size(); ++index) {
+		auto& seat = seats[index];
+		if (!SeatAvailable(index) || (index == 1 && sharedChannel)) {
+			FinishSong(seat);
+			continue;
 		}
 
-		if (!Midi::BeginTuningInTuner()) {
-			Midi::appliedTunerAutoTune = true; // Lets ExtendedRange skip its tuning-settle wait.
-			return;
+		if (tuner) {
+			if (!wasInTuner && seat.song.chart) {
+				const bool manualRequested = seat.attempt.manualRequested;
+				FinishSong(seat);
+				seat.attempt.manualRequested = manualRequested;
+			}
+			AutoTuneInTuner(c, index);
 		}
-
-		tunerReadUntil = Clock::now() + TunerReadTime;
+		else if (playing) {
+			if (seat.attempt.tunerUntil && !seat.pedal.tuned)
+				seat.attempt.tunerFailed = true;
+			seat.attempt.tunerUntil.reset();
+			AutoTuneInSong(c, index);
+		}
+		else if (c.phase != Framework::GamePhase::Song && !Contains(menu, GameState::sessionModes)
+			&& !MidiRouting::IsLaunchTransition(menu)) {
+			FinishSong(seat);
+		}
 	}
 
-	if (!Midi::TryTuningInTuner(Clock::now() >= *tunerReadUntil)) {
-		c.RequestFastTick(); // The tuner has no tuning yet; look again soon.
-		return;
-	}
-
-	tunerReadUntil.reset();
-	Midi::appliedTunerAutoTune = true; // Lets ExtendedRange skip its tuning-settle wait.
-}
-
-// The tuner closed before it could be read; nothing was sent to the pedal, so there's nothing to revert.
-void MidiMod::CancelTunerRead() {
-	if (!tunerReadUntil)
-		return;
-
-	tunerReadUntil.reset();
-	Midi::alreadyAttemptedTuningInTuner = false;
-}
-
-// In a song. Tune the pedal from the song's tuning the first time through, honouring the When setting.
-void MidiMod::OnSongTick(ModContext& c) {
-	songExitPending = false;
-	CancelTunerRead();
-	if (GameState::Menus::IsInMultiplayerTunerMenus()) {
-		Midi::tunerAutoTuneFailed = true;
-		songTuneAt.reset();
-	}
-
-	AutoTuneInSong(c);
+	wasInTuner = tuner || (wasInTuner && MidiRouting::IsLaunchTransition(menu));
 	PublishHud(c);
 }
 
-namespace {
-	// Menus the game passes through between the pre-song tuner and the song (the calibration meter when it asks for one).
-	// Leaving the tuner for these is starting the song, not backing out, so the tuned pedal stays as it is.
-	bool IsSongLaunchTransition() {
-		return GameState::currentMenu == "LearnASong_CalibrationMeter_PreGame" ||
-			GameState::currentMenu == "NonStopPlay_CalibrationMeter_PreGame" ||
-			GameState::currentMenu == "CalibrationMeter_MP";
-	}
-}
-
-void MidiMod::OnMenuTick(ModContext& c) {
-	// The same dialog can sit over a paused song or between the two multiplayer tuners.
-	if (MidiTuning::DeferSongExit(GameState::currentMenu)) {
-		PublishHud(c);
+void MidiMod::AutoTuneInTuner(ModContext& c, unsigned index) {
+	auto& seat = seats[index];
+	// Session Mode has no song chart to process a manual request later.
+	const bool manualSession = seat.attempt.manualRequested && GameState::currentMenu.starts_with("SessionMode_");
+	if ((!seat.automatic && !manualSession) || seat.pedal.tuned || seat.attempt.tunerFailed)
+		return;
+	if (seat.pedal.output < 0 || !seat.pedal.pedal.supportsDropTuning) {
+		if (index == 0 && !multiplayer)
+			Midi::appliedTunerAutoTune = true;
 		return;
 	}
 
-	if (songExitPending)
-		FinishSong();
+	const auto now = Clock::now();
+	if (!seat.attempt.tunerUntil)
+		seat.attempt.tunerUntil = now + TuningReadTime;
 
-	if (!GameState::Menus::IsInPreSongTuner())
-		CancelTunerRead();
-
-	// The user backed out of the tuner instead of starting a song.
-	if (Midi::alreadyAttemptedTuningInTuner &&
-		!GameState::Menus::IsInPreSongTuner() &&
-		!IsSongLaunchTransition()) {
-		RevertTuning();
-		Midi::tunerAutoTuneFailed = false;
+	if (Midi::TryTuningInTuner(seat.pedal, index, multiplayer)) {
+		seat.attempt.tunerUntil.reset();
+	}
+	else if (now < *seat.attempt.tunerUntil) {
+		c.RequestFastTick();
+		return;
+	}
+	else {
+		seat.attempt.tunerUntil.reset();
+		seat.attempt.tunerFailed = true;
+		LOG_WARNING("(MIDI) Player " << index + 1 << " tuner arrangement unavailable" << std::endl);
 	}
 
-	AutoTuneInTuner(c);
-	PublishHud(c);
+	if (index == 0 && !multiplayer)
+		Midi::appliedTunerAutoTune = true;
+}
+
+void MidiMod::AutoTuneInSong(ModContext& c, unsigned index) {
+	auto& seat = seats[index];
+	MidiRouting::SongIdentity current;
+	current.player = SongSession::GetCurrentPlayerPointer(index);
+	current.chart = SongSession::GetChart(index);
+	if (!current.player || !current.chart)
+		return;
+
+	float seconds = 0.f;
+	if (SongSession::TryGetSongTimeForPlayer(current.player, seconds))
+		current.seconds = seconds;
+
+	if (current.ChangedFrom(seat.song, nonstop)) {
+		const bool manualRequested = seat.attempt.manualRequested;
+		FinishSong(seat);
+		seat.attempt.manualRequested = manualRequested;
+	}
+	seat.song = current;
+
+	auto& attempt = seat.attempt;
+	const bool requested = seat.automatic ? MidiTuning::AllowSongFallback(attempt.tunerFailed) : attempt.manualRequested;
+	if (!requested || attempt.songAttempted || seat.pedal.tuned || seat.pedal.output < 0)
+		return;
+
+	const auto now = Clock::now();
+	if (!attempt.songAt)
+		attempt.songAt = now + SongTuningSettleTime;
+
+	if (now < *attempt.songAt)
+		return;
+	if (!Midi::AutomateTuning(seat.pedal, index, multiplayer)) {
+		if (now < *attempt.songAt + TuningReadTime) {
+			c.RequestFastTick();
+			return;
+		}
+		LOG_WARNING("(MIDI) Player " << index + 1 << " song arrangement unavailable" << std::endl);
+	}
+	attempt.songAttempted = true;
+	attempt.manualRequested = false;
+}
+
+void MidiMod::FinishSong(Seat& seat) {
+	Midi::RevertAutomatedTuning(seat.pedal);
+	seat.attempt = {};
+	seat.song = {};
 }
 
 void MidiMod::OnDisabled(ModContext&) {
+	active = false;
 	gateActive = false;
-	CancelTunerRead();
-	FinishSong();
+	multiplayer = false;
+	wasInTuner = false;
+	nonstop = false;
+	for (auto& seat : seats)
+		FinishSong(seat);
 	StopMidiIn();
 }
 
@@ -409,113 +537,90 @@ void MidiMod::OnShutdown(ModContext&) {
 	StopMidiIn();
 }
 
-// Closes the MIDI IN port (at most one 50 ms wait) and drops what it queued; the next activation listens again.
+void MidiMod::UpdateInputs() {
+	const int first = SeatAvailable(0) ? seats[0].inputPort : -1;
+	int second = SeatAvailable(1) ? seats[1].inputPort : -1;
+	if (first == second)
+		second = -1;
+
+	const std::array desired{ first, second };
+	if (inputs[0].port == first && inputs[1].port == second)
+		return;
+
+	StopMidiIn();
+	for (size_t i = 0; i < inputs.size(); ++i) {
+		if (desired[i] < 0)
+			continue;
+
+		inputs[i].port = desired[i];
+		inputs[i].thread = std::jthread(Midi::ListenToMidiIn, desired[i]);
+	}
+}
+
 void MidiMod::StopMidiIn() {
-	if (midiIn.joinable()) {
-		midiIn.request_stop();
-		midiIn.join();
+	for (auto& input : inputs) {
+		input.thread = {};
+		input.port = -1;
 	}
-
 	Midi::ClearMidiInputEvents();
-	midiInStarted = false;
-}
-
-void MidiMod::RevertTuning() {
-	if (Midi::alreadyAutomatedTuningInThisSong)
-		Midi::RevertAutomatedTuning();
-
-	Midi::alreadyAttemptedTuningInTuner = false;
-	Midi::userWantsToUseAutoTuning = false;
-}
-
-void MidiMod::OnSongExit(ModContext&) {
-	if (MidiTuning::DeferSongExit(GameState::currentMenu)) {
-		songExitPending = true;
-		return;
-	}
-
-	FinishSong();
-}
-
-void MidiMod::FinishSong() {
-	songExitPending = false;
-	songTuneAttempted = false;
-	songTuneAt.reset();
-	RevertTuning();
-	Midi::tunerAutoTuneFailed = false;
-}
-
-void MidiMod::AutoTuneInSong(ModContext& c) {
-	const bool paused = GameState::Menus::IsInLearnASongPauseModes() || GameState::currentMenu == "ScoreAttack_Pause";
-	if (paused || GameState::Menus::IsInSongModeWithoutSong() || songTuneAttempted)
-		return;
-
-	const auto when = c.When(Setting::AutoTuneForSongWhen);
-	const bool multiplayer = multiplayerFlow || GameState::IsMultiplayer();
-	const bool automatic = when == When::Tuner && MidiTuning::AllowSongFallback(multiplayer, Midi::tunerAutoTuneFailed);
-	const bool manual = when == When::Manual && Midi::userWantsToUseAutoTuning;
-	if (!automatic && !manual) {
-		songTuneAt.reset();
-		return;
-	}
-
-	if (songTuneAt) {
-		if (Clock::now() < *songTuneAt)
-			return; // The song's tuning isn't set yet.
-
-		songTuneAt.reset();
-		songTuneAttempted = true;
-		Midi::AutomateTuning();
-		return;
-	}
-
-	// When::Tuner falls back to tuning here when the song started without a tuner (same tuning as the last song). If the tuner
-	// was shown and couldn't be read, the player tuned by hand, so don't stack the pedal on top of that.
-	if (c.IsOn(Setting::AutoTuneForSong) && !Midi::alreadyAutomatedTuningInThisSong) {
-		songTuneAt = Clock::now() + SongTuningSettleTime;
-	}
 }
 
 void MidiMod::PublishHud(ModContext& c) {
-	Framework::HudText snapshot;
-	snapshot.visible = c.IsOn(Setting::AutoTuneForSong) &&
-		Settings::GetKeyBind(Setting::Key::TuningOffset) != NULL &&
-		GameState::Menus::IsInTuningMenus();
-
-	if (snapshot.visible) {
-		snapshot.text = "Auto Tune For: " + Midi::GetTuningOffsetName(Midi::tuningOffset);
+	const bool tuner = GameState::Menus::IsInTuningMenus();
+	for (unsigned index = 0; index < seats.size(); ++index) {
+		Framework::HudText snapshot;
+		snapshot.visible = tuner && SeatAvailable(index) && seats[index].showOffset;
+		if (snapshot.visible) {
+			snapshot.text = index == 0 && !multiplayer ? "Auto Tune For: " : index == 0 ? "P1 Auto Tune For: " : "P2 Auto Tune For: ";
+			snapshot.text += Midi::GetTuningOffsetName(seats[index].pedal.tuningOffset);
+		}
+		const auto id = index == 0 ? "autotune-tuning" : "autotune-tuning-p2";
+		c.Hud().Set(id, { Framework::HudAnchor::TopTuning, static_cast<int>(index) }, std::move(snapshot));
 	}
+}
 
-	c.Hud().Set("autotune-tuning", { Framework::HudAnchor::TopTuning, 0 }, std::move(snapshot));
+void MidiMod::SendDebugMessages() {
+	const int program = debugProgram.exchange(-1);
+	const int control = debugControl.exchange(-1);
+	if (!seats[0].enabled || (program < 0 && control < 0))
+		return;
+
+	Midi::Player probe;
+	probe.pedal = seats[0].pedal.pedal;
+	if (program >= 0) {
+		probe.output = program >> 7;
+		Midi::SendProgramChange(probe, Midi::AsMidiByte(program & 127));
+	}
+	if (control >= 0) {
+		probe.output = control >> 7;
+		Midi::SendControlChange(probe, Midi::AsMidiByte(control & 127));
+	}
 }
 
 void MidiMod::DrawMenu() {
-	static std::string previewValue = "Select a device";
-	if (ImGui::BeginCombo("MIDI devices", previewValue.c_str())) {
-		for (size_t i = 0; i < Midi::NumberOfOutPorts; ++i) {
-			const bool isSelected = (Midi::SelectedMidiOutDevice == static_cast<int>(i));
-			const auto& device = Midi::midiOutDevices[i];
+	static int device = 0;
+	static int program = 0;
+	static int control = 0;
+	const auto devices = debugDevices.load();
+	if (!devices || devices->empty())
+		return;
 
-			if (ImGui::Selectable(device.szPname, isSelected, ImGuiSelectableFlags_DontClosePopups)) {
-				Midi::SelectedMidiOutDevice = static_cast<int>(i);
-			}
-
-			if (isSelected) {
-				previewValue = device.szPname;
-				ImGui::SetItemDefaultFocus();
-			}
+	if (static_cast<size_t>(device) >= devices->size())
+		device = 0;
+	if (ImGui::BeginCombo("MIDI devices", (*devices)[device].szPname)) {
+		for (size_t i = 0; i < devices->size(); ++i) {
+			if (ImGui::Selectable((*devices)[i].szPname, device == static_cast<int>(i)))
+				device = static_cast<int>(i);
 		}
 		ImGui::EndCombo();
 	}
 
-	ImGui::SliderInt("Program Change", &Midi::MidiPC, 0, 127);
-	ImGui::SliderInt("Control Change", &Midi::MidiCC, 0, 127);
-
+	ImGui::SliderInt("Program Change", &program, 0, 127);
+	ImGui::SliderInt("Control Change", &control, 0, 127);
 	if (ImGui::Button("Send PC MIDI Message"))
-		Midi::SendDataToThread_PC(Midi::AsMidiByte(Midi::MidiPC));
-
+		debugProgram.store((device << 7) | program);
 	if (ImGui::Button("Send CC MIDI Message"))
-		Midi::SendDataToThread_CC(Midi::AsMidiByte(Midi::MidiCC));
+		debugControl.store((device << 7) | control);
 }
 
 static Framework::ModRegistrar<MidiMod> _midiReg;

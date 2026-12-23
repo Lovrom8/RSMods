@@ -183,7 +183,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _hotkeys = hotkeys;
         _hotkeys.ModRequested += OpenModFromHotkeys;
         _modSettings = modSettings;
-        _midi = new MidiPageViewModel(cards, navigation, modSettings, mods.ChangeSession);
+        _midi = new MidiPageViewModel(cards, navigation, mods.ChangeSession);
         _colors = colors;
         _rocksmith = rocksmith;
         _asio = asio;

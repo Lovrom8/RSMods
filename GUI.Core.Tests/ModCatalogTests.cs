@@ -64,6 +64,7 @@ public sealed class ModCatalogTests
 
         Assert.DoesNotContain("TwitchSettings", listed);
         Assert.DoesNotContain("MidiCustomEditor", listed);
+        Assert.DoesNotContain("MidiCustomEditorP2", listed);
         Assert.DoesNotContain("GuitarSpeakCustomEditor", listed);
         Assert.DoesNotContain("SeparateNoteColors", listed);
     }

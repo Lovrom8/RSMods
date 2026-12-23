@@ -6,6 +6,8 @@
 
 #include "../Framework/Framework.hpp"
 #include "../GameState.hpp"
+#include "Midi.hpp"
+#include "MidiRouting.hpp"
 
 namespace MidiTuning {
 	// A pitch pedal cannot undo a manual drop on just one string.
@@ -35,8 +37,8 @@ namespace MidiTuning {
 		return menu == "SelectionListDialog";
 	}
 
-	inline bool AllowSongFallback(bool multiplayer, bool failedTunerRead) {
-		return !multiplayer && !failedTunerRead;
+	inline bool AllowSongFallback(bool failedTunerRead) {
+		return !failedTunerRead;
 	}
 }
 
@@ -55,41 +57,62 @@ public:
 	Framework::SettingDefs Settings() const override;
 
 	void OnInitialize(Framework::ModContext& c) override;
-	void OnEnabled(Framework::ModContext& c) override;  // Lets the pedal pass the pre-song tuner.
-	void OnTick(Framework::ModContext& c) override;     // Device scanning (post-load only).
-	void OnMenuTick(Framework::ModContext& c) override; // Pedal revert + tuner auto-tune.
-	void OnSongTick(Framework::ModContext& c) override; // In-song auto-tune.
+
+	void OnEnabled(Framework::ModContext& c) override;
+	void OnTick(Framework::ModContext& c) override;
 	void OnDisabled(Framework::ModContext& c) override;
 	void OnShutdown(Framework::ModContext& c) override;
-	void OnSongExit(Framework::ModContext& c) override;
 	void OnSettingsChanged(Framework::ModContext& c) override;
 
 private:
 	using Clock = std::chrono::steady_clock;
-
-	// The game reports the song menu when its intro starts, before it sets the song's tuning, and the tuner menu
-	// before the tuner has ticked. Both waits used to Sleep on MainThread, freezing keybinds and every other mod;
-	// now they're deadlines checked on later ticks, like ExtendedRangeMod's settle wait.
 	static constexpr std::chrono::milliseconds SongTuningSettleTime{ 1500 };
-	static constexpr std::chrono::milliseconds TunerReadTime{ 2000 };
+	static constexpr std::chrono::milliseconds TuningReadTime{ 2000 };
 
-	// Set while a wait is pending; cleared once it runs or the menu or song it belongs to is left.
-	std::optional<Clock::time_point> songTuneAt;
-	std::optional<Clock::time_point> tunerReadUntil;
-	bool songTuneAttempted = false;
-	bool songExitPending = false;
+	struct TuneAttempt {
+		std::optional<Clock::time_point> tunerUntil;
+		std::optional<Clock::time_point> songAt;
+		bool tunerFailed = false;
+		bool songAttempted = false;
+		bool manualRequested = false;
+	};
 
-	// The MIDI IN listener: started once a MidiInDevice is configured, stopped when the mod leaves Active.
-	std::jthread midiIn;
-	bool midiInStarted = false; // One attempt per activation; a device that failed to open isn't retried every tick.
+	struct Seat {
+		Midi::Setup setup;
+		Midi::Player pedal;
+		TuneAttempt attempt;
+		MidiRouting::SongIdentity song;
+		int inputPort = -1;
+		bool showOffset = false;
+		bool enabled = false;
+		bool automatic = false;
+	};
 
+	struct InputListener {
+		int port = -1;
+		std::jthread thread;
+	};
+
+	std::array<Seat, 2> seats;
+	std::array<InputListener, 2> inputs;
+	bool active = false;
+	bool multiplayer = false;
+	bool sharedChannel = false;
+	bool wasInTuner = false;
+	bool nonstop = false;
+	std::atomic<std::shared_ptr<const std::vector<MIDIOUTCAPSA>>> debugDevices;
+	std::atomic<int> debugProgram{ -1 };
+	std::atomic<int> debugControl{ -1 };
+
+	bool MultiplayerHere() const;
+	bool SeatAvailable(unsigned seat) const;
+	void RefreshGate();
+	void UpdateInputs();
 	void StopMidiIn();
-	void CancelTunerRead();
-	void ScanForMidiDevices(Framework::ModContext& c);
-	void AutoTuneInTuner(Framework::ModContext& c);
-	void AutoTuneInSong(Framework::ModContext& c);
-	void RevertTuning();
-	void FinishSong();
+	void AutoTuneInTuner(Framework::ModContext& c, unsigned seat);
+	void AutoTuneInSong(Framework::ModContext& c, unsigned seat);
+	void FinishSong(Seat& seat);
 	void PublishHud(Framework::ModContext& c);
+	void SendDebugMessages();
 	void DrawMenu();
 };

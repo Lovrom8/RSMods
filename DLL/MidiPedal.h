@@ -4,7 +4,9 @@
 #include <vector>
 #include <map>
 
-using tuningFunction = void (*)(int highestTuning, float TrueTuning_Hertz);
+namespace Midi { struct Player; }
+
+using tuningFunction = void (*)(Midi::Player& player, int highestTuning, float TrueTuning_Hertz);
 
 /// <summary>
 /// pedalName, CC_Bank, PC_Channel, CC_Channel, supportsDropTuning, supportsTrueTuning, semiTones, activeBypassMap, autoTuneFunction, softwarePedal = false

@@ -988,6 +988,9 @@
     <ClInclude Include="Mods\Midi.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\MidiRouting.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\MidiMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>

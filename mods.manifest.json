@@ -2465,6 +2465,494 @@
     "entryTitle": null
   },
   {
+    "key": "AutoTuneForSongP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneForSongP2"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Auto Tune For Song (Player 2)",
+    "hint": "Auto-tune Player 2 in local multiplayer.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": "Tuning",
+    "entryTitle": "Auto Tune For Song (Player 2)"
+  },
+  {
+    "key": "AutoTuneForSongDeviceP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneForSongDeviceP2"
+    },
+    "type": "String",
+    "default": "",
+    "label": "Auto Tune MIDI Output Device (Player 2)",
+    "hint": "Select the MIDI device that goes to your drop tuning pedal.\nWe will send a signal to the pedal to try to automatically tune it.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": "MidiOutDevices",
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "MidiInDeviceP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "MidiInDeviceP2"
+    },
+    "type": "String",
+    "default": "",
+    "label": "MIDI Input Device (Player 2)",
+    "hint": "MIDI input device to listen to for tuning changes.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": "MidiInDevices",
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AutoTuneForSongWhenP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneForSongWhenP2"
+    },
+    "type": "Enum",
+    "default": "manual",
+    "label": "Auto Tune When (Player 2)",
+    "hint": "Whether to auto-tune manually or automatically via the in-game tuner.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [
+      "manual",
+      "tuner"
+    ],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "TuningPedalP2",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "TuningPedalP2"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Tuning Pedal (Player 2)",
+    "hint": "Which drop-tuning pedal you are using.",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 5,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "valueLabels": [
+      {
+        "value": 0,
+        "label": "None"
+      },
+      {
+        "value": 1,
+        "label": "Digitech Whammy DT"
+      },
+      {
+        "value": 2,
+        "label": "Digitech Whammy Bass"
+      },
+      {
+        "value": 5,
+        "label": "Digitech Whammy 4"
+      },
+      {
+        "value": 3,
+        "label": "Digitech Whammy 5"
+      },
+      {
+        "value": 4,
+        "label": "Software Pedal"
+      }
+    ],
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "TuningOffsetP2",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "TuningOffsetP2"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Tuning Offset (Player 2)",
+    "hint": "What tuning is your guitar / bass set to?\nWe can adjust how we auto tune based on what you specify here.\nThis value can be changed in game by setting the \"Change Tuning Offset\" keybind.\nPress the keybind to go down in tuning; hold Shift (or Control) while pressing it to go up.",
+    "category": "Mod Settings",
+    "min": -3,
+    "max": 12,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "valueLabels": [
+      {
+        "value": -3,
+        "label": "G Standard / Drop F (Up)"
+      },
+      {
+        "value": -2,
+        "label": "F# Standard / Drop E (Up)"
+      },
+      {
+        "value": -1,
+        "label": "F Standard / Drop Eb (Up)"
+      },
+      {
+        "value": 0,
+        "label": "E Standard / Drop D"
+      },
+      {
+        "value": 1,
+        "label": "Eb Standard / Drop C#"
+      },
+      {
+        "value": 2,
+        "label": "D Standard / Drop C"
+      },
+      {
+        "value": 3,
+        "label": "C# Standard / Drop B"
+      },
+      {
+        "value": 4,
+        "label": "C Standard / Drop A#"
+      },
+      {
+        "value": 5,
+        "label": "B Standard / Drop A"
+      },
+      {
+        "value": 6,
+        "label": "A# Standard / Drop G#"
+      },
+      {
+        "value": 7,
+        "label": "A Standard / Drop G"
+      },
+      {
+        "value": 8,
+        "label": "G# Standard / Drop F#"
+      },
+      {
+        "value": 9,
+        "label": "G Standard / Drop F (Down)"
+      },
+      {
+        "value": 10,
+        "label": "F# Standard / Drop E (Down)"
+      },
+      {
+        "value": 11,
+        "label": "F Standard / Drop Eb (Down)"
+      },
+      {
+        "value": 12,
+        "label": "E Standard / Drop D (Down)"
+      }
+    ],
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "ChordsModeP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "ChordsModeP2"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Chords Mode (Player 2)",
+    "hint": "Only for the Whammy 5 and the Whammy Bass: are you using the pedal in Chords Mode or Classic Mode?\nClassic Mode = unchecked, Chords Mode = checked.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AutoTuneForSoftwareSemitoneSettingsP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneForSoftwareSemitoneSettingsP2"
+    },
+    "type": "String",
+    "default": "",
+    "label": "Software Semitone Settings (Player 2)",
+    "hint": "How the Software Pedal sends drop-tuning changes: \"value at song end, PC or CC, channel from 0[, controller]\".",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": "SoftwarePedal",
+    "mod": "MidiMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AutoTuneForSoftwareSemitoneTriggersP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneForSoftwareSemitoneTriggersP2"
+    },
+    "type": "String",
+    "default": "",
+    "label": "Software Semitone Triggers (Player 2)",
+    "hint": "The value the Software Pedal sends for each pitch shift: \"shift value\" pairs, e.g. \"-2 30, -1 40\".",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": "SoftwarePedal",
+    "mod": "MidiMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AutoTuneForSoftwareTrueTuningSettingsP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneForSoftwareTrueTuningSettingsP2"
+    },
+    "type": "String",
+    "default": "",
+    "label": "Software True Tuning Settings (Player 2)",
+    "hint": "How the Software Pedal sends true-tuning changes: \"value at song end, PC or CC, channel from 0[, controller]\".",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": "SoftwarePedal",
+    "mod": "MidiMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AutoTuneForSoftwareTrueTuningTriggersP2",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneForSoftwareTrueTuningTriggersP2"
+    },
+    "type": "String",
+    "default": "",
+    "label": "Software True Tuning Triggers (Player 2)",
+    "hint": "The value the Software Pedal sends for each song A pitch in whole Hz: \"hz value\" pairs, e.g. \"432 20\".",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": "SoftwarePedal",
+    "mod": "MidiMod",
+    "entry": null,
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "MidiCustomEditorP2",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "MidiCustomEditorP2"
+    },
+    "type": "String",
+    "default": "",
+    "label": "MIDI Setup (Player 2)",
+    "hint": "Open the custom MIDI and pedal setup editor",
+    "category": "",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": "MidiP2",
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "MidiCustomEditorP2",
+    "heading": null,
+    "entryTitle": "MIDI Setup (Player 2)"
+  },
+  {
+    "key": "TuningOffsetKeyP2",
+    "ini": {
+      "section": "Keybinds",
+      "name": "TuningOffsetKeyP2"
+    },
+    "type": "Key",
+    "default": "",
+    "label": "Change Tuning Offset (Player 2)",
+    "hint": "",
+    "category": "Keybinds",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "ManualMidiAutoTuneKeyP2",
+    "ini": {
+      "section": "Keybinds",
+      "name": "ManualMidiAutoTuneKeyP2"
+    },
+    "type": "Key",
+    "default": "",
+    "label": "Tune MIDI Pedal (Player 2)",
+    "hint": "",
+    "category": "Keybinds",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "MidiChannelP2",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "MidiChannelP2"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Hardware MIDI Channel (Player 2)",
+    "hint": "From 0 to 15. Set the hardware pedal to receive on this channel. Software pedals use their mapping channels.",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 15,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSongP2",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSongP2",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "OverrideInputVolumeEnabled",
     "ini": {
       "section": "Toggle Switches",

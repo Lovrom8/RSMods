@@ -5,7 +5,6 @@
 #include "ModManager.hpp"
 #include "SettingsMenu.hpp"
 #include "Framework/Framework.hpp"
-#include "Mods/Midi.hpp"
 #include "Mods/TwitchMod.hpp"
 #include "Mods/LazyVfs.hpp"
 #include "Mods/UltrafastLoadMod.hpp"
@@ -61,25 +60,6 @@ static void WaitForModShutdown() {
 
 	if (WaitForSingleObject(done, kModShutdownWaitMs) == WAIT_TIMEOUT)
 		LOG_WARNING("[Framework] Mods were still shutting down after " << kModShutdownWaitMs / 1000 << " s; the game closes anyway" << std::endl);
-}
-
-/// <summary>
-/// Send Midi Data Async. Only used by the MIDI debug menu's send buttons, so opening the port stays off the render thread.
-/// </summary>
-/// <returns>NULL. Loops while game is open.</returns>
-unsigned WINAPI MidiThread() {
-	while (!GameState::GameClosing) {
-		// If we have sent a Midi PC/CC value to this thread, send the Midi value.
-		if (Midi::sendPC)
-			Midi::SendProgramChange(Midi::AsMidiByte(Midi::dataToSendPC));
-
-		if (Midi::sendCC)
-			Midi::SendControlChange(Midi::AsMidiByte(Midi::dataToSendCC));
-
-		Sleep(Midi::sleepFor);
-	}
-
-	return 0;
 }
 
 const bool ensureForcedTopMode = false;
@@ -448,7 +428,6 @@ void Initialize() {
 	// Created here, running once the lock drops; nothing in DllMain waits for them.
 	std::thread(MainThread).detach(); // Mod Toggle based on menus
 	std::thread(StallMonitorThread).detach(); // Logs a MainThread hook that never returns
-	std::thread(MidiThread).detach(); // MIDI Auto Tuning / True Tuning
 }
 
 /// <summary>
