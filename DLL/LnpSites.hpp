@@ -219,4 +219,7 @@ namespace LnpSites {
 	inline constexpr Span kSwitchToLasFlagCall = { 0x293BF0, "A1 @F614CC 85 C0 74 11 8B 40 14 85 C0 74 0A 6A 00 6A 00 50 E8 E6 7F D8 FF" };
 	inline constexpr Span kSwitchToLasCall = { 0x293C14, "51 8B 0D @F6062C 8B C4 C7 00 00 00 00 00 8B 41 28 8D 54 24 38 52 50 8D 44 24 28 E8 6B A7 0D 00" };
 	inline constexpr Span kLasToScoreAttackCall = { 0x24565B, "51 8B 0D @F6062C 8B C4 66 89 9F 68 04 00 00 89 18 8B 41 28 8D 55 CC 52 50 8D 45 E4 E8 23 8D 12 00" };
+
+	// Counts a note as hit or missed, through its stack cookie operand: hit in CL, player in EDX, note on the stack.
+	inline constexpr Span kNoteJudged = { 0x3E74C0, "55 8B EC 83 E4 C0 81 EC 34 02 00 00 A1 @E5C240" };
 }

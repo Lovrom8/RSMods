@@ -13,6 +13,7 @@ namespace {
 		kVfsOpen, kBootLoftLight, kSetViewFrustum,
 		kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
 		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
+		kNoteJudged,
 	};
 }
 

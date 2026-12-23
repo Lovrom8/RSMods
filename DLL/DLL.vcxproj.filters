@@ -350,6 +350,12 @@
     <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\NoteJudgedHook.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\NoteJudgedLogMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\GameFixesMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -1153,6 +1159,15 @@
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\NoteJudgedHook.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\NoteJudgedLogMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\NoteJudgedQueue.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\GameFixesMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1420,6 +1435,9 @@
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\RecordedReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\NoteJudgedReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\SongSessionReads.hpp">

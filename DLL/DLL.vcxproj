@@ -447,6 +447,12 @@
     <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\NoteJudgedHook.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\NoteJudgedLogMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\GameFixesMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -612,6 +618,7 @@
     <ClInclude Include="SongKeyPolicy.hpp" />
     <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
     <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
+    <ClInclude Include="GameReads\NoteJudgedReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />
@@ -734,6 +741,9 @@
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsChart.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
+    <ClInclude Include="Mods\NoteJudgedHook.hpp" />
+    <ClInclude Include="Mods\NoteJudgedLogMod.hpp" />
+    <ClInclude Include="Mods\NoteJudgedQueue.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
     <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp" />
     <ClInclude Include="Mods\TuningLabelsMod.hpp" />

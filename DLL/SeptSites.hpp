@@ -50,4 +50,7 @@ namespace SeptSites {
 	inline constexpr Span kSwitchToLasFlagCall = { 0x00692F80, "A1 @013604CC 85 C0 74 11 8B 40 14 85 C0 74 0A 6A 00 6A 00 50 E8 46 8A D8 FF" };
 	inline constexpr Span kSwitchToLasCall = { 0x00692FA4, "51 8B 0D @0135F62C 8B C4 C7 00 00 00 00 00 8B 41 28 8D 54 24 38 52 50 8D 44 24 28 E8 CB AD 0D 00" };
 	inline constexpr Span kLasToScoreAttackCall = { 0x0064495B, "51 8B 0D @0135F62C 8B C4 66 89 9F 68 04 00 00 89 18 8B 41 28 8D 55 CC 52 50 8D 45 E4 E8 13 94 12 00" };
+
+	// Counts a note as hit or missed, through its stack cookie operand: hit in CL, player in EDX, note on the stack.
+	inline constexpr Span kNoteJudged = { 0x007E6AD0, "55 8B EC 83 E4 C0 81 EC 34 02 00 00 A1 @0125B240" };
 }
