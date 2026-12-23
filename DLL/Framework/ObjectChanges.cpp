@@ -1,6 +1,8 @@
 #include "ObjectChanges.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace Framework {
 	namespace {
@@ -17,8 +19,13 @@ namespace Framework {
 		// the matrices made from it.
 		constexpr float kHiddenSize = 0.0001f;
 
+		// Degrees. Past these the picture turns inside out.
+		constexpr float kNarrowestView = 1.0f;
+		constexpr float kWidestView = 170.0f;
+
 		constexpr std::array<ObjectSetting, kObjectSettings> kSettings = {
-			ObjectSetting::Size, ObjectSetting::Position, ObjectSetting::Color, ObjectSetting::AmbientColor, ObjectSetting::Rotation };
+			ObjectSetting::Size, ObjectSetting::Position, ObjectSetting::Color, ObjectSetting::AmbientColor, ObjectSetting::Rotation,
+			ObjectSetting::SurfaceColor, ObjectSetting::FieldOfView };
 
 		std::string_view KindOf(const GameObject& object) {
 			return object.kind.data();
@@ -28,6 +35,8 @@ namespace Framework {
 			switch (setting) {
 			case ObjectSetting::Size:
 				return { (std::max)(value[0] * amount[0], kHiddenSize), value[1], value[2] };
+			case ObjectSetting::FieldOfView:
+				return { std::clamp(value[0] * amount[0], kNarrowestView, kWidestView), value[1], value[2] };
 			case ObjectSetting::Position:
 			case ObjectSetting::Rotation:
 				return { value[0] + amount[0], value[1] + amount[1], value[2] + amount[2] };
@@ -36,20 +45,38 @@ namespace Framework {
 			}
 		}
 
+		// The game may bring these to a new value gradually, starting from the one they have.
+		bool CanGlide(ObjectSetting setting) {
+			return setting == ObjectSetting::Position || setting == ObjectSetting::Rotation
+				|| setting == ObjectSetting::FieldOfView;
+		}
+
+		float Distance(const ObjectValue& a, const ObjectValue& b) {
+			return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+		}
+
+		// Whether the game went on from the value we wrote. Changing that value again would add the change once more on
+		// every pass.
+		bool ContinuesFrom(const ObjectValue& written, const ObjectValue& original, const ObjectValue& value) {
+			return Distance(value, written) < Distance(value, original);
+		}
+
 		bool CanChange(const GameObject& object, ObjectSetting setting) {
 			const bool placed = setting == ObjectSetting::Position || setting == ObjectSetting::Rotation;
 			return !(object.moving && placed);
 		}
 
 		bool IsParked(GameObjects& game, const GameObject& object) {
-			const auto position = game.Read(object, ObjectSetting::Position);
+			const auto position = game.Read(object, ObjectSetting::Position, 0);
 			return position && (*position)[2] == kParkedHeight;
 		}
 
 		ObjectReading ReadObject(GameObjects& game, const GameObject& object) {
 			ObjectReading reading{ std::string(KindOf(object)) };
-			for (const ObjectSetting setting : kSettings)
-				reading.values[static_cast<std::size_t>(setting)] = game.Read(object, setting);
+			for (const ObjectSetting setting : kSettings) {
+				if (game.Parts(object, setting) > 0)
+					reading.values[static_cast<std::size_t>(setting)] = game.Read(object, setting, 0);
+			}
 			return reading;
 		}
 	}
@@ -172,34 +199,58 @@ namespace Framework {
 	}
 
 	void ObjectChanges::ApplyTo(GameObjects& game, const GameObject& object, ObjectSetting setting) {
-		const AppliedKey key{ object.id, setting };
-		const auto applied = applied_.find(key);
-		const bool known = applied != applied_.end();
+		const auto applied = applied_.lower_bound({ object.id, setting, 0 });
+		const bool known = applied != applied_.end() && applied->first.object == object.id && applied->first.setting == setting;
 		const bool wanted = CanChange(object, setting) && Target(object, setting, {}).has_value() && !IsParked(game, object);
 		if (!known && !wanted)
 			return;
 
-		const auto value = game.Read(object, setting);
+		const int parts = game.Parts(object, setting);
+		for (int part = 0; part < parts; ++part)
+			ApplyToPart(game, object, { object.id, setting, part }, wanted);
+		ForgetParts(object, setting, parts);
+	}
+
+	void ObjectChanges::ApplyToPart(GameObjects& game, const GameObject& object, const AppliedKey& key, bool wanted) {
+		const auto applied = applied_.find(key);
+		const bool known = applied != applied_.end();
+		if (!known && !wanted)
+			return;
+
+		const auto value = game.Read(object, key.setting, key.part);
 		if (!value)
 			return;
 
 		// A value we didn't write is the game's own newer one.
 		const bool ours = known && *value == applied->second.written;
-		const ObjectValue original = ours ? applied->second.original : *value;
-		const ObjectValue target = wanted ? *Target(object, setting, original) : original;
-		if (target != *value && !game.Write(object, setting, target))
+		const bool continued = known && !ours && CanGlide(key.setting)
+			&& ContinuesFrom(applied->second.written, applied->second.original, *value);
+		const ObjectValue original = ours || continued ? applied->second.original : *value;
+		const ObjectValue target = wanted ? *Target(object, key.setting, original) : original;
+		if (continued && wanted && target == applied->second.target) {
+			applied->second.written = *value;
+			return;
+		}
+
+		if (target != *value && !game.Write(object, key.setting, key.part, target))
 			return;
 
 		if (wanted)
-			applied_[key] = { original, target };
+			applied_[key] = { original, target, target };
 		else
 			applied_.erase(key);
+	}
+
+	void ObjectChanges::ForgetParts(const GameObject& object, ObjectSetting setting, int firstPart) {
+		const auto first = applied_.lower_bound({ object.id, setting, firstPart });
+		const auto last = applied_.upper_bound({ object.id, setting, (std::numeric_limits<int>::max)() });
+		applied_.erase(first, last);
 	}
 
 	// The game removed these, so there is nothing to put back.
 	void ObjectChanges::ForgetMissing() {
 		std::erase_if(applied_, [this](const auto& entry) {
-			return std::ranges::find(objects_, entry.first.first, &GameObject::id) == objects_.end();
+			return std::ranges::find(objects_, entry.first.object, &GameObject::id) == objects_.end();
 		});
 	}
 

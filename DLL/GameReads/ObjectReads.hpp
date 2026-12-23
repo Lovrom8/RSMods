@@ -26,6 +26,9 @@ namespace ObjectReads {
 	// Drawn many at once from a table of the game's own, such as the notes in play.
 	inline constexpr std::uint32_t kDrawnInBatch = 0x4;
 
+	// The camera of the note highway. The game steers it between two places, so its own place can't be changed.
+	inline constexpr std::string_view kHighwayCamera = "GRCameraBot";
+
 	inline constexpr std::uint32_t kFloatType = 0xF000000B;
 	inline constexpr std::uint32_t kColorType = 0xF000000D;
 	inline constexpr std::uint32_t kColorWithAlphaType = 0xF000000E;
@@ -113,6 +116,11 @@ namespace ObjectReads {
 		std::uint32_t id;
 	};
 	static_assert(offsetof(SettingNameNode, name) == 0x10 && offsetof(SettingNameNode, id) == 0x28);
+
+	// Where the shapes of a model keep how they look, and the color that shows.
+	inline constexpr GameAddress kShapeProperties = 0xB8;
+	inline constexpr GameAddress kMaterialGlow = 0x48;
+	inline constexpr GameAddress kMaterialVersion = 0x5C;
 
 	// The id of the setting called `name`, the same for every kind that has it. `names` is the game's list of names.
 	// A setting's own description also holds a text, but that isn't its name.

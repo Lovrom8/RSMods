@@ -1167,14 +1167,17 @@ namespace Framework::PluginHost {
 			case RSObjectColor: return ObjectSetting::Color;
 			case RSObjectAmbientColor: return ObjectSetting::AmbientColor;
 			case RSObjectRotation: return ObjectSetting::Rotation;
+			case RSObjectSurfaceColor: return ObjectSetting::SurfaceColor;
+			case RSObjectFieldOfView: return ObjectSetting::FieldOfView;
 			default: return std::nullopt;
 			}
 		}
 
 		bool IsUsableAmount(ObjectSetting setting, const ObjectValue& amount) {
 			const bool finite = std::ranges::all_of(amount, [](float number) { return std::isfinite(number); });
-			const bool possible = setting != ObjectSetting::Size || amount[0] >= 0.0f;
-			return finite && possible;
+			const bool hasSize = setting != ObjectSetting::Size || amount[0] >= 0.0f;
+			const bool hasView = setting != ObjectSetting::FieldOfView || amount[0] > 0.0f;
+			return finite && hasSize && hasView;
 		}
 
 		RSResult RSCALL ChangeObjects(RSCtx ctx, RSStr kind, RSObjectSetting setting, const float* amount) {
@@ -1186,7 +1189,7 @@ namespace Framework::PluginHost {
 					return RSErr;
 
 				ObjectValue value{ amount[0] };
-				if (*known != ObjectSetting::Size)
+				if (*known != ObjectSetting::Size && *known != ObjectSetting::FieldOfView)
 					value = { amount[0], amount[1], amount[2] };
 				if (!IsUsableAmount(*known, value))
 					return RSErr;
@@ -1226,6 +1229,8 @@ namespace Framework::PluginHost {
 			copy(ObjectSetting::Color, out.color);
 			copy(ObjectSetting::AmbientColor, out.ambientColor);
 			copy(ObjectSetting::Rotation, out.rotation);
+			copy(ObjectSetting::SurfaceColor, out.surfaceColor);
+			copy(ObjectSetting::FieldOfView, { &out.fieldOfView, 1 });
 		}
 
 		RSResult RSCALL ListObjects(RSCtx ctx, RSStr kind, RSObject* objects, std::uint32_t capacity, std::uint32_t* count) {

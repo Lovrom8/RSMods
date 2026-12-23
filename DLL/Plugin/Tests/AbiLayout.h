@@ -290,7 +290,7 @@ RS_LAYOUT(offsetof(RSNoteJudged, chord) == 32);
 RS_LAYOUT(sizeof(RSNotesV1) == 12);
 RS_LAYOUT(offsetof(RSNotesV1, addListener) == 8);
 
-RS_LAYOUT(sizeof(RSObject) == 124);
+RS_LAYOUT(sizeof(RSObject) == 140);
 RS_LAYOUT(offsetof(RSObject, has) == 4);
 RS_LAYOUT(offsetof(RSObject, kind) == 8);
 RS_LAYOUT(offsetof(RSObject, size) == 72);
@@ -298,6 +298,8 @@ RS_LAYOUT(offsetof(RSObject, position) == 76);
 RS_LAYOUT(offsetof(RSObject, color) == 88);
 RS_LAYOUT(offsetof(RSObject, ambientColor) == 100);
 RS_LAYOUT(offsetof(RSObject, rotation) == 112);
+RS_LAYOUT(offsetof(RSObject, surfaceColor) == 124);
+RS_LAYOUT(offsetof(RSObject, fieldOfView) == 136);
 
 RS_LAYOUT(sizeof(RSObjectsV1) == 20);
 RS_LAYOUT(offsetof(RSObjectsV1, change) == 8);

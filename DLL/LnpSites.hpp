@@ -230,6 +230,12 @@ namespace LnpSites {
 	inline constexpr Span kChangeSetting = { 0x541850, "55 8B EC 83 EC 08 53 8B 5D 08 56 8D 45 FC 50 51" };
 	inline constexpr Span kResizeMoving = { 0x3AF350, "55 8B EC 83 E4 F8 51 53 56 8B F0 8B 86 D8 00 00 00 B3 01 C1 E8 07 57 84 C3" };
 
+	// How the game recolours an object: gets its model, lists the shapes it is made of, in the middle of a function, and
+	// frees that list.
+	inline constexpr Span kModelOfObject = { 0x8CE30, "55 8B EC A1 @F60BFC 83 EC 10 85 C0 74 07 8B 48 04 85 C9 75 0C C7 07 00 00 00 00 8B C7 8B E5 5D C3" };
+	inline constexpr Span kListShapes = { 0x8D4E4, "C7 45 D4 @D9DB68 8B 06 8B 50 5C 51 68 @EF4F28 8B CE FF D2" };
+	inline constexpr Span kFreeShapes = { 0x83E3E0, "56 57 8B F9 8B 77 04 C7 07 @D9DB68 85 F6 74 10 8B 17 8B 42 08 56" };
+
 	// Fades of the whole picture, there and back.
 	inline constexpr Span kSaturationFade = { 0x4790, "55 8B EC 51 A1 @F60BFC 85 C0 74 05 8B 48 04 EB 02 33 C9 8B 01 8B 50 3C 68 16 98 00 01 FF D2" };
 	inline constexpr Span kColorFade = { 0x4700, "55 8B EC A1 @F60BFC 83 EC 10 85 C0 74 05 8B 48 04 EB 02 33 C9 8B 01 8B 50 3C 68 16 98 00 01 FF D2" };

@@ -9,6 +9,7 @@ namespace {
 		std::string kind;
 		std::map<ObjectSetting, ObjectValue> values;
 		bool moving = false;
+		std::vector<ObjectValue> surfaces;
 	};
 
 	class FakeObjects final : public GameObjects {
@@ -37,14 +38,26 @@ namespace {
 			return reachable;
 		}
 
-		std::optional<ObjectValue> Read(const GameObject& object, ObjectSetting setting) override {
+		int Parts(const GameObject& object, ObjectSetting setting) override {
+			return setting == ObjectSetting::SurfaceColor ? static_cast<int>(Find(object.id).surfaces.size()) : 1;
+		}
+
+		std::optional<ObjectValue> Read(const GameObject& object, ObjectSetting setting, int part) override {
+			if (setting == ObjectSetting::SurfaceColor)
+				return Find(object.id).surfaces[static_cast<std::size_t>(part)];
+
 			const auto& values = Find(object.id).values;
 			const auto found = values.find(setting);
 			return found != values.end() ? std::optional(found->second) : std::nullopt;
 		}
 
-		bool Write(const GameObject& object, ObjectSetting setting, const ObjectValue& value) override {
+		bool Write(const GameObject& object, ObjectSetting setting, int part, const ObjectValue& value) override {
 			++writes;
+			if (setting == ObjectSetting::SurfaceColor) {
+				Find(object.id).surfaces[static_cast<std::size_t>(part)] = value;
+				return true;
+			}
+
 			Find(object.id).values[setting] = value;
 			return true;
 		}
@@ -155,6 +168,50 @@ TEST_F(ObjectChangesTest, AValueTheGameSetsIsTheNewOriginal) {
 	changes.Restore(mod, {});
 	Frame();
 	EXPECT_EQ(Size(1), 1.0f);
+}
+
+TEST_F(ObjectChangesTest, EveryMaterialGetsItsOwnColorBack) {
+	const std::vector<ObjectValue> original{ { 1, 0, 0 }, { 0, 0.5f, 0 } };
+	game.objects.front().surfaces = original;
+	changes.Change(mod, "Number1", ObjectSetting::SurfaceColor, { 0, 0, 1 });
+	Frame();
+	EXPECT_EQ(game.objects.front().surfaces, (std::vector<ObjectValue>{ { 0, 0, 1 }, { 0, 0, 1 } }));
+
+	changes.Restore(mod, {});
+	Frame();
+	EXPECT_EQ(game.objects.front().surfaces, original);
+}
+
+TEST_F(ObjectChangesTest, AFieldOfViewIsMultipliedAndStaysPossible) {
+	game.Value(1, ObjectSetting::FieldOfView) = { 40 };
+	changes.Change(mod, "Number1", ObjectSetting::FieldOfView, { 0.5f });
+	Frame();
+	EXPECT_EQ(game.Value(1, ObjectSetting::FieldOfView)[0], 20.0f);
+
+	changes.Change(mod, "Number1", ObjectSetting::FieldOfView, { 100 });
+	Frame();
+	EXPECT_LT(game.Value(1, ObjectSetting::FieldOfView)[0], 180.0f);
+}
+
+// A camera glides on from the place it has, ours included.
+TEST_F(ObjectChangesTest, AMoveDoesNotPileUpOnAnObjectThatGlides) {
+	changes.Change(mod, "Number1", ObjectSetting::Position, { 0, 0, 15 });
+	Frame();
+	EXPECT_EQ(game.Value(1, ObjectSetting::Position)[2], 18.0f);
+	for (int i = 0; i < 20; ++i) {
+		game.Value(1, ObjectSetting::Position)[2] -= 0.5f;
+		Frame();
+		EXPECT_LE(game.Value(1, ObjectSetting::Position)[2], 18.0f);
+	}
+
+	changes.Change(mod, "Number1", ObjectSetting::Position, { 0, 0, 20 });
+	Frame();
+	EXPECT_EQ(game.Value(1, ObjectSetting::Position)[2], 23.0f);
+
+	game.Value(1, ObjectSetting::Position)[2] -= 0.5f;
+	changes.Restore(mod, {});
+	Frame();
+	EXPECT_EQ(game.Value(1, ObjectSetting::Position)[2], 3.0f);
 }
 
 TEST_F(ObjectChangesTest, LeavesSparesAloneUntilTheyAreUsed) {

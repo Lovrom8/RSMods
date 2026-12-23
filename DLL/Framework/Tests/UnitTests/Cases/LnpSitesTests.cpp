@@ -64,7 +64,7 @@ TEST(LnpSites, EverySpanParses) {
 		kCalibrationMultiplayerP2RTPC, kCalibrationMultiplayerP2Profile,
 		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
 		kNoteJudged,
-		kListObjects, kSettingHolder, kChangeSetting, kResizeMoving, kSaturationFade, kColorFade,
+		kListObjects, kSettingHolder, kChangeSetting, kResizeMoving, kModelOfObject, kListShapes, kFreeShapes, kSaturationFade, kColorFade,
 	};
 	for (const Span& span : all) {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);

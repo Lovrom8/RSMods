@@ -349,8 +349,9 @@ namespace RSModsSdk {
 		}
 
 		// MainThread, while the mod is Active. Changes every object of `kind` during a song: the game's own name for it, or
-		// the start of one followed by *. A size is multiplied by the first number, where 0 hides, a place and a
-		// rotation in degrees are added to, and a light's colour is replaced. Undone with RestoreObjects, or when the mod stops. False when the host or the game can't.
+		// the start of one followed by *. A size or field of view is multiplied by the first number, where a
+		// size of 0 hides, a place and a rotation in degrees are added to, and a colour is replaced. Undone with
+		// RestoreObjects, or when the mod stops. False when the host or the game can't.
 		bool ChangeObjects(std::string_view kind, RSObjectSetting setting, const std::array<float, 3>& amount) const {
 			return host_.objects && host_.objects->change(ctx_, Str(kind), setting, amount.data()) == RSOk;
 		}

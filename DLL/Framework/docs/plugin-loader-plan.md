@@ -646,8 +646,12 @@ change. A plugin says what it wants, and the host makes the same native calls th
   host also remembers the game's values, so a mod that stops can't leave anything behind.
 - **By kind, not by object.** The game creates and parks objects all the time, so an id is stale within a song.
 - **Relative to the game's value.** Asking twice changes nothing, and two mods' changes combine.
-- **Only a few settings:** `Scale`, `Position`, `Rotation`, and the lights' `DiffuseColor` and `AmbientColor`. The game
-  also accepts the fog's colour, but nothing changed on screen.
+- **Only a few settings:** `Scale`, `Position`, `Rotation`, a camera's `FOV`, and the lights' `DiffuseColor` and
+  `AmbientColor`. The game also accepts the fog's colour, but nothing changed on screen.
+- **A surface's colour isn't a setting.** It is the glow of each material in the object's model, found the way the game
+  recolours one. Every material gets its own colour back.
+- **The highway's camera moves by its rail.** The game glides it from where it is towards a place between two settings, so
+  a change of its `Position` was added again on every pass. `Position` changes both ends of the rail instead.
 - **Hiding is a size of 0.** The game accepts `IsVisible` on the fret numbers and still draws them. It hides its own
   spares by parking them far below the stage.
 - **Objects the game moves itself only change size,** through the function the game resizes them with, since it never looks
@@ -655,8 +659,9 @@ change. A plugin says what it wants, and the host makes the same native calls th
 - **Both builds.** Learn & Play's functions were found by their code, with the same object layout and setting ids.
 - **Setting ids come from the game's own list of names.** A setting's description holds a text too, but not its name.
 
-**The interface hasn't been tried in the game.** `Scale`, `Position` and the colours have, in September 2022, from a script
-in the game's own Lua.
+**Tried in the September 2022 game (2026-12-23):** hiding and turning the fret numbers, hiding the venue, whose back wall
+stays, recolouring fret numbers and fret bars, and the camera's field of view. The gutters and beat lines in play don't
+change, since a list holds only the spares. Not tried: moving the camera by its rail, and anything on Learn & Play.
 `ObjectChangesTests`, `ObjectReadsTests` and `PluginHostTests` cover the rest on every platform.
 
 ### 22. Fades of the whole picture: `rsmods.screen`

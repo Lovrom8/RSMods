@@ -572,12 +572,16 @@ namespace {
 			return true;
 		}
 
-		std::optional<ObjectValue> Read(const GameObject&, ObjectSetting setting) override {
+		int Parts(const GameObject&, ObjectSetting) override {
+			return 1;
+		}
+
+		std::optional<ObjectValue> Read(const GameObject&, ObjectSetting setting, int) override {
 			ObjectValue* const value = ValueOf(setting);
 			return value ? std::optional(*value) : std::nullopt;
 		}
 
-		bool Write(const GameObject&, ObjectSetting setting, const ObjectValue& value) override {
+		bool Write(const GameObject&, ObjectSetting setting, int, const ObjectValue& value) override {
 			*ValueOf(setting) = value;
 			return true;
 		}
@@ -1359,7 +1363,8 @@ TEST_F(PluginHostIsolated, GameObjects) {
 	g_objects.onTick = [&](Context& ctx) {
 		refused = !ctx.ChangeObjects("", RSObjectSize, { 3 }) && !ctx.ChangeObjects("Number1", RSObjectSize, { -1 })
 			&& !ctx.ChangeObjects("Number1", RSObjectPosition, { 0, kNan, 0 })
-			&& !ctx.ChangeObjects("Number1", static_cast<RSObjectSetting>(9), { 1 });
+			&& !ctx.ChangeObjects("Number1", static_cast<RSObjectSetting>(9), { 1 })
+			&& !ctx.ChangeObjects("Number1", RSObjectFieldOfView, { 0 });
 		changed = ctx.ChangeObjects("Number*", RSObjectSize, { 3 }) && ctx.ChangeObjects("Number1", RSObjectPosition, { 0, 0, 5 });
 	};
 	Registry().Tick(GamePhase::Song);
