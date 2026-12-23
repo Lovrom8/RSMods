@@ -18,8 +18,8 @@ public static class PluginManifests
 
     /// <summary>
     /// Reads the fragments of the plugins switched on under [Plugins] in RSMods.ini, in id order. A fragment that is
-    /// missing, unreadable, names an editor other than its own setup program, or repeats a key already taken is left
-    /// out and listed in Problems. A setup program (<c>exe:Setup.exe</c>) is started from the plugin's own folder.
+    /// missing, unreadable, names an editor other than its own setup program, or repeats a key or a mod id already taken
+    /// is left out and listed in Problems. A setup program (<c>exe:Setup.exe</c>) is started from the plugin's own folder.
     /// </summary>
     public static Result Load(string gameFolder, IEnumerable<SettingDescriptor> core)
     {
@@ -30,7 +30,9 @@ public static class PluginManifests
         var ini = new IniManager(Path.Combine(gameFolder, "RSMods.ini"), fillDefaults: false);
         ini.Load();
 
-        var taken = new HashSet<string>(core.Select(d => d.Key), StringComparer.OrdinalIgnoreCase);
+        var known = core.ToList();
+        var taken = new HashSet<string>(known.Select(d => d.Key), StringComparer.OrdinalIgnoreCase);
+        var takenMods = new HashSet<string>(known.Select(d => d.Mod).OfType<string>(), StringComparer.Ordinal);
         var settings = new List<SettingDescriptor>();
         var problems = new List<string>();
         foreach (string id in SwitchedOn(pluginsFolder, ini))
@@ -44,7 +46,7 @@ public static class PluginManifests
             }
 
             string fragmentPath = Path.Combine(pluginsFolder, id, $"{id}.manifest.json");
-            string? problem = Read(fragmentPath, id, taken, out var fragment);
+            string? problem = Read(fragmentPath, id, taken, takenMods, out var fragment);
             if (problem != null)
             {
                 problems.Add(problem);
@@ -54,6 +56,7 @@ public static class PluginManifests
             string pluginFolder = Path.Combine(pluginsFolder, id);
             settings.AddRange(fragment.Select(d => d.Editor is null ? d : d with { SetupFolder = pluginFolder }));
             taken.UnionWith(fragment.Select(d => d.Key));
+            takenMods.UnionWith(fragment.Select(d => d.Mod).OfType<string>());
         }
 
         return new Result(settings, problems);
@@ -63,7 +66,7 @@ public static class PluginManifests
         PluginCatalog.Ids(pluginsFolder).Where(id => PluginCatalog.IsEnabled(ini, id));
 
     // Null when the fragment can be used; otherwise why not.
-    private static string? Read(string path, string id, HashSet<string> taken, out List<SettingDescriptor> fragment)
+    private static string? Read(string path, string id, HashSet<string> taken, HashSet<string> takenMods, out List<SettingDescriptor> fragment)
     {
         fragment = [];
         if (!File.Exists(path))
@@ -93,6 +96,11 @@ public static class PluginManifests
             .FirstOrDefault(keys => keys.Count() > 1 || taken.Contains(keys.Key));
         if (repeated != null)
             return $"{id}'s setting {repeated.Key} is already declared, so its settings are left out.";
+
+        // The game refuses the second mod with an id; here its settings would show on the other mod's card, as if they were its own.
+        string? repeatedMod = fragment.Select(d => d.Mod).OfType<string>().FirstOrDefault(takenMods.Contains);
+        if (repeatedMod != null)
+            return $"{id}'s mod {repeatedMod} has the id of a mod that is already there, so its settings are left out.";
 
         return null;
     }

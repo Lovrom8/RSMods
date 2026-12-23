@@ -100,6 +100,22 @@ public sealed class PluginManifestTests
     }
 
     [Fact]
+    public void AFragmentUsingABuiltInModsIdIsLeftOut()
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "Clash", """
+            { "key": "ClashEnabled", "ini": { "section": "Plugin.Clash", "name": "Enabled" }, "type": "Bool",
+              "default": "off", "label": "Clash", "category": "Plugins", "mod": "CoreMod" }
+            """);
+        SwitchOn(game, "Clash");
+
+        var manifest = new ManifestService(Core, game.Path);
+
+        Assert.Null(manifest.Find("ClashEnabled"));
+        Assert.Contains("CoreMod", Assert.Single(manifest.PluginProblems));
+    }
+
+    [Fact]
     public void AKeyRepeatedInsideOneFragmentLeavesItOut()
     {
         using var game = new TemporaryDirectory();
