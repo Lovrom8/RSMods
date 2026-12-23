@@ -17,6 +17,12 @@ typedef enum {
 	RSPhaseSong = 2
 } RSGamePhase;
 
+typedef enum {
+	RSLogInfo = 0,
+	RSLogWarning = 1,
+	RSLogError = 2
+} RSLogLevel;
+
 /* RSErr marks the mod Faulted, under the same rules as in-tree mods. */
 typedef RSResult (RSCALL *RSHookFn)(void* self, RSCtx ctx);
 
@@ -50,12 +56,17 @@ typedef struct {
 	/* From RSModsPluginMain only. Copies `desc` and what it points to; `self` goes back to every hook.
 	 * NULL when the id is taken or the settings JSON is rejected; the host logs why. */
 	RSMod (RSCALL *registerMod)(const RSModDesc* desc, void* self);
-	/* Any thread. A NULL mod logs for the plugin as a whole. */
+	/* Any thread, as information. A NULL mod logs for the plugin as a whole. */
 	void (RSCALL *log)(RSMod mod, RSStr message);
 	/* MainThread. */
 	RSGamePhase (RSCALL *phase)(RSCtx ctx);
 	/* MainThread: asks for a shorter wait before the next tick. */
 	void (RSCALL *requestFastTick)(RSCtx ctx);
+	/* Any thread, the same for the whole run. The plugin's own folder, where it may save data: an absolute UTF-8 path
+	 * without a separator at its end. Copies at most cap bytes into buf and returns the full length, 0 for a NULL mod. */
+	uint32_t (RSCALL *folder)(RSMod mod, char* buf, uint32_t cap);
+	/* As log, at a level. One the host doesn't know is logged as information. */
+	void (RSCALL *logAt)(RSMod mod, RSLogLevel level, RSStr message);
 } RSModsV1;
 
 #ifdef __cplusplus

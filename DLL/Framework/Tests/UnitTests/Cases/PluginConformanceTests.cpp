@@ -1,22 +1,36 @@
 // Loads each committed conformance plugin through the real loader and checks, from the host's side, that it still
 // works: ConformancePlugin is built against the frozen v1 headers, ConformanceFuture against invented newer ones,
 // and ConformanceSdk with the C++ SDK. Each is in Tests\PluginConformance\Binaries as built by MSVC and by clang-cl.
+// ConformanceGame uses the interfaces that reach into the game; its patch and hook go into a page that stands in for the
+// game's code, through the production writers.
 //
 // Both builds of one plugin register the same mod id, and the loader pins what it loads into the framework's
 // process-wide singletons, so every binary has a suite of its own ("Isolated") and runs in a fresh process.
 #if defined(_WIN32)
 
+#include "stdafx.h"
+#include "PluginHookWriter.hpp"
 #include "PluginLoader.hpp"
+#include "PluginPatchWriter.hpp"
 #include "Framework/Framework.hpp"
+#include "Framework/DetectionReference.hpp"
+#include "Framework/InputCapture.hpp"
 #include "Framework/KeyNames.hpp"
+#include "Framework/ObjectChanges.hpp"
+#include "Framework/PlaybackChain.hpp"
+#include "Framework/PluginHost.hpp"
 #include "Framework/SettingsStore.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 #include "Framework/Tests/UnitTests/TestPaths.h"
+#include "Plugin/include/RSModsImGui.h"
 #include "Plugin/include/RSModsMods.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -151,6 +165,196 @@ namespace {
 			<< "no unknown major, no unknown field, and a larger HUD snapshot is accepted";
 	}
 
+	// --- The game that ConformanceGame reaches into ---
+
+	constexpr std::uint32_t kGameSize = 0x1000;
+	constexpr std::uint32_t kPatchedJump = 0x100;
+	constexpr std::uint32_t kHookedFunction = 0x200;
+	constexpr std::array<unsigned char, 2> kJump{ 0x74, 0x10 };
+	// Returns its one argument: push ebp; mov ebp,esp; mov eax,[ebp+8]; pop ebp; ret 4.
+	constexpr std::array<unsigned char, 10> kReturnArgument{ 0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x5D, 0xC2, 0x04, 0x00 };
+
+	// Never freed, since the hook stays reachable.
+	unsigned char* GameCode() {
+		static unsigned char* const code = [] {
+			auto* const page = static_cast<unsigned char*>(
+				VirtualAlloc(nullptr, kGameSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+			std::memset(page, 0xCC, kGameSize);
+			std::ranges::copy(kJump, page + kPatchedJump);
+			std::ranges::copy(kReturnArgument, page + kHookedFunction);
+			return page;
+		}();
+		return code;
+	}
+
+	bool ReadCode(std::uintptr_t address, void* destination, std::size_t size) {
+		std::memcpy(destination, reinterpret_cast<const void*>(address), size);
+		return true;
+	}
+
+	bool Available() {
+		return true;
+	}
+
+	bool AcceptPause(bool) {
+		return true;
+	}
+
+	std::optional<float> SongTime() {
+		return 12.5f;
+	}
+
+	float g_soughtTo = 0.0f;
+
+	bool SeekSong(float seconds) {
+		g_soughtTo = seconds;
+		return true;
+	}
+
+	void SaveSetting(const SettingDef& setting, std::string value) {
+		Registry().EnqueueSettingsUpdate([key = setting.key, value = std::move(value)] {
+			SettingValues().SetInt(key, std::stoi(value));
+		});
+	}
+
+	int g_context = 0;
+	int g_device = 0;
+
+	void* ImGuiContextOfHost() {
+		return &g_context;
+	}
+
+	void NoAllocators(void**, void**, void**) {}
+
+	void* DeviceOfHost() {
+		return &g_device;
+	}
+
+	// One object, whose size can change.
+	class OneNumber final : public GameObjects {
+	public:
+		ObjectValue size{ 1.5f };
+
+		bool List(std::vector<GameObject>& objects) override {
+			GameObject object{ 7, 0, {} };
+			std::string_view("Number1").copy(object.kind.data(), object.kind.size() - 1);
+			objects.push_back(object);
+			return true;
+		}
+
+		bool Exists(const GameObject&) override {
+			return true;
+		}
+
+		int Parts(const GameObject&, ObjectSetting setting) override {
+			return setting == ObjectSetting::Size ? 1 : 0;
+		}
+
+		std::optional<ObjectValue> Read(const GameObject&, ObjectSetting setting, int) override {
+			return setting == ObjectSetting::Size ? std::optional(size) : std::nullopt;
+		}
+
+		bool Write(const GameObject&, ObjectSetting, int, const ObjectValue& value) override {
+			size = value;
+			return true;
+		}
+	};
+
+	void ProvideGame() {
+		const auto base = reinterpret_cast<std::uintptr_t>(GameCode());
+		constexpr auto kBuild = Framework::GameVersion::Build::LearnAndPlayDec2024;
+
+		PluginHost::ProvideImGui({ 1, &ImGuiContextOfHost, &NoAllocators, &DeviceOfHost });
+		PluginHost::ProvideSettings({ &SaveSetting });
+		PluginHost::ProvideDetection({ &Available });
+		PluginHost::ProvideGameBuild(kBuild);
+		PluginHost::ProvidePatching({ { kBuild, base, kGameSize }, &ReadCode, &PluginPatchWriter::Open, &PluginHookWriter::Write });
+		PluginHost::ProvidePlayback({ &Available, &AcceptPause, &Available, &SongTime, &SeekSong });
+		PluginHost::ProvideNotes({ &Available });
+		PluginHost::ProvideObjects({ &Available });
+		PluginHost::ProvideScreen({ &Available });
+	}
+
+	// The render thread's part of a frame.
+	void DrawOverlays() {
+		Input().BeginOverlays();
+		for (const MenuEntry& entry : Menus().GetEntries()) {
+			if (entry.overlay)
+				entry.drawFn();
+		}
+		Input().EndOverlays();
+	}
+
+	void SongPass() {
+		PluginHost::GameReading game;
+		game.mode = RSModeLearnASong;
+		PluginHost::SongReading song{ "TestSong", RSPathBass, { -2, 0, 0, 0, 0, 1 }, 220.0f };
+		PluginHost::PublishGame(game, song);
+		Pass(GamePhase::Song);
+	}
+
+	void CheckGameCode() {
+		EXPECT_EQ(GameCode()[kPatchedJump], 0xEB) << "its patch is in the game";
+		const auto hooked = reinterpret_cast<int(__stdcall*)(int)>(GameCode() + kHookedFunction);
+		EXPECT_EQ(hooked(41), 42) << "its hook answers for the game's function";
+	}
+
+	void CheckPlayback() {
+		std::array<float, 4> music{ 1, 1, 1, 1 };
+		std::array<float, 4> mix{ 1, 1, 1, 1 };
+		const PlaybackBlock block{ 48000, 2, 2, 1, 0, 100 };
+		Playback().ProcessMusic(music.data(), SampleFormat::Float32, block);
+		Playback().ProcessMix(mix.data(), SampleFormat::Float32, block);
+		EXPECT_EQ(music[0], 0.5f) << "its processor edits the music";
+		EXPECT_EQ(mix[0], 2.0f) << "its processor edits the mix";
+	}
+
+	void CheckSong() {
+		// An arrangement built at concert pitch.
+		Detection().OnBuilt(1, 0);
+		Detection().Identify(1);
+
+		OneNumber number;
+		SongPass();
+		EXPECT_EQ(HudLine("song", HudAnchor::TopRight), "mode=1 paused=0 key=TestSong path=3 tuning=-2,1 a=220.0 time=12.5")
+			<< "it reads the screen and the song";
+		EXPECT_EQ(HudLine("changes", HudAnchor::TopRight), "shift=1 authored=1:440.0 changed=1 listed=0:0:- fade=1 seek=1")
+			<< "its changes to the song are taken";
+		EXPECT_EQ(Detection().Shift(0), -100) << "detection moves by its cents";
+		EXPECT_EQ(g_soughtTo, 3.0f) << "the song goes back to its place";
+
+		Objects().Apply(number, std::chrono::steady_clock::now());
+		EXPECT_EQ(number.size[0], 3.0f) << "the object doubles in size";
+		SongPass();
+		EXPECT_EQ(HudLine("changes", HudAnchor::TopRight), "shift=1 authored=1:440.0 changed=1 listed=1:1:Number1 fade=0 seek=1")
+			<< "the objects are listed, and a second fade waits for the first";
+	}
+
+	void CheckGame(const fs::path& dll) {
+		ProvideGame();
+		ASSERT_TRUE(LoadAndStart(dll)) << "it loads and accepts the host";
+		const auto isImGui = [](const PluginHost::InterfaceVersion& granted) { return granted.name == RS_IMGUI_INTERFACE; };
+		EXPECT_TRUE(std::ranges::none_of(PluginHost::LastGranted(), isImGui)) << "ImGui is only queried, so not recorded";
+
+		Pass(GamePhase::Menu);
+		EXPECT_EQ(HudLine("host", HudAnchor::TopRight), "saved=1 build=2 patched=1 hooked=1 hits=0 early=0.00 device=0")
+			<< "its patch and hook go in on the build it knows";
+		CheckGameCode();
+		CheckPlayback();
+
+		DrawOverlays();
+		EXPECT_TRUE(Input().OverlayWantsInput()) << "its overlay claims the input";
+		const RSNoteJudged hit{ sizeof(RSNoteJudged), 0, 1, 1, 12.5f, 12.25f, 0, 3, -1 };
+		const RSNoteJudged miss{ sizeof(RSNoteJudged), 0, 0, 1, 13.0f, 0.0f, 0, 3, -1 };
+		PluginHost::PublishNotes(std::array{ hit, miss });
+		Pass(GamePhase::Menu);
+		EXPECT_EQ(HudLine("host", HudAnchor::TopRight), "saved=42 build=2 patched=1 hooked=1 hits=1 early=0.25 device=1")
+			<< "it saves its setting, hears the notes and sees the device";
+
+		CheckSong();
+		EXPECT_EQ(StatusOf("ConformanceGameMod"), ModStatusKind::Active) << "nothing it did faulted it";
+	}
+
 	class ConformanceHost : public testing::Test {
 	protected:
 		static void TearDownTestSuite() {
@@ -160,9 +364,11 @@ namespace {
 
 	class PluginConformanceMsvcCurrentIsolated : public ConformanceHost {};
 	class PluginConformanceMsvcFutureIsolated : public ConformanceHost {};
+	class PluginConformanceMsvcGameIsolated : public ConformanceHost {};
 	class PluginConformanceMsvcSdkIsolated : public ConformanceHost {};
 	class PluginConformanceClangCurrentIsolated : public ConformanceHost {};
 	class PluginConformanceClangFutureIsolated : public ConformanceHost {};
+	class PluginConformanceClangGameIsolated : public ConformanceHost {};
 	class PluginConformanceClangSdkIsolated : public ConformanceHost {};
 }
 
@@ -172,6 +378,10 @@ TEST_F(PluginConformanceMsvcCurrentIsolated, FrozenV1Plugin) {
 
 TEST_F(PluginConformanceMsvcFutureIsolated, NewerHeadersPlugin) {
 	CheckFuture(Binary("msvc", "ConformanceFuture"));
+}
+
+TEST_F(PluginConformanceMsvcGameIsolated, PluginThatReachesIntoTheGame) {
+	CheckGame(Binary("msvc", "ConformanceGame"));
 }
 
 TEST_F(PluginConformanceMsvcSdkIsolated, SdkPlugin) {
@@ -184,6 +394,10 @@ TEST_F(PluginConformanceClangCurrentIsolated, FrozenV1Plugin) {
 
 TEST_F(PluginConformanceClangFutureIsolated, NewerHeadersPlugin) {
 	CheckFuture(Binary("clang", "ConformanceFuture"));
+}
+
+TEST_F(PluginConformanceClangGameIsolated, PluginThatReachesIntoTheGame) {
+	CheckGame(Binary("clang", "ConformanceGame"));
 }
 
 TEST_F(PluginConformanceClangSdkIsolated, SdkPlugin) {

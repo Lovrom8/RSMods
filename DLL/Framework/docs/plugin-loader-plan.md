@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6 and 8 to 17 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: every step but 7 is built. Several haven't been tried in the game; each step says so.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -183,7 +183,7 @@ As in the sketch:
 - Build the committed binary with clang-cl as well as MSVC, to show the ABI doesn't depend on our compiler.
 
 **Done (2026-12-16).** `Tests/PluginConformance/` holds the frozen v1 headers, three plugins and `Build.ps1`,
-which builds each with MSVC 19.44 and clang-cl 19.1 into `Binaries/` (committed, about 0.8 MB in all):
+which builds each with MSVC 19.44 and clang-cl 22.1 into `Binaries/` (committed, about 0.8 MB in all):
 - `ConformancePlugin` (C) checks that no table shrank, registers a mod with a claim and four settings, binds a
   key, adds an audio processor and shows what it read on a HUD line. A second line records the order its hooks
   ran in and whether they all ran on one thread, and its song exit returns `RSErr` to show that faults the mod.
@@ -252,8 +252,9 @@ Done with Cheesewizard, who maintains it.
     runs a helper exe to pre-render the song. Step 16's `rsmods.playback` is enough for shifting it live (step 18). The
     pre-rendering hasn't been tried in a plugin.
   - *Not covered: the overlay page,* which rests on its patch adding a row to Mod Settings. `rsmods.imgui`'s
-    `registerMenu` is the plugin route. The other four patches change the overlay's input and draw interception
-    and need upstreaming or an interface each.
+    `registerMenu` is the plugin route. Of the other four patches, the two for the overlay's input and typing are
+    covered by step 23 and most of the one for clicks reaching the game is in already. The one for draw interception
+    needs upstreaming.
   - *Settings:* they are marked as edited by the Audio Bridge app, which plugins can't use; that app becomes the
     plugin's setup program. Keys must carry the plugin's id, and the key bindings' `DropPedal...` names don't.
 - **When it's done:**
@@ -688,6 +689,34 @@ fretboard or the text. Measured on screen, it adds its colour to the picture and
 means "as usual" in a fade is an added 0. Grey, tints both ways and the return to the usual picture all work. Not tried
 on Learn & Play.
 `ScreenFadesTests` and `PluginHostTests` cover the rest.
+
+### 23. Last changes before v1
+
+What would need a new major later, or would be awkward to append, went in while v1 was still open.
+
+- **Input for overlays.** `rsmods.imgui` gained `claimInput`. An overlay calls it in each frame in which it has a window that
+  takes clicks and typing; without it, both went to the game while the F9 menu was closed.
+- **The device.** `rsmods.imgui` gained `device`, so an overlay can make its own textures.
+- **ImGui 1.93.1**, from 1.85. An upgrade is a new major of `rsmods.imgui`, so it is cheapest before the first release. The
+  new version bakes font sizes as they are drawn, which took the atlas rebuilds out of the host.
+- **Sizes as requirements.** `getInterfaceSized` returns NULL when the host's table is too short, and the size goes into
+  `requires.json`. Without it, a plugin that can't do without an appended function loads on an older host and fails there.
+- **Settings from newer headers.** A heading the host doesn't know is ignored with a warning, so a later RSMods can add
+  some without older ones refusing the plugin's settings.
+- **`getString` reads numbers** as text too, instead of returning an empty string.
+
+`ConformanceGame` covers the nine interfaces the other conformance plugins don't, through the production patch and hook
+writers.
+
+`Build/Pack-Sdk.ps1` packs what an author builds against into one zip, and CI builds the example from it. The example,
+`Plugin/Examples/Probe`, uses every interface once in the game and reports what worked, so one session on each edition checks
+a release's interfaces.
+
+**Not yet tried in the game.** ImGui 1.93.1 ran in a Direct3D 9 window with the host's own font and frame code: device
+resets, fonts, a throwing window and typing. The probe ran against the plugin host with a make-believe game.
+
+**To do before the release:** a run of the probe on both editions. The conformance plugins were rebuilt with both compilers
+after the last header change; if the probe leads to another, refresh `v1/` and rebuild them again.
 
 ## Platforms, scripting and RSMods' own mods
 
