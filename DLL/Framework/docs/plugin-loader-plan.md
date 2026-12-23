@@ -462,8 +462,10 @@ on one file that the author uploads and the player installs, so a plugin gets th
 - **Community mods are told apart everywhere.** Their mods have a category of their own on the Mods page and name their
   plugin there and in Mod Settings. A fragment that reuses another mod's id is left out, or its settings would have
   shown on that mod's card.
+- **Authors** pack with `Build/Pack-Plugin.ps1`, which dumps the manifest first.
 
-**Done (2026-12-23).** Tests: `PluginPackageTests`, and the label cases in `PluginManifestTests`.
+**Done (2026-12-23).** Tests: `PluginPackageTests`, and the label cases in `PluginManifestTests`. The pack script has
+run on Windows on a conformance plugin, and the configurator installs what it wrote.
 
 Left out:
 - **A list of plugins to download from inside the configurator.** It needs someone to host and curate it. The updates

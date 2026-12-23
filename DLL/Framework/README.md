@@ -197,7 +197,12 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 
 ### Shipping one
 
-Players install a plugin from one `.rsmod` file, with "Install from file" on the configurator's Plugins page.
+Players install a plugin from one `.rsmod` file, with "Install from file" on the configurator's Plugins page. Pack it
+after every build, with an RSMods `xinput1_3.dll` of the version you target:
+
+```
+powershell Build/Pack-Plugin.ps1 -Dll <build>\DropPedal.dll -RSMods <RSMods>\xinput1_3.dll
+```
 
 A `.rsmod` is a zip with one folder in it, named after the plugin's id, that holds `<Id>.dll` and everything beside
 it. The id is letters, digits, `-` and `_`, up to 64. The configurator refuses a package with anything outside that
@@ -207,8 +212,8 @@ Installed, a plugin is `RSMods\Plugins\<Id>\` beside `Rocksmith2014.exe`, and it
 may save its own data there: an update replaces the files its package holds and keeps the others, so never ship a
 file the plugin also writes. Removing the plugin deletes the folder.
 
-After every build, write the manifest fragment the configurator reads the plugin's settings from, using the
-32-bit rundll32 and an RSMods `xinput1_3.dll` of the version you target:
+The script writes the manifest fragment the configurator reads the plugin's settings from. To write it without
+packing, use the 32-bit rundll32:
 
 ```
 %WINDIR%\SysWOW64\rundll32.exe <RSMods>\xinput1_3.dll,DumpPluginManifest <build>\DropPedal.dll
