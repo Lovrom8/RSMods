@@ -193,6 +193,7 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   `ctx.Song()` say which screen is up and what is playing, in which tuning, so a plugin reads no game memory for
   that. `ctx.Build()` says which game executable runs; a plugin with game addresses of its own checks it and leaves
   an unknown build alone. Only `rsmods.imgui` is reached through `ctx.Raw()`.
+- Save the plugin's own data in `ctx.Folder()`, its folder in `RSMods\Plugins`, not beside the game.
 - An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
   test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.
 

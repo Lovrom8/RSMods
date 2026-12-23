@@ -37,6 +37,7 @@ namespace Framework::PluginHost {
 	namespace {
 		// The plugin whose RSModsPluginMain is running, the only time registerMod is allowed. MainThread only.
 		std::optional<std::string> g_loadingPlugin;
+		std::string g_loadingFolder;
 		// The plugin mod inside OnInitialize, the only hook that may bind keys, processors, menus and fonts.
 		const IMod* g_initializing = nullptr;
 		// The plugin mod inside OnEnabled, which may already patch though it isn't Active yet.
@@ -152,8 +153,8 @@ namespace Framework::PluginHost {
 		// One mod a plugin registered, driven by the registry like any in-tree mod.
 		class PluginMod final : public IMod {
 		public:
-			PluginMod(const RSModDesc& desc, void* self, SettingDefs settings)
-				: desc_(desc), self_(self), id_(View(desc.id)), settings_(std::move(settings)) {
+			PluginMod(const RSModDesc& desc, void* self, SettingDefs settings, std::string folder)
+				: desc_(desc), self_(self), id_(View(desc.id)), settings_(std::move(settings)), folder_(std::move(folder)) {
 				for (std::uint32_t i = 0; i < desc.claimCount; ++i)
 					claims_.emplace_back(View(desc.claims[i]));
 
@@ -167,6 +168,7 @@ namespace Framework::PluginHost {
 			std::string_view Id() const override { return id_; }
 			SettingDefs Settings() const override { return settings_; }
 			int Priority() const override { return desc_.priority; }
+			const std::string& Folder() const { return folder_; }
 
 			std::vector<std::string_view> ClaimsExclusive() const override {
 				return std::vector<std::string_view>(claims_.begin(), claims_.end());
@@ -243,6 +245,7 @@ namespace Framework::PluginHost {
 			std::string id_;
 			std::vector<std::string> claims_;
 			SettingDefs settings_;
+			std::string folder_;
 		};
 
 		// --- Settings declarations ---
@@ -336,7 +339,7 @@ namespace Framework::PluginHost {
 				if (!settings)
 					return nullptr;
 
-				auto mod = std::make_unique<PluginMod>(*desc, self, std::move(*settings));
+				auto mod = std::make_unique<PluginMod>(*desc, self, std::move(*settings), g_loadingFolder);
 				PluginMod* handle = mod.get();
 				if (!Registry().Register(std::move(mod)))
 					return nullptr;
@@ -361,6 +364,17 @@ namespace Framework::PluginHost {
 
 		void RSCALL RequestFastTick(RSCtx ctx) {
 			FromCtx(ctx).RequestFastTick();
+		}
+
+		uint32_t RSCALL Folder(RSMod mod, char* buf, uint32_t cap) {
+			if (!mod)
+				return 0;
+
+			const std::string& folder = reinterpret_cast<const PluginMod*>(mod)->Folder();
+			if (buf)
+				folder.copy(buf, cap);
+
+			return static_cast<uint32_t>(folder.size());
 		}
 
 		// --- rsmods.settings ---
@@ -827,7 +841,7 @@ namespace Framework::PluginHost {
 
 		// --- The tables ---
 
-		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick };
+		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick, &Folder };
 		const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString };
 		const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, &BindKey };
 		const RSHudV1 kHud{ { sizeof(RSHudV1), RS_HUD_VERSION }, &SetHud };
@@ -974,11 +988,13 @@ namespace Framework::PluginHost {
 		g_patches.Provide(access);
 	}
 
-	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion) {
+	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,
+		std::string_view folder) {
 		g_hostVersion = std::string(hostVersion);
 		g_host.hostVersion = RSStr{ g_hostVersion.data(), static_cast<std::uint32_t>(g_hostVersion.size()) };
 
 		g_loadingPlugin = std::string(pluginName);
+		g_loadingFolder = std::string(folder);
 		g_granted.clear();
 		g_recordingThread.store(std::this_thread::get_id());
 		const std::int32_t accepted = main(&g_host);

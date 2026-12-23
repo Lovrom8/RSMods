@@ -77,8 +77,10 @@ namespace Framework::PluginHost {
 
 	// Calls a plugin's RSModsPluginMain, the only time its mods may register. MainThread, after
 	// Registry().InstantiatePending() and before the settings are first read, so a plugin's settings load with every
-	// other mod's. Returns whether RSModsPluginMain accepted the host.
-	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion);
+	// other mod's. `folder` is the plugin's own, absolute and in UTF-8. Returns whether RSModsPluginMain accepted the
+	// host.
+	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,
+		std::string_view folder = {});
 
 	// MainThread. What the last RunPluginMain handed its plugin, each once, in the order first asked for. Only calls
 	// on the thread running RSModsPluginMain count, so a thread the plugin started doesn't add to it.

@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <deque>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
@@ -218,6 +219,9 @@ namespace RSModsSdk {
 
 		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it.
 		bool AddProcessor(InputProcessor& processor, int order = 0) const;
+
+		// The plugin's own folder, where it may save data. Empty on a host that doesn't say.
+		[[nodiscard]] std::filesystem::path Folder() const;
 
 		// This mod's tap, to keep and use outside the hook.
 		[[nodiscard]] InputTap Tap() const { return InputTap(host_.audio, mod_); }
@@ -571,6 +575,15 @@ namespace RSModsSdk {
 			return false;
 
 		return host_.audio->addProcessor(ctx_, &Detail::kProcessorTable, &processor, order) == RSOk;
+	}
+
+	inline std::filesystem::path Context::Folder() const {
+		if (!Has(host_.mods, &RSModsV1::folder))
+			return {};
+
+		std::u8string folder(host_.mods->folder(mod_, nullptr, 0), u8'\0');
+		host_.mods->folder(mod_, reinterpret_cast<char*>(folder.data()), static_cast<std::uint32_t>(folder.size()));
+		return std::filesystem::path(folder);
 	}
 
 	inline std::optional<std::uint32_t> InputTap::Prepare(std::uint32_t input, const RSCaptureFormat& format) const {

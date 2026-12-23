@@ -56,6 +56,9 @@ typedef struct {
 	RSGamePhase (RSCALL *phase)(RSCtx ctx);
 	/* MainThread: asks for a shorter wait before the next tick. */
 	void (RSCALL *requestFastTick)(RSCtx ctx);
+	/* Any thread, the same for the whole run. The plugin's own folder, where it may save data: an absolute UTF-8 path
+	 * without a separator at its end. Copies at most cap bytes into buf and returns the full length, 0 for a NULL mod. */
+	uint32_t (RSCALL *folder)(RSMod mod, char* buf, uint32_t cap);
 } RSModsV1;
 
 #ifdef __cplusplus

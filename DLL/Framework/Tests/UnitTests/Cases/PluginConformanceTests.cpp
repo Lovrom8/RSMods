@@ -24,9 +24,8 @@ namespace fs = std::filesystem;
 using namespace Framework;
 using TestHelpers::MakeKeyEvent;
 
-// ConformanceFuture expects rsmods.mods v1 to have no fifth function. If the host appends one, its expected HUD line
-// below changes too.
-static_assert(sizeof(RSModsV1) == sizeof(RSInterfaceHeader) + 4 * sizeof(void*));
+// ConformanceFuture's invented function comes after 36 others. The host's table must stay shorter than that.
+static_assert(sizeof(RSModsV1) <= sizeof(RSInterfaceHeader) + 36 * sizeof(void*));
 
 namespace {
 	fs::path Binary(std::string_view compiler, std::string_view plugin) {

@@ -8,13 +8,15 @@
 
 #define RS_HUD_V2_VERSION 2
 
-/* rsmods.mods v1 as a later minor would declare it. */
+/* rsmods.mods v1 as a later minor would declare it. The gap leaves room for the functions the host really gains, so
+ * that logWarning stays one it doesn't have. */
 typedef struct {
 	RSInterfaceHeader hdr;
 	RSMod (RSCALL *registerMod)(const RSModDesc* desc, void* self);
 	void (RSCALL *log)(RSMod mod, RSStr message);
 	RSGamePhase (RSCALL *phase)(RSCtx ctx);
 	void (RSCALL *requestFastTick)(RSCtx ctx);
+	void* gap[32];
 	void (RSCALL *logWarning)(RSMod mod, RSStr message);
 } RSModsV1Later;
 

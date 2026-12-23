@@ -86,11 +86,12 @@ RS_LAYOUT(offsetof(RSModDesc, onSongEnter) == 64);
 RS_LAYOUT(offsetof(RSModDesc, onSongTick) == 68);
 RS_LAYOUT(offsetof(RSModDesc, onSongExit) == 72);
 
-RS_LAYOUT(sizeof(RSModsV1) == 24);
+RS_LAYOUT(sizeof(RSModsV1) == 28);
 RS_LAYOUT(offsetof(RSModsV1, registerMod) == 8);
 RS_LAYOUT(offsetof(RSModsV1, log) == 12);
 RS_LAYOUT(offsetof(RSModsV1, phase) == 16);
 RS_LAYOUT(offsetof(RSModsV1, requestFastTick) == 20);
+RS_LAYOUT(offsetof(RSModsV1, folder) == 24);
 
 RS_LAYOUT(sizeof(RSSettingsV1) == 20);
 RS_LAYOUT(offsetof(RSSettingsV1, isOn) == 8);

@@ -157,6 +157,11 @@ namespace PluginLoader {
 				<< (verified ? ", verified" : ", NOT verified") << std::endl);
 		}
 
+		std::string Utf8(const std::filesystem::path& path) {
+			const std::u8string text = path.u8string();
+			return std::string(text.begin(), text.end());
+		}
+
 		// --- Loading ---
 
 		// Hooks, audio processors and inbox items may point into the plugin until the game exits, so nothing,
@@ -256,7 +261,7 @@ namespace PluginLoader {
 			return false;
 		}
 
-		return Framework::PluginHost::RunPluginMain(pluginMain, id, hostVersion);
+		return Framework::PluginHost::RunPluginMain(pluginMain, id, hostVersion, Utf8(dll.parent_path()));
 	}
 
 	int LoadEnabled(const std::filesystem::path& pluginsFolder, const std::filesystem::path& iniPath,

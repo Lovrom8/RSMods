@@ -17,7 +17,8 @@ namespace PluginLoader {
 		std::string_view hostVersion);
 
 	// Loads one plugin DLL, pins it and runs its RSModsPluginMain, without the consent check; LoadEnabled and
-	// DumpPluginManifest use it. Returns whether the plugin accepted the host.
+	// DumpPluginManifest use it. `dll` is absolute, since the plugin is told its folder. Returns whether the plugin
+	// accepted the host.
 	bool LoadPluginFile(const std::filesystem::path& dll, const std::string& id, std::string_view hostVersion);
 
 	// <Id>.requires.json, which DumpPluginManifest writes beside the fragment: the interfaces the plugin was given,

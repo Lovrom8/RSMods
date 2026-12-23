@@ -59,6 +59,7 @@ namespace {
 		std::int32_t shiftCents = -200;
 		bool hookAvailable = false;
 		int installs = 0;
+		std::string folder;
 		const RSHost* host = nullptr;
 	} g_observed;
 
@@ -99,6 +100,7 @@ namespace {
 
 		void OnInitialize(Context& ctx) override {
 			++g_observed.initialized;
+			g_observed.folder = ctx.Folder().generic_string();
 			g_observed.bindFromInitialize = ctx.BindKey("PluginHostedKey", &CountPress);
 			g_observed.processorFromInitialize = ctx.AddProcessor(g_halver);
 		}
@@ -391,7 +393,7 @@ namespace {
 // 1. Loading, in dllmain.cpp's order: in-tree mods, then plugins, then the first settings read.
 TEST_F(PluginHostIsolated, Loading) {
 	Registry().InstantiatePending();
-	const bool accepted = PluginHost::RunPluginMain(&TestPluginMain, "TestPlugin", "RSMods test host");
+	const bool accepted = PluginHost::RunPluginMain(&TestPluginMain, "TestPlugin", "RSMods test host", "/game/Plugins/TestPlugin");
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
 	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
@@ -470,6 +472,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
+	EXPECT_EQ(g_observed.folder, "/game/Plugins/TestPlugin") << "a mod knows its plugin's folder";
 }
 
 // 4. Menu: enabled by its own setting, ticking, on the HUD, and its key fires.
