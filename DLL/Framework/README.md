@@ -205,7 +205,7 @@ folder, without a 32-bit `<Id>.dll`, or that needs an interface this RSMods does
 
 Installed, a plugin is `RSMods\Plugins\<Id>\` beside `Rocksmith2014.exe`, and its DLLs resolve from that folder. It
 may save its own data there: an update replaces the files its package holds and keeps the others, so never ship a
-file the plugin also writes.
+file the plugin also writes. Removing the plugin deletes the folder.
 
 After every build, write the manifest fragment the configurator reads the plugin's settings from, using the
 32-bit rundll32 and an RSMods `xinput1_3.dll` of the version you target:

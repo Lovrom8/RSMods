@@ -94,6 +94,17 @@ public static partial class PluginCatalog
         };
     }
 
+    /// <summary>
+    /// Deletes the plugin's folder, with anything the plugin saved there. The DLL goes first: Windows won't delete one
+    /// the game has loaded, and the plugin is then still whole.
+    /// </summary>
+    public static void Remove(string gameFolder, string id)
+    {
+        string pluginsFolder = PluginsFolder(gameFolder);
+        File.Delete(DllPath(pluginsFolder, id));
+        Directory.Delete(Path.Combine(pluginsFolder, id), recursive: true);
+    }
+
     internal static IEnumerable<string> Ids(string pluginsFolder) =>
         Directory.EnumerateDirectories(pluginsFolder)
             .Select(Path.GetFileName)

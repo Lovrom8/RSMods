@@ -53,7 +53,7 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
 
         Plugins.Clear();
         foreach (var plugin in installed)
-            Plugins.Add(new PluginRowViewModel(plugin, SwitchAsync));
+            Plugins.Add(new PluginRowViewModel(plugin, SwitchAsync, RemoveAsync));
         HasPlugins = Plugins.Count > 0;
     }
 
@@ -98,6 +98,32 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
             : $"{installed}. Switch it on to use it.";
     }
 
+    private async Task RemoveAsync(PluginRowViewModel row)
+    {
+        bool confirmed = await dialogs.ShowConfirmAsync(
+            $"This deletes {row.Id} and anything it saved in its own folder. It can't be undone.\n\nRemove {row.Id}?",
+            "Remove plugin");
+        if (!confirmed)
+            return;
+
+        // Switched off first, so a copy installed later asks again.
+        if (row.Enabled && !await SwitchAsync(row, false))
+            return;
+
+        try
+        {
+            string gameFolder = GenUtil.GetRSDirectory();
+            await Task.Run(() => PluginCatalog.Remove(gameFolder, row.Id));
+            StatusMessage = $"{row.Id} is removed.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await dialogs.ShowErrorAsync($"{row.Id} couldn't be removed. If Rocksmith is running, close it and try again.\n\n{ex.Message}", "Remove plugin");
+        }
+
+        await InitializeAsync();
+    }
+
     // False when the switch stays as it was: the player declined, or the change couldn't be saved.
     private async Task<bool> SwitchAsync(PluginRowViewModel row, bool on)
     {
@@ -133,12 +159,15 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
 internal sealed partial class PluginRowViewModel : ObservableObject
 {
     private readonly Func<PluginRowViewModel, bool, Task<bool>> _switch;
+    private readonly Func<PluginRowViewModel, Task> _remove;
     private bool _reverting;
 
-    public PluginRowViewModel(InstalledPlugin plugin, Func<PluginRowViewModel, bool, Task<bool>> switchAsync)
+    public PluginRowViewModel(InstalledPlugin plugin, Func<PluginRowViewModel, bool, Task<bool>> switchAsync,
+        Func<PluginRowViewModel, Task> removeAsync)
     {
         Plugin = plugin;
         _switch = switchAsync;
+        _remove = removeAsync;
         _enabled = plugin.Enabled;
     }
 
@@ -165,6 +194,9 @@ internal sealed partial class PluginRowViewModel : ObservableObject
 
     // The start of the hash is enough to tell two builds apart when reporting a problem.
     public string HashText => $"SHA-256 {Plugin.Sha256[..16]}…";
+
+    [RelayCommand]
+    private Task RemoveAsync() => _remove(this);
 
     [ObservableProperty]
     private bool _enabled;

@@ -239,4 +239,18 @@ public sealed class PluginPackageTests
         Assert.Contains("rsmods.hud v99", rejected.Message);
         Assert.Equal(PluginDll, File.ReadAllBytes(PluginCatalog.DllPath(PluginCatalog.PluginsFolder(game.Path), "Pedal")));
     }
+
+    [Fact]
+    public void RemovingAPluginDeletesItsFolderAndNoOther()
+    {
+        using var game = new TemporaryDirectory();
+        var ini = Ini(game);
+        Install(game, ini, ("Pedal/Pedal.dll", PluginDll), ("Pedal/sounds/click.wav", Text("click")));
+        Install(game, ini, ("Tuner/Tuner.dll", PluginDll));
+
+        PluginCatalog.Remove(game.Path, "Pedal");
+
+        Assert.False(Directory.Exists(PluginFolder(game, "Pedal")));
+        Assert.Equal("Tuner", Assert.Single(PluginCatalog.List(game.Path, ini)).Id);
+    }
 }
