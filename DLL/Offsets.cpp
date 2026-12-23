@@ -343,8 +343,6 @@ void Offsets::Initialize() {
 	patch_scrollSpeedLTTarget = { {0x0046A319, baseHandle + 0x006A7E9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 de e9 d9 5d e0 (first opcode)
 	patch_scrollSpeedGTTarget = { {0x0046A2E9, baseHandle + 0x006A7B9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 d8 43 20 (first opcode)
 
-	func_wwiseOutputCallback = { {0x00EF6A80, baseHandle + 0x00AF6840} };											// Code | 55 8b ec 56 8b 75 1c 57 8d 7e 10 57 ff 15 (callback of the PortAudio output stream, stream+0xC).
-
 	// Calibration meter volume sample count. Both sit in the block that sizes the volume-averaging ring
 	// buffer to the current framerate, even though the buffer is a fixed 100 floats per player.
 	ptr_calibrationSampleCountClamp = { {0x005EA378, baseHandle + 0x001EADF1} };		// Code | d9 81 c0 00 00 00 d9 e8 de f1 (0x4D bytes after the first byte in the mask - the 10 byte load + store pair 8b 54 24 10 89 93 88 07 00 00)

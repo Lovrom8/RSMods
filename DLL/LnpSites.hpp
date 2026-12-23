@@ -223,6 +223,10 @@ namespace LnpSites {
 	// Counts a note as hit or missed, through its stack cookie operand: hit in CL, player in EDX, note on the stack.
 	inline constexpr Span kNoteJudged = { 0x3E74C0, "55 8B EC 83 E4 C0 81 EC 34 02 00 00 A1 @E5C240" };
 
+	// Copies Wwise's next rendered block to the audio device, and the music decoder's output function in its vtable.
+	inline constexpr Span kOutputCallback = { 0xAF6840, "55 8B EC 56 8B 75 1C 57 8D 7E 10 57 FF 15 @CB707C 8B 86 AC 00 00 00 80 7C C6 2C 00" };
+	inline constexpr Span kMusicDecoderOutputSlot = { 0xD24D38, "@B29D80" };
+
 	// The game's objects: goes through all of them, finds the holder of an object's setting, changes a setting, and
 	// resizes an object the game moves itself.
 	inline constexpr Span kListObjects = { 0x54B470, "55 8B EC 51 8B 0D @F7D60C 8B 01 8B 50 3C 53" };

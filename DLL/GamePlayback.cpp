@@ -6,8 +6,9 @@
 #include <string>
 
 #include "GameState.hpp"
+#include "LnpSites.hpp"
 #include "MemUtil.hpp"
-#include "Offsets.hpp"
+#include "SeptSites.hpp"
 #include "SongSession.hpp"
 #include "SongTimer.hpp"
 
@@ -15,10 +16,6 @@ using Framework::PlaybackBlock;
 using Framework::SampleFormat;
 
 namespace {
-	constexpr AkUInt32 kAudiokineticCompanyId = 0;
-	constexpr AkUInt32 kVorbisCodecId = 4;
-	constexpr int kDecoderOutputVtableSlot = 10;
-
 	// The game object that songs play on.
 	constexpr AkGameObjectID kSongGameObject = 0x1234;
 
@@ -45,21 +42,8 @@ namespace {
 	using OutputCallback = int(__cdecl*)(const void* input, void* output, unsigned long frameCount,
 		const void* timeInfo, unsigned long statusFlags, void* userData);
 
-	constexpr unsigned char kOutputCallbackPrologue[] = { 0x55, 0x8B, 0xEC, 0x56, 0x8B, 0x75, 0x1C, 0x57, 0x8D, 0x7E, 0x10, 0x57, 0xFF, 0x15 };
-
-	// The callback's code up to its copy, with the import and jump addresses masked. Finds it in game versions whose
-	// address isn't known (Learn & Play). The ring offsets stay literal: a differently laid out ring doesn't match.
-	constexpr unsigned char kOutputCallbackSignature[] = {
-		0x55, 0x8B, 0xEC, 0x56, 0x8B, 0x75, 0x1C, 0x57, 0x8D, 0x7E, 0x10, 0x57, 0xFF, 0x15, 0x00, 0x00, 0x00, 0x00, // EnterCriticalSection
-		0x8B, 0x86, 0xAC, 0x00, 0x00, 0x00,       // read slot
-		0x80, 0x7C, 0xC6, 0x2C, 0x00, 0x74, 0x00, // slot ready?
-		0x8B, 0x44, 0xC6, 0x28, 0x85, 0xC0, 0x74, 0x00,
-		0x8B, 0x4D, 0x0C, 0x85, 0xC9, 0x74, 0x00,
-		0x0F, 0xB7, 0x96, 0xC6, 0x00, 0x00, 0x00, // block align
-		0x0F, 0xAF, 0x15,
-	};
-	constexpr char kOutputCallbackMask[] = "xxxxxxxxxxxxxx????xxxxxxxxxxxx?xxxxxxx?xxxxxx?xxxxxxxxxx";
-	static_assert(sizeof(kOutputCallbackMask) - 1 == sizeof(kOutputCallbackSignature));
+	// push ebp; mov ebp,esp; push esi; mov esi,[ebp+1Ch], the same on both builds.
+	constexpr unsigned int kOutputCallbackStolenBytes = 7;
 
 	// Wwise's output ring, the output callback's userData. Read from the callback's code: it copies slot [+0xAC] of
 	// the ring to the device and advances it; Wwise renders into slot [+0xA8].
@@ -72,31 +56,20 @@ namespace {
 	constexpr uint16_t kWaveFormatExtensible = 0xFFFE;
 
 	enum StatusFlag : int {
-		kCodecHookInstalled = 1 << 0,
-		kFactoryHooked = 1 << 1,
-		kFactoryHookFailed = 1 << 2,
-		kDecoderHooked = 1 << 3,
-		kDecoderHookFailed = 1 << 4,
-		kOutputHookInstalled = 1 << 5,
-		kOutputHookFailed = 1 << 6,
-		kOutputFormatUnsupported = 1 << 7,
-		kPluginsFaulted = 1 << 8,
-		kListenerFaulted = 1 << 9,
-		kOutputFoundBySignature = 1 << 10,
+		kOutputFormatUnsupported = 1 << 0,
+		kPluginsFaulted = 1 << 1,
+		kListenerFaulted = 1 << 2,
 	};
 
-	tRegisterCodec originalRegisterCodec = nullptr;
-	AkCreateFileSourceCallback* originalFileFactory = nullptr;
 	DecoderOutputFunction originalDecoderOutput = nullptr;
 	OutputCallback originalOutputCallback = nullptr;
 
 	GamePlayback::Listener installedListener;
 	std::atomic<const GamePlayback::Listener*> listener = nullptr;
 
-	std::atomic<bool> factoryHookAttempted = false;
-	std::atomic<bool> decoderHookAttempted = false;
-	std::atomic<bool> decoderHooked = false;
 	std::atomic<uintptr_t> outputRing = 0;
+	bool installed = false;
+
 	std::atomic<bool> pluginsFaulted = false;
 	std::atomic<bool> listenerFaulted = false;
 	std::atomic<bool> unsupportedFormatReported = false;
@@ -225,70 +198,31 @@ namespace {
 		return result;
 	}
 
-	uintptr_t FindOutputCallback() {
-		const uintptr_t known = Offsets::func_wwiseOutputCallback.Get();
-		if (known != 0 && MemUtil::MatchesBytes(known, kOutputCallbackPrologue)) return known;
-
-		const uintptr_t found = MemUtil::FindPattern<uintptr_t>(MemUtil::GetTextSectionAddress(), MemUtil::GetTextSectionLength(),
-			const_cast<PBYTE>(kOutputCallbackSignature), kOutputCallbackMask);
-		if (found != 0) pendingStatus.fetch_or(kOutputFoundBySignature);
-		return found;
+	bool HookOutputCallback(uintptr_t callback) {
+		MemUtil::PatchResult result = MemUtil::PatchResult::Original;
+		MemUtil::TrampHook(reinterpret_cast<PBYTE>(callback), reinterpret_cast<PBYTE>(&OutputCallbackHook),
+			kOutputCallbackStolenBytes, &result, reinterpret_cast<uintptr_t*>(&originalOutputCallback));
+		return result == MemUtil::PatchResult::Installed;
 	}
 
-	void HookOutputCallback() {
-		const uintptr_t target = FindOutputCallback();
-		if (target == 0) {
-			pendingStatus.fetch_or(kOutputHookFailed);
-			return;
-		}
-
-		originalOutputCallback = reinterpret_cast<OutputCallback>(DetourFunction(
-			reinterpret_cast<PBYTE>(target), reinterpret_cast<PBYTE>(OutputCallbackHook)));
-		pendingStatus.fetch_or(originalOutputCallback != nullptr ? kOutputHookInstalled : kOutputHookFailed);
+	// The slot is a pointer, so a decoder that is running meanwhile calls either the game's function or the hook.
+	bool HookDecoderOutput(uintptr_t slot) {
+		originalDecoderOutput = *reinterpret_cast<DecoderOutputFunction*>(slot);
+		return MemUtil::SetStaticValue(slot, &DecoderOutputHook, sizeof(void*));
 	}
 
-	// Every Vorbis file decoder shares one vtable, so hooking the first decoder's output covers them all.
-	void HookDecoderOutput(IAkSoftwareCodec* decoder) {
-		if (decoder == nullptr || decoderHookAttempted.exchange(true)) return;
+	bool Place() {
+		const uintptr_t callback = GameVersion::CheckedSite("PLAYBACK", "output callback",
+			SeptSites::kOutputCallback, LnpSites::kOutputCallback);
+		const uintptr_t decoderSlot = GameVersion::CheckedSite("PLAYBACK", "music decoder's output",
+			SeptSites::kMusicDecoderOutputSlot, LnpSites::kMusicDecoderOutputSlot);
 
-		auto* vtable = *reinterpret_cast<uintptr_t**>(decoder);
-		if (vtable == nullptr || MemUtil::IsBadReadPtr(vtable)) {
-			pendingStatus.fetch_or(kDecoderHookFailed);
-			return;
-		}
-
-		originalDecoderOutput = reinterpret_cast<DecoderOutputFunction>(DetourFunction(
-			reinterpret_cast<PBYTE>(vtable[kDecoderOutputVtableSlot]), reinterpret_cast<PBYTE>(DecoderOutputHook)));
-		decoderHooked.store(originalDecoderOutput != nullptr);
-		pendingStatus.fetch_or(originalDecoderOutput != nullptr ? kDecoderHooked : kDecoderHookFailed);
-	}
-
-	IAkSoftwareCodec* __cdecl FileFactoryHook(void* context) {
-		IAkSoftwareCodec* decoder = originalFileFactory(context);
-		HookDecoderOutput(decoder);
-		return decoder;
-	}
-
-	// The file factory makes decoders for streamed music; the bank factory, for menu sound effects.
-	void HookFileFactory(AkCreateFileSourceCallback* fileFactory, AkCreateBankSourceCallback* bankFactory) {
-		if (factoryHookAttempted.exchange(true)) return;
-
-		if (fileFactory == nullptr || fileFactory == bankFactory) {
-			pendingStatus.fetch_or(kFactoryHookFailed);
-			return;
-		}
-
-		originalFileFactory = reinterpret_cast<AkCreateFileSourceCallback*>(DetourFunction(
-			reinterpret_cast<PBYTE>(fileFactory), reinterpret_cast<PBYTE>(FileFactoryHook)));
-		pendingStatus.fetch_or(originalFileFactory != nullptr ? kFactoryHooked : kFactoryHookFailed);
-	}
-
-	AKRESULT __cdecl RegisterCodecHook(AkUInt32 companyId, AkUInt32 codecId,
-		AkCreateFileSourceCallback fileFactory, AkCreateBankSourceCallback bankFactory) {
-		if (companyId == kAudiokineticCompanyId && codecId == kVorbisCodecId)
-			HookFileFactory(fileFactory, bankFactory);
-
-		return originalRegisterCodec(companyId, codecId, fileFactory, bankFactory);
+		const bool hooked = callback && decoderSlot && HookOutputCallback(callback) && HookDecoderOutput(decoderSlot);
+		if (hooked)
+			LOG_INFO("(PLAYBACK) Hooked the music decoder and the output callback" << std::endl);
+		else
+			LOG_ERROR("(PLAYBACK) Couldn't hook the game's playback; the metronome is silent and plugins can't process it" << std::endl);
+		return hooked;
 	}
 
 	// The event that plays the current song, empty before the first one.
@@ -315,24 +249,9 @@ namespace {
 }
 
 bool GamePlayback::Install() {
-	if (originalRegisterCodec != nullptr) return originalOutputCallback != nullptr;
-
-	const uintptr_t registerCodec = Wwise::Exports::func_Wwise_Sound_RegisterCodec.Get();
-	if (registerCodec == 0 || MemUtil::IsBadReadPtr(reinterpret_cast<void*>(registerCodec))) {
-		LOG_ERROR("(Playback) Couldn't find Wwise's RegisterCodec; the metronome is silent and plugins can't process music" << std::endl);
-		return false;
-	}
-
-	originalRegisterCodec = reinterpret_cast<tRegisterCodec>(DetourFunction(
-		reinterpret_cast<PBYTE>(registerCodec), reinterpret_cast<PBYTE>(RegisterCodecHook)));
-	if (originalRegisterCodec == nullptr) {
-		LOG_ERROR("(Playback) Couldn't hook Wwise's RegisterCodec; the metronome is silent and plugins can't process music" << std::endl);
-		return false;
-	}
-
-	pendingStatus.fetch_or(kCodecHookInstalled);
-	HookOutputCallback();
-	return originalOutputCallback != nullptr;
+	static const bool placed = Place();
+	installed = placed;
+	return installed;
 }
 
 void GamePlayback::Listen(const Listener& newListener) {
@@ -341,7 +260,7 @@ void GamePlayback::Listen(const Listener& newListener) {
 }
 
 bool GamePlayback::IsHooked() {
-	return decoderHooked.load() && originalOutputCallback != nullptr;
+	return installed;
 }
 
 bool GamePlayback::PauseSong(bool paused) {
@@ -373,14 +292,6 @@ void GamePlayback::LogStatus() {
 	const int status = pendingStatus.exchange(0);
 	if (status == 0) return;
 
-	if (status & kCodecHookInstalled) LOG_INFO("(Playback) Waiting for Wwise to register its Vorbis codec" << std::endl);
-	if (status & kFactoryHooked) LOG_INFO("(Playback) Hooked the Vorbis file-source factory" << std::endl);
-	if (status & kFactoryHookFailed) LOG_ERROR("(Playback) Couldn't hook the Vorbis file-source factory" << std::endl);
-	if (status & kDecoderHooked) LOG_INFO("(Playback) Hooked the Vorbis decoder output" << std::endl);
-	if (status & kDecoderHookFailed) LOG_ERROR("(Playback) Couldn't hook the Vorbis decoder output" << std::endl);
-	if (status & kOutputHookInstalled)
-		LOG_INFO("(Playback) Hooked Wwise's output callback" << (status & kOutputFoundBySignature ? ", found by its signature" : "") << std::endl);
-	if (status & kOutputHookFailed) LOG_ERROR("(Playback) Couldn't find Wwise's output callback in this game version; the metronome is silent and plugins can't process the mix" << std::endl);
 	if (status & kOutputFormatUnsupported) LOG_ERROR("(Playback) The game's output format isn't supported; the metronome is silent and plugins can't process the mix" << std::endl);
 	if (status & kPluginsFaulted) LOG_ERROR("(Playback) A plugin's audio processing crashed, so all plugins' was switched off; the game's audio is unaffected" << std::endl);
 	if (status & kListenerFaulted) LOG_ERROR("(Playback) Mixing the metronome's clicks failed and was switched off; the game's audio is unaffected" << std::endl);

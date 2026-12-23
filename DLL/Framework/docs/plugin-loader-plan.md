@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: every step but 7 is built. Several haven't been tried in the game; each step says so.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: every step but 7 is built. Step 23 has what was tried in the game last.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -718,8 +718,16 @@ a release's interfaces.
 playback with pause and seek, the objects and the fade all worked. The judged notes and the detection shift need a guitar and
 are still open, as is the guitar input, which needs a plugin that feeds it.
 
-**To do before the release:** the probe on Steam with a guitar connected, and all of it on Learn & Play. If that leads to
-another header change, refresh `PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
+**The probe on Learn & Play (2026-12-23), also in Disconnected mode.** The same worked, and the song was reported without a
+reference, but playback processors were refused: the Detours library couldn't hook Wwise's codec registration there. The
+playback hooks now go through `MemUtil` like the others. The music decoder is hooked in its vtable, at a known address on both
+builds, so nothing depends on being in place before the game registers its codecs.
+
+With those hooks and a guitar connected, everything passed on both editions except the guitar input.
+
+**To do before the release:** the guitar input with a plugin that feeds it, and the fades on Learn & Play: the probe ran
+before they were moved to the colour filter (step 22). If that leads to another header change, refresh
+`PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
 
 ## Platforms, scripting and RSMods' own mods
 

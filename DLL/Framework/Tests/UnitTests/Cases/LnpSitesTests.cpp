@@ -64,6 +64,8 @@ TEST(LnpSites, EverySpanParses) {
 		kCalibrationMultiplayerP2RTPC, kCalibrationMultiplayerP2Profile,
 		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
 		kNoteJudged,
+		kOutputCallback,
+		kMusicDecoderOutputSlot,
 		kListObjects, kSettingHolder, kChangeSetting, kResizeMoving, kModelOfObject, kListShapes, kFreeShapes, kSaturationFade, kColorFade,
 	};
 	for (const Span& span : all) {

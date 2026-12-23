@@ -182,8 +182,7 @@ void MetronomeMod::OnMenuTick(ModContext& c) {
 void MetronomeMod::WarnIfAudioUnhooked() {
 	if (Metronome::AudioHook::IsHooked() || warnedAudioUnhooked) return;
 
-	LOG_WARNING("(Metronome) No music decoder hooked yet, so no clicks. If this persists, the game set up its audio "
-		"before the metronome could hook it." << std::endl);
+	LOG_WARNING("(Metronome) The game's playback isn't hooked, so there are no clicks" << std::endl);
 	warnedAudioUnhooked = true;
 }
 

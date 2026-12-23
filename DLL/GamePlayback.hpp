@@ -9,10 +9,10 @@
 // Wwise's output callback, which copies the final mix to the audio device. Plugins' playback processors run in both
 // (rsmods.playback), and then the metronome does.
 //
-// The decoder path (Vorbis file-source factory, the decoder's output function and its output layout) was found by
+// The decoder path (the Vorbis file decoder's output function and its output layout) was found by
 // Cheesewizard for RSModsPlus' Speaker Mode (DLL/Audio/SongShift/WwiseMusicHook.cpp,
-// https://github.com/Cheesewizard/RSModsPlus); this is a separate implementation. Menu sound effects come through
-// Wwise's bank-source factory instead and are never touched.
+// https://github.com/Cheesewizard/RSModsPlus); this is a separate implementation. Menu sound effects have a
+// decoder class of their own and are never touched.
 namespace GamePlayback {
 	// A stereo block a music stream's decoder just filled.
 	struct DecodedBlock {
@@ -38,14 +38,13 @@ namespace GamePlayback {
 		void (*output)(const OutputBlock& block) = nullptr;
 	};
 
-	// MainThread. Must first run before the game registers its codecs: early in startup, i.e. from OnInitialize.
-	// Returns whether the game's codec registration and output callback are hooked.
+	// MainThread. Hooks both, once; false when either couldn't be.
 	bool Install();
 
 	// MainThread. RSMods' own listener, the metronome; plugins go through Framework::Playback().
 	void Listen(const Listener& listener);
 
-	// False until the music decoder is hooked too, which happens when the game creates its first one.
+	// MainThread. What Install returned.
 	bool IsHooked();
 
 	// MainThread. The song that is playing. Each returns whether the game took it.
