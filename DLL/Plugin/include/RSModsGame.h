@@ -1,5 +1,5 @@
-/* rsmods.game v1: which screen is up and what is playing. Read-only: the host reads the game once per tick on
- * MainThread and these return that reading, so a plugin may ask on every tick. */
+/* rsmods.game v1: which game build runs, which screen is up and what is playing. Read-only: the host reads the game
+ * once per tick on MainThread and these return that reading, so a plugin may ask on every tick. */
 #ifndef RSMODS_GAME_H
 #define RSMODS_GAME_H
 
@@ -11,6 +11,13 @@ extern "C" {
 
 #define RS_GAME_INTERFACE "rsmods.game"
 #define RS_GAME_VERSION 1
+
+/* Append-only. The exact executables RSMods knows; one build's game addresses mean nothing in another. */
+typedef enum {
+	RSBuildUnknown = 0,
+	RSBuildSeptember2022 = 1,      /* Rocksmith 2014 Remastered on Steam */
+	RSBuildLearnAndPlayDec2024 = 2 /* The Learn & Play edition, relocated at load */
+} RSGameBuild;
 
 /* Append-only. Groups of screens, never the game's own menu names. */
 typedef enum {
@@ -56,6 +63,10 @@ typedef struct {
 	/* MainThread. A song is loaded or its tuner is up. RSErr otherwise, or while the song can't be read yet: ask
 	 * again next tick. */
 	RSResult (RSCALL *song)(RSCtx ctx, RSSongInfo* out);
+	/* Any thread, from RSModsPluginMain on. The same answer for the whole run. RSBuildUnknown for any other
+	 * executable, and outside the game, when the settings are dumped: a plugin with game addresses of its own must
+	 * leave the game alone then. */
+	RSGameBuild (RSCALL *build)(void);
 } RSGameV1;
 
 #ifdef __cplusplus

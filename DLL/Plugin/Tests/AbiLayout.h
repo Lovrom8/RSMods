@@ -48,6 +48,7 @@ RS_LAYOUT(sizeof(RSGamePhase) == 4);
 RS_LAYOUT(sizeof(RSKeyEdge) == 4);
 RS_LAYOUT(sizeof(RSAvailability) == 4);
 RS_LAYOUT(sizeof(RSHudAnchor) == 4);
+RS_LAYOUT(sizeof(RSGameBuild) == 4);
 RS_LAYOUT(sizeof(RSGameMode) == 4);
 RS_LAYOUT(sizeof(RSPath) == 4);
 
@@ -172,9 +173,10 @@ RS_LAYOUT(offsetof(RSSongInfo, path) == 12);
 RS_LAYOUT(offsetof(RSSongInfo, tuning) == 16);
 RS_LAYOUT(offsetof(RSSongInfo, referenceHz) == 24);
 
-RS_LAYOUT(sizeof(RSGameV1) == 16);
+RS_LAYOUT(sizeof(RSGameV1) == 20);
 RS_LAYOUT(offsetof(RSGameV1, state) == 8);
 RS_LAYOUT(offsetof(RSGameV1, song) == 12);
+RS_LAYOUT(offsetof(RSGameV1, build) == 16);
 
 RS_LAYOUT(sizeof(RSDetectionV1) == 16);
 RS_LAYOUT(offsetof(RSDetectionV1, setShift) == 8);

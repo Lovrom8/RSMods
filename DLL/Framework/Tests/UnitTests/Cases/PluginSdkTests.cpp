@@ -141,7 +141,11 @@ namespace {
 		return RSOk;
 	}
 
-	const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameState, &Song };
+	RSGameBuild RSCALL GameBuild() {
+		return RSBuildLearnAndPlayDec2024;
+	}
+
+	const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameState, &Song, &GameBuild };
 
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
@@ -471,6 +475,7 @@ TEST(PluginSdk, StateAndSongCopyTheGameReadings) {
 	const auto song = ctx.Song();
 	const bool songRead = song && song->songKey == "MySong" && song->path == RSPathRhythm;
 	EXPECT_TRUE(songRead && song->tuning[0] == -2 && song->tuning[5] == 1 && song->referenceHz == 440.0f) << "the song is read";
+	EXPECT_EQ(ctx.Build(), RSBuildLearnAndPlayDec2024) << "the game build is read";
 
 	g_host.inSong = false;
 	EXPECT_FALSE(ctx.Song()) << "no song outside one";
@@ -479,4 +484,5 @@ TEST(PluginSdk, StateAndSongCopyTheGameReadings) {
 	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
 	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
 	EXPECT_TRUE(!olderCtx.State() && !olderCtx.Song()) << "a host without rsmods.game has neither";
+	EXPECT_EQ(olderCtx.Build(), RSBuildUnknown) << "nor a build";
 }

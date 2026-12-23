@@ -318,6 +318,7 @@ static void ImGuiAllocators(void** allocFn, void** freeFn, void** user) {
 static void LoadPlugins() {
 	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators });
 	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install });
+	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 

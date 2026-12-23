@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6 and 8 to 13 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6 and 8 to 14 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -471,6 +471,15 @@ Left out:
 - **A list of plugins to download from inside the configurator.** It needs someone to host and curate it. The updates
   list already points at a plugin's own releases.
 - **Opening a `.rsmod` by double-clicking it.** It needs a file association from the installer.
+
+### 14. Which game build runs
+
+`rsmods.game` says it: `build` returns `RSBuildSeptember2022`, `RSBuildLearnAndPlayDec2024` or `RSBuildUnknown`. v1 isn't
+released, so it is part of `RSGameV1` rather than a later minor version. It names exact executables, not editions,
+because that is what a plugin's own addresses depend on. The RSMods version is no gate: a plugin depends on each
+interface's major, which step 10 records.
+
+**Done (2026-12-23), not yet tried in the game.** The DLL builds with MSVC and the new tests pass there.
 
 ## Risks
 

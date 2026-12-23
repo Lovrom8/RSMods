@@ -505,7 +505,21 @@ TEST_F(PluginHostIsolated, Game) {
 	EXPECT_EQ(game->song(nullptr, &song), RSErr) << "the song goes with it";
 }
 
-// 10. The screen groups, from the game's menu names.
+// 10. The game build is what the DLL identified, and unknown until it says, as when a plugin's settings are dumped.
+TEST_F(PluginHostIsolated, GameBuild) {
+	const auto* game = reinterpret_cast<const RSGameV1*>(Interface(RS_GAME_INTERFACE, RS_GAME_VERSION));
+	ASSERT_NE(game, nullptr) << "rsmods.game is offered";
+	EXPECT_EQ(game->build(), RSBuildUnknown) << "nothing is known before the DLL says";
+
+	PluginHost::ProvideGameBuild(GameVersion::Build::September2022);
+	EXPECT_EQ(game->build(), RSBuildSeptember2022);
+	PluginHost::ProvideGameBuild(GameVersion::Build::LearnAndPlayDec2024);
+	EXPECT_EQ(game->build(), RSBuildLearnAndPlayDec2024);
+	PluginHost::ProvideGameBuild(GameVersion::Build::Unknown);
+	EXPECT_EQ(game->build(), RSBuildUnknown) << "an executable RSMods doesn't know";
+}
+
+// 11. The screen groups, from the game's menu names.
 TEST_F(PluginHostIsolated, ScreenGroups) {
 	using GameModes::ModeOfMenu;
 	EXPECT_EQ(ModeOfMenu("NonStopPlay_Game", RSModeOther), RSModeNonstopPlay) << "a song screen has its mode";

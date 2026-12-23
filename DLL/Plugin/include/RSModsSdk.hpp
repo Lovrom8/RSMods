@@ -200,6 +200,12 @@ namespace RSModsSdk {
 		// This mod's tap, to keep and use outside the hook.
 		[[nodiscard]] InputTap Tap() const { return InputTap(host_.audio, mod_); }
 
+		// The game executable, the same for the whole run. RSBuildUnknown for one RSMods doesn't know, outside the
+		// game, or on a host without rsmods.game.
+		[[nodiscard]] RSGameBuild Build() const {
+			return host_.game ? host_.game->build() : RSBuildUnknown;
+		}
+
 		// MainThread. Nullopt while the game loads, or on a host without rsmods.game.
 		[[nodiscard]] std::optional<GameState> State() const;
 

@@ -732,6 +732,7 @@ namespace Framework::PluginHost {
 		std::optional<GameReading> g_game;
 		std::optional<SongReading> g_song;
 		std::atomic<bool> g_gameWanted{ false };
+		RSGameBuild g_gameBuild = RSBuildUnknown;
 
 		// Fills only the part of the plugin's struct its structSize covers, keeping that size.
 		template <typename Struct>
@@ -770,7 +771,11 @@ namespace Framework::PluginHost {
 			return CopyOut(filled, out);
 		}
 
-		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf };
+		RSGameBuild RSCALL GameBuildOf() {
+			return g_gameBuild;
+		}
+
+		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf, &GameBuildOf };
 		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
@@ -832,6 +837,20 @@ namespace Framework::PluginHost {
 
 	void ProvideDetection(const DetectionAccess& access) {
 		g_detection = access;
+	}
+
+	void ProvideGameBuild(GameVersion::Build build) {
+		switch (build) {
+		case GameVersion::Build::September2022:
+			g_gameBuild = RSBuildSeptember2022;
+			break;
+		case GameVersion::Build::LearnAndPlayDec2024:
+			g_gameBuild = RSBuildLearnAndPlayDec2024;
+			break;
+		case GameVersion::Build::Unknown:
+			g_gameBuild = RSBuildUnknown;
+			break;
+		}
 	}
 
 	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion) {
