@@ -330,6 +330,7 @@ static void LoadPlugins() {
 	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install });
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());
 	Framework::PluginHost::ProvidePatching(PatchingForPlugins());
+	Framework::PluginHost::ProvidePlayback({ &GamePlayback::Install, &GamePlayback::PauseSong, &GamePlayback::RestartSong });
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 

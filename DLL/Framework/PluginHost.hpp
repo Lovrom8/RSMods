@@ -43,6 +43,18 @@ namespace Framework::PluginHost {
 	// provided, as when a plugin's settings are dumped, every patch is refused.
 	void ProvidePatching(const PatchAccess& access);
 
+	// The DLL's side of rsmods.playback, all on MainThread. Until it is provided, every call is refused.
+	struct PlaybackAccess {
+		// Starts feeding Framework::Playback(), on its first call; returns whether the game's playback is hooked.
+		bool (*install)() = nullptr;
+		// The song that is playing. Each returns whether the game took it.
+		bool (*pauseSong)(bool paused) = nullptr;
+		bool (*restartSong)() = nullptr;
+	};
+
+	// MainThread, before any plugin runs.
+	void ProvidePlayback(const PlaybackAccess& access);
+
 	// What rsmods.game reports, read from the game by the DLL.
 	struct GameReading {
 		RSGameMode mode = RSModeOther;

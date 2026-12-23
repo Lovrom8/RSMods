@@ -24,6 +24,7 @@
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsDetection.h"
 #include "../Plugin/include/RSModsPatch.h"
+#include "../Plugin/include/RSModsPlayback.h"
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
@@ -31,6 +32,7 @@
 #include "ModContext.hpp"
 #include "ModRegistry.hpp"
 #include "PatchGroups.hpp"
+#include "PlaybackChain.hpp"
 #include "SettingJson.hpp"
 
 namespace Framework::PluginHost {
@@ -127,6 +129,21 @@ namespace Framework::PluginHost {
 			g_shiftHolder = nullptr;
 		}
 
+		// --- rsmods.playback holder ---
+
+		PlaybackAccess g_playback;
+
+		// The mod that paused the song, so the song goes on when it stops being Active. MainThread only.
+		const IMod* g_songPauser = nullptr;
+
+		void ResumeSongPausedBy(const IMod* mod) {
+			if (g_songPauser != mod)
+				return;
+
+			g_songPauser = nullptr;
+			g_playback.pauseSong(false);
+		}
+
 		// --- rsmods.patch groups ---
 
 		PatchGroups g_patches;
@@ -213,12 +230,13 @@ namespace Framework::PluginHost {
 				}
 			}
 
-			// A tap, a shift and patches stop with their mod, as its HUD lines do, before the plugin's own hook runs.
-			// A patch that can't be taken out faults the mod.
+			// A tap, a shift, a pause and patches stop with their mod, as its HUD lines do, before the plugin's own hook
+			// runs. A patch that can't be taken out faults the mod.
 			void OnDisabled(ModContext& ctx) override {
 				const HookScope leaving(g_leaving, this);
 				ReleaseTapsHeldBy(this);
 				ResetShiftsOf(this);
+				ResumeSongPausedBy(this);
 				const bool patchesReverted = g_patches.RevertAll(*this);
 
 				Call(desc_.onDisabled, ctx, "onDisabled");
@@ -774,6 +792,94 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.playback ---
+
+		// A plugin's processor on the game's playback.
+		class PluginPlaybackProcessor final : public IPlaybackProcessor {
+		public:
+			PluginPlaybackProcessor(const IMod* owner, const RSPlaybackProcessor& vt, void* self)
+				: owner_(owner), vt_(vt), self_(self) {}
+
+			bool Is(const IMod* owner, const void* self) const { return owner_ == owner && self_ == self; }
+
+			bool ProcessMusic(const PlaybackBlock& block, float* const* channels) noexcept override {
+				return Run(vt_.music, block, channels);
+			}
+
+			bool ProcessMix(const PlaybackBlock& block, float* const* channels) noexcept override {
+				return Run(vt_.mix, block, channels);
+			}
+
+		private:
+			using ProcessFn = decltype(RSPlaybackProcessor::music);
+
+			bool Run(ProcessFn process, const PlaybackBlock& block, float* const* channels) const noexcept {
+				if (!process)
+					return false;
+
+				const RSPlaybackBlock converted{ sizeof(RSPlaybackBlock), block.sampleRate, block.channelCount,
+					block.frames, block.stream, block.position, block.length };
+				return process(self_, &converted, channels) != 0;
+			}
+
+			const IMod* owner_;
+			RSPlaybackProcessor vt_;
+			void* self_;
+		};
+
+		// The processor `owner` added with `self`, made on the first call. A retried mod adds its own again. Never
+		// freed: the audio threads may still run it while the game exits.
+		PluginPlaybackProcessor& PlaybackProcessorFor(const IMod* owner, const RSPlaybackProcessor& vt, void* self) {
+			static auto& processors = *new std::vector<PluginPlaybackProcessor*>();
+			for (PluginPlaybackProcessor* processor : processors) {
+				if (processor->Is(owner, self))
+					return *processor;
+			}
+
+			return *processors.emplace_back(new PluginPlaybackProcessor(owner, vt, self));
+		}
+
+		RSResult RSCALL AddPlaybackProcessor(RSCtx ctx, const RSPlaybackProcessor* vt, void* self) {
+			return Guarded("playback.addProcessor", RSErr, [&] {
+				if (!vt || vt->structSize < sizeof(RSPlaybackProcessor)) {
+					LOG_ERROR("[Plugins] playback.addProcessor needs a full processor table" << std::endl);
+					return RSErr;
+				}
+				if (!InInitialize(ctx, "playback.addProcessor"))
+					return RSErr;
+
+				const bool hooked = g_playback.install && g_playback.install();
+				if (!hooked) {
+					LOG_ERROR("[Plugins] " << g_initializing->Id() << " can't process playback: the game's playback isn't hooked" << std::endl);
+					return RSErr;
+				}
+
+				if (!Playback().Add(g_initializing, PlaybackProcessorFor(g_initializing, *vt, self))) {
+					LOG_ERROR("[Plugins] " << g_initializing->Id() << " can't process playback: too many processors" << std::endl);
+					return RSErr;
+				}
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL PauseSong(RSCtx ctx, int32_t paused) {
+			return Guarded("playback.pauseSong", RSErr, [&] {
+				const bool inSong = FromCtx(ctx).phase == GamePhase::Song;
+				if (!inSong || !g_playback.pauseSong || !g_playback.pauseSong(paused != 0))
+					return RSErr;
+
+				g_songPauser = paused ? FromCtx(ctx).currentMod : nullptr;
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL RestartSong(RSCtx ctx) {
+			return Guarded("playback.restartSong", RSErr, [&] {
+				const bool inSong = FromCtx(ctx).phase == GamePhase::Song;
+				return inSong && g_playback.restartSong && g_playback.restartSong() ? RSOk : RSErr;
+			});
+		}
+
 		// --- rsmods.imgui ---
 
 		constexpr std::uint32_t kKnownMenuFlags = RSMenuStandalone | RSMenuPlayerFacing;
@@ -908,6 +1014,8 @@ namespace Framework::PluginHost {
 		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf, &GameBuildOf };
 		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz };
 		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
+		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION }, &AddPlaybackProcessor, &PauseSong,
+			&RestartSong };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -915,7 +1023,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 9> interfaces = { {
+			const std::array<InterfaceEntry, 10> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -925,6 +1033,7 @@ namespace Framework::PluginHost {
 				{ RS_GAME_INTERFACE, RS_GAME_VERSION, &kGame.hdr },
 				{ RS_DETECTION_INTERFACE, RS_DETECTION_VERSION, &kDetection.hdr },
 				{ RS_PATCH_INTERFACE, RS_PATCH_VERSION, &kPatch.hdr },
+				{ RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION, &kPlayback.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -987,6 +1096,10 @@ namespace Framework::PluginHost {
 
 	void ProvidePatching(const PatchAccess& access) {
 		g_patches.Provide(access);
+	}
+
+	void ProvidePlayback(const PlaybackAccess& access) {
+		g_playback = access;
 	}
 
 	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,

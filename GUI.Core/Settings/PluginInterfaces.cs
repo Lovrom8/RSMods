@@ -32,6 +32,7 @@ public static class PluginInterfaces
         new("rsmods.game", 1),
         new("rsmods.detection", 1),
         new("rsmods.patch", 1),
+        new("rsmods.playback", 1),
     ];
 
     public static string RequiresPath(string pluginFolder, string id) => Path.Combine(pluginFolder, $"{id}.requires.json");

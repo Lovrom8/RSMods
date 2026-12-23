@@ -155,7 +155,7 @@ A mod in its own repo can reach players two ways:
   breaks its build rather than a player's game. But you ship a full copy of RSMods, and players get our releases only when you rebuild.
 - **Binary** (a plugin): it is a DLL of its own that the official RSMods loads. You and RSMods release
   independently, and a player can run several plugins at once. It gets only the C interfaces: `rsmods.mods`,
-  `settings`, `commands`, `hud`, `audio`, `game`, `detection`, `patch` and an optional `imgui`.
+  `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `detection`, `patch` and an optional `imgui`.
 
 Pick the plugin unless it needs what only the source route has.
 
@@ -193,6 +193,9 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   `ctx.Song()` say which screen is up and what is playing, in which tuning, so a plugin reads no game memory for
   that. `ctx.Build()` says which game executable runs; a plugin with game addresses of its own checks it and leaves
   an unknown build alone. Only `rsmods.imgui` is reached through `ctx.Raw()`.
+- What the game plays goes through a class derived from `RSModsSdk::PlaybackProcessor`: `ProcessMusic` gets every
+  decoded stream before the mixer, `ProcessMix` the final mix. `ctx.PauseSong` and `ctx.RestartSong` act on the song
+  that is playing.
 - Save the plugin's own data in `ctx.Folder()`, its folder in `RSMods\Plugins`, not beside the game.
 - An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
   test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.

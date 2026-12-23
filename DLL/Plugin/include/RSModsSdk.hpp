@@ -35,6 +35,7 @@
 #include "RSModsGame.h"
 #include "RSModsDetection.h"
 #include "RSModsPatch.h"
+#include "RSModsPlayback.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -66,6 +67,7 @@ namespace RSModsSdk {
 		const RSGameV1* game = nullptr;
 		const RSDetectionV1* detection = nullptr;
 		const RSPatchV1* patch = nullptr;
+		const RSPlaybackV1* playback = nullptr;
 	};
 
 	// When a key binding fires. The defaults: on key down, while the mod is Active.
@@ -145,6 +147,20 @@ namespace RSModsSdk {
 		virtual std::uint32_t LatencyFrames(std::uint32_t /*input*/) const noexcept { return 0; }
 	};
 
+	// Hears and edits what the game plays. The music and the mix run on two audio threads, neither of which may
+	// allocate, lock, log or throw: samples are planar float, edited in place, and each returns whether any changed.
+	// Called while the mod is Active; a last call may overlap OnDisabled.
+	class PlaybackProcessor {
+	public:
+		virtual ~PlaybackProcessor() = default;
+
+		// Every stereo music stream as it is decoded, before the game's mixer: songs, previews and ambience loops.
+		virtual bool ProcessMusic(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) noexcept { return false; }
+
+		// Everything the player hears, guitar included, on its way to the audio device.
+		virtual bool ProcessMix(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) noexcept { return false; }
+	};
+
 	// A mod's side of feeding the guitar input through the chain, for a mod that claims "audio-input-tap". Unlike
 	// Context it carries no hook context, so copy it out of a hook and use it from the capture threads for as long as
 	// the game runs. The mod serialises its own Prepare and Release of one input.
@@ -221,6 +237,21 @@ namespace RSModsSdk {
 
 		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it.
 		bool AddProcessor(InputProcessor& processor, int order = 0) const;
+
+		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it, as it does
+		// when the game's playback can't be hooked.
+		bool AddProcessor(PlaybackProcessor& processor) const;
+
+		// MainThread, during a song. Pauses its audio or resumes it; it resumes by itself when the mod stops being
+		// Active. False when the host refuses.
+		bool PauseSong(bool paused) const {
+			return host_.playback && host_.playback->pauseSong(ctx_, paused ? 1 : 0) == RSOk;
+		}
+
+		// MainThread, during a song. Plays it from the start. False when the host refuses.
+		bool RestartSong() const {
+			return host_.playback && host_.playback->restartSong(ctx_) == RSOk;
+		}
 
 		// The plugin's own folder, where it may save data. Empty on a host that doesn't say.
 		[[nodiscard]] std::filesystem::path Folder() const;
@@ -396,6 +427,7 @@ namespace RSModsSdk {
 			interfaces.game = Fetch<RSGameV1>(host, RS_GAME_INTERFACE, RS_GAME_VERSION);
 			interfaces.detection = Fetch<RSDetectionV1>(host, RS_DETECTION_INTERFACE, RS_DETECTION_VERSION);
 			interfaces.patch = Fetch<RSPatchV1>(host, RS_PATCH_INTERFACE, RS_PATCH_VERSION);
+			interfaces.playback = Fetch<RSPlaybackV1>(host, RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION);
 			return interfaces;
 		}
 
@@ -483,6 +515,16 @@ namespace RSModsSdk {
 		}
 
 		inline constexpr RSInputProcessor kProcessorTable{ sizeof(RSInputProcessor), &PrepareProcessor, &Process, &LatencyFrames };
+
+		inline int32_t RSCALL ProcessMusic(void* self, const RSPlaybackBlock* block, float* const* channels) {
+			return static_cast<PlaybackProcessor*>(self)->ProcessMusic(*block, channels) ? 1 : 0;
+		}
+
+		inline int32_t RSCALL ProcessMix(void* self, const RSPlaybackBlock* block, float* const* channels) {
+			return static_cast<PlaybackProcessor*>(self)->ProcessMix(*block, channels) ? 1 : 0;
+		}
+
+		inline constexpr RSPlaybackProcessor kPlaybackTable{ sizeof(RSPlaybackProcessor), &ProcessMusic, &ProcessMix };
 
 		// The host copies the description, so the strings only need to live through registerMod.
 		inline RSMod Register(const Interfaces& host, Mod& mod) {
@@ -580,6 +622,10 @@ namespace RSModsSdk {
 			return false;
 
 		return host_.audio->addProcessor(ctx_, &Detail::kProcessorTable, &processor, order) == RSOk;
+	}
+
+	inline bool Context::AddProcessor(PlaybackProcessor& processor) const {
+		return host_.playback && host_.playback->addProcessor(ctx_, &Detail::kPlaybackTable, &processor) == RSOk;
 	}
 
 	inline std::filesystem::path Context::Folder() const {

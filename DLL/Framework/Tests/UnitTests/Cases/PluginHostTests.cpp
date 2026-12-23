@@ -7,6 +7,7 @@
 #include "Framework/Framework.hpp"
 #include "Framework/GameModes.hpp"
 #include "Framework/KeyNames.hpp"
+#include "Framework/PlaybackChain.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/SettingsStore.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
@@ -59,6 +60,15 @@ namespace {
 		std::int32_t shiftCents = -200;
 		bool hookAvailable = false;
 		int installs = 0;
+		bool playbackHooked = false;
+		bool playbackRefused = false;
+		bool playbackAdded = false;
+		bool wantPause = false;
+		bool pauseAccepted = false;
+		bool restartAccepted = false;
+		bool failPlaybackTick = false;
+		bool songPaused = false;
+		int restarts = 0;
 		std::string folder;
 		const RSHost* host = nullptr;
 	} g_observed;
@@ -140,6 +150,58 @@ namespace {
 			g_observed.shiftAccepted = ctx.ShiftDetection(g_observed.shiftPlayer, g_observed.shiftCents);
 		}
 	};
+
+	// Halves the music and leaves the mix alone.
+	class MusicHalver final : public RSModsSdk::PlaybackProcessor {
+	public:
+		bool ProcessMusic(const RSPlaybackBlock& block, float* const* channels) noexcept override {
+			last = block;
+			for (std::uint32_t frame = 0; frame < block.frames; ++frame) {
+				channels[0][frame] *= 0.5f;
+				channels[1][frame] *= 0.5f;
+			}
+			return true;
+		}
+
+		RSPlaybackBlock last{};
+	} g_musicHalver;
+
+	// Processes the music and pauses the song, as a volume normalizer does.
+	class PlaybackMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "PlaybackMod"; }
+
+		void OnInitialize(Context& ctx) override {
+			g_observed.playbackHooked = false;
+			g_observed.playbackRefused = !ctx.AddProcessor(g_musicHalver);
+			g_observed.playbackHooked = true;
+			g_observed.playbackAdded = ctx.AddProcessor(g_musicHalver);
+		}
+
+		void OnTick(Context& ctx) override {
+			if (g_observed.failPlaybackTick)
+				throw std::runtime_error("playback tick failed");
+			if (!g_observed.wantPause)
+				return;
+
+			g_observed.pauseAccepted = ctx.PauseSong(true);
+			g_observed.restartAccepted = ctx.RestartSong();
+		}
+	};
+
+	bool FakePlaybackInstall() {
+		return g_observed.playbackHooked;
+	}
+
+	bool FakePauseSong(bool paused) {
+		g_observed.songPaused = paused;
+		return true;
+	}
+
+	bool FakeRestartSong() {
+		++g_observed.restarts;
+		return true;
+	}
 
 	bool FakeInstall() {
 		++g_observed.installs;
@@ -307,9 +369,11 @@ namespace {
 		static TapMod tap;
 		static ShiftMod shift;
 		static PatchMod patch;
+		static PlaybackMod playback;
 
 		g_observed.host = host;
-		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap, &shift, &patch };
+		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
+			&shift, &patch, &playback };
 		return RSModsSdk::Start(host, mods) ? 1 : 0;
 	}
 
@@ -397,8 +461,9 @@ TEST_F(PluginHostIsolated, Loading) {
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
 	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
-		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 8) << "what the plugin was given is recorded";
+		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
+		&& Granted(RS_PLAYBACK_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 9) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -455,6 +520,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	PluginHost::ProvideDetection({ &FakeInstall });
 	g_image.fill(kFiller);
 	ProvideImage(GameVersion::Build::September2022);
+	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong });
 	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
 		return VirtualKeyFromName(SettingValues().Value(setting));
@@ -468,7 +534,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 6u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 7u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -626,7 +692,44 @@ TEST_F(PluginHostIsolated, GameBuild) {
 	EXPECT_EQ(game->build(), RSBuildUnknown) << "an executable RSMods doesn't know";
 }
 
-// 11. The screen groups, from the game's menu names.
+// 11. Playback: PlaybackMod edits the music, and pauses and restarts the song during one.
+TEST_F(PluginHostIsolated, PlaybackChain) {
+	EXPECT_TRUE(g_observed.playbackRefused) << "no processor without the game's playback hooked";
+	ASSERT_TRUE(g_observed.playbackAdded) << "one is added once it is";
+
+	std::array<std::int16_t, 4> samples = { 1000, 1000, -1000, -1000 };
+	PlaybackBlock block;
+	block.sampleRate = 48000;
+	block.channelCount = 2;
+	block.frames = 2;
+	block.stream = 9;
+	block.position = 5;
+	block.length = 96000;
+	Playback().ProcessMusic(samples.data(), SampleFormat::Int16, block);
+	const RSPlaybackBlock& seen = g_musicHalver.last;
+	EXPECT_EQ(samples, (std::array<std::int16_t, 4>{ 500, 500, -500, -500 })) << "the processor edits the music";
+	EXPECT_TRUE(seen.structSize == sizeof(RSPlaybackBlock) && seen.sampleRate == 48000 && seen.channelCount == 2
+		&& seen.frames == 2 && seen.stream == 9 && seen.position == 5 && seen.length == 96000)
+		<< "and knows where it is";
+
+	g_observed.wantPause = true;
+	Pass(GamePhase::Menu);
+	EXPECT_FALSE(g_observed.pauseAccepted || g_observed.restartAccepted) << "there is no song to pause in a menu";
+	Pass(GamePhase::Song);
+	EXPECT_TRUE(g_observed.pauseAccepted && g_observed.songPaused) << "a song pauses";
+	EXPECT_TRUE(g_observed.restartAccepted && g_observed.restarts == 1) << "and restarts";
+
+	g_observed.failPlaybackTick = true;
+	Pass(GamePhase::Song);
+	EXPECT_EQ(StatusOf("PlaybackMod"), ModStatusKind::Faulted);
+	EXPECT_FALSE(g_observed.songPaused) << "a song goes on when the mod that paused it stops being Active";
+
+	samples.fill(1000);
+	Playback().ProcessMusic(samples.data(), SampleFormat::Int16, block);
+	EXPECT_EQ(samples[0], 1000) << "a faulted mod's processor no longer runs";
+}
+
+// 12. The screen groups, from the game's menu names.
 TEST_F(PluginHostIsolated, ScreenGroups) {
 	using GameModes::ModeOfMenu;
 	EXPECT_EQ(ModeOfMenu("NonStopPlay_Game", RSModeOther), RSModeNonstopPlay) << "a song screen has its mode";
@@ -658,7 +761,7 @@ namespace {
 	}
 }
 
-// 12. Patches: only while the mod is Active or being enabled, and only where the game holds what the plugin expects.
+// 13. Patches: only while the mod is Active or being enabled, and only where the game holds what the plugin expects.
 TEST_F(PluginHostIsolated, Patches) {
 	EXPECT_FALSE(g_patching.fromInitialize) << "a mod that isn't Active can't patch";
 	EXPECT_TRUE(ImageUntouched());
@@ -683,7 +786,7 @@ TEST_F(PluginHostIsolated, Patches) {
 	ProvideImage(GameVersion::Build::September2022);
 }
 
-// 13. What a plugin could hand over wrong is refused before the game is looked at.
+// 14. What a plugin could hand over wrong is refused before the game is looked at.
 TEST_F(PluginHostIsolated, IncompletePatches) {
 	const auto* patch = reinterpret_cast<const RSPatchV1*>(Interface(RS_PATCH_INTERFACE, RS_PATCH_VERSION));
 	ASSERT_NE(patch, nullptr) << "rsmods.patch is offered";
@@ -714,7 +817,7 @@ TEST_F(PluginHostIsolated, IncompletePatches) {
 	EXPECT_EQ(g_image[0x40], kFiller);
 }
 
-// 14. Patches leave the game with their mod: when it is switched off, when it faults, and when enabling it fails.
+// 15. Patches leave the game with their mod: when it is switched off, when it faults, and when enabling it fails.
 TEST_F(PluginHostIsolated, PatchesLeaveWithTheirMod) {
 	g_patching.enabled = false;
 	Pass(GamePhase::Menu);
@@ -736,7 +839,7 @@ TEST_F(PluginHostIsolated, PatchesLeaveWithTheirMod) {
 		<< "a failed onEnabled leaves nothing behind";
 }
 
-// 15. Last, since the stuck patch stays: a mod whose patch can't be taken out is Faulted rather than merely off.
+// 16. Last, since the stuck patch stays: a mod whose patch can't be taken out is Faulted rather than merely off.
 TEST_F(PluginHostIsolated, AStuckPatchFaultsItsMod) {
 	g_patching.failOnEnabled = false;
 	Registry().RequestRetryFaulted();

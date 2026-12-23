@@ -16,6 +16,7 @@
 #include "../include/RSModsGame.h"
 #include "../include/RSModsDetection.h"
 #include "../include/RSModsPatch.h"
+#include "../include/RSModsPlayback.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -44,6 +45,9 @@ RS_LAYOUT(offsetof(RSGameV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSDetectionV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSPatchGroup, structSize) == 0);
 RS_LAYOUT(offsetof(RSPatchV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSPlaybackBlock, structSize) == 0);
+RS_LAYOUT(offsetof(RSPlaybackProcessor, structSize) == 0);
+RS_LAYOUT(offsetof(RSPlaybackV1, hdr) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -203,6 +207,23 @@ RS_LAYOUT(offsetof(RSPatchGroup, learnAndPlayDec2024Count) == 24);
 RS_LAYOUT(sizeof(RSPatchV1) == 16);
 RS_LAYOUT(offsetof(RSPatchV1, apply) == 8);
 RS_LAYOUT(offsetof(RSPatchV1, revert) == 12);
+
+RS_LAYOUT(sizeof(RSPlaybackBlock) == 28);
+RS_LAYOUT(offsetof(RSPlaybackBlock, sampleRate) == 4);
+RS_LAYOUT(offsetof(RSPlaybackBlock, channelCount) == 8);
+RS_LAYOUT(offsetof(RSPlaybackBlock, frames) == 12);
+RS_LAYOUT(offsetof(RSPlaybackBlock, stream) == 16);
+RS_LAYOUT(offsetof(RSPlaybackBlock, position) == 20);
+RS_LAYOUT(offsetof(RSPlaybackBlock, length) == 24);
+
+RS_LAYOUT(sizeof(RSPlaybackProcessor) == 12);
+RS_LAYOUT(offsetof(RSPlaybackProcessor, music) == 4);
+RS_LAYOUT(offsetof(RSPlaybackProcessor, mix) == 8);
+
+RS_LAYOUT(sizeof(RSPlaybackV1) == 20);
+RS_LAYOUT(offsetof(RSPlaybackV1, addProcessor) == 8);
+RS_LAYOUT(offsetof(RSPlaybackV1, pauseSong) == 12);
+RS_LAYOUT(offsetof(RSPlaybackV1, restartSong) == 16);
 
 #endif
 

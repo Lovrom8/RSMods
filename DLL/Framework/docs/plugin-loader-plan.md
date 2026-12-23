@@ -249,8 +249,9 @@ Done with Cheesewizard, who maintains it.
     `MemUtil::PatchAdr`. In a plugin that would be game addresses and unchecked writes outside `PreparedPatchSet`;
     step 11 moves both into the host.
   - *Not covered: Speaker Mode.* It hooks Wwise's Vorbis codec registration before Wwise registers its codecs and
-    runs a helper exe to pre-render the song. Like the cable-engine detours, that stays its own hook unless a
-    music-processing interface is worth adding.
+    runs a helper exe to pre-render the song. Like the cable-engine detours, that stays its own hook, unless step
+    16's `rsmods.playback` turns out to be enough: its `music` hands over the same decoder's blocks with their position
+    in the stream. Nobody has tried it with Speaker Mode's source yet.
   - *Not covered: the overlay page,* which rests on its patch adding a row to Mod Settings. `rsmods.imgui`'s
     `registerMenu` is the plugin route. The other four patches change the overlay's input and draw interception
     and need upstreaming or an interface each.
@@ -532,6 +533,45 @@ which is why addresses are now compared.
 That was on Windows on Arm, where the memory protection cases that stop threads fail with and without this step, so
 those still need a run on x86 Windows.
 
+### 16. What the game plays: `rsmods.playback`
+
+Porting a real mod showed what v1 lacked. SimpForShrimp's Audio Normalizer (issue 282) evens out the volume of songs
+and previews. It was written against RSMods' source, with four detours of its own on Wwise. As a plugin its settings,
+keys, HUD line and ImGui windows fitted the interfaces as they were. The port isn't part of RSMods yet. Missing were:
+
+| What it needs | What it did in-tree | Now |
+|---|---|---|
+| The decoded music, to measure and scale | Detoured the Vorbis codec's registration, factory and decoder | `music` of `rsmods.playback` |
+| The final mix | Detoured Wwise's output callback | `mix` |
+| Pausing and restarting the song | Called Wwise with the song's event name | `pauseSong`, `restartSong` |
+| The song whose preview is playing | Detoured `PostEvent` | `RSGameState.songKey` |
+| Somewhere to save | A file beside the game | `folder` of `rsmods.mods` |
+
+How the host does it:
+- **One set of hooks.** The metronome already hooked the same decoder and output callback. Those hooks moved to
+  `DLL/GamePlayback.cpp`, and the metronome listens to them, so nothing depends on who detours a function first. In the
+  output callback plugins run first and the clicks go on top, so a plugin that turns the music down doesn't turn down
+  the clicks.
+- **`Framework::PlaybackChain`** splits a buffer into planar float blocks of at most 1024 frames, runs the processors
+  whose mod is Active, and writes back only what changed. Nothing in it allocates or locks. 16-bit samples survive an
+  unchanged round trip exactly.
+- **A fault mutes the plugins, not the game.** Each side runs under SEH of its own: a crashing processor switches off the
+  plugins' processing and leaves the metronome running, and the other way round.
+- **A pause belongs to a mod.** The host resumes the song when the mod that paused it stops being Active, as it clears a
+  mod's HUD lines, so a faulting plugin can't leave the game silent.
+- **No preview event.** The song key changes when a preview starts, and a mod that asks for fast ticks sees that within
+  about 33 ms. Whether that is early enough for the start of a preview hasn't been timed in the game; if it isn't, a
+  detour on `PostEvent` can publish the key at once without changing the interface.
+
+The song key isn't cleared when a preview ends or a menu closes. The normalizer tells a preview by the stream that starts
+with the change, so that didn't matter to it.
+
+`folder` is the first function added to `rsmods.mods`, and it landed where `ConformanceFuture` had its invented one. That
+one now comes after a gap of 32, and only that plugin was rebuilt.
+
+**Done (2026-12-23), not yet tried in the game.** The DLL builds with MSVC, and `PlaybackChainTests` and
+`PluginHostTests` pass there. The metronome's move to the shared hooks hasn't run in the game either.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
@@ -560,9 +600,8 @@ in `DLL/Mods`, by what their own source files use (2026-12-23):
 | 5 | read game memory directly | `rsmods.game` as it grows |
 | 16 | none of these | mostly what v1 has; some use in-tree helpers that do |
 
-The next interface to add is **what the game plays**. A volume normalizer (issue 282), the first community mod offered
-since the loader was built, measures and scales the decoded music and the final mix. v1 hands a plugin neither, nor a way
-to pause or restart the song.
+The first community mod offered since the loader was built, a volume normalizer, found the largest gap: v1 gave a plugin
+neither the music nor the final mix. Step 16 adds both.
 
 Moving one or two in-tree mods onto the SDK is a better check of v1 than another conformance plugin. `rsmods.patch` has
 had that check, with a trial that isn't shipped (step 15).
