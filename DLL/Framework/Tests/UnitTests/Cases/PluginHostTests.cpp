@@ -425,6 +425,51 @@ namespace {
 		bool IsEnabled(const Context&) const override { throw std::runtime_error("no idea"); }
 	};
 
+	// Saves its own settings, one of each kind.
+	struct Saving {
+		RSModsSdk::SettingSaver saver;
+		int settingsChanged = 0;
+		std::string tuning;
+		int level = 0;
+		// What the DLL's side was asked to write, as section|name=value.
+		std::vector<std::string> written;
+	} g_saving;
+
+	class SavingMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "SavingMod"; }
+
+		SettingDefs Settings() const override {
+			return {
+				Toggle("SavingShow", "Show").Default("on").Ini("Plugin.SavingMod", "Show"),
+				Numeric("SavingLevel", "Level").Range(-5, 10).Default("3").Ini("Plugin.SavingMod", "Level"),
+				SettingDef::Enum("SavingTuning", "Tuning").Ini("Plugin.SavingMod", "Tuning").Choices({ "E", "Eb" }, "E"),
+				KeyBind("SavingKey", "Key", "VK_F8").Ini("Plugin.SavingMod", "Key"),
+				String("SavingName", "Name").Ini("Plugin.SavingMod", "Name"),
+				Toggle("SavingElsewhere", "Elsewhere").Ini("Toggle Switches", "SongTimer"),
+			};
+		}
+
+		void OnInitialize(Context& ctx) override { g_saving.saver = ctx.Saver(); }
+
+		void OnSettingsChanged(Context& ctx) override {
+			++g_saving.settingsChanged;
+			g_saving.tuning = ctx.Value("SavingTuning");
+			g_saving.level = ctx.Int("SavingLevel");
+		}
+	};
+
+	// The DLL's side: the value applies on MainThread, and the file is written.
+	void SaveAsTheDllDoes(const SettingDef& setting, std::string value) {
+		g_saving.written.push_back(setting.ini.section + "|" + setting.ini.name + "=" + value);
+		Registry().EnqueueSettingsUpdate([key = setting.key, type = setting.type, value = std::move(value)] {
+			if (type == SettingType::Int)
+				SettingValues().SetInt(key, std::stoi(value));
+			else
+				SettingValues().SetValue(key, value);
+		});
+	}
+
 	int32_t RSCALL TestPluginMain(const RSHost* host) {
 		static PluginHostedMod hosted;
 		static DuplicateMod duplicate;
@@ -436,10 +481,11 @@ namespace {
 		static PatchMod patch;
 		static PlaybackMod playback;
 		static HookMod hook;
+		static SavingMod saving;
 
 		g_observed.host = host;
 		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
-			&shift, &patch, &playback, &hook };
+			&shift, &patch, &playback, &hook, &saving };
 		return RSModsSdk::Start(host, mods) ? 1 : 0;
 	}
 
@@ -600,7 +646,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 8u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 9u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -1031,4 +1077,49 @@ TEST_F(PluginHostIsolated, IncompleteHooks) {
 	EXPECT_TRUE(refused(&incomplete, 1, RS_STR("exits"), fullSize)) << "more exits than a site may have";
 
 	EXPECT_EQ(g_image[0xC0], kFiller);
+}
+
+// 20. A mod saves its own settings, from any thread. The value reaches it with onSettingsChanged on the next tick.
+TEST_F(PluginHostIsolated, SavedSettings) {
+	const RSModsSdk::SettingSaver& saver = g_saving.saver;
+	EXPECT_FALSE(saver.Save("SavingTuning", "Eb")) << "nothing is saved before the DLL provides its side";
+
+	PluginHost::ProvideSettings({ &SaveAsTheDllDoes });
+	bool saved = false;
+	std::thread page([&] { saved = saver.Save("SavingTuning", "Eb") && saver.Save("SavingLevel", "-5"); });
+	page.join();
+	EXPECT_TRUE(saved);
+	EXPECT_EQ(g_saving.written, (std::vector<std::string>{ "Plugin.SavingMod|Tuning=Eb", "Plugin.SavingMod|Level=-5" }));
+
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(g_saving.settingsChanged, 1) << "both arrive together";
+	EXPECT_EQ(g_saving.tuning, "Eb");
+	EXPECT_EQ(g_saving.level, -5);
+
+	EXPECT_TRUE(saver.Save("SavingShow", "off") && saver.Save("SavingKey", "VK_F7") && saver.Save("SavingName", "A name; with #"));
+	EXPECT_TRUE(saver.Save("SavingName", "")) << "text can be empty";
+}
+
+// 21. What RSMods.ini couldn't hold, and what isn't the mod's, is refused before anything is written.
+TEST_F(PluginHostIsolated, RefusedSaves) {
+	const auto* settings = reinterpret_cast<const RSSettingsV1*>(Interface(RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION));
+	ASSERT_NE(settings, nullptr);
+	g_saving.written.clear();
+
+	struct Refusal {
+		std::string_view key;
+		std::string_view value;
+	};
+	const Refusal refusals[] = {
+		{ "PluginHostedEnabled", "on" }, { "SavingElsewhere", "on" }, { "Nothing", "on" }, { "SavingShow", "1" },
+		{ "SavingShow", "yes" },
+		{ "SavingLevel", "11" }, { "SavingLevel", "-6" }, { "SavingLevel", "3.5" }, { "SavingLevel", "" },
+		{ "SavingLevel", "99999999999" }, { "SavingTuning", "eb" }, { "SavingTuning", "D" }, { "SavingKey", "VK_NOTHING" },
+		{ "SavingName", "two\nlines" }, { "SavingName", "one\r" }, { "SavingName", " spaced" }, { "SavingName", "spaced\t" },
+	};
+	for (const Refusal& refusal : refusals)
+		EXPECT_FALSE(g_saving.saver.Save(refusal.key, refusal.value)) << refusal.key << "=" << refusal.value;
+
+	EXPECT_EQ(settings->save(nullptr, RS_STR("SavingShow"), RS_STR("on")), RSErr) << "without a mod";
+	EXPECT_TRUE(g_saving.written.empty());
 }

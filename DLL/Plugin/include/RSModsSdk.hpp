@@ -72,6 +72,16 @@ namespace RSModsSdk {
 		const RSPlaybackV1* playback = nullptr;
 	};
 
+	namespace Detail {
+		// A host from before levels logs every line as information.
+		inline void Log(const Interfaces& host, RSMod mod, RSLogLevel level, std::string_view message) {
+			if (Has(host.mods, &RSModsV1::logAt))
+				host.mods->logAt(mod, level, Str(message));
+			else
+				host.mods->log(mod, Str(message));
+		}
+	}
+
 	// When a key binding fires. The defaults: on key down, while the mod is Active.
 	struct KeyOptions {
 		RSKeyEdge edge = RSEdgeDown;
@@ -221,6 +231,27 @@ namespace RSModsSdk {
 		RSMod mod_ = nullptr;
 	};
 
+	// Saves a mod's own settings. Unlike Context it carries no hook context, so copy it out of a hook and use it from any
+	// thread, such as a window drawn through rsmods.imgui.
+	class SettingSaver {
+	public:
+		SettingSaver() = default;
+		SettingSaver(const RSSettingsV1* settings, RSMod mod)
+			: settings_(settings), mod_(mod) {}
+
+		// `key` is a setting the mod declared in its own section, and `value` what RSMods.ini stores: "on" or "off", a number, one of its
+		// choices, a key's name or one line of text. Reads return it from the next tick on, and OnSettingsChanged runs
+		// then. Every call writes the file: save when the player is done, not on each frame of a drag. False when the
+		// host refuses, with the reason in the log, or can't save.
+		bool Save(std::string_view key, std::string_view value) const {
+			return Has(settings_, &RSSettingsV1::save) && settings_->save(mod_, Str(key), Str(value)) == RSOk;
+		}
+
+	private:
+		const RSSettingsV1* settings_ = nullptr;
+		RSMod mod_ = nullptr;
+	};
+
 	// What a hook gets. Valid only during the hook: the host's context dies when it returns.
 	class Context {
 	public:
@@ -258,13 +289,20 @@ namespace RSModsSdk {
 			host_.mods->requestFastTick(ctx_);
 		}
 
-		void Log(std::string_view message) const {
-			host_.mods->log(mod_, Str(message));
+		void Log(std::string_view message, RSLogLevel level = RSLogInfo) const {
+			Detail::Log(host_, mod_, level, message);
 		}
+
+		// Saves this mod's own settings, to keep and use outside the hook.
+		[[nodiscard]] SettingSaver Saver() const { return SettingSaver(host_.settings, mod_); }
 
 		// From OnInitialize only. Runs `action` on MainThread when the key named by the Key setting `keySetting` is
 		// pressed. An exception from it faults the mod. False when the host refuses the binding.
 		bool BindKey(std::string_view keySetting, std::function<void(Context&)> action, KeyOptions options = {}) const;
+
+		// The same, for an action that asks how the key was pressed, such as with Ctrl held.
+		bool BindKey(std::string_view keySetting, std::function<void(Context&, const RSKeyEvent&)> action,
+			KeyOptions options = {}) const;
 
 		// MainThread. Shows or updates the line `id`; it is cleared when the mod stops being Active.
 		void SetHud(std::string_view id, const HudText& text) const;
@@ -302,8 +340,8 @@ namespace RSModsSdk {
 		// MainThread. Nullopt while the game loads, or on a host without rsmods.game.
 		[[nodiscard]] std::optional<GameState> State() const;
 
-		// MainThread. Nullopt outside a song and its tuner, while the song can't be read yet, or on a host without
-		// rsmods.game.
+		// MainThread. Nullopt outside a song, its tuner and the loading between them, while the song can't be read yet,
+		// or on a host without rsmods.game.
 		[[nodiscard]] std::optional<SongInfo> Song() const;
 
 		// MainThread, for a mod that claims "tuning-controller". Detection expects `player`'s notes `cents` higher
@@ -406,8 +444,7 @@ namespace RSModsSdk {
 		// Inside a catch block, so it must not throw itself.
 		inline void LogException(const Interfaces& host, RSMod mod, std::string_view where, const char* what) noexcept {
 			try {
-				const std::string message = std::string(where) + " threw: " + what;
-				host.mods->log(mod, Str(message));
+				Log(host, mod, RSLogError, std::string(where) + " threw: " + what);
 			}
 			catch (...) {
 			}
@@ -503,7 +540,7 @@ namespace RSModsSdk {
 
 		// A key binding's action. The host keeps the pointer for the game's lifetime, so these are never freed.
 		struct KeyAction {
-			std::function<void(Context&)> action;
+			std::function<void(Context&, const RSKeyEvent&)> action;
 			const Interfaces* host;
 			RSMod mod;
 		};
@@ -513,12 +550,12 @@ namespace RSModsSdk {
 			return actions;
 		}
 
-		inline RSResult RSCALL CallKeyAction(void* user, RSCtx ctx, const RSKeyEvent*) {
+		inline RSResult RSCALL CallKeyAction(void* user, RSCtx ctx, const RSKeyEvent* event) {
 			const KeyAction& entry = *static_cast<KeyAction*>(user);
 			Context context(ctx, *entry.host, entry.mod);
 
 			try {
-				entry.action(context);
+				entry.action(context, *event);
 				return RSOk;
 			}
 			catch (const std::exception& e) {
@@ -624,6 +661,11 @@ namespace RSModsSdk {
 	}
 
 	inline bool Context::BindKey(std::string_view keySetting, std::function<void(Context&)> action, KeyOptions options) const {
+		return BindKey(keySetting, [action = std::move(action)](Context& ctx, const RSKeyEvent&) { action(ctx); }, options);
+	}
+
+	inline bool Context::BindKey(std::string_view keySetting, std::function<void(Context&, const RSKeyEvent&)> action,
+		KeyOptions options) const {
 		if (!host_.commands)
 			return false;
 

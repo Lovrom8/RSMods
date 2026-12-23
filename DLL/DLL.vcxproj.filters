@@ -1545,6 +1545,9 @@
     <ClInclude Include="Framework\PluginHost.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\SongFollower.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\GameModes.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>

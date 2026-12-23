@@ -29,6 +29,8 @@
 #include "ReferenceBuilderHook.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/GameModes.hpp"
+#include "Framework/SongFollower.hpp"
+#include "SettingEdits.hpp"
 
 namespace Setting = Settings::Setting;
 
@@ -332,12 +334,18 @@ static Framework::PluginHost::PatchAccess PatchingForPlugins() {
 	return access;
 }
 
+static void SaveSettingForPlugin(const Framework::SettingDef& setting, std::string value) {
+	SettingEdits::Apply({ setting.key, setting.ini.section, setting.ini.name, std::move(value), setting.label,
+		setting.type == Framework::SettingType::Int });
+}
+
 /// <summary>
 /// Lets the plugins the player switched on register their mods, before InitializeMods reads the settings so theirs
 /// load with every other mod's.
 /// </summary>
 static void LoadPlugins() {
 	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators });
+	Framework::PluginHost::ProvideSettings({ &SaveSettingForPlugin });
 	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install });
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());
 	Framework::PluginHost::ProvidePatching(PatchingForPlugins());
@@ -381,12 +389,8 @@ static RSPath PathForPlugins() {
 	}
 }
 
-static std::optional<Framework::PluginHost::SongReading> SongForPlugins(RSGameMode mode) {
-	const bool songTuner = mode == RSModeSongTuner;
-	if (!songTuner && !GameState::Menus::IsInSongModes())
-		return std::nullopt;
-
-	const auto tuning = ChartTuning(songTuner);
+static std::optional<Framework::PluginHost::SongReading> ReadSongForPlugins(Framework::GameModes::SongSource source) {
+	const auto tuning = ChartTuning(source == Framework::GameModes::SongSource::Tuner);
 	bool referenceRead = false;
 	const float referenceHz = SongTuning::GetTrueTuningHz(&referenceRead);
 	if (!tuning || !referenceRead)
@@ -419,7 +423,10 @@ static void PublishGameToPlugins() {
 	game.paused = Framework::GameModes::IsPaused(menu);
 	game.multiplayer = GameState::IsMultiplayer();
 	game.songKey = GameState::GetSongKey();
-	Framework::PluginHost::PublishGame(game, SongForPlugins(mode));
+
+	static Framework::GameModes::SongFollower follower;
+	auto song = follower.Follow({ menu, mode, GameState::Menus::IsInSongModes(), game.songKey }, &ReadSongForPlugins);
+	Framework::PluginHost::PublishGame(std::move(game), std::move(song));
 }
 
 /// <summary>

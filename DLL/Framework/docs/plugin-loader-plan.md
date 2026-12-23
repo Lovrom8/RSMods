@@ -249,9 +249,8 @@ Done with Cheesewizard, who maintains it.
     `MemUtil::PatchAdr`. In a plugin that would be game addresses and unchecked writes outside `PreparedPatchSet`;
     step 11 moves both into the host.
   - *Not covered: Speaker Mode.* It hooks Wwise's Vorbis codec registration before Wwise registers its codecs and
-    runs a helper exe to pre-render the song. Like the cable-engine detours, that stays its own hook, unless step
-    16's `rsmods.playback` turns out to be enough: its `music` hands over the same decoder's blocks with their position
-    in the stream. Nobody has tried it with Speaker Mode's source yet.
+    runs a helper exe to pre-render the song. Step 16's `rsmods.playback` is enough for shifting it live (step 18). The
+    pre-rendering hasn't been tried in a plugin.
   - *Not covered: the overlay page,* which rests on its patch adding a row to Mod Settings. `rsmods.imgui`'s
     `registerMenu` is the plugin route. The other four patches change the overlay's input and draw interception
     and need upstreaming or an interface each.
@@ -580,6 +579,37 @@ left to check are in [`plugin-hooks.md`](plugin-hooks.md).
 **Done (2026-12-23), and tried in Learn & Play.** Three of RSMods' own hooks ran there as a plugin without a mismatch; the
 September 2022 build hasn't been booted with it. `PluginHookIsolated` runs the production stub on x86 code on Windows.
 `HookPointTests`, `HookGroupsTests`, `PluginHostTests` and `PluginSdkTests` cover the rest on every platform.
+
+### 18. What a trial port of Drop Pedal lacked
+
+Drop Pedal's source (commit `9a1ee35`) was moved onto the interfaces once, as a trial that isn't shipped or committed, to
+see whether step 7 can be done with what there is. It can. About 3,700 lines ran unchanged. What had hooked the game
+itself went onto `rsmods.detection`, `rsmods.playback` and `rsmods.hooks`; the last taps the guitar at the two places
+where the game's PortAudio code has just received a packet, which doesn't touch what RS_ASIO patches. Four things were
+missing:
+
+| What it needs | Why it couldn't | Now |
+|---|---|---|
+| Ctrl with a key, for Player 2 | The SDK's `BindKey` dropped the key event | A key action may take the `RSKeyEvent` |
+| Keeping the tuning picked in its window | `rsmods.settings` only read | `save` of `rsmods.settings`, `ctx.Saver()` |
+| Errors that look like errors in the log | `log` has no level | `logAt` of `rsmods.mods`, `ctx.Log` with a level |
+| The song's tuning while it loads | `song` answered nothing between the tuner and the song | It keeps the tuner's reading until the arrangement can be read |
+
+How the host does it:
+- **A save goes the way of the in-game settings window** (`SettingEdits`): applied on MainThread, then written to
+  `RSMods.ini` by the game, or by the configurator while it runs and owns the file.
+- **A mod saves only what it declared in its own section,** and only a value its declaration allows, so a save can't
+  change another mod's settings.
+- **`Framework::GameModes::SongFollower`** decides which song is reported. None of the game's screens is a loading
+  screen, so it doesn't look for one: from the tuner on the reading stands, until the arrangement is read, the player is
+  back on a screen where songs are chosen, or the song key changes.
+
+Both functions are appended, so v1 stays v1: a plugin built before them runs as it did, and the SDK copes with a host
+that lacks them.
+
+**Done (2026-12-23), not yet tried in the game.** `PluginHostTests`, `PluginSdkTests` and `SongFollowerTests` cover it on
+every platform. Which menu name the game gives while a song loads hasn't been seen, only that the rule doesn't depend on
+it.
 
 ## Platforms, scripting and RSMods' own mods
 

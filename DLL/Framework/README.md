@@ -198,6 +198,15 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   `ctx.Song()` say which screen is up and what is playing, in which tuning, so a plugin reads no game memory for
   that. `ctx.Build()` says which game executable runs; a plugin with game addresses of its own checks it and leaves
   an unknown build alone. Only `rsmods.imgui` is reached through `ctx.Raw()`.
+- A key action that takes `(Context&, const RSKeyEvent& event)` also learns how the key was pressed: `event.control` is
+  set while Ctrl is held.
+- `ctx.Log("text")` writes to `RSMods_debug.txt`, and `ctx.Log("text", RSLogWarning)` or `RSLogError` marks the line as
+  one.
+- `ctx.Saver()` saves the mod's own settings: `saver.Save("DropPedalTuning", "Eb")` takes the value as `RSMods.ini`
+  stores it, checks it against the declaration and refuses anything else, as well as a setting declared outside the
+  mod's own section, `[Plugin.<Id>]`. Keep the saver and use it from any thread, such as a window drawn through
+  `rsmods.imgui`. The new value and `OnSettingsChanged` arrive with the next tick. Every call writes the file, so save
+  when a slider is let go, not while it moves.
 - What the game plays goes through a class derived from `RSModsSdk::PlaybackProcessor`: `ProcessMusic` gets every
   decoded stream before the mixer, `ProcessMix` the final mix. `ctx.PauseSong` and `ctx.RestartSong` act on the song
   that is playing.

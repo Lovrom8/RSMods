@@ -42,6 +42,11 @@ namespace {
 		std::string stringValue = std::string(200, 'x');
 		std::vector<RegisteredMod> registered;
 		std::vector<std::string> log;
+		std::uint32_t modsStructSize = sizeof(RSModsV1);
+		std::vector<RSLogLevel> logLevels;
+		std::uint32_t settingsStructSize = sizeof(RSSettingsV1);
+		RSResult saveResult = RSOk;
+		std::string lastSaved;
 		RSKeyBinding lastBinding{};
 		std::string lastBindingSetting;
 		RSHudText lastHud{};
@@ -81,6 +86,11 @@ namespace {
 		g_host.log.emplace_back(View(message));
 	}
 
+	void RSCALL LogAt(RSMod, RSLogLevel level, RSStr message) {
+		g_host.log.emplace_back(View(message));
+		g_host.logLevels.push_back(level);
+	}
+
 	RSGamePhase RSCALL Phase(RSCtx) {
 		return RSPhaseMenu;
 	}
@@ -102,6 +112,12 @@ namespace {
 		const std::size_t copied = value.size() < cap ? value.size() : cap;
 		value.copy(buf, copied);
 		return static_cast<uint32_t>(value.size());
+	}
+
+	RSResult RSCALL SaveSetting(RSMod mod, RSStr key, RSStr value) {
+		g_host.lastSaved = std::to_string(reinterpret_cast<std::uintptr_t>(mod)) + " " + std::string(View(key)) + "="
+			+ std::string(View(value));
+		return g_host.saveResult;
 	}
 
 	void RSCALL SetHud(RSCtx, RSStr id, const RSHudText* text) {
@@ -126,8 +142,8 @@ namespace {
 		return 0;
 	}
 
-	const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick };
-	const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString };
+	RSModsV1 g_mods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick, nullptr, &LogAt };
+	RSSettingsV1 g_settings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString, &SaveSetting };
 	RSHudV1 g_hud{ { sizeof(RSHudV1), RS_HUD_VERSION }, &SetHud };
 	const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, nullptr };
 	const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive };
@@ -196,10 +212,14 @@ namespace {
 		const bool wantsPatch = interfaceName == RS_PATCH_INTERFACE && version == RS_PATCH_VERSION;
 		const bool wantsHooks = interfaceName == RS_HOOKS_INTERFACE && version == RS_HOOKS_VERSION;
 
-		if (wantsMods && g_host.offerMods)
-			return &kMods.hdr;
-		if (wantsSettings)
-			return &kSettings.hdr;
+		if (wantsMods && g_host.offerMods) {
+			g_mods.hdr.structSize = g_host.modsStructSize;
+			return &g_mods.hdr;
+		}
+		if (wantsSettings) {
+			g_settings.hdr.structSize = g_host.settingsStructSize;
+			return &g_settings.hdr;
+		}
 		if (wantsCommands)
 			return &kCommands.hdr;
 		if (wantsAudio)
@@ -441,6 +461,16 @@ TEST(PluginSdk, WrappersHandTheHostPlainC) {
 	const RSKeyEvent event{ sizeof(RSKeyEvent), 0x78, RSEdgeUp, 0, 0, 0, 0 };
 	EXPECT_EQ(binding.action(binding.user, FakeContext(), &event), RSErr) << "a key action that throws is RSErr";
 	EXPECT_TRUE(LogContains("A key action threw: key boom")) << "and is logged";
+	EXPECT_EQ(g_host.logLevels.back(), RSLogError) << "as an error";
+
+	bool withControl = false;
+	const bool eventBound = ctx.BindKey("TestKey", [&](RSModsSdk::Context&, const RSKeyEvent& pressed) {
+		withControl = pressed.control != 0;
+	});
+	const RSKeyEvent controlEvent{ sizeof(RSKeyEvent), 0x78, RSEdgeDown, 1, 0, 0, 0 };
+	const RSKeyBinding eventBinding = g_host.lastBinding;
+	EXPECT_TRUE(eventBound && eventBinding.action(eventBinding.user, FakeContext(), &controlEvent) == RSOk && withControl)
+		<< "an action can ask how the key was pressed";
 
 	ctx.SetHud("line", { .anchor = RSHudTopRight, .text = "hello", .order = 2, .visible = false, .colorArgb = 0xFF00FF00 });
 	const RSHudText& hud = g_host.lastHud;
@@ -643,4 +673,37 @@ TEST(PluginSdk, AHostWithoutHooksRefusesThem) {
 
 	EXPECT_FALSE(ctx.PlaceHooks({ .name = "rate" }));
 	EXPECT_FALSE(ctx.RemoveHooks("rate"));
+}
+
+// A line's level and a save reach the host with the mod's handle, and an older host without them is coped with.
+TEST(PluginSdk, LevelsAndSavesNeedAHostThatHasThem) {
+	const auto mod = reinterpret_cast<RSMod>(static_cast<std::uintptr_t>(7));
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, mod);
+
+	ctx.Log("plain");
+	EXPECT_EQ(g_host.logLevels.back(), RSLogInfo) << "a line without a level is information";
+	ctx.Log("careful", RSLogWarning);
+	EXPECT_TRUE(g_host.logLevels.back() == RSLogWarning && g_host.log.back() == "careful");
+
+	const RSModsSdk::SettingSaver saver = ctx.Saver();
+	EXPECT_TRUE(saver.Save("Tuning", "Eb") && g_host.lastSaved == "7 Tuning=Eb");
+	g_host.saveResult = RSErr;
+	EXPECT_FALSE(saver.Save("Tuning", "Eb")) << "a refused save says so";
+	g_host.saveResult = RSOk;
+	EXPECT_FALSE(RSModsSdk::SettingSaver().Save("Tuning", "Eb")) << "one that was never set can't save";
+
+	g_host.modsStructSize = offsetof(RSModsV1, logAt);
+	g_host.settingsStructSize = offsetof(RSSettingsV1, save);
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context olderCtx(FakeContext(), older, mod);
+	const std::size_t levels = g_host.logLevels.size();
+	olderCtx.Log("still there", RSLogError);
+	EXPECT_TRUE(g_host.log.back() == "still there" && g_host.logLevels.size() == levels) << "an older host still logs the line";
+	g_host.lastSaved.clear();
+	EXPECT_TRUE(!olderCtx.Saver().Save("Tuning", "Eb") && g_host.lastSaved.empty()) << "and can't save";
+
+	g_host.modsStructSize = sizeof(RSModsV1);
+	g_host.settingsStructSize = sizeof(RSSettingsV1);
+	RSModsSdk::Detail::FetchInterfaces(kHost);
 }

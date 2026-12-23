@@ -775,6 +775,7 @@
     <ClInclude Include="Framework\PatchGroups.hpp" />
     <ClInclude Include="Framework\PlaybackChain.hpp" />
     <ClInclude Include="Framework\GameModes.hpp" />
+    <ClInclude Include="Framework\SongFollower.hpp" />
     <ClInclude Include="Framework\SettingJson.hpp" />
     <ClInclude Include="Framework\SettingsSchema.hpp" />
     <ClInclude Include="Framework\SettingsStore.hpp" />

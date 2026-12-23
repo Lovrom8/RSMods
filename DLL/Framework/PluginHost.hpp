@@ -13,6 +13,7 @@
 #include "GameVersion.hpp"
 #include "HookGroups.hpp"
 #include "PatchGroups.hpp"
+#include "SettingsSchema.hpp"
 
 // The host side of the plugin ABI (DLL/Plugin/include): a plugin's mods become ordinary IMods in the registry, and
 // every interface table is a thin wrapper over ModContext's binders. See Framework/docs/plugin-loader-plan.md.
@@ -27,6 +28,16 @@ namespace Framework::PluginHost {
 
 	// MainThread, before any plugin runs.
 	void ProvideImGui(const ImGuiAccess& access);
+
+	// The DLL's side of saving through rsmods.settings. Until it is provided, as when a plugin's settings are dumped,
+	// every save is refused.
+	struct SettingsAccess {
+		// Any thread. Applies `value`, already checked against the declaration, and writes it to RSMods.ini.
+		void (*save)(const SettingDef& setting, std::string value) = nullptr;
+	};
+
+	// MainThread, before any plugin runs.
+	void ProvideSettings(const SettingsAccess& access);
 
 	// The DLL's side of rsmods.detection. Until it is provided, or while install fails, a shift other than 0 is
 	// refused.

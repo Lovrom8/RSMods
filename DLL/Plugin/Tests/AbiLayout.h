@@ -56,6 +56,7 @@ RS_LAYOUT(offsetof(RSPlaybackV1, hdr) == 0);
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
 RS_LAYOUT(sizeof(RSGamePhase) == 4);
+RS_LAYOUT(sizeof(RSLogLevel) == 4);
 RS_LAYOUT(sizeof(RSKeyEdge) == 4);
 RS_LAYOUT(sizeof(RSAvailability) == 4);
 RS_LAYOUT(sizeof(RSHudAnchor) == 4);
@@ -95,17 +96,19 @@ RS_LAYOUT(offsetof(RSModDesc, onSongEnter) == 64);
 RS_LAYOUT(offsetof(RSModDesc, onSongTick) == 68);
 RS_LAYOUT(offsetof(RSModDesc, onSongExit) == 72);
 
-RS_LAYOUT(sizeof(RSModsV1) == 28);
+RS_LAYOUT(sizeof(RSModsV1) == 32);
 RS_LAYOUT(offsetof(RSModsV1, registerMod) == 8);
 RS_LAYOUT(offsetof(RSModsV1, log) == 12);
 RS_LAYOUT(offsetof(RSModsV1, phase) == 16);
 RS_LAYOUT(offsetof(RSModsV1, requestFastTick) == 20);
 RS_LAYOUT(offsetof(RSModsV1, folder) == 24);
+RS_LAYOUT(offsetof(RSModsV1, logAt) == 28);
 
-RS_LAYOUT(sizeof(RSSettingsV1) == 20);
+RS_LAYOUT(sizeof(RSSettingsV1) == 24);
 RS_LAYOUT(offsetof(RSSettingsV1, isOn) == 8);
 RS_LAYOUT(offsetof(RSSettingsV1, getInt) == 12);
 RS_LAYOUT(offsetof(RSSettingsV1, getString) == 16);
+RS_LAYOUT(offsetof(RSSettingsV1, save) == 20);
 
 RS_LAYOUT(sizeof(RSKeyEvent) == 16);
 RS_LAYOUT(offsetof(RSKeyEvent, virtualKey) == 4);

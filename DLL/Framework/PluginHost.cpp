@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -31,6 +32,7 @@
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
 #include "DetectionReference.hpp"
+#include "KeyNames.hpp"
 #include "ModContext.hpp"
 #include "ModRegistry.hpp"
 #include "PatchGroups.hpp"
@@ -49,6 +51,7 @@ namespace Framework::PluginHost {
 		// The plugin mod inside OnDisabled or OnShutdown, which may no longer patch: its patches are out by then.
 		const IMod* g_leaving = nullptr;
 		ImGuiAccess g_imgui;
+		SettingsAccess g_settings;
 		std::string g_hostVersion;
 
 		std::string_view View(RSStr text) {
@@ -200,6 +203,12 @@ namespace Framework::PluginHost {
 				return std::ranges::find(claims_, resource) != claims_.end();
 			}
 
+			// Any thread: the declarations never change.
+			const SettingDef* FindSetting(std::string_view key) const {
+				const auto found = std::ranges::find(settings_, key, &SettingDef::key);
+				return found != settings_.end() ? &*found : nullptr;
+			}
+
 			bool IsEnabled(const ModContext& ctx) const override {
 				if (!desc_.isEnabled)
 					return true;
@@ -306,6 +315,11 @@ namespace Framework::PluginHost {
 				LOG_WARNING("[Plugins] " << id << ": ignoring the setting field '" << field << "', which this RSMods doesn't know" << std::endl);
 		}
 
+		// Where RSMods.ini keeps a mod's settings.
+		std::string OwnSection(std::string_view id) {
+			return "Plugin." + std::string(id);
+		}
+
 		// Only core ships the GUI controls a named editor opens, so a plugin may name only its own setup program
 		// ("exe:Setup.exe"), which the configurator starts from the plugin's folder.
 		std::optional<SettingDef> ReadSetting(std::string_view id, const nlohmann::json& item) {
@@ -326,7 +340,7 @@ namespace Framework::PluginHost {
 				return std::nullopt;
 			}
 
-			const std::string ownSection = "Plugin." + std::string(id);
+			const std::string ownSection = OwnSection(id);
 			if (setting.ini.section != ownSection)
 				LOG_WARNING("[Plugins] " << id << ": setting " << setting.key << " is in [" << setting.ini.section
 					<< "]; keep plugin settings in [" << ownSection << "]" << std::endl);
@@ -385,12 +399,26 @@ namespace Framework::PluginHost {
 			});
 		}
 
-		void RSCALL Log(RSMod mod, RSStr message) {
-			Guarded("log", 0, [&] {
+		void RSCALL LogAt(RSMod mod, RSLogLevel level, RSStr message) {
+			Guarded("logAt", 0, [&] {
 				const std::string_view name = mod ? reinterpret_cast<const PluginMod*>(mod)->Id() : std::string_view("plugin");
-				LOG_INFO("[Plugin] " << name << ": " << View(message) << std::endl);
+				switch (level) {
+				case RSLogWarning:
+					LOG_WARNING("[Plugin] " << name << ": " << View(message) << std::endl);
+					break;
+				case RSLogError:
+					LOG_ERROR("[Plugin] " << name << ": " << View(message) << std::endl);
+					break;
+				default:
+					LOG_INFO("[Plugin] " << name << ": " << View(message) << std::endl);
+					break;
+				}
 				return 0;
 			});
+		}
+
+		void RSCALL Log(RSMod mod, RSStr message) {
+			LogAt(mod, RSLogInfo, message);
 		}
 
 		RSGamePhase RSCALL Phase(RSCtx ctx) {
@@ -434,6 +462,79 @@ namespace Framework::PluginHost {
 					value.copy(buf, value.size() < cap ? value.size() : cap);
 
 				return static_cast<uint32_t>(value.size());
+			});
+		}
+
+		bool IsNumberFor(const SettingDef& setting, std::string_view value) {
+			int number = 0;
+			const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
+			if (error != std::errc() || end != value.data() + value.size())
+				return false;
+
+			return (!setting.min || number >= *setting.min) && (!setting.max || number <= *setting.max);
+		}
+
+		// A switch is stored in the form its default has.
+		bool IsSwitchValueFor(const SettingDef& setting, std::string_view value) {
+			const bool numeric = setting.def == "0" || setting.def == "1";
+			return numeric ? value == "0" || value == "1" : value == "on" || value == "off";
+		}
+
+		// Choices from a source, such as the installed fonts, are known only to the configurator.
+		bool IsChoiceOf(const SettingDef& setting, std::string_view value) {
+			return !setting.choicesSource.empty() || std::ranges::find(setting.choices, value) != setting.choices.end();
+		}
+
+		// The file keeps one line per value and loses spaces around it.
+		bool FitsOnItsLine(std::string_view value) {
+			if (value.find_first_of(std::string_view("\r\n\0", 3)) != std::string_view::npos)
+				return false;
+
+			const auto isSpace = [](char c) { return c == ' ' || c == '\t'; };
+			return value.empty() || (!isSpace(value.front()) && !isSpace(value.back()));
+		}
+
+		// Why `value` can't be saved for `setting`, or nullptr when it can.
+		const char* SaveRefusal(const PluginMod& mod, const SettingDef* setting, std::string_view value) {
+			if (!setting)
+				return "the mod didn't declare it";
+			if (setting->ini.section != OwnSection(mod.Id()))
+				return "it isn't in the mod's own section";
+			if (!g_settings.save)
+				return "this host doesn't save settings";
+			if (!FitsOnItsLine(value))
+				return "the value isn't one line without spaces at its ends";
+
+			switch (setting->type) {
+			case SettingType::Bool:
+				return IsSwitchValueFor(*setting, value) ? nullptr : "the value isn't on or off";
+			case SettingType::Int:
+				return IsNumberFor(*setting, value) ? nullptr : "the value isn't a whole number in its range";
+			case SettingType::Enum:
+				return IsChoiceOf(*setting, value) ? nullptr : "the value isn't one of its choices";
+			case SettingType::Key:
+				return VirtualKeyFromName(value) != 0 ? nullptr : "the value isn't a key's name";
+			default:
+				return nullptr;
+			}
+		}
+
+		RSResult RSCALL SaveSetting(RSMod handle, RSStr key, RSStr value) {
+			return Guarded("settings.save", RSErr, [&] {
+				if (!handle) {
+					LOG_ERROR("[Plugins] settings.save needs a mod" << std::endl);
+					return RSErr;
+				}
+
+				const auto& mod = *reinterpret_cast<const PluginMod*>(handle);
+				const SettingDef* setting = mod.FindSetting(View(key));
+				if (const char* refusal = SaveRefusal(mod, setting, View(value))) {
+					LOG_ERROR("[Plugins] " << mod.Id() << " can't save " << View(key) << ": " << refusal << std::endl);
+					return RSErr;
+				}
+
+				g_settings.save(*setting, std::string(View(value)));
+				return RSOk;
 			});
 		}
 
@@ -1022,8 +1123,10 @@ namespace Framework::PluginHost {
 
 		// --- The tables ---
 
-		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick, &Folder };
-		const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString };
+		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick, &Folder,
+			&LogAt };
+		const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString,
+			&SaveSetting };
 		const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, &BindKey };
 		const RSHudV1 kHud{ { sizeof(RSHudV1), RS_HUD_VERSION }, &SetHud };
 		const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive, &PrepareTap,
@@ -1151,6 +1254,10 @@ namespace Framework::PluginHost {
 	void ProvideImGui(const ImGuiAccess& access) {
 		g_imgui = access;
 		g_imguiTable.imguiVersionNum = access.versionNum;
+	}
+
+	void ProvideSettings(const SettingsAccess& access) {
+		g_settings = access;
 	}
 
 	void ProvideDetection(const DetectionAccess& access) {

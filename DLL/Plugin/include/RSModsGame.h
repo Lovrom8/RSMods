@@ -62,8 +62,8 @@ typedef struct {
 	RSInterfaceHeader hdr;
 	/* MainThread. RSErr while the game is still loading. */
 	RSResult (RSCALL *state)(RSCtx ctx, RSGameState* out);
-	/* MainThread. A song is loaded or its tuner is up. RSErr otherwise, or while the song can't be read yet: ask
-	 * again next tick. */
+	/* MainThread. A song is loaded, its tuner is up, or it is loading after its tuner, which still gives the tuner's
+	 * reading. RSErr otherwise, or while the song can't be read yet: ask again next tick. */
 	RSResult (RSCALL *song)(RSCtx ctx, RSSongInfo* out);
 	/* Any thread, from RSModsPluginMain on. The same answer for the whole run. RSBuildUnknown for any other
 	 * executable, and outside the game, when the settings are dumped: a plugin with game addresses of its own must

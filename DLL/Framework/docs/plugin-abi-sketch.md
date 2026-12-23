@@ -343,7 +343,7 @@ visible, reviewed change.
 |---|---|---|
 | Lifecycle hooks, `IsEnabled`, `Priority`, `ClaimsExclusive` | `rsmods.mods` | Mechanical. Arbitration and Faulted keep working because the host still drives every call. |
 | `Settings()` schema | `RSModDesc::settingsJson` | Minus `editor`/`editedBy`. |
-| `IsOn` / `Int` / `Value` | `rsmods.settings` | |
+| `IsOn` / `Int` / `Value` | `rsmods.settings` | Its `save` writes the mod's own settings, which in-tree mods do through `SettingEdits`. |
 | `When` / `ColorMode` / `NoteColorMode` | None | Typed shortcuts over core's own settings enums. A plugin reads the raw value with `getInt`; freezing core's enums would tie the ABI to `Settings.hpp`. |
 | `RequestFastTick`, `phase` | `rsmods.mods` | |
 | `Commands()` | `rsmods.commands` | `KeyEvent` is already POD. |
