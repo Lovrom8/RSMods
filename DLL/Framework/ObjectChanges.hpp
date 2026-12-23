@@ -42,6 +42,9 @@ namespace Framework {
 		// Fills `objects` with what a change can reach. False when the game can't be asked.
 		virtual bool List(std::vector<GameObject>& objects) = 0;
 
+		// Whether an object listed earlier still exists. The game takes used ones off its list and keeps them for later.
+		virtual bool Exists(const GameObject& object) = 0;
+
 		// How many values the setting has, such as one color for each material of the object.
 		virtual int Parts(const GameObject& object, ObjectSetting setting) = 0;
 		virtual std::optional<ObjectValue> Read(const GameObject& object, ObjectSetting setting, int part) = 0;
@@ -116,7 +119,9 @@ namespace Framework {
 		void ApplyToPart(GameObjects& game, const GameObject& object, const AppliedKey& key, bool wanted);
 		// Removes what is known of the object's parts from `firstPart` on.
 		void ForgetParts(const GameObject& object, ObjectSetting setting, int firstPart);
-		void ForgetMissing();
+		// Finds the objects we changed that are off the game's list, and forgets those it removed.
+		void FindStored(GameObjects& game);
+		void NoteChangedObjects();
 		void PublishReadings(GameObjects& game);
 		void MarkChanged();
 
@@ -133,6 +138,9 @@ namespace Framework {
 		// The frame thread's own.
 		std::vector<Wanted> current_;
 		std::vector<GameObject> objects_;
+		std::vector<GameObject> stored_;
+		// The objects that still have a change of ours after the last pass.
+		std::vector<GameObject> changedObjects_;
 		std::map<AppliedKey, Applied> applied_;
 		Clock::time_point nextPass_{};
 	};

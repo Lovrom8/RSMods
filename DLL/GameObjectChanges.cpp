@@ -308,6 +308,13 @@ namespace {
 			return available && Survived(TryList(&objects), "listing the objects");
 		}
 
+		// The game gives every object an id of its own, so memory it has used for something else since doesn't match.
+		bool Exists(const GameObject& object) override {
+			const auto& memory = MemUtil::LiveMemory();
+			const auto id = memory.Read<std::int64_t>(object.address + ObjectReads::kObjectId);
+			return id == object.id && ObjectReads::KindName(memory, object.address) == object.kind;
+		}
+
 		// Also finds the materials that Read and Write then use, so ask before each.
 		int Parts(const GameObject& object, ObjectSetting setting) override {
 			if (setting != ObjectSetting::SurfaceColor)

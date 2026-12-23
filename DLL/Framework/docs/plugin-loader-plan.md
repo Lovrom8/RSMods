@@ -644,6 +644,8 @@ change. A plugin says what it wants, and the host makes the same native calls th
 
 - **The host holds the changes.** They are applied on the thread that runs the game's scripts, never on the plugin's. The
   host also remembers the game's values, so a mod that stops can't leave anything behind.
+- **Objects off the game's list count too.** The game stores used beat lines and takes the same ones out again, with the
+  size they had. The host knows them by their id, so a change doesn't pile up and is also undone in the store.
 - **By kind, not by object.** The game creates and parks objects all the time, so an id is stale within a song.
 - **Relative to the game's value.** Asking twice changes nothing, and two mods' changes combine.
 - **Only a few settings:** `Scale`, `Position`, `Rotation`, a camera's `FOV`, and the lights' `DiffuseColor` and
@@ -663,8 +665,8 @@ change. A plugin says what it wants, and the host makes the same native calls th
 - **Setting ids come from the game's own list of names.** A setting's description holds a text too, but not its name.
 
 **Tried in the September 2022 game (2026-12-23):** hiding and turning the fret numbers, hiding the venue, whose back wall
-stays, recolouring fret numbers and fret bars, and the camera's field of view. Not tried: what the game draws many at
-once, moving the camera by its rail, and anything on Learn & Play.
+stays, recolouring fret numbers and fret bars, the camera's field of view and place, and resizing the notes, gutters and
+beat lines in play. Not tried: anything on Learn & Play.
 `ObjectChangesTests`, `ObjectReadsTests` and `PluginHostTests` cover the rest on every platform.
 
 ### 22. Fades of the whole picture: `rsmods.screen`

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 namespace Framework {
@@ -166,12 +167,15 @@ namespace Framework {
 		if (!game.List(objects_))
 			return;
 
-		for (const GameObject& object : objects_) {
-			for (const ObjectSetting setting : kSettings)
-				ApplyTo(game, object, setting);
+		FindStored(game);
+		for (const auto* objects : { &objects_, &stored_ }) {
+			for (const GameObject& object : *objects) {
+				for (const ObjectSetting setting : kSettings)
+					ApplyTo(game, object, setting);
+			}
 		}
 
-		ForgetMissing();
+		NoteChangedObjects();
 		PublishReadings(game);
 	}
 
@@ -208,7 +212,9 @@ namespace Framework {
 		const int parts = game.Parts(object, setting);
 		for (int part = 0; part < parts; ++part)
 			ApplyToPart(game, object, { object.id, setting, part }, wanted);
-		ForgetParts(object, setting, parts);
+		// Without any, the object's model can't be reached at the moment.
+		if (parts > 0)
+			ForgetParts(object, setting, parts);
 	}
 
 	void ObjectChanges::ApplyToPart(GameObjects& game, const GameObject& object, const AppliedKey& key, bool wanted) {
@@ -247,11 +253,27 @@ namespace Framework {
 		applied_.erase(first, last);
 	}
 
-	// The game removed these, so there is nothing to put back.
-	void ObjectChanges::ForgetMissing() {
-		std::erase_if(applied_, [this](const auto& entry) {
-			return std::ranges::find(objects_, entry.first.object, &GameObject::id) == objects_.end();
-		});
+	void ObjectChanges::FindStored(GameObjects& game) {
+		stored_.clear();
+		for (const GameObject& object : changedObjects_) {
+			if (std::ranges::find(objects_, object.id, &GameObject::id) != objects_.end())
+				continue;
+
+			if (game.Exists(object))
+				stored_.push_back(object);
+			else
+				std::erase_if(applied_, [&](const auto& entry) { return entry.first.object == object.id; });
+		}
+	}
+
+	void ObjectChanges::NoteChangedObjects() {
+		changedObjects_.clear();
+		for (const auto* objects : { &objects_, &stored_ }) {
+			std::ranges::copy_if(*objects, std::back_inserter(changedObjects_), [this](const GameObject& object) {
+				const auto applied = applied_.lower_bound({ object.id, ObjectSetting{}, 0 });
+				return applied != applied_.end() && applied->first.object == object.id;
+			});
+		}
 	}
 
 	void ObjectChanges::PublishReadings(GameObjects& game) {

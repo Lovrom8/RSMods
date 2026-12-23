@@ -10,6 +10,7 @@ namespace {
 		std::map<ObjectSetting, ObjectValue> values;
 		bool moving = false;
 		std::vector<ObjectValue> surfaces;
+		bool stored = false;
 	};
 
 	class FakeObjects final : public GameObjects {
@@ -31,11 +32,18 @@ namespace {
 		bool List(std::vector<GameObject>& listed) override {
 			++lists;
 			for (const FakeObject& object : objects) {
+				if (object.stored)
+					continue;
+
 				GameObject entry{ object.id, 0, {}, object.moving };
 				object.kind.copy(entry.kind.data(), entry.kind.size() - 1);
 				listed.push_back(entry);
 			}
 			return reachable;
+		}
+
+		bool Exists(const GameObject& object) override {
+			return std::ranges::find(objects, object.id, &FakeObject::id) != objects.end();
 		}
 
 		int Parts(const GameObject& object, ObjectSetting setting) override {
@@ -281,6 +289,41 @@ TEST_F(ObjectChangesTest, ForgetsObjectsTheGameRemoved) {
 	const int lists = game.lists;
 	Frame();
 	EXPECT_EQ(game.lists, lists);
+}
+
+TEST_F(ObjectChangesTest, AChangeDoesNotPileUpOnAnObjectTheGameStoredForAWhile) {
+	changes.Change(mod, "Number1", ObjectSetting::Size, { 2 });
+	Frame();
+	game.objects[0].stored = true;
+	Frame();
+	game.objects[0].stored = false;
+	Frame();
+	EXPECT_EQ(Size(1), 4.0f);
+}
+
+TEST_F(ObjectChangesTest, PutsStoredObjectsBackToo) {
+	changes.Change(mod, "Number1", ObjectSetting::Size, { 2 });
+	Frame();
+	game.objects[0].stored = true;
+	Frame();
+	changes.SetInSong(false);
+	Frame();
+	EXPECT_EQ(Size(1), 2.0f);
+
+	const int lists = game.lists;
+	Frame();
+	EXPECT_EQ(game.lists, lists);
+}
+
+TEST_F(ObjectChangesTest, StoredObjectsAreNotInAReading) {
+	changes.Change(mod, "Number1", ObjectSetting::Size, { 2 });
+	changes.Read(mod, "Number1");
+	Frame();
+	game.objects[0].stored = true;
+	Frame();
+	const auto readings = changes.Read(mod, "Number1");
+	ASSERT_TRUE(readings);
+	EXPECT_TRUE(readings->empty());
 }
 
 TEST_F(ObjectChangesTest, SkipsWhatAnObjectDoesNotHave) {

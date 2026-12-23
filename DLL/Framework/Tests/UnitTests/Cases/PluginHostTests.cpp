@@ -572,6 +572,7 @@ namespace {
 			return true;
 		}
 
+		bool Exists(const GameObject&) override { return true; }
 		int Parts(const GameObject&, ObjectSetting) override {
 			return 1;
 		}
