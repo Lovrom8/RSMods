@@ -264,10 +264,12 @@ RS_LAYOUT(sizeof(RSPlaybackProcessor) == 12);
 RS_LAYOUT(offsetof(RSPlaybackProcessor, music) == 4);
 RS_LAYOUT(offsetof(RSPlaybackProcessor, mix) == 8);
 
-RS_LAYOUT(sizeof(RSPlaybackV1) == 20);
+RS_LAYOUT(sizeof(RSPlaybackV1) == 28);
 RS_LAYOUT(offsetof(RSPlaybackV1, addProcessor) == 8);
 RS_LAYOUT(offsetof(RSPlaybackV1, pauseSong) == 12);
 RS_LAYOUT(offsetof(RSPlaybackV1, restartSong) == 16);
+RS_LAYOUT(offsetof(RSPlaybackV1, songTime) == 20);
+RS_LAYOUT(offsetof(RSPlaybackV1, seekSong) == 24);
 
 RS_LAYOUT(sizeof(RSNoteJudged) == 36);
 RS_LAYOUT(offsetof(RSNoteJudged, player) == 4);

@@ -52,6 +52,12 @@ namespace GamePlayback {
 	bool PauseSong(bool paused);
 	bool RestartSong();
 
+	// MainThread. Seconds into the song; nullopt while it can't be read.
+	std::optional<float> SongTime();
+
+	// MainThread. Moves the song to `seconds`, in Learn a Song only: a run in another mode is scored as one pass.
+	bool SeekSong(float seconds);
+
 	// MainThread. Logs what the hooks reported since the last call; the audio threads can't log.
 	void LogStatus();
 }

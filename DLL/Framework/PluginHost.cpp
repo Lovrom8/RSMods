@@ -1097,6 +1097,34 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		std::optional<float> CurrentSongTime(const ModContext& ctx) {
+			const bool inSong = ctx.phase == GamePhase::Song;
+			return inSong && g_playback.songTime ? g_playback.songTime() : std::nullopt;
+		}
+
+		RSResult RSCALL SongTime(RSCtx ctx, float* seconds) {
+			return Guarded("playback.songTime", RSErr, [&] {
+				const auto now = CurrentSongTime(FromCtx(ctx));
+				if (!now || !seconds)
+					return RSErr;
+
+				*seconds = *now;
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL SeekSong(RSCtx ctx, float seconds) {
+			return Guarded("playback.seekSong", RSErr, [&] {
+				// Written so that a target that isn't a number is refused too.
+				const auto now = CurrentSongTime(FromCtx(ctx));
+				const bool behind = now && seconds <= *now;
+				if (!behind || !g_playback.seekSong)
+					return RSErr;
+
+				return g_playback.seekSong((std::max)(seconds, 0.0f)) ? RSOk : RSErr;
+			});
+		}
+
 		// --- rsmods.notes ---
 
 		RSResult RSCALL AddNoteListener(RSCtx ctx, RSNoteJudgedFn listener, void* user) {
@@ -1257,7 +1285,7 @@ namespace Framework::PluginHost {
 		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
 		const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, &PlaceHookGroup, &RemoveHookGroup };
 		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION }, &AddPlaybackProcessor, &PauseSong,
-			&RestartSong };
+			&RestartSong, &SongTime, &SeekSong };
 		const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.

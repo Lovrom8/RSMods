@@ -8,6 +8,7 @@
 #include "GameState.hpp"
 #include "MemUtil.hpp"
 #include "Offsets.hpp"
+#include "SongSession.hpp"
 #include "SongTimer.hpp"
 
 using Framework::PlaybackBlock;
@@ -299,6 +300,18 @@ namespace {
 	bool Accepted(AKRESULT result) {
 		return result == AK_Success || result == AK_PartialSuccess;
 	}
+
+	bool SeekTo(float seconds) {
+		const std::string event = SongEvent();
+		if (event.empty())
+			return false;
+
+		const auto position = static_cast<AkTimeMs>(seconds * 1000.0f);
+		const bool sought = Accepted(Wwise::SoundEngine::SeekOnEvent(event.c_str(), kSongGameObject, position, false));
+		if (sought)
+			SongTimer::SetGreyNoteTimer(seconds);
+		return sought;
+	}
 }
 
 bool GamePlayback::Install() {
@@ -341,14 +354,19 @@ bool GamePlayback::PauseSong(bool paused) {
 }
 
 bool GamePlayback::RestartSong() {
-	const std::string event = SongEvent();
-	if (event.empty())
-		return false;
+	return SeekTo(0.0f);
+}
 
-	const bool sought = Accepted(Wwise::SoundEngine::SeekOnEvent(event.c_str(), kSongGameObject, static_cast<AkTimeMs>(0), false));
-	if (sought)
-		SongTimer::SetGreyNoteTimer(0.0f);
-	return sought;
+std::optional<float> GamePlayback::SongTime() {
+	float seconds = 0.0f;
+	if (!SongSession::TryGetSongTime(seconds))
+		return std::nullopt;
+
+	return seconds;
+}
+
+bool GamePlayback::SeekSong(float seconds) {
+	return GameState::Menus::IsInLASPlayingModes() && SeekTo(seconds);
 }
 
 void GamePlayback::LogStatus() {

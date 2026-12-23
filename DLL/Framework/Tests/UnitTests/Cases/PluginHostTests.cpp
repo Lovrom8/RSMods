@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -70,6 +71,11 @@ namespace {
 		bool failPlaybackTick = false;
 		bool songPaused = false;
 		int restarts = 0;
+		std::optional<float> songTime = 30.0f;
+		std::optional<float> songTimeSeen;
+		std::optional<float> wantSeek;
+		bool seekAccepted = false;
+		std::optional<float> soughtTo;
 		std::string folder;
 		const RSHost* host = nullptr;
 	} g_observed;
@@ -182,6 +188,11 @@ namespace {
 		void OnTick(Context& ctx) override {
 			if (g_observed.failPlaybackTick)
 				throw std::runtime_error("playback tick failed");
+
+			g_observed.songTimeSeen = ctx.SongTime();
+			if (g_observed.wantSeek)
+				g_observed.seekAccepted = ctx.SeekSong(*g_observed.wantSeek);
+			g_observed.wantSeek.reset();
 			if (!g_observed.wantPause)
 				return;
 
@@ -201,6 +212,15 @@ namespace {
 
 	bool FakeRestartSong() {
 		++g_observed.restarts;
+		return true;
+	}
+
+	std::optional<float> FakeSongTime() {
+		return g_observed.songTime;
+	}
+
+	bool FakeSeekSong(float seconds) {
+		g_observed.soughtTo = seconds;
 		return true;
 	}
 
@@ -702,7 +722,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	PluginHost::ProvideDetection({ &FakeInstall });
 	g_image.fill(kFiller);
 	ProvideImage(GameVersion::Build::September2022);
-	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong });
+	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong, &FakeSongTime, &FakeSeekSong });
 	PluginHost::ProvideNotes({ &FakeNotesInstall });
 	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
@@ -901,6 +921,27 @@ TEST_F(PluginHostIsolated, PlaybackChain) {
 	Pass(GamePhase::Song);
 	EXPECT_TRUE(g_observed.pauseAccepted && g_observed.songPaused) << "a song pauses";
 	EXPECT_TRUE(g_observed.restartAccepted && g_observed.restarts == 1) << "and restarts";
+
+	g_observed.wantPause = false;
+	const auto seek = [](GamePhase phase, float seconds) {
+		g_observed.soughtTo.reset();
+		g_observed.wantSeek = seconds;
+		Pass(phase);
+		return g_observed.seekAccepted;
+	};
+	EXPECT_TRUE(seek(GamePhase::Song, 20.0f) && g_observed.soughtTo == 20.0f) << "the song jumps back";
+	EXPECT_EQ(g_observed.songTimeSeen, 30.0f);
+	EXPECT_TRUE(seek(GamePhase::Song, -5.0f) && g_observed.soughtTo == 0.0f) << "no further than its start";
+	EXPECT_TRUE(!seek(GamePhase::Song, 30.5f) && !g_observed.soughtTo) << "never ahead";
+	EXPECT_TRUE(!seek(GamePhase::Song, std::numeric_limits<float>::quiet_NaN()) && !g_observed.soughtTo);
+	g_observed.songTime.reset();
+	EXPECT_TRUE(!seek(GamePhase::Song, 20.0f) && !g_observed.soughtTo) << "nor while the time can't be read";
+	EXPECT_EQ(g_observed.songTimeSeen, std::nullopt);
+	g_observed.songTime = 30.0f;
+	EXPECT_TRUE(!seek(GamePhase::Menu, 20.0f) && !g_observed.soughtTo) << "nor in a menu";
+	EXPECT_EQ(g_observed.songTimeSeen, std::nullopt);
+	g_observed.wantPause = true;
+	Pass(GamePhase::Song);
 
 	g_observed.failPlaybackTick = true;
 	Pass(GamePhase::Song);

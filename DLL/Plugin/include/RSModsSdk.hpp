@@ -327,6 +327,22 @@ namespace RSModsSdk {
 			return host_.playback && host_.playback->restartSong(ctx_) == RSOk;
 		}
 
+		// MainThread, during a song. Seconds into it. Nullopt outside a song, while it can't be read, or on a host that
+		// doesn't say. For a moment after SeekSong it may still be the old place.
+		[[nodiscard]] std::optional<float> SongTime() const {
+			float seconds = 0.0f;
+			if (!Has(host_.playback, &RSPlaybackV1::songTime) || host_.playback->songTime(ctx_, &seconds) != RSOk)
+				return std::nullopt;
+
+			return seconds;
+		}
+
+		// MainThread, during a song in Learn a Song. Jumps back to `seconds`; below 0 is the start. False when the host
+		// refuses, as it does for a place ahead of the song and in every other mode.
+		bool SeekSong(float seconds) const {
+			return Has(host_.playback, &RSPlaybackV1::seekSong) && host_.playback->seekSong(ctx_, seconds) == RSOk;
+		}
+
 		// From OnInitialize only. Runs `listener` on MainThread for every note the game judges while the mod is Active,
 		// before OnTick and OnSongExit. Up to a tick late, so time a note by its hitTime; RequestFastTick shortens the
 		// wait. An exception from it faults the mod. False when the host refuses, as it does when the game's scoring

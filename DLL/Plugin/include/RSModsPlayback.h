@@ -1,5 +1,6 @@
 /* rsmods.playback v1: what the game plays. A processor hears and edits the decoded music and the final mix, and the
- * song can be paused and restarted. The guitar input is rsmods.audio's. */
+ * song can be paused, restarted and
+ * wound back. The guitar input is rsmods.audio's. */
 #ifndef RSMODS_PLAYBACK_H
 #define RSMODS_PLAYBACK_H
 
@@ -45,6 +46,12 @@ typedef struct {
 	RSResult (RSCALL *pauseSong)(RSCtx ctx, int32_t paused);
 	/* MainThread, during a song. Plays it from the start. RSErr outside a song or when the game refuses. */
 	RSResult (RSCALL *restartSong)(RSCtx ctx);
+	/* MainThread, during a song. Where the song is, in seconds. For a moment after a seek it may still be the old place.
+	 * RSErr outside a song or while it can't be read. */
+	RSResult (RSCALL *songTime)(RSCtx ctx, float* seconds);
+	/* MainThread, during a song in Learn a Song, while it isn't paused. Jumps back to `seconds`; below 0 is the start. RSErr
+	 * for a place ahead of the song, in any other mode, or when the game refuses. */
+	RSResult (RSCALL *seekSong)(RSCtx ctx, float seconds);
 } RSPlaybackV1;
 
 #ifdef __cplusplus

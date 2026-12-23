@@ -209,7 +209,8 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   when a slider is let go, not while it moves.
 - What the game plays goes through a class derived from `RSModsSdk::PlaybackProcessor`: `ProcessMusic` gets every
   decoded stream before the mixer, `ProcessMix` the final mix. `ctx.PauseSong` and `ctx.RestartSong` act on the song
-  that is playing.
+  that is playing. `ctx.SongTime()` says how many seconds in it is, and `ctx.SeekSong(seconds)` jumps back, in Learn a
+  Song only.
 - Save the plugin's own data in `ctx.Folder()`, its folder in `RSMods\Plugins`, not beside the game.
 - An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
   test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.

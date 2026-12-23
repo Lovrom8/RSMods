@@ -626,6 +626,17 @@ reports every hit and miss, in both builds, so the host hooks it once (`Mods/Not
 game's totals in Learn a Song and Score Attack. Split screen and Guitarcade haven't been tried. `NoteJudgedTests`,
 `PluginHostTests` and `PluginSdkTests` cover the rest on every platform.
 
+### 20. Song time and jumping back
+
+`songTime` and `seekSong` are appended to `rsmods.playback`, for practice tools such as bookmarks. A seek is the one the
+Rewind key and `restartSong` make: Wwise's `SeekOnEvent`, then the game's boundary for greyed notes.
+
+- **Backward only.** What the game does with notes a forward jump skips hasn't been seen.
+- **Learn a Song only,** as for the Rewind key, so a jump can't add to a Score Attack run.
+- **The game's own `GRGame_SongSeek` doesn't help.** Its Lua function checks its argument and returns, in both builds.
+
+**Not yet tried in the game.** `PluginHostTests` covers what the host refuses.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

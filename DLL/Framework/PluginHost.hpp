@@ -73,6 +73,10 @@ namespace Framework::PluginHost {
 		// The song that is playing. Each returns whether the game took it.
 		bool (*pauseSong)(bool paused) = nullptr;
 		bool (*restartSong)() = nullptr;
+		// Seconds into the song. Nullopt while it can't be read.
+		std::optional<float> (*songTime)() = nullptr;
+		// Only ever a place behind the song's own. Returns whether the mode allows it and the game took it.
+		bool (*seekSong)(float seconds) = nullptr;
 	};
 
 	// MainThread, before any plugin runs.
