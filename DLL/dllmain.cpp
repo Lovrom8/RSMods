@@ -113,7 +113,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 	const bool wantTextInput = Menu::ImGuiInit && ImGui::GetIO().WantTextInput;
 	const bool calibrationVisible = CalibrationMod::OverlayVisible()
 		|| CalibrationMod::InstrumentPanelVisible();
-	if (menuEnabled && ImGui_ImplWin32_WndProcHandler(hWnd, msg, keyPressed, lParam))
+	if (menuEnabled && Menu::HandleMessage(hWnd, msg, keyPressed, lParam))
 		return true;
 
 	if (!menuEnabled) {
@@ -149,7 +149,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 				sendToImGui = true;
 				break;
 		}
-		if (sendToImGui && ImGui_ImplWin32_WndProcHandler(hWnd, msg, keyPressed, lParam))
+		if (sendToImGui && Menu::HandleMessage(hWnd, msg, keyPressed, lParam))
 			return true;
 	}
 
@@ -222,11 +222,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 			break;
 
 		default:
-			POINT mPos;
-			GetCursorPos(&mPos);
-			ScreenToClient(hWnd, &mPos);
-			ImGui::GetIO().MousePos.x = static_cast<float>(mPos.x);
-			ImGui::GetIO().MousePos.y = static_cast<float>(mPos.y);
+			Menu::UpdateMousePosition(hWnd);
 			break;
 	}
 

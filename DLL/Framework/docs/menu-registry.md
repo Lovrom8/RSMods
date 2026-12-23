@@ -65,19 +65,19 @@ c.Menu().RegisterOverlay("tuning", 0, [this] {
 
 ### Fonts
 
-The atlas starts with the host's Roboto at 20 px. A mod that wants other sizes or faces adds them once:
+The atlas starts with the host's Roboto at 20 px. ImGui bakes any size of a face as it is drawn, so a
+mod only adds other faces, once:
 
 ```cpp
 c.Menu().RegisterFonts([this] {
     big = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(ttf, ttfSize, 32.0f, &cfgNotOwned);
 });
-// In the overlay: if (big) ImGui::PushFont(big); ... ImGui::PopFont();
+// In the overlay: if (big) ImGui::PushFont(big, 32.0f); ... ImGui::PopFont();
 ```
 
-- Runs on the render thread before the next ImGui frame, outside it, where the atlas isn't locked; the host
-  then rebuilds the atlas and NewFrame re-uploads the texture. Fonts added inside a frame would assert.
-- Runs once. The atlas lives as long as the game: a device reset only re-uploads its texture, so there's
-  nothing to redo after Alt+Tab. Fonts stay in the atlas after a fault, so stored `ImFont*`s stay valid.
+- Runs on the render thread before the next ImGui frame, outside it.
+- Runs once. The atlas lives as long as the game, also through a device reset, so there's nothing to redo after
+  Alt+Tab. Fonts stay in it after a fault, so stored `ImFont*`s stay valid.
 - Until it runs the pointers are null, so check before `PushFont`.
 - Font bytes passed with `FontDataOwnedByAtlas = false` must outlive the atlas (keep them in the mod).
 - One load per mod. Registering again before it runs replaces it; once it ran, a retried mod re-running

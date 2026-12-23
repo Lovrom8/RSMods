@@ -189,8 +189,8 @@ namespace SettingsMenu {
 				return;
 			}
 
-			// Applied when we first see the field inactive, not on IsItemDeactivatedAfterEdit: ImGui 1.85 never
-			// reports that for a field drawn above the one focus moved to.
+			// Applied when we first see the field inactive, not on IsItemDeactivatedAfterEdit, which older ImGui
+			// versions never report for a field drawn above the one focus moved to.
 			if (auto it = g_editingText.find(def.key); it != g_editingText.end()) {
 				const bool edited = it->second || changed;
 				g_editingText.erase(it);

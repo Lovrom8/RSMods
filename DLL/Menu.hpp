@@ -12,4 +12,9 @@ namespace Menu
 	void Init(IDirect3DDevice9* pDevice, LONG_PTR WndProc);
 	void RenderImGuiMenu();
 	bool IsOverlayCall();
+
+	// Window thread. Both queue input for the next ImGui frame, which the render thread may be starting meanwhile.
+	// HandleMessage returns true for a message the game must not get.
+	bool HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
+	void UpdateMousePosition(HWND window);
 }

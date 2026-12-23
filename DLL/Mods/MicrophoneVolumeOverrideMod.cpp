@@ -72,7 +72,7 @@ void MicrophoneVolumeOverrideMod::DrawMenu() {
 		for (const auto& microphone : microphones) {
 			const bool isSelected = (selectedMicrophone == microphone);
 
-			if (ImGui::Selectable(microphone.c_str(), isSelected, ImGuiSelectableFlags_DontClosePopups)) {
+			if (ImGui::Selectable(microphone.c_str(), isSelected, ImGuiSelectableFlags_NoAutoClosePopups)) {
 				selectedMicrophone = microphone;
 			}
 

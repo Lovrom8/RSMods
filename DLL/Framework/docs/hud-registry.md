@@ -105,10 +105,10 @@ before.
 ### Layout (render side)
 
 `AnchorBand(anchor, area)` gives where a stack begins and how it aligns. The overlay works in two phases
-around the ImGui frame, because the font atlas can't be rebuilt between `NewFrame` and `Render`:
+around the ImGui frame, so that reading a font file stays out of it:
 
 1. `PrepareImGuiHud` (before `NewFrame`): `SnapshotVisible()`, sort by `(anchor, order, id, owner)` so
-   groups are contiguous and deterministically ordered, and bake any newly needed font sizes.
+   groups are contiguous and deterministically ordered, and load any face not used before. ImGui bakes sizes as they are drawn.
 2. `DrawImGuiHud` (inside the frame): walk each anchor group from its band's top, advancing a vertical
    cursor per line (`fontHeight` if set, else the legacy line unit `area.height / 54`, widened when the
    measured text is taller). Top anchors grow **downward**; direction is a property of the anchor, so

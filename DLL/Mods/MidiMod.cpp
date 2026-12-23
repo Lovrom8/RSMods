@@ -496,7 +496,7 @@ void MidiMod::DrawMenu() {
 			const bool isSelected = (Midi::SelectedMidiOutDevice == static_cast<int>(i));
 			const auto& device = Midi::midiOutDevices[i];
 
-			if (ImGui::Selectable(device.szPname, isSelected, ImGuiSelectableFlags_DontClosePopups)) {
+			if (ImGui::Selectable(device.szPname, isSelected, ImGuiSelectableFlags_NoAutoClosePopups)) {
 				Midi::SelectedMidiOutDevice = static_cast<int>(i);
 			}
 

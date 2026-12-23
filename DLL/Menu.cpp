@@ -5,11 +5,12 @@
 #include "Mods/EnumerationDrain.hpp"
 #include "D3DOverlay.hpp"
 #include "QualityOfLife.hpp"
-#include "Lib/ImGUI/imgui_internal.h" // ErrorCheckEndWindowRecover, after a callback throws mid-window
+#include "Lib/ImGUI/imgui_internal.h" // ErrorRecoveryTryToRecoverState, after a callback throws mid-window
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -27,6 +28,10 @@ namespace Menu {
 	namespace {
 		bool g_showModStatus = false;   // Session-only; the diagnostics view is opt-in per launch.
 
+		// Guards ImGui's input queue: WndProc fills it and NewFrame empties it. Recursive because the Win32 backend can
+		// send the window another message while it handles one.
+		std::recursive_mutex g_inputQueue;
+
 		ImVec4 StatusColor(Framework::ModStatusKind kind) {
 			switch (kind) {
 			case Framework::ModStatusKind::Active:     return ImVec4(0.40f, 0.85f, 0.40f, 1.0f); // green
@@ -38,16 +43,18 @@ namespace Menu {
 			return ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
 		}
 
-		// After a callback threw partway through its ImGui calls: close what it left open down to `windowDepth`, so
-		// the frame's Begin/End and Push/Pop stacks still balance.
-		void RecoverImGuiStack(int windowDepth) {
-			ImGuiContext& g = *ImGui::GetCurrentContext();
-			while (g.CurrentWindowStack.Size > windowDepth) {
-				ImGui::ErrorCheckEndWindowRecover(nullptr);
-				if (g.CurrentWindow->Flags & ImGuiWindowFlags_ChildWindow) ImGui::EndChild();
-				else ImGui::End();
-			}
-			ImGui::ErrorCheckEndWindowRecover(nullptr);
+		// After a callback threw partway through its ImGui calls: close what it left open since `before`, so the
+		// frame's Begin/End and Push/Pop stacks still balance. The throw itself is what gets reported, so ImGui
+		// doesn't assert or show a tooltip for each one.
+		void RecoverImGuiStack(const ImGuiErrorRecoveryState& before) {
+			ImGuiIO& io = ImGui::GetIO();
+			const bool asserts = std::exchange(io.ConfigErrorRecoveryEnableAssert, false);
+			const bool tooltips = std::exchange(io.ConfigErrorRecoveryEnableTooltip, false);
+
+			ImGui::ErrorRecoveryTryToRecoverState(&before);
+
+			io.ConfigErrorRecoveryEnableAssert = asserts;
+			io.ConfigErrorRecoveryEnableTooltip = tooltips;
 		}
 
 		// A mod's throw is handled like a throwing draw callback's: the next MainThread tick faults it (logging why
@@ -65,7 +72,8 @@ namespace Menu {
 		// Runs one ImGui callback inside the frame; see ReportThrow for what a throw does.
 		template <typename Fn>
 		void RunGuarded(const Framework::IMod* owner, const std::string& id, const char* where, Fn&& fn) {
-			const int windowDepth = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
+			ImGuiErrorRecoveryState before;
+			ImGui::ErrorRecoveryStoreState(&before);
 			try {
 				fn();
 				return;
@@ -76,7 +84,7 @@ namespace Menu {
 			catch (...) {
 				ReportThrow(owner, id, where, "threw an unknown exception");
 			}
-			RecoverImGuiStack(windowDepth);
+			RecoverImGuiStack(before);
 		}
 
 		// View over the registry's status snapshot, gated behind the opt-in toggle below. Its only
@@ -273,35 +281,48 @@ namespace Menu {
 		ImGui::PopStyleVar(3);
 	}
 
+	bool HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+		std::scoped_lock lock(g_inputQueue);
+		return ImGui_ImplWin32_WndProcHandler(window, message, wParam, lParam) != 0;
+	}
+
+	void UpdateMousePosition(HWND window) {
+		POINT position{};
+		if (!GetCursorPos(&position) || !ScreenToClient(window, &position))
+			return;
+
+		std::scoped_lock lock(g_inputQueue);
+		ImGui::GetIO().AddMousePosEvent(static_cast<float>(position.x), static_cast<float>(position.y));
+	}
+
+	void BeginImGuiFrame() {
+		ImGui_ImplDX9_NewFrame();
+
+		std::scoped_lock lock(g_inputQueue);
+		ImGui_ImplWin32_NewFrame();
+		ImGui::NewFrame();
+	}
+
 	/// <summary>
 	/// Renders the ImGui frame, including the main mod menu.
 	/// </summary>
 	void RenderImGuiMenu() {
-		// Mods' fonts go in outside the frame, where the atlas isn't locked; NewFrame then re-uploads the texture.
-		auto fontLoads = Framework::Menus().TakePendingFonts();
-		if (!fontLoads.empty()) {
-			// Outside a frame there's no window stack to recover, so not RunGuarded.
-			for (const auto& load : fontLoads) {
-				try {
-					load.fn();
-				}
-				catch (const std::exception& e) {
-					ReportThrow(load.owner, "fonts", "font load", e.what());
-				}
-				catch (...) {
-					ReportThrow(load.owner, "fonts", "font load", "threw an unknown exception");
-				}
+		// Outside a frame there's no window stack to recover, so not RunGuarded.
+		for (const auto& load : Framework::Menus().TakePendingFonts()) {
+			try {
+				load.fn();
 			}
-
-			ImGui::GetIO().Fonts->Build();
-			ImGui_ImplDX9_InvalidateDeviceObjects();
+			catch (const std::exception& e) {
+				ReportThrow(load.owner, "fonts", "font load", e.what());
+			}
+			catch (...) {
+				ReportThrow(load.owner, "fonts", "font load", "threw an unknown exception");
+			}
 		}
 
-		GameOverlay::PrepareImGuiHud(); // bake/rebuild HUD fonts before NewFrame recreates the atlas texture
+		GameOverlay::PrepareImGuiHud();
 
-		ImGui_ImplDX9_NewFrame();
-		ImGui_ImplWin32_NewFrame();
-		ImGui::NewFrame();
+		BeginImGuiFrame();
 		RenderEnumerationProgress();
 
 		const auto entries = Framework::Menus().GetEntries();
@@ -349,8 +370,6 @@ namespace Menu {
 		ImGui::EndFrame();
 		ImGui::Render();
 		ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
-
-		ImGui::CaptureKeyboardFromApp(false);
 	}
 
 	void Init(IDirect3DDevice9* pDevice, LONG_PTR WndProc) {
@@ -365,6 +384,10 @@ namespace Menu {
 		ImGuiIO& io = ImGui::GetIO();
 		ImFont* font = io.Fonts->AddFontFromMemoryCompressedTTF(RobotoFont_data, RobotoFont_size, 20);
 		io.FontDefault = font;
+#ifndef _DEBUG
+		// A mod's unbalanced Begin or Push is recovered from quietly; the tooltip is for whoever is writing it.
+		io.ConfigErrorRecoveryEnableTooltip = false;
+#endif
 
 		// Hook WndProc (Keypress manager)
 		D3DDEVICE_CREATION_PARAMETERS d3dcp;
@@ -375,7 +398,6 @@ namespace Menu {
 
 		ImGui_ImplWin32_Init(D3DHooks::hThisWnd);
 		ImGui_ImplDX9_Init(pDevice);
-		ImGui::GetIO().ImeWindowHandle = D3DHooks::hThisWnd;
 		ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
 		DirectInputCapture::Install();

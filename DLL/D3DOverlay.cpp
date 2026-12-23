@@ -13,12 +13,15 @@
 namespace Setting = Settings::Setting;
 
 namespace {
+	// Above the setting's Range so it never bites normally; stops a hand-edited INI baking a huge atlas.
+	constexpr int kMaxPixelHeight = 128;
+
 	struct PreparedLine {
 		std::string text;
 		Framework::HudAnchor anchor{};
 		int fontHeight = 0;      // 0 => shared default size
 		ImFont* font = nullptr;  // nullptr => ImGui default font
-		int size = 0;            // Requested size; font may be a nearby baked size drawn scaled
+		int size = 0;            // Drawn size
 		ImU32 color = 0;
 	};
 
@@ -35,8 +38,6 @@ namespace {
 }
 
 void GameOverlay::PrepareImGuiHud() {
-	// Before NewFrame: bake any newly needed fonts and rebuild the atlas off-frame, so this frame's
-	// NewFrame re-uploads the texture and the glyphs are ready in time to draw.
 	// SnapshotVisible() returns copies, so no lock is held across ImGui calls.
 	g_prepared.clear();
 	if (!GameState::GameLoaded) return;
@@ -57,14 +58,12 @@ void GameOverlay::PrepareImGuiHud() {
 
 	g_prepared.reserve(elements.size());
 	for (const Framework::HudElement& e : elements) {
-		const int size = e.snapshot.fontHeight > 0 ? e.snapshot.fontHeight : defaultSize;
-		ImFont* font = ImGuiHud::AcquireFont(face, size);
+		const int wanted = e.snapshot.fontHeight > 0 ? e.snapshot.fontHeight : defaultSize;
+		const int size = std::clamp(wanted, 1, kMaxPixelHeight);
+		ImFont* font = ImGuiHud::AcquireFont(face);
 		g_prepared.push_back(PreparedLine{
 			e.snapshot.text, e.anchor, e.snapshot.fontHeight, font, size, ArgbToImU32(e.snapshot.colorHex) });
 	}
-
-	if (ImGuiHud::BuildAtlasIfDirty())
-		ImGui_ImplDX9_InvalidateDeviceObjects(); // NewFrame recreates the font texture
 }
 
 void GameOverlay::DrawImGuiHud() {
@@ -92,11 +91,10 @@ void GameOverlay::DrawImGuiHud() {
 			haveAnchor = true;
 		}
 
-		const bool usable = line.font && line.font->IsLoaded() && line.font->FontSize > 0.0f;
-		ImFont* font = usable ? line.font : defaultFont;
-		const float sizePx = line.fontHeight > 0 || usable
-			? static_cast<float>(line.fontHeight > 0 ? line.fontHeight : line.size)
-			: font->FontSize;
+		ImFont* font = line.font ? line.font : defaultFont;
+		const float sizePx = line.fontHeight > 0 || line.font
+			? static_cast<float>(line.size)
+			: ImGui::GetFontSize();
 
 		const ImVec2 extent = font->CalcTextSizeA(sizePx, FLT_MAX, 0.0f, line.text.c_str());
 

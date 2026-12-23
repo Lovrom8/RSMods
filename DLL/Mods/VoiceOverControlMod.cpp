@@ -17,7 +17,7 @@ void VoiceOverControlMod::DrawMenu() {
 		for (const auto& voiceOver : selectedVoiceOverList) {
 			const bool isSelected = (VoiceOverControl::selectedVoiceOver.EventName == voiceOver.EventName);
 
-			if (ImGui::Selectable(voiceOver.Text.c_str(), isSelected, ImGuiSelectableFlags_DontClosePopups)) {
+			if (ImGui::Selectable(voiceOver.Text.c_str(), isSelected, ImGuiSelectableFlags_NoAutoClosePopups)) {
 				VoiceOverControl::selectedVoiceOver = voiceOver;
 			}
 
