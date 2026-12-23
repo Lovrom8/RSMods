@@ -190,6 +190,9 @@
     <ClCompile Include="Framework\PatchGroups.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\PlaybackChain.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\SettingsSchema.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -736,6 +739,7 @@
     <ClInclude Include="Framework\PluginHost.hpp" />
     <ClInclude Include="Framework\DetectionReference.hpp" />
     <ClInclude Include="Framework\PatchGroups.hpp" />
+    <ClInclude Include="Framework\PlaybackChain.hpp" />
     <ClInclude Include="Framework\GameModes.hpp" />
     <ClInclude Include="Framework\SettingJson.hpp" />
     <ClInclude Include="Framework\SettingsSchema.hpp" />

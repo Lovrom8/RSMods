@@ -603,6 +603,9 @@
     <ClCompile Include="Framework\PatchGroups.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
+    <ClCompile Include="Framework\PlaybackChain.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
     <ClCompile Include="Framework\SettingsSchema.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1414,6 +1417,9 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\PatchGroups.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\PlaybackChain.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\Framework.hpp">

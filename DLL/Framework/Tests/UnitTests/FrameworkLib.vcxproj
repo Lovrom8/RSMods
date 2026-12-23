@@ -47,6 +47,7 @@
     <ClCompile Include="$(RepoDll)Framework\ModContext.cpp" />
     <ClCompile Include="$(RepoDll)Framework\ModRegistry.cpp" />
     <ClCompile Include="$(RepoDll)Framework\PatchGroups.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\PlaybackChain.cpp" />
     <ClCompile Include="$(RepoDll)Framework\PluginHost.cpp" />
     <ClCompile Include="$(RepoDll)Framework\RenderThreadLog.cpp" />
     <ClCompile Include="$(RepoDll)Framework\ResourceLedger.cpp" />

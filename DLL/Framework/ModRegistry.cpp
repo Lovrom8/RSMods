@@ -18,6 +18,7 @@
 
 #include "../Log.hpp"
 #include "AudioInput.hpp"
+#include "PlaybackChain.hpp"
 #include "ConflictResolver.hpp"
 #include "HookWatchdog.hpp"
 #include "HudRegistry.hpp"
@@ -485,6 +486,7 @@ namespace Framework {
 			};
 			Draw().RebuildActive(isActive);
 			AudioInput().PublishActive(isActive);
+			Playback().PublishActive(isActive);
 		}
 
 		// Without requestedActive (i.e. outside a resolved Tick) every Inactive mod reads Disabled,
@@ -668,6 +670,7 @@ namespace Framework {
 	void ModRegistry::Shutdown() {
 		Draw().RebuildActive([](const IMod*) { return false; });
 		AudioInput().PublishActive([](const IMod*) { return false; });
+		Playback().PublishActive([](const IMod*) { return false; });
 
 		for (auto& record : impl->records) {
 			if (record.state == ModState::Registered)
