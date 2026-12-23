@@ -884,6 +884,7 @@ namespace Framework::PluginHost {
 			filled.mode = g_game->mode;
 			filled.paused = g_game->paused ? 1 : 0;
 			filled.multiplayer = g_game->multiplayer ? 1 : 0;
+			filled.songKey = RSStr{ g_game->songKey.data(), static_cast<std::uint32_t>(g_game->songKey.size()) };
 			return CopyOut(filled, out);
 		}
 

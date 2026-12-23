@@ -91,6 +91,8 @@ namespace RSModsSdk {
 		RSGameMode mode = RSModeOther;
 		bool paused = false;
 		bool multiplayer = false;
+		// The song that is playing, or the one whose preview a song list played last. Empty before the first.
+		std::string songKey;
 	};
 
 	// The song that is loaded, or whose tuner is up, from rsmods.game.
@@ -534,7 +536,10 @@ namespace RSModsSdk {
 		if (!host_.game || host_.game->state(ctx_, &reading) != RSOk)
 			return std::nullopt;
 
-		return GameState{ reading.mode, reading.paused != 0, reading.multiplayer != 0 };
+		GameState state{ reading.mode, reading.paused != 0, reading.multiplayer != 0, {} };
+		if (reading.songKey.ptr)
+			state.songKey.assign(reading.songKey.ptr, reading.songKey.len);
+		return state;
 	}
 
 	inline std::optional<SongInfo> Context::Song() const {

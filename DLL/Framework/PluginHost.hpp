@@ -48,6 +48,7 @@ namespace Framework::PluginHost {
 		RSGameMode mode = RSModeOther;
 		bool paused = false;
 		bool multiplayer = false;
+		std::string songKey;
 	};
 
 	struct SongReading {

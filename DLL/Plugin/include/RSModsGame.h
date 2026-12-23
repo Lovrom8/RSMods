@@ -46,6 +46,8 @@ typedef struct {
 	RSGameMode mode;
 	int32_t paused;        /* A pause menu or Riff Repeater's settings are up over a song */
 	int32_t multiplayer;
+	RSStr songKey;         /* The song that is playing, or the one whose preview a song list played last. Empty before
+	                        * the first. Borrowed until the next tick */
 } RSGameState;
 
 typedef struct {

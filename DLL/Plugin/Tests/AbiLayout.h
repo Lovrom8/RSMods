@@ -166,10 +166,11 @@ RS_LAYOUT(offsetof(RSImGuiV1, registerMenu) == 20);
 RS_LAYOUT(offsetof(RSImGuiV1, registerOverlay) == 24);
 RS_LAYOUT(offsetof(RSImGuiV1, registerFonts) == 28);
 
-RS_LAYOUT(sizeof(RSGameState) == 16);
+RS_LAYOUT(sizeof(RSGameState) == 24);
 RS_LAYOUT(offsetof(RSGameState, mode) == 4);
 RS_LAYOUT(offsetof(RSGameState, paused) == 8);
 RS_LAYOUT(offsetof(RSGameState, multiplayer) == 12);
+RS_LAYOUT(offsetof(RSGameState, songKey) == 16);
 
 RS_LAYOUT(sizeof(RSSongInfo) == 28);
 RS_LAYOUT(offsetof(RSSongInfo, songKey) == 4);

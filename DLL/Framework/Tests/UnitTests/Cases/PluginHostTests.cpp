@@ -590,10 +590,11 @@ TEST_F(PluginHostIsolated, Game) {
 	EXPECT_EQ(game->state(nullptr, &state), RSErr) << "no state while the game loads";
 	EXPECT_EQ(game->song(nullptr, &song), RSErr) << "no song outside one";
 
-	PluginHost::PublishGame(PluginHost::GameReading{ RSModeLearnASong, true, false },
+	PluginHost::PublishGame(PluginHost::GameReading{ RSModeLearnASong, true, false, "MySong" },
 		PluginHost::SongReading{ "MySong", RSPathBass, { -2, 0, 0, 0, 0, 0 }, 220.0f });
 	const bool stateRead = game->state(nullptr, &state) == RSOk;
-	EXPECT_TRUE(stateRead && state.mode == RSModeLearnASong && state.paused == 1 && state.multiplayer == 0)
+	const std::string_view songKey(state.songKey.ptr, state.songKey.len);
+	EXPECT_TRUE(stateRead && state.mode == RSModeLearnASong && state.paused == 1 && state.multiplayer == 0 && songKey == "MySong")
 		<< "the state is what was published";
 	const bool songRead = game->song(nullptr, &song) == RSOk;
 	const bool songMatches = songRead && std::string_view(song.songKey.ptr, song.songKey.len) == "MySong"

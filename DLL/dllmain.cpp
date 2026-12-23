@@ -406,6 +406,7 @@ static void PublishGameToPlugins() {
 	game.mode = mode;
 	game.paused = Framework::GameModes::IsPaused(menu);
 	game.multiplayer = GameState::IsMultiplayer();
+	game.songKey = GameState::GetSongKey();
 	Framework::PluginHost::PublishGame(game, SongForPlugins(mode));
 }
 
