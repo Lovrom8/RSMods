@@ -241,3 +241,39 @@ TEST(AspectRatio, WidenLetterbox) {
 	EXPECT_TRUE((AspectRatio::WidenLetterbox({ 640, 0, 1920, 720 }, 2560, 720, widened) && widened == AspectRatio::Rect{ 0, 0, 2560, 720 }))
 		<< "recognises the 32:9 test rig's 1280x720 band";
 }
+
+TEST(AspectRatio, SplitScreenClipsMeetAtSceneMidpoint) {
+	using AspectRatio::Rect;
+	using AspectRatio::SplitScreenClip;
+	EXPECT_EQ(SplitScreenClip({ 0, 0, 1920, 540 }, 1920, 1080, 1280, 720), (Rect{ 0, 0, 1280, 360 }));
+	EXPECT_EQ(SplitScreenClip({ 0, 540, 1920, 1080 }, 1920, 1080, 1280, 720), (Rect{ 0, 360, 1280, 720 }));
+	EXPECT_EQ(SplitScreenClip({ 0, 720, 2560, 1440 }, 2560, 1440, 1366, 769), (Rect{ 0, 384, 1366, 769 }));
+}
+
+TEST(AspectRatio, SplitScreenLeavesOtherClipsAlone) {
+	using AspectRatio::Rect;
+	using AspectRatio::SplitScreenClip;
+	const Rect lower{ 0, 540, 1920, 1080 };
+	EXPECT_EQ(SplitScreenClip(lower, 1920, 1080, 1920, 1080), lower);
+	EXPECT_EQ(SplitScreenClip(lower, 1920, 1080, 0, 0), lower);
+	EXPECT_EQ(SplitScreenClip(lower, 1920, 1080, 2560, 1440), lower);
+	for (const Rect clip : { Rect{ 0, 0, 1920, 1080 }, Rect{ 0, 360, 1280, 720 },
+		Rect{ 1, 540, 1920, 1080 }, Rect{ 0, 539, 1920, 1080 } })
+		EXPECT_EQ(SplitScreenClip(clip, 1920, 1080, 1280, 720), clip);
+}
+
+TEST(AspectRatio, NativePlayerPanelIsAlreadyClipped) {
+	const AspectRatio::Rect upper{ 0, 0, 1920, 540 };
+	EXPECT_FALSE(AspectRatio::IsScaledScene(0, 0, 1920, 540, upper.right));
+	EXPECT_EQ(AspectRatio::SplitScreenClip(upper, 1920, 1080, 1920, 540), upper);
+}
+
+TEST(AspectRatio, SplitScreenCandidatesAllowOddHeightsAndRejectOffsetViews) {
+	EXPECT_TRUE(AspectRatio::CouldBeSplitScreenClip({ 0, 0, 1920, 540 }));
+	EXPECT_TRUE(AspectRatio::CouldBeSplitScreenClip({ 0, 540, 1920, 1081 }));
+	EXPECT_FALSE(AspectRatio::CouldBeSplitScreenClip({ 0, 539, 1920, 1080 }));
+	EXPECT_FALSE(AspectRatio::CouldBeSplitScreenClip({ 1, 540, 1920, 1080 }));
+	EXPECT_TRUE(AspectRatio::IsScaledScene(0, 0, 1280, 720, 1920));
+	EXPECT_FALSE(AspectRatio::IsScaledScene(1, 0, 1280, 720, 1920));
+	EXPECT_FALSE(AspectRatio::IsScaledScene(0, 1, 1280, 720, 1920));
+}

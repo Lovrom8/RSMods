@@ -1,6 +1,5 @@
 #include "../stdafx.h"
 #include "TitleFade.hpp"
-#include "../LnpSiteCheck.hpp"
 #include "TitleFadeBytes.hpp"
 #include "UltrafastLoadMod.hpp"
 
@@ -8,14 +7,9 @@
 
 namespace {
 	uintptr_t kFileOpenEx = 0;
-	constexpr unsigned char kFileOpenExBytes[] = {
-		0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC,
-		0x1C, 0xA1, 0x40, 0xB2, 0x25, 0x01
-	};
 	uintptr_t kFileRead = 0;
-	constexpr unsigned char kFileReadBytes[] = {
-		0x55, 0x8B, 0xEC, 0x56, 0x8B, 0xF1, 0x83, 0x7E, 0x08, 0x00
-	};
+	// push ebp; mov ebp,esp; push esi; mov esi,ecx; cmp dword ptr [esi+8],0, the same on both builds.
+	constexpr size_t kFileReadStolenBytes = 10;
 	constexpr uintptr_t kFileNameOffset = 0x0C;
 	constexpr char kTitleFileToken[] = "titlescreen";
 	constexpr char kMainMenuFileToken[] = "\\mainmenu.gfx";
@@ -178,51 +172,26 @@ namespace {
 }
 
 void TitleFade::Install() {
-	const unsigned char tellBytes[] = { 0x8B, 0x49, 0x08, 0x8B, 0x01, 0x8B, 0x50, 0x0C, 0xFF, 0xD2, 0x33, 0xD2, 0xC3 };
-	const unsigned char lengthBytes[] = { 0x8B, 0x49, 0x08, 0x8B, 0x01, 0x8B, 0x50, 0x24, 0xFF, 0xE2 };
-	const unsigned char seekBytes[] = {
-		0x55, 0x8B, 0xEC, 0x83, 0x79, 0x08, 0, 0x75, 0x07, 0x83, 0xC8, 0xFF, 0x5D, 0xC2, 0x08, 0,
-		0x8B, 0x45, 0x0C, 0x8B, 0x49, 0x08, 0x56, 0x8B, 0x31, 0x50, 0x8B, 0x45, 0x08, 0x99, 0x52,
-		0x8B, 0x56, 0x20, 0x50, 0xFF, 0xD2, 0x0F, 0xB6, 0xC0, 0x5E, 0x5D, 0xC2, 0x08, 0
-	};
 	if (!UltrafastLoad::Enabled())
         return;
-    const bool lnp = GameVersion::IsLearnAndPlay();
-    if (!lnp && !GameVersion::IsSeptember2022()) {
+    const bool supported = GameVersion::IsLearnAndPlay() || GameVersion::IsSeptember2022();
+    if (!supported) {
         LOG_INFO("(TITLE FADE) Disabled on this build" << std::endl);
         return;
     }
-    if (lnp) {
-        using namespace LnpSites;
-        if (!MatchesAll({ kGfxOpenEx, kGfxRead, kGfxTell, kGfxLength, kGfxSeek })) {
-            MemUtil::FailBootPatchBundle();
-            LOG_WARNING("(TITLE FADE) Learn & Play GFX span mismatch; not installed" << std::endl);
-            return;
-        }
-        kFileOpenEx = At(kGfxOpenEx);
-        kFileRead = At(kGfxRead);
-        g_fileTell = At(kGfxTell);
-        g_fileLength = At(kGfxLength);
-        g_fileSeek = At(kGfxSeek);
-    } else {
-        kFileOpenEx = GameVersion::CheckedSite("TITLE FADE", { "GFX OpenEx", 0x00C30330, 0 },
-            kFileOpenExBytes, nullptr, sizeof(kFileOpenExBytes));
-        kFileRead = GameVersion::CheckedSite("TITLE FADE", { "GFX Read", 0x00C30530, 0 },
-            kFileReadBytes, nullptr, sizeof(kFileReadBytes));
-        g_fileTell = GameVersion::CheckedSite("TITLE FADE", { "GFX Tell", 0x00C30500, 0 },
-            tellBytes, nullptr, sizeof(tellBytes));
-        g_fileLength = GameVersion::CheckedSite("TITLE FADE", { "GFX Length", 0x00C30510, 0 },
-            lengthBytes, nullptr, sizeof(lengthBytes));
-        g_fileSeek = GameVersion::CheckedSite("TITLE FADE", { "GFX Seek", 0x00C305E0, 0 },
-            seekBytes, nullptr, sizeof(seekBytes));
-        if (!kFileOpenEx || !kFileRead || !g_fileTell || !g_fileLength || !g_fileSeek) {
-            MemUtil::FailBootPatchBundle();
-            return;
-        }
+    kFileOpenEx = GameVersion::CheckedSite("TITLE FADE", "GFX OpenEx", SeptSites::kGfxOpenEx, LnpSites::kGfxOpenEx);
+    kFileRead = GameVersion::CheckedSite("TITLE FADE", "GFX Read", SeptSites::kGfxRead, LnpSites::kGfxRead);
+    g_fileTell = GameVersion::CheckedSite("TITLE FADE", "GFX Tell", SeptSites::kGfxTell, LnpSites::kGfxTell);
+    g_fileLength = GameVersion::CheckedSite("TITLE FADE", "GFX Length", SeptSites::kGfxLength, LnpSites::kGfxLength);
+    g_fileSeek = GameVersion::CheckedSite("TITLE FADE", "GFX Seek", SeptSites::kGfxSeek, LnpSites::kGfxSeek);
+    const bool allFound = kFileOpenEx && kFileRead && g_fileTell && g_fileLength && g_fileSeek;
+    if (!allFound) {
+        MemUtil::FailBootPatchBundle();
+        return;
     }
 
 	g_fileReadTrampoline = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(
-		reinterpret_cast<PBYTE>(kFileRead), reinterpret_cast<PBYTE>(&FileRead), sizeof(kFileReadBytes)));
+		reinterpret_cast<PBYTE>(kFileRead), reinterpret_cast<PBYTE>(&FileRead), kFileReadStolenBytes));
 	if (!g_fileReadTrampoline) {
 		LOG_WARNING("(TITLE FADE) GFX read hook could not be installed" << std::endl);
 		return;

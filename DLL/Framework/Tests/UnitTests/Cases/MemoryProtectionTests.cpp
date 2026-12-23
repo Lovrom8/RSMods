@@ -4,7 +4,7 @@
 // detection and the syscall lookups are cached in function-local statics, and the thread cases count and
 // suspend every thread in the process.
 //
-// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp, SongTimer.cpp,
+// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp, GameDumps.cpp, SongTimer.cpp,
 // ReferenceBuilderStub.cpp and PluginPatchWriter.cpp and defines the SettingEdits, Settings,
 // GameVersion::Current, VersioningStruct and ReferenceBuilderHook functions they call, so it owns those
 // symbols: no other case and nothing in FrameworkLib may define them.
@@ -15,6 +15,7 @@
 #include <new.h>
 #include <new>
 #include <stdexcept>
+#include "DesktopModeRestore.hpp"
 #include "SettingEdits.hpp"
 #include "SongSession.hpp"
 #include "Mods/MissedNoteDotsChart.hpp"
@@ -84,6 +85,7 @@ template <> uintptr_t VersioningStruct<uintptr_t>::GetValue() { return Get(); }
 #include "Offsets.cpp"
 #include "GameState.cpp"
 #include "SongTuning.cpp"
+#include "GameDumps.cpp"
 #include "SongTimer.cpp"
 
 Framework::GameVersion::Build GameVersion::Current() {
@@ -1146,6 +1148,58 @@ static void TestMultiplayerTransitions() {
 	EXPECT_TRUE(!AllowSongFallback(true, false));
 }
 
+static void TestTunerSelector(uintptr_t& playerType) {
+	std::vector<uint32_t> manager(0x350 / 4);
+	uintptr_t address = reinterpret_cast<uintptr_t>(manager.data());
+	auto& slot = Offsets::ptr_stringColor.Get();
+	const auto original = slot;
+	slot = reinterpret_cast<uintptr_t>(&address);
+
+	auto& first = manager[0x348 / 4];
+	auto& second = manager[0x34C / 4];
+	EXPECT_EQ(0u, SongSession::GetCurrentPlayerPointer());
+	for (const auto menu : { "LearnASong_PreSongTuner", "LearnASong_PreSongTunerMP" }) {
+		GameState::currentMenu = menu;
+		GameState::ToggleCB(true);
+		EXPECT_EQ(1u, first);
+		EXPECT_EQ(0u, second);
+		GameState::ToggleCB(false);
+		EXPECT_EQ(0u, first);
+	}
+
+	GameState::currentMenu = "LearnASong_PreSongTuner";
+	GameState::ToggleCB(true, 1);
+	EXPECT_EQ(0u, second);
+	GameState::currentMenu = "NonStopPlay_PreSongTunerMP";
+	GameState::ToggleCB(true, 1);
+	EXPECT_EQ(0u, first);
+	EXPECT_EQ(1u, second);
+	GameState::ToggleCB(true);
+	GameState::RestoreCB(1);
+	EXPECT_EQ(1u, first);
+	EXPECT_EQ(0u, second);
+	GameState::RestoreCB();
+	EXPECT_EQ(0u, first);
+
+	GameState::currentMenu = "LearnASong_PauseTunerMP";
+	GameState::ToggleCB(true);
+	EXPECT_EQ(0u, first);
+
+	GameState::currentMenu = "GuidedExperience_Game";
+	first = 1;
+	GameState::ToggleCB(false);
+	EXPECT_EQ(0u, first);
+	GameState::RestoreCB();
+	EXPECT_EQ(1u, first);
+
+	playerType = Offsets::ptr_lessonPlayerVTable.Get();
+	first = 1;
+	GameState::ToggleCB(false);
+	EXPECT_EQ(0u, first);
+	GameState::RestoreCB();
+	slot = original;
+}
+
 static void TestSongSession(VersionType version) {
 	testVersion = version;
 	const bool remastered = version == VersionType::RemasteredSeptember2022;
@@ -1164,6 +1218,7 @@ static void TestSongSession(VersionType version) {
 	auto& serviceSlot = Offsets::ptr_sessionRoot.Get();
 	const auto originalSlot = serviceSlot;
 	serviceSlot = reinterpret_cast<uintptr_t>(&serviceAddress);
+	TestTunerSelector(player[0]);
 
 	const float seconds = 12.5f;
 	memcpy(&player[0x3B4 / 4], &seconds, sizeof(seconds));
@@ -1440,10 +1495,12 @@ namespace {
 			expectedHost = "Wine-macOS";
 		if (argc > 4)
 			g_savedHost = expectedHost;
-		EXPECT_TRUE(MemUtil::IsRunningOnWine() == (strcmp(argv[1], "native") != 0));
-		EXPECT_TRUE(strcmp(MemUtil::DetectedHost(), expectedHost) == 0);
 		const bool expectedWineApis = strcmp(g_override, "wine") == 0
 			|| strcmp(expectedHost, "Windows") != 0;
+		EXPECT_TRUE(MemUtil::IsRunningOnWine() == expectedWineApis);
+		// Windows with DXVK: allowed on auto, denied once HostOverride says wine.
+		EXPECT_TRUE(DesktopModeRestore::Applies(MemUtil::IsRunningOnWine(), true) == !expectedWineApis);
+		EXPECT_TRUE(strcmp(MemUtil::DetectedHost(), expectedHost) == 0);
 		EXPECT_TRUE(MemoryHostPolicy().useWineApis == expectedWineApis);
 		g_override = "changed";
 		g_hostName = "changed";
@@ -1563,14 +1620,6 @@ TEST_F(MemoryProtectionIsolated, MultiplayerTransitions) {
 	TestMultiplayerTransitions();
 }
 
-TEST_F(MemoryProtectionIsolated, SongSessionSeptember2022) {
-	TestSongSession(VersionType::RemasteredSeptember2022);
-}
-
-TEST_F(MemoryProtectionIsolated, SongSessionLearnAndPlay) {
-	TestSongSession(VersionType::LPDecember2024);
-}
-
 TEST_F(MemoryProtectionIsolated, SyscallFromPe) {
 	TestSyscallFromPe();
 }
@@ -1620,6 +1669,15 @@ TEST_F(MemoryProtectionIsolated, DocumentedFallback) {
 	EXPECT_TRUE(MemUtil::FindPattern<uint32_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages.get())),
 		68, const_cast<PBYTE>(signature), "xxxx")
 		== static_cast<uint32_t>(reinterpret_cast<uintptr_t>(patternPages + 64)));
+}
+
+// Selector writes need the protection stub installed by DocumentedFallback.
+TEST_F(MemoryProtectionIsolated, SongSessionSeptember2022) {
+	TestSongSession(VersionType::RemasteredSeptember2022);
+}
+
+TEST_F(MemoryProtectionIsolated, SongSessionLearnAndPlay) {
+	TestSongSession(VersionType::LPDecember2024);
 }
 
 TEST_F(MemoryProtectionIsolated, PreparedSetWithoutAllocation) {
@@ -2127,6 +2185,71 @@ TEST_F(MemoryProtectionIsolated, PluginPatchWriter) {
 	gameCode[0x20] = 0x55;
 	EXPECT_EQ(overwritten->Restore(), PatchState::Unresolved);
 	EXPECT_TRUE(gameCode[0x10] == 0xEB && gameCode[0x20] == 0x55) << "neither site is touched";
+}
+
+// LiveMemory reads this process the way the DLL reads the game: real pages, released and inaccessible ones
+// included. It touches no shared state, so it runs in-process with the other cases.
+namespace {
+	// Two pages reserved together, so the second one can stay unmapped right after the first.
+	class LiveMemory : public testing::Test {
+	protected:
+		void SetUp() override {
+			SYSTEM_INFO system{};
+			GetSystemInfo(&system);
+			pageSize_ = system.dwPageSize;
+			pages_ = static_cast<unsigned char*>(VirtualAlloc(nullptr, 2 * pageSize_, MEM_RESERVE, PAGE_NOACCESS));
+			ASSERT_NE(pages_, nullptr);
+		}
+
+		void TearDown() override {
+			if (pages_)
+				VirtualFree(pages_, 0, MEM_RELEASE);
+		}
+
+		unsigned char* CommitFirstPage(DWORD protection) {
+			return static_cast<unsigned char*>(VirtualAlloc(pages_, pageSize_, MEM_COMMIT, protection));
+		}
+
+		static Framework::GameAddress AddressOf(const void* pointer) {
+			return static_cast<Framework::GameAddress>(reinterpret_cast<uintptr_t>(pointer));
+		}
+
+		unsigned char* pages_ = nullptr;
+		size_t pageSize_ = 0;
+	};
+}
+
+TEST_F(LiveMemory, ReadsACommittedPage) {
+	unsigned char* page = CommitFirstPage(PAGE_READWRITE);
+	ASSERT_NE(page, nullptr);
+	const uint32_t value = 0x12345678;
+	std::memcpy(page + 16, &value, sizeof(value));
+
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint32_t>(AddressOf(page + 16)), value);
+}
+
+TEST_F(LiveMemory, FailsOnAReleasedPage) {
+	ASSERT_NE(CommitFirstPage(PAGE_READWRITE), nullptr);
+	const Framework::GameAddress address = AddressOf(pages_);
+	VirtualFree(pages_, 0, MEM_RELEASE);
+	pages_ = nullptr;
+
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint32_t>(address), std::nullopt);
+}
+
+TEST_F(LiveMemory, FailsOnAnInaccessiblePage) {
+	ASSERT_NE(CommitFirstPage(PAGE_NOACCESS), nullptr);
+
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint32_t>(AddressOf(pages_)), std::nullopt);
+}
+
+TEST_F(LiveMemory, FailsOnAReadThatRunsIntoAnUnmappedPage) {
+	unsigned char* page = CommitFirstPage(PAGE_READWRITE);
+	ASSERT_NE(page, nullptr);
+	const Framework::GameAddress lastWord = AddressOf(page + pageSize_ - 4);
+
+	EXPECT_TRUE(MemUtil::LiveMemory().Read<uint32_t>(lastWord).has_value());
+	EXPECT_EQ(MemUtil::LiveMemory().Read<uint64_t>(lastWord), std::nullopt);
 }
 
 #endif

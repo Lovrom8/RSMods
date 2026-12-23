@@ -28,6 +28,7 @@
                     <TextBlock Classes="cardtitle" Text="{Binding Name}" />
                     <TextBlock Classes="communitylabel" IsVisible="{Binding Card.CommunityLabel, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding Card.CommunityLabel}" />
                     <TextBlock Classes="muted" IsVisible="{Binding HasDescription}" Text="{Binding Description}" />
+                    <TextBlock Classes="muted" IsVisible="{Binding ShowExclusiveAltTabHint}" TextWrapping="Wrap" Text="Exclusive fullscreen may minimize when you switch away. Use borderless to keep the game visible." />
                 </StackPanel>
                 <ToggleSwitch
                     Grid.Column="1"
@@ -64,6 +65,7 @@
                                         <StackPanel Spacing="2">
                                             <TextBlock Classes="entrytitle" Text="{Binding Title}" />
                                             <TextBlock Classes="muted" IsVisible="{Binding HasDescription}" Text="{Binding Description}" />
+                                            <TextBlock Classes="muted" IsVisible="{Binding ShowExclusiveAltTabHint}" TextWrapping="Wrap" Text="Exclusive fullscreen may minimize when you switch away. Use borderless to keep the game visible." />
                                         </StackPanel>
                                         <ToggleSwitch
                                             Grid.Column="1"
@@ -141,6 +143,51 @@
                                                         AutomationProperties.Name="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}"
                                                         Text="{Binding Value}" />
                                                 </Grid>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="settings:PlayTimeListFieldViewModel">
+                                                <StackPanel Spacing="8">
+                                                    <TextBlock Classes="fieldlabel" Text="{Binding Converter={x:Static conv:FieldLabelConverter.Instance}}" />
+                                                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="Each row is a choice on the PLAY TIME slider in Nonstop Play&apos;s options: minutes, hours, or no limit." />
+                                                    <ItemsControl ItemsSource="{Binding Rows}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Spacing="6" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="settings:PlayTimeRowViewModel">
+                                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                    <NumericUpDown
+                                                                        Width="130"
+                                                                        AutomationProperties.Name="Play time"
+                                                                        IsVisible="{Binding HasAmount}"
+                                                                        Minimum="1"
+                                                                        Maximum="{Binding Maximum}"
+                                                                        Increment="1"
+                                                                        FormatString="0"
+                                                                        Value="{Binding Amount}" />
+                                                                    <ComboBox
+                                                                        Width="120"
+                                                                        AutomationProperties.Name="Unit"
+                                                                        ItemsSource="{x:Static settings:PlayTimeRowViewModel.Units}"
+                                                                        SelectedItem="{Binding Unit}" />
+                                                                    <Button
+                                                                        Classes="link"
+                                                                        Content="Remove"
+                                                                        AutomationProperties.Name="{Binding Label, StringFormat='Remove {0}'}"
+                                                                        Command="{Binding RemoveCommand}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                                        <Button Classes="link" Content="Add a time" Command="{Binding AddCommand}" />
+                                                        <Button Classes="link" Content="Sort" Command="{Binding SortCommand}" />
+                                                        <Button Classes="link" Content="Use the game's times" IsEnabled="{Binding !IsGameDefault}" Command="{Binding ResetToGameCommand}" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Summary}" />
+                                                    <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding HasNote}" Text="{Binding Note}" />
+                                                </StackPanel>
                                             </DataTemplate>
                                             <DataTemplate DataType="settings:CustomEditorFieldViewModel">
                                                 <Button Classes="link" HorizontalAlignment="Left" Content="{Binding ButtonText}" Command="{Binding OpenEditorCommand}" />

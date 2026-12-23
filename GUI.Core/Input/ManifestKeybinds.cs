@@ -41,6 +41,11 @@ namespace RSMods.Util
                             ? value
                             : descriptor.Default;
                     }
+                    else if (string.IsNullOrEmpty(descriptor.Default))
+                    {
+                        // Leave unbound keys absent until the player assigns them.
+                        stored = ini.TryGetString(section, name, out string value) ? value : string.Empty;
+                    }
                     else
                     {
                         stored = ini.GetString(section, name, descriptor.Default);

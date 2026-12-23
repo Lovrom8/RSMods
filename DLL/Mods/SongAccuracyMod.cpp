@@ -20,12 +20,12 @@ bool SongAccuracyMod::IsEnabled(const ModContext& c) const {
 	return c.IsOn(Setting::DisplayCurrentAccuracy);
 }
 
-float SongAccuracyMod::ReadAccuracy() {
+float SongAccuracyMod::ReadAccuracy(unsigned playerIndex) {
 	if (!GameState::Menus::IsInLearnASongModes() && !GameState::Menus::IsInScoreAttackModes())
 		return 0.f;
 
 	// Head-to-Head and Duet use Score Attack players behind the split-screen menu.
-	const auto player = SongSession::GetCurrentPlayerPointer();
+	const auto player = SongSession::GetCurrentPlayerPointer(playerIndex);
 	const bool scoreAttack = SongSession::IsScoreAttackPlayer(player);
 	const auto address = SongSession::GetNoteDataForPlayer(player, scoreAttack);
 	if (scoreAttack) {
@@ -50,15 +50,28 @@ void SongAccuracyMod::Publish(ModContext& c) const {
 	snapshot.visible = c.IsOn(Setting::DisplayCurrentAccuracy) &&
 		GameState::IsInSong() &&
 		SongSession::GetSongTime() != 0.f;
+	bool hasPlayer2 = false;
 
 	if (snapshot.visible) {
+		hasPlayer2 = SongSession::GetCurrentPlayerPointer(1) != 0;
 		const float accuracy = ReadAccuracy();
 		std::stringstream ss;
+		if (hasPlayer2)
+			ss << "P1 ";
 		ss << std::fixed << std::setprecision(2) << accuracy << "%";
 		snapshot.text = ss.str();
 	}
 
+	Framework::HudText player2Snapshot;
+	player2Snapshot.visible = snapshot.visible && hasPlayer2;
+	if (player2Snapshot.visible) {
+		std::stringstream ss;
+		ss << "P2 " << std::fixed << std::setprecision(2) << ReadAccuracy(1) << "%";
+		player2Snapshot.text = ss.str();
+	}
+
 	c.Hud().Set("song-accuracy", { Framework::HudAnchor::TopRight, 10 }, std::move(snapshot));
+	c.Hud().Set("song-accuracy-player2", { Framework::HudAnchor::TopLeft, 10 }, std::move(player2Snapshot));
 }
 
 static Framework::ModRegistrar<SongAccuracyMod> _songAccuracyReg;

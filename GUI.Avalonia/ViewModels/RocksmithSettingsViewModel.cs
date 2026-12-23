@@ -26,6 +26,7 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     private readonly HashSet<string> _changed = []; // Properties the user changed since they were last saved
     private bool _loading;
     private bool _initialized;
+    private readonly ModCardSource _modCards;
 
     // --- Audio ---
     [ObservableProperty] private bool _enableMicrophone;
@@ -112,13 +113,20 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
     /// <summary>The VSync switch, which edits the game's cache.psarc rather than Rocksmith.ini.</summary>
     public VSyncCacheViewModel VSync { get; }
 
-    public RocksmithSettingsViewModel(RocksmithSettingsService service, SettingsWarningPresenter warnings, AutoSaveService autoSave,
+    public RocksmithSettingsViewModel(RocksmithSettingsService service, ModCardSource modCards, SettingsWarningPresenter warnings, AutoSaveService autoSave,
         VSyncCacheViewModel vsync)
     {
         this.service = service;
+        _modCards = modCards;
         VSync = vsync;
         _warnings = warnings;
         _saver = autoSave.Create(SaveAsync, ex => StatusMessage = $"Couldn't save: {ex.Message}");
+    }
+
+    partial void OnFullscreenChanged(FullscreenMode value)
+    {
+        if (!_loading)
+            _modCards.SetExclusiveFullscreen(value == FullscreenMode.Exclusive);
     }
 
     /// <summary>
@@ -133,6 +141,8 @@ internal sealed partial class RocksmithSettingsViewModel : ObservableObject
         if (_initialized)
             return;
         _initialized = true;
+
+        _modCards.RefreshFullscreen();
 
         var settings = service.Get();
         var warnings = new List<IniValidationWarning>();

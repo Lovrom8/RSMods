@@ -11,6 +11,8 @@
 #include <string_view>
 #include <vector>
 
+#include "EnumerationPackageFilter.hpp"
+
 #pragma comment(lib, "bcrypt.lib")
 
 // File data and CNG objects only; no VFS, platform, engine allocator or intern-table access.
@@ -182,6 +184,11 @@ namespace EnumerationPackage {
 			nullptr, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, nullptr);
 		if (file == INVALID_HANDLE_VALUE) return false;
 		package.file.reset(file);
+		unsigned char magic[4]{};
+		DWORD bytesRead = 0;
+		if (!ReadFile(file, magic, sizeof(magic), &bytesRead, nullptr)
+			|| !EnumerationPackageFilter::HasPsarcMagic(magic, bytesRead))
+			return false;
 		BY_HANDLE_FILE_INFORMATION info{};
 		if (!GetFileInformationByHandle(file, &info)) return false;
 		package.fileSize = (uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
@@ -218,6 +225,10 @@ namespace EnumerationPackage {
 	inline bool Parse(Package& package, const unsigned char (&header)[32], Inflate inflate) {
 		const uint32_t tocSize = Big32(header + 12);
 		const uint32_t entries = Big32(header + 20);
+		const bool headerPresent = package.toc.size() >= 32;
+		const bool tableFits = headerPresent && tocSize >= 32 && tocSize <= package.toc.size();
+		const bool entriesFit = tableFits && entries >= 2 && entries <= (tocSize - 32) / 30;
+		if (!entriesFit) return false;
 		const long long parseStart = Clock();
 		const long long ioAtParse = package.ioTicks;
 		Crypto crypto;

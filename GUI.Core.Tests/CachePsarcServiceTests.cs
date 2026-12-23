@@ -25,7 +25,18 @@ public sealed class CachePsarcServiceTests : IDisposable
     {
         if (Directory.Exists(Constants.WorkFolder))
             Directory.Delete(Constants.WorkFolder, recursive: true);
+        if (Directory.Exists(Constants.CustomModsFolder))
+            Directory.Delete(Constants.CustomModsFolder, recursive: true);
         _rsFolder.Dispose();
+    }
+
+    private static byte[] StockResource(string name)
+    {
+        using Stream stream = typeof(CachePsarcService).Assembly.GetManifestResourceStream("RSMods.Core.Resources." + name)!;
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+
+        return copy.ToArray();
     }
 
     private static string UnpackedContent => Path.Combine(Constants.CachePcPath, "content.txt");
@@ -114,6 +125,22 @@ public sealed class CachePsarcServiceTests : IDisposable
         CreateService().Modify(cache => cache.Open(UnpackedContent, forWriting: false));
 
         Assert.Equal(0, _packs);
+    }
+
+    [Fact]
+    public void RestoringDefaultsPutsBackTheStockTuningListAndItsNames()
+    {
+        File.WriteAllText(Constants.CacheBackupPath, "stock");
+        File.WriteAllText(Constants.CachePsarcPath, "stock+tunings");
+        Directory.CreateDirectory(Constants.CustomModsFolder);
+        File.WriteAllText(Constants.TuningJSON_CustomPath, "edited tunings");
+        File.WriteAllText(Constants.LocalizationCSV_CustomPath, "edited names");
+
+        Assert.True(CreateService().RestoreDefaults());
+
+        Assert.Equal("stock", File.ReadAllText(Constants.CachePsarcPath));
+        Assert.Equal(StockResource("tuning.database.json"), File.ReadAllBytes(Constants.TuningJSON_CustomPath));
+        Assert.Equal(StockResource("maingame.csv"), File.ReadAllBytes(Constants.LocalizationCSV_CustomPath));
     }
 
     [Fact]

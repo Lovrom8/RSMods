@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "ExtendedRangeMode.hpp"
 #include "CollectColors.hpp"
+#include "../GameReads/ExtendedRangeReads.hpp"
 #include "../D3D/D3D.hpp"
 #include "../D3D/D3DHooks.hpp"
 #include "../Settings.hpp"
@@ -10,7 +11,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <thread>
+#include <utility>
 
 using Settings::StringColorMode;
 namespace Setting = Settings::Setting;
@@ -19,32 +22,17 @@ namespace Setting = Settings::Setting;
 /// <param name="state"> - Structs::string_state</param>
 /// <returns>Pointer to String Color</returns>
 uintptr_t GetStringColor(uintptr_t stringnum, int state) {
-	uintptr_t currentStringNum = stringnum; // EDX
-	uintptr_t currentStringColor = 0; // EAX
-	uintptr_t stringColorPointer = Offsets::ptr_stringColor; // Magic Number
-
-	uintptr_t pointerValue = MemUtil::ReadPtr(stringColorPointer); // ECX
-
-	if (!pointerValue)
-		return NULL;
-
-	currentStringColor = MemUtil::ReadPtr(pointerValue + currentStringColor * 0x4 + 0x348);
-
-	if (currentStringColor >= 2)
-		return NULL;
-
-	currentStringColor = currentStringColor * 0xA8;
-	currentStringColor += currentStringNum;
-
-	currentStringColor = MemUtil::ReadPtr(pointerValue + currentStringColor * 0x4 + state);
-
-	return currentStringColor;
+	const uintptr_t manager = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+	const auto& memory = MemUtil::LiveMemory();
+	const int mode = ExtendedRangeReads::ModeOf(memory, manager, 0);
+	return ExtendedRangeReads::StockColor(memory, manager, mode, stringnum, state);
 }
 
 namespace {
 	// The string states Use Exact Colors writes.
-	constexpr std::array<int, 10> kExactColorStates = {
-		Ambient, Enabled, Disabled, Glow, PegsTuning, PegsInTune, PegsNotInTune, Text, BodyNorm, BodyAcc,
+	constexpr std::array<int, 15> kExactColorStates = {
+		Ambient, Enabled, Disabled, Glow, PegsTuning, PegsReset, PegsInactive, PegsInTune, PegsNotInTune,
+		EvenHighlightedFretNumber, TextIndicator, Text, BodyPrev, BodyNorm, BodyAcc,
 	};
 	constexpr size_t kEnabledStateIdx = 1;
 	constexpr int kStringCount = 6;
@@ -57,23 +45,31 @@ namespace {
 	std::array<StateColors, kColorModes> gameStringColors{};
 	bool gameStringColorsSaved = false;
 	std::array<std::array<StateColors, 2>, kColorModes> exactStringColors{};
+	StateColors exactZagColors{};
+
+	const ColorList& ZagColors() {
+		static const ColorList colors = [] {
+			const RSColor palette[] = {
+				{ 255, 79, 90 }, { 226, 193, 2 }, { 29, 172, 249 }, { 255, 146, 22 },
+				{ 63, 204, 12 }, { 200, 37, 237 }, { 0, 198, 142 }
+			};
+			ColorList lanes;
+			for (unsigned lane = 0; lane < 6; ++lane)
+				lanes.push_back(palette[ExtendedRangePolicy::ColorSlot(lane, true)]);
+			return lanes;
+		}();
+		return colors;
+	}
 
 	// The color mode the game is drawing with, or -1 before it is available.
-	int ActiveColorMode() {
-		const uintptr_t pointerValue = MemUtil::ReadPtr(Offsets::ptr_stringColor);
-		if (!pointerValue)
-			return -1;
-
-		const uintptr_t mode = MemUtil::ReadPtr(pointerValue + 0x348);
-		return mode < kColorModes ? static_cast<int>(mode) : -1;
+	int ActiveColorMode(unsigned player = 0) {
+		const uintptr_t manager = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+		return ExtendedRangeReads::ModeOf(MemUtil::LiveMemory(), manager, player);
 	}
 
 	uintptr_t StringColorInMode(int mode, int stringnum, int state) {
-		const uintptr_t pointerValue = MemUtil::ReadPtr(Offsets::ptr_stringColor);
-		if (!pointerValue)
-			return NULL;
-
-		return MemUtil::ReadPtr(pointerValue + (mode * 0xA8 + stringnum) * 0x4 + state);
+		const uintptr_t manager = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+		return ExtendedRangeReads::StockColor(MemUtil::LiveMemory(), manager, mode, stringnum, state);
 	}
 
 	// Each state starts from the game's color for the string whose color is closest to the user's, moved to
@@ -104,6 +100,7 @@ namespace {
 			for (int mode = 0; mode < kColorModes; mode++)
 				exactStringColors[mode][colorBlind] = BuildExactColors(gameStringColors[mode], targets);
 		}
+		exactZagColors = BuildExactColors(gameStringColors[1], ZagColors());
 	}
 }
 
@@ -124,7 +121,9 @@ void ERMode::SaveGameStringColors() {
 				if (!color)
 					return;
 
-				saved[mode][stateIdx][strIndex] = *(RSColor*)color;
+				const auto value = MemUtil::LiveMemory().Read<RSColor>(color);
+				if (!value) return;
+				saved[mode][stateIdx][strIndex] = *value;
 			}
 		}
 	}
@@ -134,24 +133,89 @@ void ERMode::SaveGameStringColors() {
 	RebuildExactColors();
 }
 
-/// <summary>
-/// Use Exact Colors: write every string state from the user's colors, shaded the way the game shades its own.
-/// </summary>
-/// <param name="colorBlind"> - Use the colorblind (Extended Range) colors from the INI</param>
-void ERMode::SetExactColors(bool colorBlind) {
-	const int mode = ActiveColorMode();
-	if (!gameStringColorsSaved || mode < 0)
-		return;
+namespace {
+	bool AppendColor(MemUtil::PreparedPatchSet& patches, uintptr_t color, const RSColor& desired) {
+		if (!color) return false;
 
-	const StateColors& exact = exactStringColors[mode][colorBlind];
-	for (size_t stateIdx = 0; stateIdx < kExactColorStates.size(); stateIdx++) {
-		for (int strIndex = 0; strIndex < kStringCount; strIndex++) {
-			const uintptr_t color = GetStringColor(strIndex, kExactColorStates[stateIdx]);
-			if (!color)
-				return;
+		RSColor current;
+		if (!MemUtil::LiveMemory().ReadBytes(color, &current, sizeof(current))) return false;
+		if (memcmp(&current, &desired, sizeof(current)) == 0) return true;
 
-			*(RSColor*)color = exact[stateIdx][strIndex];
+		MemUtil::PreparedPatchRequest request{};
+		request.address = reinterpret_cast<void*>(color);
+		request.kind = MemUtil::PreparedPatchKind::Bytes;
+		request.expectedBytes = { reinterpret_cast<const unsigned char*>(&current), sizeof(current) };
+		request.replacementBytes = { reinterpret_cast<const unsigned char*>(&desired), sizeof(desired) };
+		return patches.Append(request);
+	}
+
+	bool FlushColorPatches(MemUtil::PreparedPatchSet& patches, uintptr_t expectedManager) {
+		if (!patches.Size())
+			return true;
+		const uintptr_t currentManager = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+		if (expectedManager != currentManager) {
+#ifdef _DEBUG
+			static bool loggedManagerMismatch = false;
+			if (!loggedManagerMismatch) {
+				loggedManagerMismatch = true;
+				LOG_WARNING("(ER) FlushColorPatches aborted: manager changed (" << std::hex << expectedManager
+					<< " -> " << currentManager << std::dec << ")" << std::endl);
+			}
+#endif
+			return false;
 		}
+		const MemUtil::PatchResult result = patches.Commit();
+		const bool ok = result == MemUtil::PatchResult::Installed;
+#ifdef _DEBUG
+		if (!ok) {
+			static bool loggedCommitFail = false;
+			if (!loggedCommitFail) {
+				loggedCommitFail = true;
+				LOG_WARNING("(ER) FlushColorPatches failed: result=" << static_cast<int>(result)
+					<< " count=" << patches.Size() << std::endl);
+			}
+		}
+#endif
+		patches.Reset();
+		return ok;
+	}
+
+	bool SetExactColors(MemUtil::PreparedPatchSet& patches, uintptr_t manager, int mode, const StateColors& exact, bool tuner) {
+		std::array<uintptr_t, ExtendedRangePolicy::kColorPatchBatchLimit> queued{};
+		size_t queuedCount = 0;
+
+		for (size_t stateIdx = 0; stateIdx < kExactColorStates.size(); stateIdx++) {
+			const int state = kExactColorStates[stateIdx];
+			const bool peg = ExtendedRangePolicy::UseStringForPeg(tuner, mode, state);
+			const auto& source = exact[peg ? kEnabledStateIdx : stateIdx];
+			for (int strIndex = 0; strIndex < kStringCount; strIndex++) {
+				if (patches.Size() >= ExtendedRangePolicy::kColorPatchBatchLimit) {
+					if (!FlushColorPatches(patches, manager))
+						return false;
+					queuedCount = 0;
+				}
+				const uintptr_t color = StringColorInMode(mode, strIndex, state);
+				if (!color)
+					continue;
+				if (std::find(queued.begin(), queued.begin() + queuedCount, color) != queued.begin() + queuedCount)
+					continue;
+				const size_t before = patches.Size();
+				if (!AppendColor(patches, color, source[strIndex])) {
+#ifdef _DEBUG
+					static bool loggedAppendFail = false;
+					if (!loggedAppendFail) {
+						loggedAppendFail = true;
+						LOG_WARNING("(ER) AppendColor failed: mode=" << mode << " state=" << state
+							<< " str=" << strIndex << " addr=0x" << std::hex << color << std::dec << std::endl);
+					}
+#endif
+					return false;
+				}
+				if (patches.Size() > before)
+					queued[queuedCount++] = color;
+			}
+		}
+		return true;
 	}
 }
 
@@ -172,11 +236,12 @@ void ERMode::InitStrings(std::vector<uintptr_t>& strings, int state) {
 /// <param name="strings"> - Pointers to string colors</param>
 /// <param name="colors"> - New String Colors</param>
 void ERMode::SetColors(std::vector<uintptr_t> strings, std::vector<RSColor> colors) {
-	for (int strIndex = 0; strIndex < 6;strIndex++) {
-		if (strings[strIndex] == NULL)
+	MemUtil::PreparedPatchSet patches;
+	for (int strIndex = 0; strIndex < kStringCount; ++strIndex) {
+		if (!AppendColor(patches, strings[strIndex], colors[strIndex]))
 			return;
-		*(RSColor*)strings[strIndex] = colors[strIndex];
 	}
+	if (patches.Size()) patches.Commit();
 }
 
 void ERMode::Initialize() {
@@ -191,38 +256,7 @@ void ERMode::SetCustomColors(int strIdx, const ColorMap& customColorMap) {
 }
 
 ColorMap ERMode::GetCustomColors(int strIdx, bool CB) {
-	RSColor iniColor;
-	std::string ext = CB ? "_CB" : "_N";
-
-	// Get user-defined string color
-	iniColor = Settings::GetStringColors(CB)[strIdx];
-	int H;
-	float S;
-	float L;
-	CollectColors::RGB2HSL(iniColor.r, iniColor.g, iniColor.b, H, S, L);
-
-	// Create different colors from the user-defined color.
-	ColorMap customColorsMap = {
-		{"Ambient" + ext, CollectColors::GetAmbientStringColor(H, CB)},
-		{"Disabled" + ext, CollectColors::GetDisabledStringColor(H, S, L, CB)},
-		{"Enabled" + ext, iniColor},
-		{"Glow" + ext, CollectColors::GetGlowStringColor(H)},
-		{"PegsTuning" + ext, CollectColors::GetTuningPegColor(H)},
-		{"PegsReset" + ext, CollectColors::GetPegResetColor()},
-		{"PegsSuccess" + ext, CollectColors::GetPegSuccessColor(CB)},
-		{"PegsInTune" + ext, CollectColors::GetPegInTuneColor(H, CB)},
-		{"PegsOutTune" + ext, CollectColors::GetPegOutTuneColor()},
-		{"TextIndicator" + ext, CollectColors::GetRegTextIndicatorColor(H, CB)},
-		{"ForkParticles" + ext, CollectColors::GetRegForkParticlesColor(H, CB)},
-		{"NotewayNormal" + ext, CollectColors::GetNotewayNormalColor(H, S, L, CB)},
-		{"NotewayAccent" + ext, CollectColors::GetNotewayAccentColor(H, CB)},
-		{"NotewayPreview" + ext, CollectColors::GetNotewayPreviewColor(H, CB)},
-		{"GC_Main" + ext, CollectColors::GetGuitarcadeMainColor(H, strIdx, CB)},
-		{"GC_Add" + ext, CollectColors::GetGuitarcadeAdditiveColor(H, strIdx, CB)},
-		{"GC_UI" + ext, CollectColors::GetGuitarcadeUIColor(H, strIdx, CB)}
-	};
-
-	return customColorsMap;
+	return CollectColors::BuildStringColors(Settings::GetStringColors(CB)[strIdx], strIdx, CB);
 }
 
 void ERMode::SetCustomColors() {
@@ -338,10 +372,17 @@ namespace {
 		colorSet.insert(colorSet.end(), colorsNormal.begin(), colorsNormal.end());
 		colorSet.insert(colorSet.end(), colorsColorBlind.begin(), colorsColorBlind.end());
 
-		if (Settings::IsOn(Settings::Setting::UseExactColors))
-			GenerateExactColorTexture(pDevice, ppTexture, colorSet);
-		else
-			D3D::GenerateGradientTexture(pDevice, ppTexture, colorSet);
+		GenerateExactColorTexture(pDevice, ppTexture, colorSet);
+	}
+
+	void GenerateRampVariants(IDirect3DDevice9* pDevice, std::array<LPDIRECT3DTEXTURE9, 3>& variants,
+		const ColorList& colorsNormal, const ColorList& colorsExtended) {
+		GenerateColorTexture(pDevice, &variants[static_cast<size_t>(ExtendedRangePolicy::RampVariant::NormalOnly)],
+			colorsNormal, colorsNormal);
+		GenerateColorTexture(pDevice, &variants[static_cast<size_t>(ExtendedRangePolicy::RampVariant::ExtendedOnly)],
+			colorsExtended, colorsExtended);
+		GenerateColorTexture(pDevice, &variants[static_cast<size_t>(ExtendedRangePolicy::RampVariant::Split)],
+			colorsNormal, colorsExtended);
 	}
 
 	// A texture RSMods made can still be bound from an earlier draw; it must not be read as the game's ramp.
@@ -350,7 +391,8 @@ namespace {
 			return ours && static_cast<IDirect3DBaseTexture9*>(ours) == texture;
 		};
 
-		const bool erTexture = matches(ERMode::customStringColorTexture) || matches(ERMode::customNoteColorTexture)
+		const bool erTexture = std::ranges::any_of(ERMode::customStringColorTextures, matches)
+			|| std::ranges::any_of(ERMode::customNoteColorTextures, matches)
 			|| std::ranges::any_of(ERMode::rainbowTextures, matches);
 		const bool twitchTexture = matches(TwitchMod::twitchUserDefinedTexture)
 			|| std::ranges::any_of(TwitchMod::randomTextures, matches);
@@ -407,6 +449,74 @@ namespace {
 		LOG_INFO("Use Exact Colors: read the game's note color ramp" << std::endl);
 		return true;
 	}
+	// Render-thread only cache of live Gamebryo ramp textures discovered from X_THEAD.
+	std::vector<std::pair<IDirect3DBaseTexture9*, ExtendedRangePolicy::RampKind>> g_discoveredRamps;
+	std::chrono::steady_clock::time_point g_lastRampScan{};
+	bool g_hasScannedRamps = false;
+}
+
+void ERMode::ClearDiscoveredGameRamps() noexcept {
+	g_discoveredRamps.clear();
+	g_hasScannedRamps = false;
+}
+
+void ERMode::RefreshGameRamps(IDirect3DDevice9* pDevice) {
+	const auto now = std::chrono::steady_clock::now();
+	if (g_hasScannedRamps && (now - g_lastRampScan) < std::chrono::milliseconds(500))
+		return;
+
+	const uintptr_t csAddr = Offsets::niTextureListCs.Get();
+	const ExtendedRangeReads::NiTextureAddresses addrs{
+		Offsets::niTextureListHead.Get(),
+		Offsets::niSourceTextureVt54.Get(),
+		Offsets::niSourceTextureVt50.Get(),
+		Offsets::niRendDataVt.Get()
+	};
+	if (!csAddr || !addrs.listHead || !addrs.vtSource54 || !addrs.vtSource50 || !addrs.vtRendData)
+		return;
+
+	auto* cs = reinterpret_cast<CRITICAL_SECTION*>(csAddr);
+	if (!TryEnterCriticalSection(cs))
+		return;
+
+	std::vector<ExtendedRangeReads::DiscoveredRamp> found;
+	const bool ok = ExtendedRangeReads::WalkNiTextureRamps(MemUtil::LiveMemory(), addrs, found);
+	LeaveCriticalSection(cs);
+
+	g_lastRampScan = now;
+	g_hasScannedRamps = true;
+	if (!ok)
+		return;
+
+	g_discoveredRamps.clear();
+	g_discoveredRamps.reserve(found.size());
+	bool capturedNoteRamp = false;
+	for (const auto& entry : found) {
+		auto* tex = reinterpret_cast<IDirect3DBaseTexture9*>(entry.d3d);
+		if (!tex || IsRsModsTexture(tex))
+			continue;
+		g_discoveredRamps.emplace_back(tex, entry.kind);
+		if (!capturedNoteRamp && entry.kind == ExtendedRangePolicy::RampKind::Note
+			&& noteColorRamp.empty() && !noteColorRampUnsupported) {
+			if (ReadNoteColorRamp(static_cast<IDirect3DTexture9*>(tex)))
+				capturedNoteRamp = true;
+		}
+	}
+
+	if (capturedNoteRamp && pDevice) {
+		GenerateStringTextures(pDevice);
+		GenerateNoteTextures(pDevice);
+	}
+}
+
+ExtendedRangePolicy::RampKind ERMode::ClassifyStage1Texture(IDirect3DBaseTexture9* texture) noexcept {
+	if (!texture || IsRsModsTexture(texture))
+		return ExtendedRangePolicy::RampKind::NotRamp;
+	for (const auto& [ptr, kind] : g_discoveredRamps) {
+		if (ptr == texture)
+			return kind;
+	}
+	return ExtendedRangePolicy::RampKind::NotRamp;
 }
 
 /// <summary>
@@ -429,19 +539,31 @@ bool ERMode::CaptureNoteColorRamp(IDirect3DDevice9* pDevice) {
 }
 
 void ERMode::GenerateStringTextures(IDirect3DDevice9* pDevice) {
-	if (!Settings::IsOn(Settings::Setting::ExtendedRangeEnabled) && Settings::GetStringColorMode() != Settings::StringColorMode::Custom) {
-		D3D::ReleaseTexture(&customStringColorTexture);
+	const auto mode = Settings::GetStringColorMode();
+	if (!Settings::IsOn(Settings::Setting::ExtendedRangeEnabled) && mode != StringColorMode::Custom && mode != StringColorMode::Zag) {
+		for (auto& tex : customStringColorTextures)
+			D3D::ReleaseTexture(&tex);
 		return;
 	}
-	GenerateColorTexture(pDevice, &customStringColorTexture, Settings::GetStringColors(false), Settings::GetStringColors(true));
+	auto normal = Settings::GetStringColors(false);
+	auto extended = Settings::GetStringColors(true);
+	if (mode == StringColorMode::Zag && extended.size() >= ZagColors().size()) {
+		// Inactive custom settings must not colour the normal half of the Zag ramp.
+		normal.clear();
+		for (const auto& hex : Settings::defaultStrColors)
+			normal.push_back(Settings::ConvertHexToColor(hex));
+		std::copy(ZagColors().begin(), ZagColors().end(), extended.begin());
+	}
+	GenerateRampVariants(pDevice, customStringColorTextures, normal, extended);
 }
 
 void ERMode::GenerateNoteTextures(IDirect3DDevice9* pDevice) {
 	if (!Settings::IsOn(Settings::Setting::SeparateNoteColors) || Settings::GetNoteColorMode() != Settings::NoteColorMode::Custom) {
-		D3D::ReleaseTexture(&customNoteColorTexture);
+		for (auto& tex : customNoteColorTextures)
+			D3D::ReleaseTexture(&tex);
 		return;
 	}
-	GenerateColorTexture(pDevice, &customNoteColorTexture, Settings::GetNoteColors(false), Settings::GetNoteColors(true));
+	GenerateRampVariants(pDevice, customNoteColorTextures, Settings::GetNoteColors(false), Settings::GetNoteColors(true));
 }
 
 void ERMode::GenerateRainbowTextures(IDirect3DDevice9* pDevice) {
@@ -488,31 +610,38 @@ void ERMode::RegenerateTextures(IDirect3DDevice9* pDevice) {
 	GenerateStringTextures(pDevice);
 	GenerateNoteTextures(pDevice);
 	GenerateRainbowTextures(pDevice);
-	// customColors is rebuilt on MainThread (ExtendedRangeMod), where SetColors reads it, not here on the render thread.
+	// customColors is rebuilt on MainThread (ExtendedRangeMod), where PublishColors reads it, not here on the render thread.
 }
 
 void ERMode::ReleaseTextures() {
-	D3D::ReleaseTexture(&customStringColorTexture);
-	D3D::ReleaseTexture(&customNoteColorTexture);
+	ClearDiscoveredGameRamps();
+	for (auto& tex : customStringColorTextures) {
+		D3D::ReleaseTexture(&tex);
+	}
+	for (auto& tex : customNoteColorTextures) {
+		D3D::ReleaseTexture(&tex);
+	}
 	for (auto& tex : rainbowTextures) {
 		D3D::ReleaseTexture(&tex);
 	}
 }
 
-/// <summary>
-/// 
-/// </summary>
-/// <param name="strings"> - Pointers to string colors</param>
-/// <param name="colorType"> - String of color type</param>
-void ERMode::SetColors(std::vector<uintptr_t> strings, const std::string& colorType) {
-	for (int strIndex = 0; strIndex < 6;strIndex++) {
-		if (strings[strIndex] == NULL || strIndex >= static_cast<int>(customColors.size()))
-			return;
+namespace {
+	// Write the six stock columns both players share before the selector flips, so strings change at once.
+	bool PublishColors(int mode, StringColorMode palette, bool tuner) {
+		const bool custom = palette == StringColorMode::Custom;
+		const bool zag = palette == StringColorMode::Zag && mode == 1;
+		if (!custom && !zag) return true;
 
-		// find, not operator[]: a read must not insert. A missing key still writes the default colour, as before.
-		const auto& colors = customColors[strIndex];
-		const auto it = colors.find(colorType);
-		*(RSColor*)strings[strIndex] = it != colors.end() ? it->second : RSColor{};
+		const uintptr_t manager = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+		if (!manager) return false;
+
+		MemUtil::PreparedPatchSet patches;
+		const StateColors& exact = zag ? exactZagColors : exactStringColors[mode][mode == 1];
+		if (!SetExactColors(patches, manager, mode, exact, tuner))
+			return false;
+
+		return FlushColorPatches(patches, manager);
 	}
 }
 
@@ -543,13 +672,11 @@ void ERMode::ResetString(int strIndex) {
 	//InitStrings(stringsAmb, Ambient);
 	InitStrings(stringsEnabled, Enabled);
 
-	// Set the origial values.
-	*(RSColor*)stringsGlow[strIndex] = oldGlow[strIndex];
-	*(RSColor*)stringsDisabled[strIndex] = oldDisabled[strIndex];
-	//*(Color*)stringsAmb[strIndex] = oldAmb[strIndex];
-	*(RSColor*)stringsEnabled[strIndex] = oldEnabled[strIndex];
-
-	//Settings::SetStringColors(strIndex, oldGlow[strIndex], false);
+	MemUtil::PreparedPatchSet patches;
+	if (!AppendColor(patches, stringsGlow[strIndex], oldGlow[strIndex])) return;
+	if (!AppendColor(patches, stringsDisabled[strIndex], oldDisabled[strIndex])) return;
+	if (!AppendColor(patches, stringsEnabled[strIndex], oldEnabled[strIndex])) return;
+	if (patches.Size()) patches.Commit();
 }
 
 std::vector<std::vector<RSColor>> defaultColors;
@@ -557,96 +684,40 @@ std::vector<std::vector<RSColor>> defaultColors;
 /// <summary>
 /// Set colors of strings depending on INI settings.
 /// </summary>
-void ERMode::Toggle7StringMode() {
-	// Always, so turning Use Exact Colors on later still has the game's colors to start from.
+bool ERMode::Toggle7StringMode(int mode, int second, bool tuner) {
+	const int current = ActiveColorMode();
+	if (current < 0) return false;
+	if (mode < 0) mode = current;
+
 	SaveGameStringColors();
+	if (!gameStringColorsSaved) return false;
 
-	std::vector<uintptr_t> stringsTest, stringsGlow, stringsDisabled, stringsAmb, stringsEnabled, stringsPegInTune, stringsPegNotInTune, pegsTuning, stringsText, stringsPart, stringsBodyNorm, stringsBodyAcc, stringsBodyPrev;
-
-	// Get the original values for the strings.
-	InitStrings(stringsGlow, Glow);
-	InitStrings(stringsDisabled, Disabled);
-	InitStrings(stringsAmb, Ambient);
-	InitStrings(stringsEnabled, Enabled);
-	InitStrings(stringsPegInTune, PegsInTune);
-	InitStrings(stringsPegNotInTune, PegsNotInTune);
-	InitStrings(stringsText, Text);
-	//InitStrings(stringsPart, Particles);
-	InitStrings(stringsBodyNorm, BodyNorm);
-	InitStrings(stringsBodyAcc, BodyAcc);
-	InitStrings(pegsTuning, PegsTuning);
-	//InitStrings(stringsBodyPrev, BodyPrev);
-
-	// Solid notes leave the string colours alone.
-	if (ColorsSaved && Settings::IsTwitchSettingEnabled(Setting::Twitch::SolidNotes))
-		return;
-
-	if ((ERMode::AttemptedERInThisSong && ERMode::UseERExclusivelyInThisSong) || (AttemptedERInTuner && UseERInTuner)) {
-		switch (Settings::GetStringColorMode()) {
-			case StringColorMode::Default: // User wants original Rocksmith colors
-				break;
-			case StringColorMode::Zag: // User wants ZZ / Zag's colors (normal colors, but shifted down one string with a dark green on the top for Extended Range).
-				SetColors(stringsGlow, colorsGlow); // Zags custom low B color values manually entered; Glowed
-				SetColors(stringsDisabled, colorsDisabled); // Zags custom low B color values manually entered; Disabled
-				SetColors(stringsEnabled, colorsStrEna); // name="GuitarStringsEnabledColorBlind" id="237528906"
-				SetColors(stringsPegNotInTune, colorsPegNotInTune); // name="GuitarPegsTuningBlind" id="1806691030"
-				SetColors(stringsPegInTune, colorsPegInTune); // name="GuitarPegsInTuneBlind" id="2547441015"
-				SetColors(stringsText, colorsText); // name="GuitarRegistrarTextIndicatorBlind" id="3186002004"
-				SetColors(stringsBodyNorm, colorsNormal); // name="NotewayBodyPartsBodyNormBlind" id="3629363565"
-				SetColors(stringsBodyAcc, colorsBodyAcc); // name="NotewayBodyPartsAccentBlind" id = "47948252"
-				SetColors(pegsTuning, colorsPegsTuning);
-				break;
-			case StringColorMode::Custom: // User wants their own custom (ER) colors
-				if (Settings::IsOn(Setting::UseExactColors)) {
-					SetExactColors(true);
-					break;
-				}
-
-				SetColors(stringsEnabled, "Enabled_CB");
-				SetColors(stringsGlow, "Glow_CB");
-				SetColors(stringsDisabled, "Disabled_CB");
-				SetColors(stringsText, "TextIndicator_CB");
-				SetColors(pegsTuning, "PegsTuning_CB");
-				SetColors(stringsPegInTune, "PegsInTune_CB");
-				SetColors(stringsPegNotInTune, "PegsOutTune_CB");
-				SetColors(stringsBodyNorm, "BodyNorm_CB");
-				SetColors(stringsBodyAcc, "BodyAcc_CB");
-				break;
-			default:
-				break;
+	if (!ColorsSaved) {
+		const auto& stock = gameStringColors[0];
+		for (int i = 0; i < kStringCount; i++) {
+			oldAmb.push_back(stock[0][i]);
+			oldEnabled.push_back(stock[kEnabledStateIdx][i]);
+			oldDisabled.push_back(stock[2][i]);
+			oldGlow.push_back(stock[3][i]);
 		}
+		ColorsSaved = true;
+	}
+
+	if (Settings::IsTwitchSettingEnabled(Setting::Twitch::SolidNotes))
+		return true;
+
+	const auto palette = Settings::GetStringColorMode();
+	if (palette == StringColorMode::Custom || palette == StringColorMode::Zag) {
+		if (!PublishColors(0, palette, tuner) || !PublishColors(1, palette, tuner))
+			return false;
 	}
 	else {
-		if (!ColorsSaved) { //read only once, so it won't change defaults if you change to CB
-			for (int i = 0; i < 6; i++) {
-				oldDisabled.push_back(*(RSColor*)stringsDisabled[i]);
-				oldEnabled.push_back(*(RSColor*)stringsEnabled[i]);
-				oldGlow.push_back(*(RSColor*)stringsGlow[i]);
-				oldAmb.push_back(*(RSColor*)stringsAmb[i]);
-			}
-
-			ColorsSaved = true;
-		}
-
-		// The user's own custom (non-ER) colors, shaded like the game's own with Use Exact Colors.
-		const bool useCustomColors = Settings::GetStringColorMode() == StringColorMode::Custom;
-		if (useCustomColors && Settings::IsOn(Setting::UseExactColors)) {
-			SetExactColors(false);
-		}
-		else if (useCustomColors) {
-			SetColors(stringsEnabled, "Enabled_N");
-			SetColors(stringsGlow, "Glow_N");
-			SetColors(stringsDisabled, "Disabled_N");
-			SetColors(stringsText, "TextIndicator_N");
-			SetColors(pegsTuning, "PegsTuning_N");
-			SetColors(stringsPegInTune, "PegsInTune_N");
-			SetColors(stringsPegNotInTune, "PegsOutTune_N");
-			SetColors(stringsBodyNorm, "BodyNorm_N");
-			SetColors(stringsBodyAcc, "BodyAcc_N");
-			//etc.
-		} // If not enabled, colors will auto-reset upon entering a song
+		if (!PublishColors(mode, palette, tuner)) return false;
+		if (second >= 0 && second != mode && !PublishColors(second, palette, tuner))
+			return false;
 	}
 
+	std::vector<uintptr_t> stringsTest;
 	//NOTE: this overrides string colors, no matter if ER song or not
 	if (Settings::GetStringColorMode() == StringColorMode::Test) { // If you want the color testing menu to work
 		if (saveDefaults) {
@@ -669,8 +740,7 @@ void ERMode::Toggle7StringMode() {
 			for (int idx = 0; idx < 17; idx++) {
 				InitStrings(stringsTest, (idx * 0x18 + 0x350));
 
-				for (int i = 0; i < 6; i++)
-					*(RSColor*)stringsTest[i] = defaultColors[idx][i];
+				SetColors(stringsTest, defaultColors[idx]);
 			}
 
 			restoreDefaults = false;
@@ -689,6 +759,78 @@ void ERMode::Toggle7StringMode() {
 		SetColors(stringsTest, colorsTest);
 		LOG_INFO("Set custom colors" << std::endl);
 	}
+	return true;
+}
+
+void ERMode::RefreshStandalonePegSets() {
+	// Skip when RSXR's native PegSet is active (RSXR refreshes cached peg RGBs itself).
+	if (HMODULE dinput8 = GetModuleHandleW(L"dinput8.dll")) {
+		if (FARPROC sym = GetProcAddress(dinput8, "g_rsxr_native_pegset")) {
+			uint32_t nativePegset = 0;
+			if (MemUtil::TryRead(reinterpret_cast<uintptr_t>(sym), nativePegset) && nativePegset != 0)
+				return;
+		}
+	}
+
+	const uintptr_t tunerMgrGlobal = Offsets::tunerManagerGlobal.Get();
+	if (!tunerMgrGlobal) return;
+
+	const uintptr_t manager = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+	if (!manager) return;
+
+	const auto& memory = MemUtil::LiveMemory();
+	const auto tunerMgr = memory.Read<uint32_t>(tunerMgrGlobal);
+	if (!tunerMgr || *tunerMgr < Framework::kLowestGameObject) return;
+
+	MemUtil::PreparedPatchSet patches;
+	for (unsigned slotIdx = 0; slotIdx < 4; ++slotIdx) {
+		const auto session = memory.Read<uint32_t>(static_cast<uintptr_t>(*tunerMgr) + 0x10u + slotIdx * 4u);
+		if (!session || *session < Framework::kLowestGameObject) continue;
+
+		const auto player = memory.Read<uint32_t>(static_cast<uintptr_t>(*session) + 0x08u);
+		if (!player || *player >= 2) continue;
+
+		const int mode = ExtendedRangeReads::ModeOf(memory, manager, *player);
+		if (mode < 0) continue;
+
+		const auto guitar = memory.Read<uint32_t>(static_cast<uintptr_t>(*session) + 0x2Cu);
+		if (!guitar || *guitar < Framework::kLowestGameObject) continue;
+
+		const auto head = memory.Read<uint32_t>(static_cast<uintptr_t>(*guitar) + 0x18u);
+		if (!head || *head < Framework::kLowestGameObject) continue;
+
+		const auto pegs = memory.Read<uint32_t>(static_cast<uintptr_t>(*head) + 0x0Cu);
+		if (!pegs || *pegs < Framework::kLowestGameObject) continue;
+
+		const auto loaded = memory.Read<uint8_t>(static_cast<uintptr_t>(*pegs) + 0x08u);
+		if (!loaded || !*loaded) continue;
+
+		const auto activeCount = memory.Read<uint16_t>(static_cast<uintptr_t>(*pegs) + 0x04u);
+		if (!activeCount || *activeCount == 0) continue;
+
+		const unsigned limit = (std::min)(static_cast<unsigned>(*activeCount), 6u);
+		for (unsigned s = 0; s < limit; ++s) {
+			const uintptr_t slotAddr = static_cast<uintptr_t>(*pegs) + 0x0Cu + s * 0x28u;
+			const auto taken = memory.Read<uint8_t>(slotAddr);
+			if (!taken || !*taken) continue;
+
+			const auto named = memory.Read<uint32_t>(slotAddr + 0x1Cu);
+			if (!named || *named > 7) continue;
+
+			const int state = *named == 0 ? PegsInactive : (*named == 1 ? PegsReset : PegsTuning);
+			const unsigned strIdx = *named < 2 ? 0u : (*named - 2u);
+			const uintptr_t srcAddr = ExtendedRangeReads::StockColor(memory, manager, mode, strIdx, state);
+			const auto srcRgb = memory.Read<RSColor>(srcAddr);
+			if (!srcRgb) continue;
+
+			if (patches.Size() >= ExtendedRangePolicy::kColorPatchBatchLimit) {
+				if (!FlushColorPatches(patches, manager))
+					return;
+			}
+			AppendColor(patches, slotAddr + 0x10u, *srcRgb);
+		}
+	}
+	FlushColorPatches(patches, manager);
 }
 
 /// <summary>
@@ -710,6 +852,8 @@ void ERMode::ToggleRainbowNotes() {
 /// </summary>
 void ERMode::SetRainbowNotes(bool enabled) {
 	RainbowNotesEnabled = enabled;
+	if (!enabled)
+		customNoteColorH.store(-1, std::memory_order_relaxed);
 	D3DHooks::RecreateTextures = true;
 }
 
@@ -732,13 +876,14 @@ namespace {
 	std::atomic<bool> g_rainbowWorkerRunning{ false };
 	std::thread g_rainbowWorker;
 
-	// Resolve the six colour addresses for one string state.
+	// Resolve the six colour addresses for one string state in a given colour mode.
 	// Returns false and leaves `out` untouched if any string fails to resolve.
-	bool TryResolveStringColors(std::array<uintptr_t, 6>& out, int state) {
+	bool TryResolveStringColorsForMode(int mode, std::array<uintptr_t, 6>& out, int state) {
+		if (mode < 0 || mode >= kColorModes) return false;
 		std::array<uintptr_t, 6> resolved{};
 
 		for (int i = 0; i < 6; i++) {
-			resolved[i] = GetStringColor(i, state);
+			resolved[i] = StringColorInMode(mode, i, state);
 
 			if (!resolved[i]) return false;
 		}
@@ -751,17 +896,48 @@ namespace {
 // The blocking animation loop. Reads game memory and cycles the string colours 
 // until both rainbow flags are cleared, then returns.
 static void RainbowWorker() {
-	// Clear the running flag on every exit path, so DoRainbow can relaunch the worker 
+	// Clear the running flag on every exit path, so DoRainbow can relaunch the worker
 	// next time the effect is enabled.
 	struct RunningGuard {
-		~RunningGuard() { g_rainbowWorkerRunning.store(false); }
+		~RunningGuard() {
+			ERMode::customNoteColorH.store(-1, std::memory_order_relaxed);
+			g_rainbowWorkerRunning.store(false);
+		}
 	} runningGuard;
 
-	// Re-resolved every frame rather than captured once up front.
-	std::array<uintptr_t, 6> stringsEnabled{}, stringsHigh{}, stringsDisabled{};
+	// Re-resolved every frame rather than captured once up front, for both colour modes (P1 & P2).
+	std::array<std::array<uintptr_t, 6>, kColorModes> stringsAmbient{}, stringsEnabled{}, stringsHigh{}, stringsDisabled{};
 
-	// Latched once, on the first frame that actually recolours the strings.
-	std::array<RSColor, 6> oldEnabledColors{}, oldHigh{}, oldDisabledColors{};
+	// Latched once per mode, on the first frame that actually recolours that mode's strings.
+	std::array<std::array<RSColor, 6>, kColorModes> oldAmbientColors{}, oldEnabledColors{}, oldHigh{}, oldDisabledColors{};
+	std::array<bool, kColorModes> savedMode{ false, false };
+
+	auto resolveMode = [&](int mode) {
+		return TryResolveStringColorsForMode(mode, stringsAmbient[mode], Ambient)
+			&& TryResolveStringColorsForMode(mode, stringsEnabled[mode], Enabled)
+			&& TryResolveStringColorsForMode(mode, stringsHigh[mode], Glow)
+			&& TryResolveStringColorsForMode(mode, stringsDisabled[mode], Disabled);
+	};
+
+	auto restoreMode = [&](int mode) {
+		if (!savedMode[mode] || !resolveMode(mode)) return;
+		MemUtil::PreparedPatchSet patches;
+		for (int i = 0; i < 6; i++) {
+			if (!AppendColor(patches, stringsAmbient[mode][i], oldAmbientColors[mode][i])
+				|| !AppendColor(patches, stringsEnabled[mode][i], oldEnabledColors[mode][i])
+				|| !AppendColor(patches, stringsHigh[mode][i], oldHigh[mode][i])
+				|| !AppendColor(patches, stringsDisabled[mode][i], oldDisabledColors[mode][i]))
+				return;
+		}
+		if (patches.Size()) patches.Commit();
+		savedMode[mode] = false;
+	};
+
+	auto restoreAllModes = [&]() {
+		for (int mode = 0; mode < kColorModes; ++mode) {
+			restoreMode(mode);
+		}
+	};
 
 	// Start with Red.
 	RSColor c;
@@ -770,70 +946,76 @@ static void RainbowWorker() {
 	c.b = 0.f;
 
 	float h = 0.f;
-	float speed = 2.f;
-	float stringOffset = 20.f;
-	bool didWeUseRainbowStrings = false; // If we don't use this, then the strings won't reset to default colors unless you end with rainbow strings.
+	const float speed = ERMode::rainbowSpeed;
+	constexpr float stringOffset = 20.f;
+	const int frameCount = (std::max)(1, static_cast<int>(360.0f / speed));
 	while (ERMode::RainbowEnabled || ERMode::RainbowNotesEnabled) {
-		// Increment Hue by the speed we are trying to mimick.
 		h += speed;
+		if (h >= 360.f) { h -= 360.f; }
 
-		// Hue can only be a value from 0-360, so reset it to 0 if it's over 360.
-		if (h >= 360.f) { h = 0.f; }
-
-		// Only the string writes need these addresses, so a frame we can't resolve still advances
-		// the hue below - Rainbow Notes rides on customNoteColorH and keeps animating regardless.
-		const bool stringsResolved =
-			TryResolveStringColors(stringsEnabled, Enabled) &&
-			TryResolveStringColors(stringsHigh, Glow) &&
-			TryResolveStringColors(stringsDisabled, Disabled);
-
-		const bool recolourStrings = ERMode::RainbowEnabled && stringsResolved;
-
-		// Save the previous colors, once, on the first frame that actually recolours the strings.
-		if (recolourStrings && !didWeUseRainbowStrings) {
-			for (int i = 0; i < 6; i++) {
-				oldEnabledColors[i] = *(RSColor*)stringsEnabled[i];
-				oldHigh[i] = *(RSColor*)stringsHigh[i];
-				oldDisabledColors[i] = *(RSColor*)stringsDisabled[i];
-			}
-
-			didWeUseRainbowStrings = true;
+		if (ERMode::RainbowNotesEnabled.load(std::memory_order_relaxed)) {
+			const int frameIdx = static_cast<int>(h / speed) % frameCount;
+			ERMode::customNoteColorH.store(frameIdx, std::memory_order_relaxed);
+		}
+		else {
+			ERMode::customNoteColorH.store(-1, std::memory_order_relaxed);
 		}
 
-		// For each string
-		for (int i = 0; i < 6; i++) {
-			int newH = static_cast<int>(h + (stringOffset * i));
-			c.setH(static_cast<float>(newH));
+		const int mode0 = ActiveColorMode(0);
+		const int mode1 = ActiveColorMode(1);
+		const bool modeActive[kColorModes] = {
+			mode0 == 0 || mode1 == 0,
+			mode0 == 1 || mode1 == 1
+		};
 
-			if (newH > 360)
-				newH -= 360;
+		if (ERMode::RainbowEnabled) {
+			for (int mode = 0; mode < kColorModes; ++mode) {
+				if (!modeActive[mode] || !resolveMode(mode)) continue;
 
-			// Since we only make textures for 180 possibilities, we can narrow out results down to 180 different values (0-179).
-			if (newH > 4)
-				ERMode::customNoteColorH = (newH / 2) - 1;
-			else
-				ERMode::customNoteColorH = 1;
+				if (!savedMode[mode]) {
+					bool savedAll = true;
+					for (int i = 0; i < 6 && savedAll; i++) {
+						const auto amb = MemUtil::LiveMemory().Read<RSColor>(stringsAmbient[mode][i]);
+						const auto ena = MemUtil::LiveMemory().Read<RSColor>(stringsEnabled[mode][i]);
+						const auto hi = MemUtil::LiveMemory().Read<RSColor>(stringsHigh[mode][i]);
+						const auto dis = MemUtil::LiveMemory().Read<RSColor>(stringsDisabled[mode][i]);
+						savedAll = amb && ena && hi && dis;
+						if (savedAll) {
+							oldAmbientColors[mode][i] = *amb;
+							oldEnabledColors[mode][i] = *ena;
+							oldHigh[mode][i] = *hi;
+							oldDisabledColors[mode][i] = *dis;
+						}
+					}
+					savedMode[mode] = savedAll;
+				}
 
-			// Set the new rainbow colors.
-			if (recolourStrings) {
-				*(RSColor*)stringsEnabled[i] = c;
-				*(RSColor*)stringsHigh[i] = c;
-				*(RSColor*)stringsDisabled[i] = c;
+				if (savedMode[mode]) {
+					MemUtil::PreparedPatchSet patches;
+					bool ready = true;
+					for (int i = 0; i < 6 && ready; i++) {
+						float newH = h + (stringOffset * i);
+						if (newH >= 360.f) newH -= 360.f;
+						c.setH(newH);
+
+						ready = AppendColor(patches, stringsAmbient[mode][i], c)
+							&& AppendColor(patches, stringsEnabled[mode][i], c)
+							&& AppendColor(patches, stringsHigh[mode][i], c)
+							&& AppendColor(patches, stringsDisabled[mode][i], c);
+					}
+					if (ready && patches.Size()) patches.Commit();
+				}
 			}
 		}
-
-		// Reset back to the original colors. If the strings can't be resolved 
-		// right now the restore just waits for a frame where they can.
-		if (!ERMode::RainbowEnabled && didWeUseRainbowStrings && stringsResolved) {
-			for (int i = 0; i < 6; i++) {
-				*(RSColor*)stringsEnabled[i] = oldEnabledColors[i];
-				*(RSColor*)stringsHigh[i] = oldHigh[i];
-				*(RSColor*)stringsDisabled[i] = oldDisabledColors[i];
-			}
+		else {
+			restoreAllModes();
 		}
 
 		Sleep(16);
 	}
+
+	ERMode::customNoteColorH.store(-1, std::memory_order_relaxed);
+	restoreAllModes();
 }
 
 

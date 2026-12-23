@@ -63,10 +63,8 @@ void GameOverlay::PrepareImGuiHud() {
 			e.snapshot.text, e.anchor, e.snapshot.fontHeight, font, size, ArgbToImU32(e.snapshot.colorHex) });
 	}
 
-	if (ImGuiHud::ConsumeAtlasDirty()) {
-		ImGui::GetIO().Fonts->Build();
+	if (ImGuiHud::BuildAtlasIfDirty())
 		ImGui_ImplDX9_InvalidateDeviceObjects(); // NewFrame recreates the font texture
-	}
 }
 
 void GameOverlay::DrawImGuiHud() {
@@ -94,8 +92,9 @@ void GameOverlay::DrawImGuiHud() {
 			haveAnchor = true;
 		}
 
-		ImFont* font = line.font ? line.font : defaultFont;
-		const float sizePx = line.fontHeight > 0 || line.font
+		const bool usable = line.font && line.font->IsLoaded() && line.font->FontSize > 0.0f;
+		ImFont* font = usable ? line.font : defaultFont;
+		const float sizePx = line.fontHeight > 0 || usable
 			? static_cast<float>(line.fontHeight > 0 ? line.fontHeight : line.size)
 			: font->FontSize;
 

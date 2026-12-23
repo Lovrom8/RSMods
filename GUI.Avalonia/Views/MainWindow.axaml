@@ -334,7 +334,7 @@
                             Classes="reportissue"
                             Command="{Binding CollectLogsCommand}"
                             AutomationProperties.Name="Collect logs"
-                            ToolTip.Tip="Create a redacted log archive for a bug report. Nothing is uploaded.">
+                            ToolTip.Tip="Create a log archive for a bug report. Nothing is uploaded. Crash dumps are memory snapshots and are not redacted.">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Path Classes="pageicon" Width="16" Height="16" Stretch="Uniform"
                                       StrokeThickness="1.8" StrokeLineCap="Round"

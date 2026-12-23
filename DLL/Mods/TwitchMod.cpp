@@ -57,8 +57,8 @@ LPDIRECT3DTEXTURE9 TwitchMod::SolidTextureForDraw() noexcept {
 void TwitchMod::OnInitialize(ModContext& c) {
 	SyncState();
 
-	// Priority 30: Twitch note modifications (Remove, Transparent, Solid).
-	c.Draw().Register("TwitchNotes", 30, DrawPath::Both, [](DrawContext& ctx) -> DrawResult {
+	// Priority 30 (middle of note cluster): Twitch note modifications (Remove, Transparent, Solid).
+	c.Draw().Register("TwitchNotes", DrawMesh::kPriorityTwitchNotes, DrawPath::Both, [](DrawContext& ctx) -> DrawResult {
 		if (!ctx.inSong) return { DrawOutcome::Pass };
 
 		if (s_removeNotes.load(std::memory_order_relaxed)) {

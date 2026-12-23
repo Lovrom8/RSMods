@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "D3DHooks.hpp"
+#include "../AspectRatio.hpp"
 #include "../Framework/Framework.hpp"
 
 namespace DeviceEvent = Framework::DeviceEvent;
@@ -134,6 +135,42 @@ HRESULT APIENTRY D3DHooks::Hook_SetVertexShaderConstantF(LPDIRECT3DDEVICE9 pDevi
 	return oSetVertexShaderConstantF(pDevice, e.startRegister, e.data, e.vector4fCount);
 }
 
+namespace {
+	RECT SceneClip(IDirect3DDevice9* device, const RECT& rect) {
+		const AspectRatio::Rect bounds{ rect.left, rect.top, rect.right, rect.bottom };
+		if (!AspectRatio::CouldBeSplitScreenClip(bounds))
+			return rect;
+
+		D3DVIEWPORT9 viewport{};
+		if (FAILED(device->GetViewport(&viewport))
+			|| !AspectRatio::IsScaledScene(viewport.X, viewport.Y, viewport.Width, viewport.Height, rect.right))
+			return rect;
+
+		// The game builds both halves from the whole target, even when only the viewport is displayed.
+		IDirect3DSurface9* target = nullptr;
+		if (FAILED(device->GetRenderTarget(0, &target)) || !target)
+			return rect;
+
+		D3DSURFACE_DESC desc{};
+		const HRESULT result = target->GetDesc(&desc);
+		target->Release();
+		if (FAILED(result))
+			return rect;
+
+		const auto clip = AspectRatio::SplitScreenClip(bounds, desc.Width, desc.Height,
+			viewport.Width, viewport.Height);
+		return { clip.left, clip.top, clip.right, clip.bottom };
+	}
+}
+
+HRESULT APIENTRY D3DHooks::Hook_SetScissorRect(IDirect3DDevice9* device, const RECT* rect) {
+	if (!rect)
+		return oSetScissorRect(device, rect);
+
+	const RECT clip = SceneClip(device, *rect);
+	return oSetScissorRect(device, &clip);
+}
+
 /// <summary>
 /// IDirect3DDevice9::StretchRect Middleware.
 /// </summary>
@@ -155,6 +192,8 @@ HRESULT APIENTRY D3DHooks::Hook_StretchRect(LPDIRECT3DDEVICE9 pDevice, IDirect3D
 HRESULT APIENTRY D3DHooks::Hook_SetTexture(LPDIRECT3DDEVICE9 pDevice, DWORD Stage, IDirect3DBaseTexture9* pTexture) {
 	const HRESULT result = oSetTexture(pDevice, Stage, pTexture);
 	if (SUCCEEDED(result)) {
+		if (Stage == 1)
+			stage1Texture = pTexture;
 		DeviceEvent::TextureBound e{ pDevice, Stage, pTexture };
 		Framework::Draw().Device().textureBound.Dispatch(e);
 	}
@@ -237,6 +276,7 @@ HRESULT APIENTRY D3DHooks::Hook_SetStreamSource(LPDIRECT3DDEVICE9 pDevice, UINT 
 /// <param name="pPresentationParameters"> - Pointer to a D3DPRESENT_PARAMETERS structure, describing the new presentation parameters. This value cannot be NULL.</param>
 /// <returns>Possible return values include: D3D_OK, D3DERR_DEVICELOST, D3DERR_DEVICEREMOVED, D3DERR_DRIVERINTERNALERROR, or D3DERR_OUTOFVIDEOMEMORY.</returns>
 HRESULT APIENTRY D3DHooks::Hook_Reset(IDirect3DDevice9* pDevice, D3DPRESENT_PARAMETERS* pPresentationParameters) {
+	stage1Texture = nullptr;
 	// Release device-dependent resources before Reset. The ImGui backend owns the HUD font texture now,
 	// so invalidating it is all the overlay needs.
 	ImGui_ImplDX9_InvalidateDeviceObjects();

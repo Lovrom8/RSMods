@@ -12,6 +12,6 @@ public:
 	void OnMenuTick(Framework::ModContext& c) override;
 
 private:
-	static float ReadAccuracy();
+	static float ReadAccuracy(unsigned playerIndex = 0);
 	void Publish(Framework::ModContext& c) const;
 };

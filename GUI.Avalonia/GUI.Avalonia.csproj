@@ -54,7 +54,7 @@
     RuntimeAssets - the 7z natives and the remaining legacy libs - is owned and shipped from here.
   -->
   <ItemGroup>
-    <Content Include="..\RuntimeAssets\**\*.*" Exclude="..\RuntimeAssets\MiscUtil.dll;&#xD;&#xA;                      ..\RuntimeAssets\SevenZipSharp.dll;&#xD;&#xA;                      ..\RuntimeAssets\zlib.net.dll">
+    <Content Include="..\RuntimeAssets\**\*.*" Exclude="..\RuntimeAssets\SevenZipSharp.dll">
       <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

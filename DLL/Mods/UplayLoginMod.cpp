@@ -153,6 +153,8 @@ namespace {
 	};
 	using HideDialogFn = void(__stdcall*)(const void* id);
 	bool hideLoadingDialogReady = false;
+	// The startup profile is in; later loads (a second player in multiplayer) keep the stock dialog.
+	bool startupProfileLoaded = false;
 
 	// Connect +0xC holds the profile service; slot +0x64 skips login, +0xCC holds substate.
 	// Substate 3 denotes saved-credentials login.
@@ -223,6 +225,7 @@ namespace {
 			LOG_INFO("(UPLAY) Profile loaded after source sign-in " << GetTickCount64() - sourceSignInStarted << " ms" << std::endl);
 			sourceSignInStarted = 0;
 		}
+		startupProfileLoaded = true;
 		// The options are loaded. Check them before the game notifies its audio listeners.
 		InputGainMod::OnProfileLoaded();
 		sourceLoaded(gameInterface, profile);
@@ -293,7 +296,7 @@ namespace {
 		uintptr_t vtable = 0;
 		if (Read(self, vtable)) {
 			// Hide this dialog id before transition because state 18 does not consume its listener.
-			if (hideLoadingDialogReady && vtable == listVtable
+			if (hideLoadingDialogReady && !startupProfileLoaded && vtable == listVtable
 				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), loadingProfileId,
 					sizeof(loadingProfileId) - 1)) {
 				reinterpret_cast<HideDialogFn>(hideDialog)(reinterpret_cast<const void*>(self + off_dialogId));

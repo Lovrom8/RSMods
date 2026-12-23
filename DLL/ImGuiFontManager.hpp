@@ -13,7 +13,8 @@ namespace ImGuiHud {
 	// bake cap is reached a new size gets the face's nearest baked font, so draw at the size asked for.
 	ImFont* AcquireFont(const std::string& face, int pixelHeight);
 
-	// True once if a new face was baked since the last call: caller must rebuild the atlas and
-	// invalidate the backend font texture before ImGui::NewFrame().
-	bool ConsumeAtlasDirty();
+	// Builds the atlas if a new face was baked since the last call, and returns true when it did:
+	// caller must invalidate the backend font texture before ImGui::NewFrame(). A font ImGui cannot
+	// build is taken back out and its face falls back to the default font.
+	bool BuildAtlasIfDirty();
 }

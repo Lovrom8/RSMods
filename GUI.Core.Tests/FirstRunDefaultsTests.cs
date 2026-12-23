@@ -1,6 +1,7 @@
 #nullable enable
 using RSMods.Core.Settings;
 using RSMods.Data;
+using RSMods.Util;
 
 namespace RSMods.Core.Tests;
 
@@ -41,7 +42,6 @@ public sealed class FirstRunDefaultsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("FixBrokenTones")]
     [InlineData("PreventMidSongPause")]
     public void AnInstallUpgradedFrom1xTurnsTheGameFixesOn(string key)
     {

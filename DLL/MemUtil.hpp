@@ -2,6 +2,7 @@
 
 #include "Offsets.hpp"
 #include "Framework/BootPatchBundlePolicy.hpp"
+#include "Framework/GameMemory.hpp"
 #include "winternl.h"
 #include <array>
 #include <atomic>
@@ -410,6 +411,8 @@ namespace MemUtil {
 	bool TryRead(uintptr_t address, T& value);
 	// Copies size bytes of game memory that can be freed under us; false when any of it can't be read.
 	bool TryReadBytes(uintptr_t source, void* destination, size_t size);
+	// Reads the running game through TryReadBytes, so a pointer freed under us fails the read.
+	const Framework::GameMemory& LiveMemory();
 	bool MatchesBytes(uintptr_t address, std::span<const unsigned char> expected);
 	uintptr_t FindDMAAddy(uintptr_t ptr, std::span<const unsigned int> offsets, bool safe = false);
 	uintptr_t ReadPtr(uintptr_t adr);

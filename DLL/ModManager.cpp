@@ -190,15 +190,6 @@ namespace ModManager {
 	}
 
 	/// <summary>
-	/// Applies bug prevention patches the user turns on in RSMods.ini. Needs the settings read first.
-	/// </summary>
-	void ApplySettingBasedBugPrevention() {
-		if (Settings::IsOn(Setting::FixBrokenTones)) {
-			BugPrevention::PreventStuckTone();
-		}
-	}
-
-	/// <summary>
 	/// Hook Game Functions For Our Own Uses (On Alt-Tab, Draw UI, etc).
 	/// </summary>
 	void GUI() {
@@ -227,6 +218,7 @@ namespace ModManager {
 		InstallD3DHook("DrawIndexedPrimitive", (PBYTE)vTable[D3DInfo::DrawIndexedPrimitive_Index], (PBYTE)D3DHooks::Hook_DIP, oDrawIndexedPrimitive);
 		InstallD3DHook("DrawPrimitive", (PBYTE)vTable[D3DInfo::DrawPrimitive_Index], (PBYTE)D3DHooks::Hook_DP, oDrawPrimitive);
 		InstallD3DHook("StretchRect", (PBYTE)vTable[D3DInfo::StretchRect_Index], (PBYTE)D3DHooks::Hook_StretchRect, oStretchRect);
+		InstallD3DHook("SetScissorRect", (PBYTE)vTable[D3DInfo::SetScissorRect_Index], (PBYTE)D3DHooks::Hook_SetScissorRect, oSetScissorRect);
 		InstallD3DHook("SetRenderTarget", (PBYTE)vTable[D3DInfo::SetRenderTarget_Index], (PBYTE)D3DHooks::Hook_SetRenderTarget, oSetRenderTarget);
 		InstallD3DHook("SetTexture", (PBYTE)vTable[D3DInfo::SetTexture_Index], (PBYTE)D3DHooks::Hook_SetTexture, oSetTexture);
 		InstallD3DHook("DrawPrimitiveUP", (PBYTE)vTable[D3DInfo::DrawPrimitiveUP_Index], (PBYTE)D3DHooks::Hook_DrawPrimitiveUP, oDrawPrimitiveUP);
@@ -240,7 +232,7 @@ namespace ModManager {
 	/// </summary>
 	void UpdateSettings() {
 		Settings::UpdateSettings();
-		ApplySettingBasedBugPrevention();
+		BugPrevention::PreventStuckTone();
 		Sleep(500);
 		CustomSongTitles::LoadSettings();
 		Sleep(500);
@@ -306,7 +298,8 @@ namespace ModManager {
 		GameState::currentMenu = GameState::GetCurrentMenu(); // This loads without checking if memory is safe... This can cause crashes if used when GameLoaded is false.
 		GameState::LessonMode = GameState::Menus::IsInLessonModes();
 
-		if (GameState::IsInSong())
+		GameState::UpdateSplitSong();
+		if (GameState::Menus::IsInSongModes())
 			return;
 
 		GameState::previousMenu = GameState::currentMenu;

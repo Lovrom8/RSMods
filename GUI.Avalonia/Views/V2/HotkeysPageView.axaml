@@ -14,13 +14,13 @@
             <Border Classes="modcard">
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <TextBlock Classes="cardtitle" Text="{Binding Name}" />
+                        <TextBlock Classes="cardtitle" Text="{Binding Heading}" />
                         <Button
                             Grid.Column="1"
                             Classes="link"
                             VerticalAlignment="Center"
                             IsVisible="{Binding IsOff}"
-                            Content="Mod is off: turn it on"
+                            Content="{Binding OffAction}"
                             ToolTip.Tip="Opens the mod, where its switch is"
                             AutomationProperties.Name="{Binding Name, StringFormat='{}{0} is off. Open it to turn it on'}"
                             Command="{Binding OpenModCommand}" />
@@ -36,7 +36,7 @@
                                 <StackPanel Spacing="4">
                                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                                         <StackPanel Spacing="1" VerticalAlignment="Center">
-                                            <TextBlock Classes="fieldlabel" Text="{Binding Label}" />
+                                            <TextBlock Classes="fieldlabel" TextWrapping="Wrap" Text="{Binding Label}" />
                                             <TextBlock Classes="muted" FontSize="12.5" IsVisible="{Binding HasNoDefault}" Text="No key by default" />
                                         </StackPanel>
                                         <views:KeyCaptureButton

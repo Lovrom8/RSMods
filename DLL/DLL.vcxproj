@@ -233,7 +233,7 @@
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="Mods\CollectColors.cpp">
-      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Mods\CustomHighwayColorsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
@@ -459,6 +459,12 @@
     <ClCompile Include="Mods\DisconnectedTunerMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\NonStopPlayLengthMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="ObjectUtil.cpp" />
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../stdafx.h</PrecompiledHeaderFile>
@@ -484,6 +490,7 @@
     <ClCompile Include="PluginPatchWriter.cpp" />
     <ClCompile Include="PluginHookStub.cpp" />
     <ClCompile Include="PluginHookWriter.cpp" />
+    <ClCompile Include="GameDumps.cpp" />
     <ClCompile Include="Tests.cpp" />
     <ClCompile Include="VersioningStruct.cpp" />
     <ClCompile Include="Wwise\Exports.cpp">
@@ -589,6 +596,7 @@
     <ClInclude Include="D3DInfo.h" />
     <ClInclude Include="D3DOverlay.hpp" />
     <ClInclude Include="ImGuiFontManager.hpp" />
+    <ClInclude Include="ImGuiFontValidation.hpp" />
     <ClInclude Include="D3D\GdiplusManager.hpp" />
     <ClInclude Include="GameState.hpp" />
     <ClInclude Include="Keybindings.hpp" />
@@ -602,6 +610,11 @@
     <ClInclude Include="SettingEdits.hpp" />
     <ClInclude Include="IniPatch.hpp" />
     <ClInclude Include="SongKeyPolicy.hpp" />
+    <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
+    <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
+    <ClInclude Include="GameReads\RecordedReads.hpp" />
+    <ClInclude Include="GameReads\SongSessionReads.hpp" />
+    <ClInclude Include="GameReads\SongTuningReads.hpp" />
     <ClInclude Include="GameFolderPath.hpp" />
     <ClInclude Include="PluginLoader.hpp" />
     <ClInclude Include="PluginPatchWriter.hpp" />
@@ -647,6 +660,7 @@
     <ClInclude Include="Mods\EnumerationStagePatches.inc" />
     <ClInclude Include="Mods\EnumerationPreparation.hpp" />
     <ClInclude Include="Mods\EnumerationPackage.hpp" />
+    <ClInclude Include="Mods\EnumerationPackageFilter.hpp" />
     <ClInclude Include="Mods\EnumerationOwnership.inc" />
     <ClInclude Include="Mods\EnumerationOwnership.hpp" />
     <ClInclude Include="Mods\EnumerationMapperRestore.inc" />
@@ -706,6 +720,7 @@
     <ClInclude Include="Mods\VoiceOverControl.hpp" />
     <ClInclude Include="Mods\VoiceOverControlMod.hpp" />
     <ClInclude Include="Mods\VolumeControl.hpp" />
+    <ClInclude Include="Mods\PlayerMute.hpp" />
     <ClInclude Include="Mods\VolumeDisplayMod.hpp" />
     <ClInclude Include="Mods\MetronomeMod.hpp" />
     <ClInclude Include="Mods\MetronomeBeats.hpp" />
@@ -723,6 +738,8 @@
     <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp" />
     <ClInclude Include="Mods\TuningLabelsMod.hpp" />
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
+    <ClInclude Include="Mods\NonStopPlayLengthMod.hpp" />
+    <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />
@@ -769,8 +786,12 @@
     <ClInclude Include="Framework\ThreadExecutionPolicy.hpp" />
     <ClInclude Include="Framework\TrampolinePolicy.hpp" />
     <ClInclude Include="Framework\BootPatchBundlePolicy.hpp" />
+    <ClInclude Include="Framework\GameMemory.hpp" />
+    <ClInclude Include="Framework\GameMemoryDump.hpp" />
     <ClInclude Include="Framework\ProfilePatchPolicy.hpp" />
     <ClInclude Include="SitePatchGroup.hpp" />
+    <ClInclude Include="SeptSites.hpp" />
+    <ClInclude Include="SiteText.hpp" />
     <ClInclude Include="NoteData.h" />
     <ClInclude Include="ObjectUtil.hpp" />
     <ClInclude Include="CC\Effects\ShuffleTonesEffect.hpp" />
@@ -902,14 +923,17 @@
     <ClInclude Include="EngineString.hpp" />
     <ClInclude Include="GameJson.hpp" />
     <ClInclude Include="TuningLabelPolicy.hpp" />
+    <ClInclude Include="NonStopPlayLengthPolicy.hpp" />
     <ClInclude Include="TuningPromptPolicy.hpp" />
     <ClInclude Include="MemUtil.hpp" />
     <ClInclude Include="FrameProfiler.hpp" />
+    <ClInclude Include="GameDumps.hpp" />
     <ClInclude Include="SamplingProfiler.hpp" />
     <ClInclude Include="Offsets.hpp" />
     <ClInclude Include="Settings.hpp" />
     <ClInclude Include="AspectRatio.hpp" />
     <ClInclude Include="BorderlessWindow.hpp" />
+    <ClInclude Include="DesktopModeRestore.hpp" />
     <ClInclude Include="StringState.h" />
   </ItemGroup>
   <ItemGroup>

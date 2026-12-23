@@ -234,3 +234,4 @@ TEST_F(SettingsStoreSteps, Migration) {
 	FakeIni neither;
 	checkValues(neither, "Migration defaults: ", true, 7, "song", "default", "ffffff", "T");
 }
+

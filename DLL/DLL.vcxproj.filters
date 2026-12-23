@@ -36,6 +36,9 @@
     <Filter Include="Libs">
       <UniqueIdentifier>{6987efde-b923-4637-af53-2105f5971db0}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Game Reads">
+      <UniqueIdentifier>{0f6efe89-73e3-45d8-be93-20f2d3f45ece}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Main Headers">
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
       <Extensions>h;hh;hpp;hxx;hm;inl;inc;xsd</Extensions>
@@ -359,6 +362,12 @@
     <ClCompile Include="Mods\DisconnectedTunerMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\NonStopPlayLengthMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="MemUtil.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -524,6 +533,9 @@
     <ClCompile Include="ReferenceBuilderStub.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameDumps.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="GameState.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -647,6 +659,9 @@
     <ClInclude Include="TuningLabelPolicy.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="NonStopPlayLengthPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="TuningPromptPolicy.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
@@ -695,6 +710,9 @@
     <ClInclude Include="MemUtil.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="GameDumps.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="FrameProfiler.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
@@ -711,6 +729,9 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="BorderlessWindow.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="DesktopModeRestore.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="Lib\DirectX\d3d9.h">
@@ -910,6 +931,9 @@
     <ClInclude Include="Mods\EnumerationPackage.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\EnumerationPackageFilter.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\EnumerationOwnership.inc">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1087,6 +1111,9 @@
     <ClInclude Include="Mods\VolumeControl.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\PlayerMute.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\VolumeDisplayMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1136,6 +1163,12 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\NonStopPlayLengthMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\ScoreAttackReturnMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">
@@ -1261,6 +1294,9 @@
     <ClInclude Include="ImGuiFontManager.hpp">
       <Filter>D3D</Filter>
     </ClInclude>
+    <ClInclude Include="ImGuiFontValidation.hpp">
+      <Filter>D3D</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\GamePhase.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
@@ -1326,6 +1362,12 @@
     <ClInclude Include="Framework\BootPatchBundlePolicy.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\GameMemory.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\GameMemoryDump.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\Framework.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
@@ -1371,6 +1413,21 @@
     <ClInclude Include="SongKeyPolicy.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="ScoreAttackReturnPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\ExtendedRangeReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\RecordedReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\SongSessionReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\SongTuningReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
     <ClInclude Include="GameFolderPath.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
@@ -1393,6 +1450,12 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="SitePatchGroup.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SeptSites.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SiteText.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="Keybindings.hpp">

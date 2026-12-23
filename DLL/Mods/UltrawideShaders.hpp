@@ -251,6 +251,7 @@ namespace UltrawideShaders {
 		}
 
 		unsigned int CanvasWidth() const { return canvasWidth; }
+		unsigned int CanvasHeight() const { return canvasHeight; }
 
 		bool Confined() const { return viewportChanged || scissorChanged; }
 
@@ -293,7 +294,48 @@ namespace UltrawideShaders {
 			return result;
 		}
 
+		void ApplyVerticalViewport(float scale) {
+			if (FAILED(device->GetViewport(&savedViewport)))
+				return;
+
+			canvasWidth = UltrawideState::renderTargetWidth;
+			canvasHeight = UltrawideState::renderTargetHeight;
+			if (canvasWidth == UltrawideState::backBufferWidth
+				&& canvasHeight == UltrawideState::backBufferHeight) {
+				canvasHeight = UltrawideState::sceneSource.HeightForViewport(canvasHeight,
+					savedViewport.X + savedViewport.Width, savedViewport.Y + savedViewport.Height);
+			}
+
+			D3DVIEWPORT9 remapped = savedViewport;
+			int top = static_cast<int>(savedViewport.Y);
+			int bottom = static_cast<int>(savedViewport.Y + savedViewport.Height);
+			AspectRatio::RemapVertical(top, bottom, canvasHeight, scale);
+			remapped.Y = static_cast<DWORD>(top);
+			remapped.Height = static_cast<DWORD>(bottom - top);
+
+			if (remapped.Y != savedViewport.Y || remapped.Height != savedViewport.Height) {
+				device->SetViewport(&remapped);
+				viewportChanged = true;
+			}
+
+			if (SUCCEEDED(device->GetScissorRect(&savedScissor))) {
+				RECT remappedScissor = savedScissor;
+				int scissorTop = static_cast<int>(savedScissor.top);
+				int scissorBottom = static_cast<int>(savedScissor.bottom);
+				AspectRatio::RemapVertical(scissorTop, scissorBottom, canvasHeight, scale);
+				remappedScissor.top = scissorTop;
+				remappedScissor.bottom = scissorBottom;
+				device->SetScissorRect(&remappedScissor);
+				scissorChanged = true;
+			}
+		}
+
 		void ApplyViewport(float scale) {
+			if (UltrawideState::tall.load(std::memory_order_relaxed)) {
+				ApplyVerticalViewport(UltrawideState::clipYScale);
+				return;
+			}
+
 			if (FAILED(device->GetViewport(&savedViewport))) {
 				return;
 			}
@@ -341,6 +383,7 @@ namespace UltrawideShaders {
 		unsigned int primitiveCount;
 
 		unsigned int canvasWidth = 0;
+		unsigned int canvasHeight = 0;
 		bool viewportChanged = false;
 		D3DVIEWPORT9 savedViewport{};
 

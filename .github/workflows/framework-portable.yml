@@ -1,5 +1,5 @@
 # The mod framework has to keep building without MSVC or Windows, for hosts other than the DLL.
-# AppVeyor covers MSVC; this covers the rest.
+# The Windows build covers MSVC; this covers the rest.
 name: Framework (portable)
 
 on:

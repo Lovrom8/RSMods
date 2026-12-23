@@ -39,8 +39,6 @@ internal sealed partial class ModsPageView : UserControl
     // A category jump moves focus into the section and places its heading near the top.
     private void JumpToSection(ModSectionViewModel section)
     {
-        SectionList.ScrollIntoView(section);
-        UpdateLayout();
         Control? heading = SectionList.ContainerFromItem(section);
         Point? top = heading?.TranslatePoint(new Point(0, 0), PageContent);
         if (top is null)
@@ -55,7 +53,7 @@ internal sealed partial class ModsPageView : UserControl
         Scroller.Offset = new Vector(Scroller.Offset.X, Math.Max(0, offset));
     }
 
-    // Realize the search result before the window looks for its editor.
+    // Show the search result's card before the window looks for its editor.
     public void Reveal(ModCard card)
     {
         if (DataContext is not ModsPageViewModel page)
@@ -82,7 +80,6 @@ internal sealed partial class ModsPageView : UserControl
             return;
 
         section.IsExpanded = true;
-        SectionList.ScrollIntoView(section);
         UpdateLayout();
     }
 

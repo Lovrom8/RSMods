@@ -43,6 +43,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="FakeGameMemory.h" />
     <ClInclude Include="Pch.h" />
     <ClInclude Include="TestHelpers.h" />
 
@@ -58,16 +59,21 @@
     <ClCompile Include="Cases\CacheFileTests.cpp" />
     <ClCompile Include="Cases\CacheStoreTests.cpp" />
     <ClCompile Include="Cases\CalibrationPolicyTests.cpp" />
+    <ClCompile Include="Cases\CollectColorsTests.cpp" />
     <ClCompile Include="Cases\CommandRouterTests.cpp" />
     <ClCompile Include="Cases\CompositeGamepadPolicyTests.cpp" />
     <ClCompile Include="Cases\ConflictResolverTests.cpp" />
     <ClCompile Include="Cases\ControlServerWaitTests.cpp" />
     <ClCompile Include="Cases\CrowdControlStartupTests.cpp" />
+    <ClCompile Include="Cases\DesktopModeRestoreTests.cpp" />
     <ClCompile Include="Cases\DetectionReferenceTests.cpp" />
     <ClCompile Include="Cases\DrawRegistryTests.cpp" />
     <ClCompile Include="Cases\EnumerationPackageTests.cpp" />
+    <ClCompile Include="Cases\EnumerationPackageFilterTests.cpp" />
     <ClCompile Include="Cases\EnumerationWatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ExtendedRangePolicyTests.cpp" />
+    <ClCompile Include="Cases\ImGuiFontValidationTests.cpp" />
+    <ClCompile Include="Cases\ScoreAttackReturnPolicyTests.cpp" />
     <ClCompile Include="Cases\FpsCounterReadoutTests.cpp" />
     <ClCompile Include="Cases\GameFolderPathTests.cpp" />
     <ClCompile Include="Cases\GameVersionTests.cpp" />
@@ -88,6 +94,7 @@
     <ClCompile Include="Cases\MemoryProtectionTests.cpp" />
     <ClCompile Include="Cases\MenuRegistryTests.cpp" />
     <ClCompile Include="Cases\MetronomeTests.cpp" />
+    <ClCompile Include="Cases\PlayerMuteTests.cpp" />
     <ClCompile Include="Cases\PatchGroupsTests.cpp" />
     <ClCompile Include="Cases\PlaybackChainTests.cpp" />
     <ClCompile Include="Cases\PluginConformanceTests.cpp" />
@@ -101,17 +108,22 @@
     <ClCompile Include="Cases\ResourceLedgerTests.cpp" />
     <ClCompile Include="Cases\RsAsioInstalledTests.cpp" />
     <ClCompile Include="Cases\ScoreAttackSpeedPolicyTests.cpp" />
+    <ClCompile Include="Cases\SeptSitesTests.cpp" />
     <ClCompile Include="Cases\SettingsManifestTests.cpp" />
     <ClCompile Include="Cases\SettingsSchemaTests.cpp" />
+    <ClCompile Include="Cases\GameDumpReplayTests.cpp" />
     <ClCompile Include="Cases\SettingsStoreTests.cpp" />
     <ClCompile Include="Cases\ShaderScanTests.cpp" />
     <ClCompile Include="Cases\SongKeyPolicyTests.cpp" />
+    <ClCompile Include="Cases\SongSessionReadsTests.cpp" />
+    <ClCompile Include="Cases\SongTuningReadsTests.cpp" />
     <ClCompile Include="Cases\StallMonitorTests.cpp" />
     <ClCompile Include="Cases\StateMachineTests.cpp" />
     <ClCompile Include="Cases\ThreadExecutionPolicyTests.cpp" />
     <ClCompile Include="Cases\TitleFadeBytesTests.cpp" />
     <ClCompile Include="Cases\TrampolinePolicyTests.cpp" />
     <ClCompile Include="Cases\TuningLabelPolicyTests.cpp" />
+    <ClCompile Include="Cases\NonStopPlayLengthPolicyTests.cpp" />
     <ClCompile Include="Cases\TuningPromptPolicyTests.cpp" />
     <ClCompile Include="Cases\UpdateNoticeTests.cpp" />
 

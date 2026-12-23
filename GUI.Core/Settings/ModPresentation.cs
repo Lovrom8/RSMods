@@ -36,6 +36,7 @@ public static class ModPresentation
     [
         new("RiffRepeaterMod", "Practice", 1, ModPage.Mods, 0),
         new("NonStopPlayTimerMod", "Practice", 1, ModPage.Mods, 0),
+        new("NonStopPlayLengthMod", "Practice", 1, ModPage.Mods, 0),
         new("MetronomeMod", "Practice", 1, ModPage.Mods, 0),
         new("RemoveSkylineMod", "Highway & Scenery", 2, ModPage.Mods, 0),
         new("RemoveLyricsMod", "Highway & Scenery", 2, ModPage.Mods, 0),
@@ -144,6 +145,7 @@ public static class ModPresentation
         ["RemoveFingerprintsMod"] = "Remove Fingerprints",
         ["RainbowNotesMod"] = "Rainbow Notes",
         ["NonStopPlayTimerMod"] = "Non-Stop Play Timer",
+        ["NonStopPlayLengthMod"] = "Custom Nonstop Play Limits",
         ["MidiMod"] = "Auto Tune for Song",
         ["MicrophoneVolumeOverrideMod"] = "Override Input Volume",
         ["LoftMod"] = "Toggle Loft",
@@ -187,6 +189,7 @@ public static class ModPresentation
         ["RemoveFingerprintsMod"] = "Removes the finger numbers and fingerprint marks from the fingering brackets.",
         ["RainbowNotesMod"] = "Cycles note colors while you play.",
         ["NonStopPlayTimerMod"] = "Changes the wait between songs in Non-Stop Play.",
+        ["NonStopPlayLengthMod"] = "Sets your own choices on Nonstop Play's PLAY TIME slider, from 1 minute to 24 hours, or no limit.",
         ["MidiMod"] = "Tunes a MIDI-capable pedal to match the current song.",
         ["MicrophoneVolumeOverrideMod"] = "Sets the input volume Rocksmith uses for your cable.",
         ["LoftMod"] = "Replaces the venue background with a black background. Works with the game's Venue Mode off.",

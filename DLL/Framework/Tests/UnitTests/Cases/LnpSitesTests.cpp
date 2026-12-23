@@ -62,6 +62,7 @@ TEST(LnpSites, EverySpanParses) {
 		kCalibrationFloorRTPC, kCalibrationFloorProfile,
 		kCalibrationMultiplayerP1RTPC, kCalibrationMultiplayerP1Profile,
 		kCalibrationMultiplayerP2RTPC, kCalibrationMultiplayerP2Profile,
+		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
 	};
 	for (const Span& span : all) {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);
@@ -127,6 +128,14 @@ TEST(LnpSites, CallTargets) {
 	EXPECT_TRUE(Target(kUplayHideDialog, 17) == kUplayDialogManagerHide.rva) << "hideDialog call target";
 	EXPECT_TRUE(Target(kRrDimCall, 0) == kRrDimTarget.rva) << "RR Dim call target";
 	EXPECT_TRUE(Target(kPitchRoute, 0x52) == kPitchReference.rva) << "pitch route call target";
+
+	// The Score Attack return mod takes each caller's return address as its span's length.
+	EXPECT_TRUE(Expand(kSwitchToLasFlagCall.bytes, 0, out) && out.size() == 26
+		&& Target(kSwitchToLasFlagCall, 21) == kSetGameSectionFlag.rva) << "Learn a Song flag clear call target";
+	EXPECT_TRUE(Expand(kSwitchToLasCall.bytes, 0, out) && out.size() == 33
+		&& Target(kSwitchToLasCall, 28) == kStageTransition.rva) << "Learn a Song transition call target";
+	EXPECT_TRUE(Expand(kLasToScoreAttackCall.bytes, 0, out) && out.size() == 34
+		&& Target(kLasToScoreAttackCall, 29) == kStageTransition.rva) << "Score Attack transition call target";
 	EXPECT_TRUE(Expand(kSongListTickSlot.bytes, 0x001D0000, out)
 		&& (out == std::vector<unsigned char>{ 0x10, 0x13, 0x42, 0x00 })) << "LP song-list slot points to Tick";
 

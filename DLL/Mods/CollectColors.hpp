@@ -20,6 +20,9 @@ namespace CollectColors {
 	RSColor GetGuitarcadeAdditiveColor(int stringHue, int stringNumber, bool colorBlind);
 	RSColor GetGuitarcadeUIColor(int stringHue, int stringNumber, bool colorBlind);
 
+	// Every string color (Ambient_N, Glow_CB, ...) made from the color the user picked for the string.
+	ColorMap BuildStringColors(const RSColor& stringColor, int strIdx, bool colorBlind);
+
 	float Min(float fR, float fG, float fB);
 	float Max(float fR, float fG, float fB);
 	void SetColors(RSColor);

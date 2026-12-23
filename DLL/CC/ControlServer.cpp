@@ -16,6 +16,7 @@
 #include "ControlServerWait.hpp"
 
 #include "../D3D/D3DHooks.hpp"
+#include "../GameFolderPath.hpp"
 #include "../SitePatchGroup.hpp"
 
 #pragma comment(lib, "Ws2_32.lib")
@@ -56,6 +57,12 @@ namespace CrowdControl {
 		// Keep worker waits alive through process teardown while threads may still be parked.
 		WorkerWaits& workerWaits = *new WorkerWaits;
 		std::mutex& effectsMutex = *new std::mutex;
+
+		// The configurator writes this once Twitch is authorized.
+		bool TwitchIsConfigured() {
+			std::error_code ec;
+			return std::filesystem::exists(PathNextToGame(L"RSMods\\TwitchAuth.dat"), ec);
+		}
 
 		std::mutex socketMutex;  // Held to close the socket, so another thread never shuts down a closed (reused) handle
 		std::atomic<SOCKET> activeSocket{ INVALID_SOCKET };
@@ -231,8 +238,15 @@ namespace CrowdControl {
 	void CrowdControlThread(std::stop_token stop) {
 		using namespace std::chrono_literals;
 
+		const auto firstAttempt = workerWaits.reconnect.Current();
 		while (!GameState::GameLoaded.load()) {
 			if (workerWaits.connection.WaitFor(stop, 5s)) return;
+		}
+
+		if (StartupPolicy::OnServerStart(TwitchIsConfigured()) == StartupPolicy::Action::WaitForClient) {
+			LOG_INFO("Crowd control waits for the configurator: Twitch is not set up" << std::endl);
+			workerWaits.reconnect.Wait(stop, firstAttempt);
+			if (stop.stop_requested()) return;
 		}
 
 		LOG_INFO("Crowd control server starting" << std::endl);
@@ -338,9 +352,7 @@ namespace CrowdControl {
 		serverStopping.store(false, std::memory_order_release);
 		connectedServicesRequested.store(false, std::memory_order_release);
 		connectedServicesPending.store(false, std::memory_order_release);
-		if (StartupPolicy::OnServerStart() == StartupPolicy::Action::StartConnection) {
-			connectionThread = std::jthread(CrowdControlThread);
-		}
+		connectionThread = std::jthread(CrowdControlThread);
 	}
 
 	void StopServer() {

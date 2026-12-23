@@ -16,6 +16,8 @@ namespace EnumerationPreparation {
 		void* sourceStream = nullptr;
 		std::string snapshot;
 		bool valid = false;
+		// The file opened and starts with a package magic, even if it could not be prepared.
+		bool isPackage = false;
 		bool fromCache = false;
 		bool shaderFree = false;
 	};

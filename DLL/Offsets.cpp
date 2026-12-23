@@ -44,6 +44,13 @@ VersioningStruct<uintptr_t> Offsets::startupSplashSite = { {0x005A536C, startupB
 VersioningStruct<uintptr_t> Offsets::startupSplashResume = { {0x005A5375, startupBase + 0x001A6935} };
 VersioningStruct<uintptr_t> Offsets::startupPreLoadClickVtable = { {0x011D069C, startupBase + 0x00DD1EC4} };
 
+VersioningStruct<uintptr_t> Offsets::niTextureListHead = { {0x01360B00, startupBase + 0x00F61B00} };
+VersioningStruct<uintptr_t> Offsets::niTextureListCs = { {0x01383D74, startupBase + 0x00F84D74} };
+VersioningStruct<uintptr_t> Offsets::niSourceTextureVt54 = { {0x011EA2A0, startupBase + 0x00DEBB40} };
+VersioningStruct<uintptr_t> Offsets::niSourceTextureVt50 = { {0x011E8C58, startupBase + 0x00DEA4F8} };
+VersioningStruct<uintptr_t> Offsets::niRendDataVt = { {0x0121A688, startupBase + 0x00E1BEF0} };
+VersioningStruct<uintptr_t> Offsets::tunerManagerGlobal = { {0x0135F5D4, startupBase + 0x00F605D4} };
+
 // An entry whose slots carry no baseHandle holds RVAs, not addresses: its consumers add
 // Offsets::baseHandle or GameVersion::ModuleBase() themselves. Adding a base here would double it,
 // so keep the convention of the entry you are editing and never read one of those with a raw Get().

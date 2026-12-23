@@ -3056,8 +3056,10 @@ void CalibrationMod::DrawResults(std::uint32_t screenLastSeen) {
 	const float menuWidth = (std::min)(io.DisplaySize.x, io.DisplaySize.y * (16.0f / 9.0f));
 	const float menuLeft = (io.DisplaySize.x - menuWidth) * 0.5f;
 	const float unit = menuWidth / 1366.0f;
+	const float menuTop = (io.DisplaySize.y - 768.0f * unit) * 0.5f;
 	const float width = 420.0f * unit;
-	ImGui::SetNextWindowPos(ImVec2(menuLeft + (menuWidth - width) * 0.5f, 24.0f * unit), ImGuiCond_Always);
+	ImGui::SetNextWindowPos(ImVec2(menuLeft + (menuWidth - width) * 0.5f,
+		menuTop + 24.0f * unit), ImGuiCond_Always);
 	ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
 	constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings
 		| ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
@@ -3205,10 +3207,11 @@ void CalibrationMod::DrawOverlay() {
 	const float menuWidth = (std::min)(io.DisplaySize.x, io.DisplaySize.y * (16.0f / 9.0f));
 	const float menuLeft = (io.DisplaySize.x - menuWidth) * 0.5f;
 	const float unit = menuWidth / 1366.0f;
+	const float menuTop = (io.DisplaySize.y - 768.0f * unit) * 0.5f;
 	const float width = (std::min)(540.0f * unit, menuWidth - 92.0f * unit);
 	// Keep the panel in the blank upper-left area between the meter and checklist.
 	DrawPlayerPanel(g_overlayPlayer.load(std::memory_order_relaxed) & 1u, "##RSModsCalibrationMeter",
-		menuLeft + 68.0f * unit, 172.0f * unit, width, unit, visibility_, false);
+		menuLeft + 68.0f * unit, menuTop + 172.0f * unit, width, unit, visibility_, false);
 }
 
 void CalibrationMod::DrawPlayerPanel(std::uint32_t player, const char* windowId, float left, float top,

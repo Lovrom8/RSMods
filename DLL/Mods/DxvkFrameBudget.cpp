@@ -7,8 +7,6 @@
 
 namespace {
 	// PreInit stores this double in the service manager at +0xB0.
-	constexpr Framework::GameVersion::Site kBudgetLoadSite{ "boot frame budget", 0x005A43CF, 0 };
-	constexpr unsigned char kBudgetLoadBytes[] = { 0xDD, 0x05, 0x28, 0x44, 0x22, 0x01, 0x8B, 0x46, 0x04, 0xDD, 0x98, 0xB0, 0x00, 0x00, 0x00 };
 	const double kDxvkBudgetMs = 0.0;
 	constexpr Framework::GameVersion::Site kServiceGlobalSite{ "service manager", 0x0135FBFC, 0 };
 	uintptr_t kServiceGlobal = 0;
@@ -273,22 +271,23 @@ namespace {
 		CloseHandle(file);
 		return result;
 	}
-	bool GameUsesDxvk() {
-		const std::wstring gameFolder = DirectoryOf(ModulePath(nullptr));
-		if (gameFolder.empty())
-			return false;
+}
 
-		std::wstring d3d9Path = gameFolder + L"d3d9.dll";
-		if (const HMODULE loaded = GetModuleHandleW(L"d3d9.dll")) {
-			d3d9Path = ModulePath(loaded);
-			if (_wcsicmp(DirectoryOf(d3d9Path).c_str(), gameFolder.c_str()) != 0)
-				return false;
-		}
-		else if (GetFileAttributesW(d3d9Path.c_str()) == INVALID_FILE_ATTRIBUTES)
-			return false;
+bool DxvkFrameBudget::GameUsesDxvk() {
+	const std::wstring gameFolder = DirectoryOf(ModulePath(nullptr));
+	if (gameFolder.empty())
+		return false;
 
-		return ProductNameIsDxvk(d3d9Path);
+	std::wstring d3d9Path = gameFolder + L"d3d9.dll";
+	if (const HMODULE loaded = GetModuleHandleW(L"d3d9.dll")) {
+		d3d9Path = ModulePath(loaded);
+		if (_wcsicmp(DirectoryOf(d3d9Path).c_str(), gameFolder.c_str()) != 0)
+			return false;
 	}
+	else if (GetFileAttributesW(d3d9Path.c_str()) == INVALID_FILE_ATTRIBUTES)
+		return false;
+
+	return ProductNameIsDxvk(d3d9Path);
 }
 
 void DxvkFrameBudget::Install() {
@@ -302,13 +301,13 @@ void DxvkFrameBudget::Install() {
 	}
 	if (!GameUsesDxvk())
 		return;
-	const uintptr_t budgetLoad = lnp
-		? (LnpSites::MatchesAll({ LnpSites::kFrameBudgetLoad, LnpSites::kFrameBudgetThirty })
-			? LnpSites::At(LnpSites::kFrameBudgetLoad) : 0)
-		: GameVersion::CheckedSite("DXVK", kBudgetLoadSite, kBudgetLoadBytes, nullptr, sizeof(kBudgetLoadBytes));
+	const bool thirtyFound = !lnp || LnpSites::Matches(LnpSites::kFrameBudgetThirty);
+	const uintptr_t budgetLoad = thirtyFound
+		? GameVersion::CheckedSite("DXVK", "boot frame budget", SeptSites::kFrameBudgetLoad, LnpSites::kFrameBudgetLoad)
+		: 0;
 	if (!budgetLoad) {
-		if (lnp)
-			LOG_WARNING("(DXVK) Learn & Play frame budget span mismatch; not installed" << std::endl);
+		if (!thirtyFound)
+			LOG_WARNING("(DXVK) Learn & Play 30 ms budget constant mismatch; not installed" << std::endl);
 		MemUtil::FailBootPatchBundle();
 		return;
 	}

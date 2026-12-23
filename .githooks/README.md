@@ -19,7 +19,7 @@ manifest. It is a fast local guard against "rebuilt the DLL but forgot to
 re-dump the manifest". If it can't run (no PowerShell or no built DLL, as on a
 Mac) it warns and lets the commit through, unless the commit changes
 `mods.manifest.json` itself: only the DLL writes that file, so a change nothing
-can check is blocked. Appveyor's "Verify manifest currency" step remains the
+can check is blocked. CI's "Verify manifest currency" step remains the
 authoritative gate.
 
 If it blocks a commit, rebuild the DLL and regenerate the manifest:

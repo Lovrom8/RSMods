@@ -1,16 +1,17 @@
 #include "stdafx.h"
 #include "SongSession.hpp"
 #include "SongTuning.hpp"
+#include "ExtendedRangePolicy.hpp"
 #include "LnpSiteCheck.hpp"
 #include "ReferenceBuilderHook.hpp"
+#include "GameReads/SongTuningReads.hpp"
+#include "GameDumps.hpp"
 #include <atomic>
 
 namespace Setting = Settings::Setting;
+using Framework::GameAddress;
 
 namespace {
-	constexpr uintptr_t kChartTuningVector = 0x110;
-	constexpr int kMaxStringOffset = 24;
-
 	thread_local int lpPitchRoute = -1;
 	std::atomic<uintptr_t> lpPitchObjects[3]{};
 	std::atomic<bool> lpPitchHooksReady{ false };
@@ -79,68 +80,48 @@ namespace {
 			LOG_WARNING("(TRUE TUNING) LP pitch hooks not confirmed; native read retained" << std::endl);
 	}
 
-	// The current route's detection object, once the route manager confirms it is still that route's; 0 otherwise.
-	uintptr_t LpPlayerOneDetection() {
-		if (!lpPitchHooksReady.load(std::memory_order_acquire)) return 0;
-		bool resolved = false;
-		const auto route = SongTuning::GetPath(&resolved);
-		const int index = static_cast<int>(route);
-		if (!resolved || (index != 0 && index != 2)) return 0;
-		const uintptr_t object = lpPitchObjects[index].load(std::memory_order_acquire);
-		uintptr_t manager = 0, routeObject = 0, current = 0;
-		if (!object || !MemUtil::TryRead(LnpSites::At(LnpSites::kPitchManagerGlobal), manager) || !manager
-			|| !MemUtil::TryRead(manager + (index == 0 ? 0x10 : 0x14), routeObject) || !routeObject
-			|| !MemUtil::TryRead(routeObject + 4, current) || current != object)
-			return 0;
-		int guitarClass = 0, ceiling = 0, floorNote = 0;
-		const bool detection = MemUtil::TryRead(object + 0x11EC, guitarClass)
-			&& MemUtil::TryRead(object + 0x11F0, ceiling)
-			&& MemUtil::TryRead(object + 0x11F4, floorNote)
-			&& (guitarClass == 1 || guitarClass == 2) && ceiling == 128
-			&& floorNote >= 0 && floorNote <= 24;
-		return detection ? object : 0;
-	}
+	struct LpPitch {
+		uintptr_t detection;
+		float hertz;
+	};
 
-	bool ReadLpPitchReference(float& value) {
-		const uintptr_t object = LpPlayerOneDetection();
-		return object && MemUtil::TryRead(object + 0x135C, value) && value > 20.0f && value < 2000.0f;
+	// A player's detection object and its reference, while the pitch manager still holds the object that was captured.
+	std::optional<LpPitch> ReadLpPitch(unsigned playerIndex) {
+		if (!lpPitchHooksReady.load(std::memory_order_acquire))
+			return std::nullopt;
+
+		const int channel = SongTuningReads::LpCaptureChannel(playerIndex);
+		if (channel < 0)
+			return std::nullopt;
+
+		const uintptr_t detection = lpPitchObjects[channel].load(std::memory_order_acquire);
+		const auto managerGlobal = static_cast<GameAddress>(LnpSites::At(LnpSites::kPitchManagerGlobal));
+		const auto hertz = SongTuningReads::ReadLpPitchReference(MemUtil::LiveMemory(), managerGlobal, channel, static_cast<GameAddress>(detection));
+		if (!hertz)
+			return std::nullopt;
+
+		return LpPitch{ detection, *hertz };
 	}
 }
 
 std::optional<std::array<byte, 6>> SongTuning::GetCurrentTuning(bool verbose, unsigned playerIndex) {
 	const uintptr_t chart = SongSession::GetChart(playerIndex);
-	if (!chart || chart > UINTPTR_MAX - kChartTuningVector)
-		return std::nullopt;
+	const auto tuning = SongTuningReads::ReadChartTuning(MemUtil::LiveMemory(), static_cast<GameAddress>(chart));
 
-	struct TuningVector {
-		uintptr_t begin;
-		uintptr_t end;
-		uintptr_t capacity;
-	} vector{};
-	std::array<int16_t, 6> offsets{};
-	if (!MemUtil::TryRead(chart + kChartTuningVector, vector))
+	// A chart swapped while it was read may have given the old song's strings.
+	if (!tuning || chart != SongSession::GetChart(playerIndex))
 		return std::nullopt;
-
-	const bool validSize = vector.end >= vector.begin && vector.end - vector.begin == sizeof(offsets);
-	const bool validStorage = vector.begin >= 0x10000 && vector.capacity >= vector.end;
-	if (!validSize || !validStorage || !MemUtil::TryRead(vector.begin, offsets))
-		return std::nullopt;
-
-	if (chart != SongSession::GetChart(playerIndex))
-		return std::nullopt;
-
-	std::array<byte, 6> tuning{};
-	for (size_t i = 0; i < tuning.size(); ++i) {
-		if (offsets[i] < -kMaxStringOffset || offsets[i] > kMaxStringOffset)
-			return std::nullopt;
-		tuning[i] = static_cast<byte>(offsets[i]);
-	}
 
 	if (verbose) {
-		for (size_t i = 0; i < offsets.size(); ++i)
-			LOG_INFO("String" << i << " - " << offsets[i] << std::endl);
+		for (size_t i = 0; i < tuning->size(); ++i)
+			LOG_INFO("String" << i << " - " << static_cast<int>(static_cast<signed char>((*tuning)[i])) << std::endl);
 	}
-	return tuning;
+
+	GameDumps::SaveOnce(GameDumps::Kind::ChartTuning, [playerIndex] {
+		return RecordedReads::RecordChartTuning(MemUtil::LiveMemory(), SongSession::Layout(), playerIndex);
+	});
+
+	return *tuning;
 }
 
 namespace {
@@ -150,9 +131,7 @@ namespace {
 	//
 	// The tuner's per-frame tick is hooked with a vtable slot swap to learn which tuner object is live, and, once per tuner, to ask
 	// the game which instrument the player is on. Nothing in the game is changed; the six ints are read from the object.
-	constexpr uintptr_t off_tunerStringOffsets = 0x1B8;
 	constexpr uintptr_t off_tunerPlayer = 0x1F8;		// The tuner's player index, what the game passes to its own instrument lookups.
-	constexpr uintptr_t off_tunerHasTuning = 0x1FC;		// The tuner only names the tuning from the ints above while this is nonzero.
 	constexpr uintptr_t tunerTickSlotIndex = 6;			// The tick's slot in the tuner menu's vtable.
 	constexpr ULONGLONG tunerTickFreshMs = 500;			// A tuner that hasn't ticked this recently isn't the open menu.
 	constexpr int guitarClassBass = 2;					// The game's player guitar class: 1 Standard (guitar), 2 Bass, 0xFF unknown.
@@ -200,13 +179,6 @@ bool SongTuning::IsPlayerOnBass() {
 }
 
 namespace {
-	// Both builds open with these five bytes; the next differs (0x0C Sept 2022, 0x08 Dec 2024).
-	bool PlayerRouteLooksRight(uintptr_t address) {
-		static constexpr unsigned char prologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC };
-		return address && !MemUtil::IsBadReadPtr(reinterpret_cast<void*>(address))
-			&& memcmp(reinterpret_cast<const void*>(address), prologue, sizeof(prologue)) == 0;
-	}
-
 	// The route lookup takes the player in EAX (Sept 2022) or on the stack (Dec 2024) and leaves the stack to the caller
 	// in both, so passing it both ways works for either, like CallResolveGuitarClass.
 	unsigned char CallPlayerRoute(uintptr_t address, unsigned player, bool* ok) {
@@ -234,7 +206,7 @@ namespace {
 SongTuning::Path SongTuning::GetPath(bool* resolved, unsigned playerIndex) {
 	*resolved = false;
 	const uintptr_t address = Offsets::func_playerRoute;
-	if (!PlayerRouteLooksRight(address))
+	if (!SongTuningReads::PlayerRouteLooksRight(MemUtil::LiveMemory(), static_cast<GameAddress>(address)))
 		return Path::Unknown;
 
 	const unsigned char route = CallPlayerRoute(address, playerIndex, resolved);
@@ -272,7 +244,8 @@ void SongTuning::InstallTunerHook() {
 		LOG_WARNING("(TUNING) Tuner tuning reads aren't supported on this game version" << std::endl);
 		return;
 	}
-	if (MemUtil::IsBadReadPtr(reinterpret_cast<void*>(slot)) || *reinterpret_cast<const uintptr_t*>(slot) != tick) {
+	const auto slotTarget = MemUtil::LiveMemory().Read<GameAddress>(static_cast<GameAddress>(slot));
+	if (!slotTarget || *slotTarget != tick) {
 		LOG_WARNING("(TUNING) Tuner tick slot doesn't hold the expected function, tuner tuning reads are off" << std::endl);
 		return;
 	}
@@ -306,44 +279,179 @@ Tuning SongTuning::GetTuningAtTuner(bool logFailures) {
 		return Tuning();
 	}
 
-	const auto stringOffsets = reinterpret_cast<const int*>(tuner + off_tunerStringOffsets);
-	if (MemUtil::IsBadReadPtr(reinterpret_cast<void*>(tuner)) || *reinterpret_cast<const uintptr_t*>(tuner) != tunerVtable ||
-		MemUtil::IsBadReadPtr(const_cast<int*>(stringOffsets)) || MemUtil::IsBadReadPtr(const_cast<int*>(stringOffsets + 5))) {
+	using Status = SongTuningReads::TunerRead::Status;
+	const auto read = SongTuningReads::ReadTunerTuning(MemUtil::LiveMemory(), static_cast<GameAddress>(tuner), static_cast<GameAddress>(tunerVtable));
+	switch (read.status) {
+	case Status::Read:
+		break;
+	case Status::Unreadable:
 		if (logFailures)
 			LOG_WARNING("Invalid Pointer: GetTuningAtTuner - the tuner object isn't readable" << std::endl);
 		return Tuning();
-	}
-
-	if (*reinterpret_cast<const int*>(tuner + off_tunerHasTuning) == 0) {
+	case Status::NoTuning:
 		if (logFailures)
 			LOG_WARNING("Invalid Tuning: GetTuningAtTuner - the open tuner has no tuning to show" << std::endl);
 		return Tuning();
+	case Status::OutOfRange:
+		if (logFailures)
+			LOG_WARNING("Invalid Tuning: GetTuningAtTuner - string " << read.badString << " offset " << read.badOffset << " is out of range" << std::endl);
+		return Tuning();
 	}
 
-	int offsets[6]{};
-	for (int i = 0; i < 6; i++) {
-		offsets[i] = stringOffsets[i];
-		if (offsets[i] < -kMaxStringOffset || offsets[i] > kMaxStringOffset) {
-			if (logFailures)
-				LOG_WARNING("Invalid Tuning: GetTuningAtTuner - string " << i << " offset " << offsets[i] << " is out of range" << std::endl);
-			return Tuning();
-		}
-	}
+	GameDumps::SaveOnce(GameDumps::Kind::TunerTuning, [tuner] {
+		return RecordedReads::RecordTunerTuning(MemUtil::LiveMemory(), static_cast<GameAddress>(tuner), static_cast<GameAddress>(tunerVtable));
+	});
 
 	// Same byte encoding as the in-song tuning (-5 is 251), so the rest of SongTuning handles both alike.
-	return Tuning(static_cast<byte>(offsets[0]), static_cast<byte>(offsets[1]), static_cast<byte>(offsets[2]),
-		static_cast<byte>(offsets[3]), static_cast<byte>(offsets[4]), static_cast<byte>(offsets[5]));
+	const auto& strings = read.strings;
+	return Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
+}
+
+namespace SongTuning {
+	constexpr int kMaxStringOffset = 24;
+
+	// The game's tuning objects: string0..string5 and CentOffset as numbers.
+	struct JsonNode {
+		struct VTable {
+			void(__thiscall* addRef)(JsonNode*);
+			void(__thiscall* release)(JsonNode*);
+			void* unused[3];
+			JsonNode* (__thiscall* child)(JsonNode*, const char* key); // +0x14
+			void* unused2[14];
+			JsonNode* (__thiscall* asNumber)(JsonNode*);                 // +0x50
+		}* vtable;
+	};
+
+	JsonNode* ResolveTuning(unsigned player, bool previous) {
+		JsonNode* tuning = nullptr;
+		if (previous) {
+			const uintptr_t address = Offsets::func_resolvePreviousTuning.GetValue();
+			__asm {
+				lea eax, tuning
+				push eax
+				mov eax, player
+				call address
+				add esp, 4
+			}
+		}
+		else {
+			const uintptr_t address = Offsets::func_resolveCurrentTuning.GetValue();
+			__asm {
+				push edi
+				mov eax, player
+				lea edi, tuning
+				call address
+				pop edi
+			}
+		}
+		return tuning;
+	}
+
+	bool ReadNumber(JsonNode* tuning, const char* key, double* value) {
+		JsonNode* child = tuning->vtable->child(tuning, key);
+		JsonNode* number = child ? child->vtable->asNumber(child) : nullptr;
+		if (!number)
+			return false;
+		*value = *reinterpret_cast<const double*>(reinterpret_cast<const char*>(number) + 8);
+		return true;
+	}
+
+	bool ReadSelectedOffsets(unsigned player, bool previous, GameTuning* out) {
+		bool read = false;
+		__try {
+			JsonNode* tuning = ResolveTuning(player, previous);
+			if (!tuning)
+				return false;
+
+			read = true;
+			for (int i = 0; i < 6 && read; i++) {
+				char key[] = "string0";
+				key[6] = static_cast<char>('0' + i);
+				double value = 0.0;
+				const bool inRange = ReadNumber(tuning, key, &value) && value >= -kMaxStringOffset && value <= kMaxStringOffset;
+				read = inRange && std::trunc(value) == value;
+				if (read)
+					out->offsets[i] = static_cast<int>(value);
+			}
+			if (!ReadNumber(tuning, "CentOffset", &out->cents))
+				out->cents = 0.0;
+			tuning->vtable->release(tuning);
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return false;
+		}
+
+		return read && std::isfinite(out->cents);
+	}
+
+	// MIDI uses offsets relative to A440.
+	bool ReadTuning(unsigned player, bool previous, GameTuning* out) {
+		if (!ReadSelectedOffsets(player, previous, out)) return false;
+		if (out->cents == kOctaveDownCents) {
+			for (int& offset : out->offsets)
+				offset -= 12;
+		}
+		return true;
+	}
+}
+
+namespace {
+	// The multiplayer tuner has no single-player tick. Read the selected arrangement for this seat.
+	bool SelectedTuning(unsigned player, Tuning& tuning, int& reference) {
+		const auto current = Offsets::func_resolveCurrentTuning.GetValue();
+		if (!current || !MemUtil::MatchesBytes(current, SongTuning::currentPrologue)) return false;
+
+		SongTuning::GameTuning selected;
+		if (!SongTuning::ReadSelectedOffsets(player, false, &selected)) return false;
+
+		const double hz = 440.0 * std::exp2(selected.cents / 1200.0);
+		if (!(hz > 20 && hz < 2000)) return false;
+		reference = static_cast<int>(hz);
+
+		const auto offset = [&](int i) { return static_cast<byte>(selected.offsets[i]); };
+		tuning = Tuning(offset(0), offset(1), offset(2), offset(3), offset(4), offset(5));
+		return true;
+	}
+
+	// The song's reference pitch, or nullopt when the game has none to read.
+	std::optional<int> ReadReference(unsigned playerIndex) {
+		if (GameState::IsMultiplayer() || GameState::Menus::IsInMultiplayerTunerMenus()) {
+			Tuning tuning;
+			int reference = 0;
+			return SelectedTuning(playerIndex, tuning, reference) ? std::optional<int>(reference) : std::nullopt;
+		}
+		bool resolved = false;
+		const int reference = SongTuning::GetTrueTuning(&resolved, playerIndex);
+		if (resolved)
+			return reference;
+		Tuning tuning;
+		int selectedReference = 0;
+		return SelectedTuning(playerIndex, tuning, selectedReference) ? std::optional<int>(selectedReference) : std::nullopt;
+	}
+
+	std::optional<bool> DecideExtendedRange(int lowestTuning, bool dropTuning, std::optional<int> reference) {
+		return ExtendedRangePolicy::DecideTuning(lowestTuning, dropTuning, Settings::GetModSetting(Setting::ExtendedRangeMode),
+			Settings::IsOn(Setting::ExtendedRangeDropTuning), reference);
+	}
+
+	void LogExtendedRange(const char* where, bool extended, int lowestTuning, bool dropTuning, std::optional<int> reference) {
+		LOG_INFO("(ER) Extended Range " << (extended ? "on" : "off") << " for this " << where << ": lowest string " << lowestTuning
+			<< ", drop tuned " << std::boolalpha << dropTuning
+			<< ", reference " << (reference ? std::to_string(*reference) : std::string("unreadable"))
+			<< ", starts at " << Settings::GetModSetting(Setting::ExtendedRangeMode)
+			<< ", drop tunings " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
+	}
 }
 
 /// <returns>Should we Display The Extended Range Colors?</returns>
-bool SongTuning::IsExtendedRangeSong(bool* resolved) {
+bool SongTuning::IsExtendedRangeSong(bool* resolved, unsigned playerIndex) {
 	if (resolved) *resolved = false;
 	if (!Settings::IsOn(Setting::ExtendedRangeEnabled)) {
 		if (resolved) *resolved = true;
 		return false;
 	}
 
-	const auto currentTuning = GetCurrentTuning();
+	const auto currentTuning = GetCurrentTuning(false, playerIndex);
 	static bool reportedTuning = false;
 	if (!currentTuning) {
 		if (!reportedTuning) {
@@ -355,56 +463,44 @@ bool SongTuning::IsExtendedRangeSong(bool* resolved) {
 	reportedTuning = false;
 
 	const auto& strings = *currentTuning;
-	auto tuning = Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
-	int lowestTuning = GetHighestLowestString(tuning)[1];
+	const auto summary = ExtendedRangePolicy::SummarizeTuning(
+		strings, IsOnBassPath(), Settings::IsOn(Setting::ExtendedRangeFixBassTuning));
+	const int lowestTuning = summary.lowest;
+	const bool dropTuning = summary.dropTuning;
 
-	// When a charter makes a bad bass tuning, and leaves the last two strings blank, let's fix that.
-	if (Settings::IsOn(Setting::ExtendedRangeFixBassTuning)) {
-		tuning.strB = tuning.strG;
-		tuning.highE = tuning.strG;
+	const auto reference = ReadReference(playerIndex);
+	const auto extended = DecideExtendedRange(lowestTuning, dropTuning, reference);
+	static bool reportedReference = false;
+	if (!extended) {
+		if (!reportedReference) {
+			reportedReference = true;
+			LOG_WARNING("Extended Range could not read the reference pitch, which decides a lowest string of " << lowestTuning << std::endl);
+		}
+		return false;
 	}
-	const bool dropTuning = IsSongInDrop(tuning);
-
-	// The reference must be readable before the bass fix can be decided.
-	bool referenceResolved = false;
-	const int reference = GetTrueTuning(&referenceResolved);
-	if (!referenceResolved) return false;
+	reportedReference = false;
 	if (resolved) *resolved = true;
 
-	// Bass below C standard fix (A220 range)
-	if (reference <= 260)
-		lowestTuning -= 12;
-
-	// Does the user's settings allow us to toggle on drop tunings (ER on B, trigger on C# Drop B)
-	if (Settings::IsOn(Setting::ExtendedRangeDropTuning) && lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) && dropTuning) {
-		LOG_INFO("Successful: IsExtendedRangeSong in DROP where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << std::endl);
-		return true;
-	}
-
-	// Does the user's settings allow us to toggle Extended Range Mode for this tuning
-	if (lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) && (!dropTuning || lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) - 2)) {
-		LOG_INFO("Successful: IsExtendedRangeSong in standard where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " minus 2. Drop Tuned: " << std::boolalpha << dropTuning << std::endl);
-		return true;
-	}
-
-	LOG_INFO("Failed: IsExtendedRangeSong. Drop at " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " but received " << lowestTuning << " with drop tuning " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
-	return false;
+	LogExtendedRange("song", *extended, lowestTuning, dropTuning, reference);
+	return *extended;
 }
 
 /// <returns>Should we Display The Extended Range Colors In The Tuner?</returns>
-bool SongTuning::IsExtendedRangeTuner(bool* resolved) {
+bool SongTuning::IsExtendedRangeTuner(bool* resolved, bool quiet, unsigned playerIndex) {
 	if (resolved) *resolved = false;
 	if (!Settings::IsOn(Setting::ExtendedRangeEnabled)) {
 		if (resolved) *resolved = true;
 		return false;
 	}
 
-	uintptr_t addrTuningText = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_tuningText, Offsets::ptr_tuningTextOffsets);
+	const bool splitTuner = GameState::Menus::IsInMultiplayerTunerMenus();
+	const bool inTuner = splitTuner || originalTunerTick != nullptr
+		|| MemUtil::LiveMemory().FollowChain(Offsets::GameAddressOf(Offsets::ptr_tuningText), Offsets::ptr_tuningTextOffsets).has_value();
 
 	// Either null or is not in a pre-song tuner, which is the normal case everywhere else, so report
 	// each outage once instead of on every retry.
 	static bool reportedPointer = false;
-	if (!addrTuningText) {
+	if (!inTuner) {
 		if (!reportedPointer) {
 			reportedPointer = true;
 			LOG_WARNING("Invalid Pointer: IsExtendedRangeTuner" << std::endl);
@@ -415,7 +511,12 @@ bool SongTuning::IsExtendedRangeTuner(bool* resolved) {
 
 	// Let the reason print only alongside the first report, so a closed tuner doesn't log a pair every retry.
 	static bool reportedTuning = false;
-	Tuning tunerSongTuning = GetTuningAtTuner(!reportedTuning);
+	Tuning tunerSongTuning;
+	if (splitTuner) {
+		int reference = 0;
+		if (!SelectedTuning(playerIndex, tunerSongTuning, reference)) return false;
+	}
+	else tunerSongTuning = GetTuningAtTuner(!reportedTuning);
 
 	// Tuning Not Found
 	if (tunerSongTuning.lowE == 69) {
@@ -427,37 +528,23 @@ bool SongTuning::IsExtendedRangeTuner(bool* resolved) {
 	}
 	reportedTuning = false;
 
-	bool referenceResolved = false;
-	const int reference = GetTrueTuning(&referenceResolved);
-	if (!referenceResolved) return false;
+	const std::array<unsigned char, 6> tunerStrings = {
+		tunerSongTuning.lowE, tunerSongTuning.strA, tunerSongTuning.strD,
+		tunerSongTuning.strG, tunerSongTuning.strB, tunerSongTuning.highE
+	};
+	const auto summary = ExtendedRangePolicy::SummarizeTuning(
+		tunerStrings, IsOnBassPath(), Settings::IsOn(Setting::ExtendedRangeFixBassTuning));
+	const int lowestTuning = summary.lowest;
+	const bool inDrop = summary.dropTuning;
+	const auto reference = ReadReference(playerIndex);
+	const auto extended = DecideExtendedRange(lowestTuning, inDrop, reference);
+	if (!extended)
+		return false;
 	if (resolved) *resolved = true;
 
-	int lowestTuning = tunerSongTuning.lowE;
-
-	// Bass below C standard fix (A220 range)
-	if (reference <= 260)
-		lowestTuning -= 12;
-
-	bool inDrop = IsSongInDrop(tunerSongTuning);
-
-	// The games stores tunings in unsigned chars (bytes) so we need to convert it to our int Extended Range toggle.
-	if (lowestTuning > 24)
-		lowestTuning -= 256;
-
-	// Does the user's settings allow us to toggle on drop tunings (ER on B, trigger on C# Drop B)
-	if (Settings::IsOn(Setting::ExtendedRangeDropTuning) && inDrop && lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode)) {
-		LOG_INFO("Successful: IsExtendedRangeTuner in DROP where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << std::endl);
-		return true;
-	}
-
-	// Does the user's settings allow us to toggle Extended Range Mode for this tuning
-	if (lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) && (!inDrop || lowestTuning <= Settings::GetModSetting(Setting::ExtendedRangeMode) - 2)) {
-		LOG_INFO("Successful: IsExtendedRangeTuner in standard where " << lowestTuning << " is less than, or equal to, " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " minus 2. Drop Tuned: " << std::boolalpha << inDrop << std::endl);
-		return true;
-	}
-
-	LOG_INFO("Failed: IsExtendedRangeTuner. Drop at " << Settings::GetModSetting(Setting::ExtendedRangeMode) << " but received " << lowestTuning << " with drop tuning " << Settings::ReturnSettingValue(Setting::ExtendedRangeDropTuning) << std::endl);
-	return false;
+	if (!quiet)
+		LogExtendedRange("tuner", *extended, lowestTuning, inDrop, reference);
+	return *extended;
 }
 
 /// <summary>
@@ -567,43 +654,45 @@ int SongTuning::GetTrueTuning() {
 	return resolved ? trueTuning : 440;
 }
 
-int SongTuning::GetTrueTuning(bool* resolved) {
+int SongTuning::GetTrueTuning(bool* resolved, unsigned playerIndex) {
 	bool read = false;
-	const float reference = GetTrueTuningHz(&read);
+	const float reference = GetTrueTuningHz(&read, playerIndex);
 	if (resolved) *resolved = read;
 	return read ? static_cast<int>(floor(reference)) : 440;
 }
 
-void SongTuning::OnPitchReferenceBuilt(uintptr_t detection) noexcept {
-	CaptureLpPitchObject(detection);
+float SongTuning::GetTrueTuningHz(bool* resolved, unsigned playerIndex) {
+	if (resolved) *resolved = false;
+	if (GameVersion::IsLearnAndPlay()) {
+		if (const auto pitch = ReadLpPitch(playerIndex)) {
+			if (resolved) *resolved = true;
+			return pitch->hertz;
+		}
+	}
+
+	const auto reference = SongTuningReads::ReadTrueTuningHz(MemUtil::LiveMemory(), Offsets::GameAddressOf(Offsets::ptr_trueTuning), Offsets::ptr_trueTuningOffsets);
+	if (!reference)
+		return 440.0f;
+
+	GameDumps::SaveOnce(GameDumps::Kind::TrueTuning, [] {
+		return RecordedReads::RecordTrueTuning(MemUtil::LiveMemory(), Offsets::GameAddressOf(Offsets::ptr_trueTuning), Offsets::ptr_trueTuningOffsets);
+	});
+
+	if (resolved) *resolved = true;
+	return *reference;
 }
 
 uintptr_t SongTuning::PlayerOneDetection() {
-	if (GameVersion::IsLearnAndPlay())
-		return LpPlayerOneDetection();
+	if (GameVersion::IsLearnAndPlay()) {
+		const auto pitch = ReadLpPitch(0);
+		return pitch ? pitch->detection : 0;
+	}
 
 	const auto& offsets = Offsets::ptr_trueTuningOffsets;
 	const uintptr_t reference = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_trueTuning, offsets, true);
 	return reference ? reference - offsets.back() : 0;
 }
 
-float SongTuning::GetTrueTuningHz(bool* resolved) {
-	if (resolved) *resolved = false;
-	float reference = 0;
-	if (GameVersion::IsLearnAndPlay() && ReadLpPitchReference(reference)) {
-		if (resolved) *resolved = true;
-		return reference;
-	}
-	uintptr_t address = Offsets::baseHandle + Offsets::ptr_trueTuning;
-	for (const auto offset : Offsets::ptr_trueTuningOffsets) {
-		const uintptr_t object = SongSession::ReadPointer(address, 0);
-		if (!object || object > UINTPTR_MAX - offset)
-			return 440.0f;
-		address = object + offset;
-	}
-
-	if (!MemUtil::TryRead(address, reference) || !(reference > 20.0f && reference < 2000.0f))
-		return 440.0f;
-	if (resolved) *resolved = true;
-	return reference;
+void SongTuning::OnPitchReferenceBuilt(uintptr_t detection) noexcept {
+	CaptureLpPitchObject(detection);
 }

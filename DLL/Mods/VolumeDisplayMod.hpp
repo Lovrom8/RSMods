@@ -5,6 +5,7 @@
 #include <string>
 
 #include "../Framework/Framework.hpp"
+#include "PlayerMute.hpp"
 
 class VolumeDisplayMod : public Framework::IMod {
 public:
@@ -31,6 +32,7 @@ private:
 	} };
 
 	// View state, owned by the mod. The render thread sees nothing but the HudElements this mod publishes.
+	std::array<PlayerMute::Popup, 2> mutePopups;
 	int currentIndex = 0;                                // selected channel (index into `channels`)
 	bool showMixer = false;                              // full mixer held via the DisplayMixer key
 	bool showPopup = false;                              // transient popup after a volume change

@@ -4,6 +4,7 @@
 #include "Framework/Framework.hpp"
 #include "Mods/EnumerationDrain.hpp"
 #include "D3DOverlay.hpp"
+#include "QualityOfLife.hpp"
 #include "Lib/ImGUI/imgui_internal.h" // ErrorCheckEndWindowRecover, after a callback throws mid-window
 
 #include <algorithm>
@@ -173,7 +174,8 @@ namespace Menu {
 		const float unit = menuWidth / 1366.0f;
 		const float width = 376.0f * unit;
 		const float right = menuLeft + menuWidth - 24.0f * unit;
-		const float top = 24.0f * unit;
+		const float menuTop = (io.DisplaySize.y - 768.0f * unit) * 0.5f;
+		const float top = menuTop + 24.0f * unit;
 		const float fontScale = unit / io.FontGlobalScale;
 
 		ImGui::SetNextWindowPos(ImVec2(right - width, top), ImGuiCond_Always);
@@ -369,6 +371,7 @@ namespace Menu {
 		pDevice->GetCreationParameters(&d3dcp);
 		D3DHooks::hThisWnd = d3dcp.hFocusWindow;
 		D3DHooks::oWndProc = (WNDPROC)SetWindowLongPtr(D3DHooks::hThisWnd, GWLP_WNDPROC, (LONG_PTR)WndProc);
+		QualityOfLife::SetGameWindowBackgroundBlack(D3DHooks::hThisWnd);
 
 		ImGui_ImplWin32_Init(D3DHooks::hThisWnd);
 		ImGui_ImplDX9_Init(pDevice);

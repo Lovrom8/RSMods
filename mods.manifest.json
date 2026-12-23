@@ -1,5 +1,56 @@
 [
   {
+    "key": "NonStopPlayLengthEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "NonStopPlayLengthEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Custom Nonstop Play Limits",
+    "hint": "Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick longer sessions, or no limit, in the game. Changes take effect the next time the game starts.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "NonStopPlayLengthMod",
+    "entry": "NonStopPlayLengthEnabled",
+    "heading": "Practice",
+    "entryTitle": "Custom Nonstop Play Limits"
+  },
+  {
+    "key": "NonStopPlayLengthOptions",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "NonStopPlayLengthOptions"
+    },
+    "type": "String",
+    "default": "5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90",
+    "label": "Play time choices",
+    "hint": "Minutes, separated by commas; 0 is no limit, which keeps playing until you leave Nonstop Play. Up to 31 choices of up to 24 hours (1440 minutes) each.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "NonStopPlayLengthEnabled",
+      "equals": "on"
+    },
+    "editor": "PlayTimeList",
+    "editedBy": null,
+    "mod": "NonStopPlayLengthMod",
+    "entry": "NonStopPlayLengthEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "DisconnectedTunerEnabled",
     "ini": {
       "section": "Toggle Switches",
@@ -70,30 +121,6 @@
     "entry": "BothPlayersDisconnectedEnabled",
     "heading": "Game & Window",
     "entryTitle": "Both Players Disconnected"
-  },
-  {
-    "key": "FixBrokenTones",
-    "ini": {
-      "section": "Mod Settings",
-      "name": "FixBrokenTones"
-    },
-    "type": "Bool",
-    "default": "on",
-    "label": "Fix Broken Tones",
-    "hint": "In some songs the tone system stops working until the game is restarted.\nThis tries to keep it working.\nTakes effect the next time the game starts.",
-    "category": "Toggle Switches",
-    "min": null,
-    "max": null,
-    "scale": null,
-    "choices": [],
-    "choicesSource": null,
-    "visibleWhen": null,
-    "editor": null,
-    "editedBy": null,
-    "mod": "GameFixesMod",
-    "entry": "FixBrokenTones",
-    "heading": "Game & Window",
-    "entryTitle": "Fix Broken Tones"
   },
   {
     "key": "PreventMidSongPause",
@@ -675,8 +702,8 @@
       "name": "MutePlayer1Key"
     },
     "type": "Key",
-    "default": "X",
-    "label": "Mute / Unmute Player 1",
+    "default": "",
+    "label": "Mute / Unmute Player 1 (in song)",
     "hint": "",
     "category": "Audio Keybindings",
     "min": null,
@@ -699,8 +726,8 @@
       "name": "MutePlayer2Key"
     },
     "type": "Key",
-    "default": "C",
-    "label": "Mute / Unmute Player 2",
+    "default": "",
+    "label": "Mute / Unmute Player 2 (in song)",
     "hint": "",
     "category": "Audio Keybindings",
     "min": null,

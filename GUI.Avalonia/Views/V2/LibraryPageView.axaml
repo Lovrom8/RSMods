@@ -11,10 +11,10 @@
             <v2:ModCardView />
         </DataTemplate>
 
-        <!-- Inside Load Profile Automatically: which profile it loads. -->
+        <!-- Inside Load Profile Automatically: which profile it loads. Each row's Tag is its setting, for the search. -->
         <DataTemplate DataType="vm:ProfileChoiceViewModel">
             <StackPanel Spacing="10" IsVisible="{Binding IsAvailable}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsEnabled="{Binding ProfileToLoadField.IsEnabled, FallbackValue=True}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Tag="{Binding ProfileToLoadField}" IsEnabled="{Binding ProfileToLoadField.IsEnabled, FallbackValue=True}">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="fieldlabel" Text="Profile to load" />
                         <TextBlock Classes="muted" FontSize="13" Text="{Binding ProfileToLoadHint}" />
@@ -33,7 +33,7 @@
                         </ComboBox.ItemTemplate>
                     </ComboBox>
                 </Grid>
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding AutoProfileField.IsEnabled, FallbackValue=True}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Tag="{Binding AutoProfileField}" IsEnabled="{Binding AutoProfileField.IsEnabled, FallbackValue=True}">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="fieldlabel" Text="Profile picked last" />
                         <TextBlock Classes="muted" FontSize="13" Text="{Binding AutoProfileHint}" />

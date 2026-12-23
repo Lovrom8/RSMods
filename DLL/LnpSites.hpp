@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SiteText.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -11,45 +13,12 @@ namespace LnpSites {
 		const char* bytes;
 	};
 
+	// Expand with the live module base relocates each @RVA operand.
+	using SiteText::Expand;
+
 	inline constexpr Span kDirectInputCallbackArgument = {
 		0x80112D, "68 @800E60 8D 96 8C 00 00 00 52 6A 00 50 8B 41 24 FF D0"
 	};
-
-	inline int HexDigit(char c) {
-		if (c >= '0' && c <= '9') return c - '0';
-		if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-		if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-		return -1;
-	}
-
-	// Expands a span's text for a module loaded at base. False on malformed text.
-	inline bool Expand(const char* text, uint32_t base, std::vector<unsigned char>& out) {
-		out.clear();
-		const char* p = text;
-		while (*p) {
-			if (*p == ' ') { ++p; continue; }
-			if (*p == '@') {
-				uint32_t rva = 0;
-				int digits = 0;
-				for (++p; *p && *p != ' '; ++p, ++digits) {
-					const int d = HexDigit(*p);
-					if (d < 0 || digits >= 8) return false;
-					rva = rva * 16 + static_cast<uint32_t>(d);
-				}
-				if (digits == 0) return false;
-				const uint32_t value = base + rva;
-				for (int i = 0; i < 4; ++i)
-					out.push_back(static_cast<unsigned char>(value >> (8 * i)));
-				continue;
-			}
-			const int hi = HexDigit(p[0]);
-			const int lo = hi < 0 ? -1 : HexDigit(p[1]);
-			if (lo < 0 || (p[2] != ' ' && p[2] != '\0')) return false;
-			out.push_back(static_cast<unsigned char>(hi * 16 + lo));
-			p += 2;
-		}
-		return !out.empty();
-	}
 
 	// Uplay dialog skips. Dialog and list vtables: Tick +0x18, transitionBegin +0x6C, cancel +0x110.
 	inline constexpr Span kUplayDialogCancel = { 0x2A9C20, "55 8B EC 83 E4 F8 83 EC 08 56 8B 35 @F6062C" };
@@ -177,6 +146,12 @@ namespace LnpSites {
 	// The file system's open (bool open(path, out*), thiscall); MissingFileLog reports the paths it cannot find.
 	inline constexpr Span kVfsOpen = { 0x49D060, "55 8B EC 83 E4 F8 83 EC 74" };
 
+	// The 16:9 camera frustum and display-ratio adjuster operands.
+	inline constexpr Span kUltrawideFrustum = { 0x5B9AD7,
+		"D9 44 24 1C DD 05 @E25E18 D8 C9 D9 5C 24 1C D9 44 24 1C "
+		"D9 C0 D9 E0 D9 5C 24 64 D9 5C 24 68 D9 54 24 6C D9 E0 D9 5C 24 70" };
+	inline constexpr Span kUltrawideAdjusterAspect = { 0x42B32B, "DD 05 @E25E18" };
+
 	// The loft's first light set during registration, and NiCamera::SetViewFrustum.
 	inline constexpr Span kBootLoftLight = { 0x375A74, "83 7F 14 00 75 0C 6A 00 6A 00 53 33 C0 E8 5A 00 00 00" };
 	inline constexpr Span kSetViewFrustum = { 0x5D7F20, "55 8B EC 51 D9 42 10" };
@@ -237,4 +212,11 @@ namespace LnpSites {
 	inline constexpr Span kMpInputPlayerTwoReset = { 0x2708D0, "51 53 57 6A 01 32 DB E8" };
 	inline constexpr Span kMpInputSongDisconnectedCall = { 0x242DB9, "E8 F2 12 22 00 88 44 24 47" };
 	inline constexpr Span kMpInputConnectServiceRef = { 0x4640BF, "83 3D @F75E90 00" };
+
+	// Score Attack return: the same sites as the SeptSites spans of these names.
+	inline constexpr Span kStageTransition = { 0x36E3A0, "55 8B EC 83 E4 F8 83 EC 14 53 56 57 8B F8 A1 @F58654 85 C0 74 03 8B 40 10 83 78 20 06 74 33" };
+	inline constexpr Span kSetGameSectionFlag = { 0x1BBF0, "55 8B EC 51 56 57 8D 45 08 50 8B 45 08 E8 3E 02 00 00 8B 7D 08 85 FF 74 6B 8B 55 0C 8D 4D 08 51 8B 0C 95 @EF689C" };
+	inline constexpr Span kSwitchToLasFlagCall = { 0x293BF0, "A1 @F614CC 85 C0 74 11 8B 40 14 85 C0 74 0A 6A 00 6A 00 50 E8 E6 7F D8 FF" };
+	inline constexpr Span kSwitchToLasCall = { 0x293C14, "51 8B 0D @F6062C 8B C4 C7 00 00 00 00 00 8B 41 28 8D 54 24 38 52 50 8D 44 24 28 E8 6B A7 0D 00" };
+	inline constexpr Span kLasToScoreAttackCall = { 0x24565B, "51 8B 0D @F6062C 8B C4 66 89 9F 68 04 00 00 89 18 8B 41 28 8D 55 CC 52 50 8D 45 E4 E8 23 8D 12 00" };
 }

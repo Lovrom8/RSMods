@@ -55,8 +55,7 @@ namespace RSMods.SetAndForget
                 {
                     tones = ReadCustomTones(profile);
                 }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or
-                                           System.Security.Cryptography.CryptographicException or zlib.ZStreamException)
+                catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
                 {
                     unreadable.Add(Path.GetFileName(profile));
                     continue;

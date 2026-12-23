@@ -8,7 +8,7 @@
   and is tested by `GUI.Core.Tests/`.
 - `Installer.Core/` + `Installer/` - the installer, tested by `Installer.Core.Tests/`.
 - `mods.manifest.json` - the DLL's settings schema, which the GUI renders its settings and keybinding pages from.
-- `Build/` - publish and scaffolding scripts; `appveyor.yml` is the CI pipeline and the reference for the full build.
+- `Build/` - publish and scaffolding scripts; `.github/workflows/windows.yml` is the CI pipeline and the reference for the full build.
 - `docs/` and `DLL/Framework/docs/` - design notes and migration plans.
 - `docs/gui-performance.md` - performance rules every configurator change follows (15% CPU budget).
 
@@ -26,7 +26,9 @@ pwsh DLL/Framework/Tests/BuildAndRun.ps1         # framework unit tests with MSV
 The tests are part of the build, not a later step: CI runs every suite inside its build script, so a
 build with a failing test is a failed build. The framework tests are one Google Test executable,
 `DLL/Framework/Tests/UnitTests/UnitTests.vcxproj` (Win32); both scripts build and run all of it.
-`DLL/Framework/Tests/UnitTests/CONVERTING.md` explains how to add a test.
+`DLL/Framework/Tests/UnitTests/CONVERTING.md` explains how to add a test. Code that follows the game's pointers
+goes in `DLL/GameReads/` and reads through `Framework::GameMemory`, so a case can run it against a fake game;
+see "Code that reads the game" there.
 
 The memory protection suites execute the production stubs with stack canaries. Any change to
 `MemUtil`, a patch site or a hook runs them before the change is considered done: run the whole
@@ -86,9 +88,10 @@ and linker errors, and the manifest rebuild.
 - Resolve files relative to the game executable, not the current directory.
 - A timing or race claim needs repeated alternating runs of the old and new build; one clean launch is not proof.
 - Build the smallest design the current behaviour needs: no extra switches, caches or frameworks for a future use.
-- Never commit binaries, logs, local profiles, game files or machine-specific paths. The one exception is
-  `DLL/Framework/Tests/PluginConformance/Binaries/`: plugins frozen on purpose, rebuilt only by its `Build.ps1`.
-  Keep each file's existing line endings.
+- Never commit binaries, logs, local profiles, game files or machine-specific paths. Keep each file's existing line
+  endings. There are two exceptions: the text memory dumps in `DLL/Framework/Tests/UnitTests/GameDumps/`, which hold
+  only the bytes one read touched, and `DLL/Framework/Tests/PluginConformance/Binaries/`, plugins frozen on purpose and
+  rebuilt only by its `Build.ps1`.
 
 ## Code style
 

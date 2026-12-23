@@ -13,6 +13,7 @@
 #include "../Framework/ShaderScan.hpp"
 #include "EnumerationCache.hpp"
 #include "EnumerationOwnership.hpp"
+#include "EnumerationPackageFilter.hpp"
 #include <algorithm>
 #include <atomic>
 #include <intrin.h>
@@ -630,6 +631,7 @@ namespace {
 		// Per-file QPC readiness: 0 pending, -1 open/read failed.
 		std::unique_ptr<std::atomic<long long>[]> readTicks;
 		std::unique_ptr<std::atomic<bool>[]> retryable;
+		std::unique_ptr<std::atomic<bool>[]> packageValid;
 		bool rescanProbeOnly = false;
 		std::atomic<bool> stop = false;
 		std::atomic<bool> backedOff = false;
@@ -655,14 +657,35 @@ namespace {
 				delete this;
 		}
 	};
+
 	PrefetchJob* prefetchJob = nullptr;
 	uint64_t scanCacheGeneration = 0;
 	std::vector<HANDLE> prefetchHandles;
 
+	bool SkipInvalidPackage(unsigned char* service) {
+		const unsigned int index = NextInstallIndex(service);
+		if (!prefetchJob || index >= prefetchJob->paths.size()
+			|| prefetchJob->readTicks[index].load(std::memory_order_acquire) == 0)
+			return false;
+		if (prefetchJob->rescanProbeOnly && prefetchJob->retryable[index].load(std::memory_order_acquire))
+			return false;
+		const std::string_view path = prefetchJob->paths[index];
+		const size_t slash = path.find_last_of("\\/");
+		const std::string_view name = path.substr(slash == std::string_view::npos ? 0 : slash + 1);
+		const bool valid = prefetchJob->packageValid[index].load(std::memory_order_acquire);
+		if (EnumerationPackageFilter::HasPsarcSuffix(std::wstring(name.begin(), name.end())) && valid)
+			return false;
+
+		LOG_INFO("(ENUMERATION) Skipped " << name << ": not a PSARC package" << std::endl);
+		CallRemoveLast(service + off_queueBegin);
+		++unchangedSkipped;
+		return true;
+	}
 	void ProbeRescanFile(PrefetchJob* job, unsigned int index) {
 		const std::string before = SnapshotLine(job->paths[index]);
 		job->snapshots[index] = before;
 		if (std::binary_search(job->knownEntries.begin(), job->knownEntries.end(), before)) {
+			job->packageValid[index].store(true, std::memory_order_release);
 			job->readTicks[index].store(Now(), std::memory_order_release);
 			return;
 		}
@@ -692,6 +715,7 @@ namespace {
 			job->retryable[index].store(true, std::memory_order_relaxed);
 		}
 		else if (opened) {
+			job->packageValid[index].store(true, std::memory_order_release);
 			job->probeFiles[index] = std::move(package.file);
 		}
 		job->snapshots[index] = after;
@@ -771,7 +795,7 @@ namespace {
 		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 
 		const unsigned int total = static_cast<unsigned int>(job->paths.size());
-		std::vector<char> buffer(static_cast<size_t>(prefetchKb) * 1024);
+		std::vector<char> buffer((std::max)(static_cast<size_t>(prefetchKb) * 1024, size_t(4)));
 		unsigned int index = 0;
 		// The first worker loads the cache; other workers wait here.
 		if (EnumerationPreparation::IsInstalled() && !job->rescanProbeOnly)
@@ -790,11 +814,23 @@ namespace {
 				try {
 					wchar_t wide[MAX_PATH * 2]{};
 					MultiByteToWideChar(CP_UTF8, 0, job->paths[index].c_str(), -1, wide, MAX_PATH * 2);
+					const std::wstring_view widePath(wide);
+					const size_t separator = widePath.find_last_of(L"\\/");
+					const std::wstring_view name = widePath.substr(separator == std::wstring_view::npos ? 0 : separator + 1);
+					if (!EnumerationPackageFilter::HasPsarcSuffix(name)) {
+						job->readTicks[index].store(Now(), std::memory_order_release);
+						++job->files;
+						--job->inFlight;
+						continue;
+					}
 					const long long statStart = EnumerationPackage::Clock();
 					std::string snapshot = SnapshotLine(job->paths[index]);
 					const long long statTicks = EnumerationPackage::Clock() - statStart;
 					auto prepared = EnumerationPreparation::Prepare(wide, std::move(snapshot));
 					prepared->package.ioTicks += statTicks;
+					// A package that cannot be prepared (plain or RSXR PSARCs) still installs the stock way.
+					if (prepared->valid || prepared->isPackage)
+						job->packageValid[index].store(true, std::memory_order_release);
 					if (prepared->valid) {
 						ready = true;
 						++job->preparedFiles;
@@ -821,6 +857,16 @@ namespace {
 				--job->inFlight;
 				// Publish readiness last; the consumer may immediately free the entry.
 				job->readTicks[index].store(ready ? Now() : -1, std::memory_order_release);
+				continue;
+			}
+			wchar_t widePath[MAX_PATH * 2]{};
+			MultiByteToWideChar(CP_UTF8, 0, job->paths[index].c_str(), -1, widePath, MAX_PATH * 2);
+			const size_t separator = std::wstring_view(widePath).find_last_of(L"\\/");
+			const std::wstring_view name(widePath + (separator == std::wstring_view::npos ? 0 : separator + 1));
+			if (!EnumerationPackageFilter::HasPsarcSuffix(name)) {
+				job->packageValid[index].store(false, std::memory_order_release);
+				job->readTicks[index].store(-1, std::memory_order_release);
+				++job->files;
 				continue;
 			}
 			if (job->readTicks[index].load(std::memory_order_acquire) != 0) {
@@ -850,6 +896,8 @@ namespace {
 			if (ok) {
 				++job->files;
 				job->bytes += read;
+				job->packageValid[index].store(EnumerationPackageFilter::HasPsarcMagic(
+					reinterpret_cast<const unsigned char*>(buffer.data()), read), std::memory_order_release);
 				job->readTicks[index].store(done, std::memory_order_release);
 			}
 			else {
@@ -873,8 +921,14 @@ namespace {
 				<< " finished" << (job->stop.load() ? " (stopped)" : "") << " after " << MsSince(job->startTicks) << " ms" << std::endl);
 			// Save only after the full queue was claimed; partial jobs cannot replace the cache.
 			if (EnumerationPreparation::IsInstalled() && !job->rescanProbeOnly
-				&& job->next.load(std::memory_order_acquire) >= total)
-				EnumerationCache::Complete(job->paths, job->cacheGeneration);
+				&& job->next.load(std::memory_order_acquire) >= total) {
+				std::vector<std::string> validPaths;
+				validPaths.reserve(total);
+				for (unsigned int i = 0; i < total; ++i)
+					if (job->packageValid[i].load(std::memory_order_acquire))
+						validPaths.push_back(job->paths[i]);
+				EnumerationCache::Complete(validPaths, job->cacheGeneration);
+			}
 		}
 		job->Release();
 		return 0;
@@ -910,10 +964,6 @@ namespace {
 			return;
 		if (preparationFallbackToStock && !rescanProbeOnly)
 			return;
-		if (!rescanProbeOnly && prefetchKb == 0 && !EnumerationPreparation::IsInstalled()) {
-			LOG_INFO("(ENUMERATION) Prefetch off (FastEnumerationPrefetchKB=0)" << std::endl);
-			return;
-		}
 		const unsigned int count = QueueLength(service);
 		if (count == 0)
 			return;
@@ -921,7 +971,7 @@ namespace {
 			static int seekPenalty = -1;
 			if (seekPenalty < 0)
 				seekPenalty = LibraryHasSeekPenalty(service, count) ? 1 : 0;
-			if (seekPenalty == 0) {
+			if (seekPenalty == 0 && prefetchKb != 0) {
 				LOG_INFO("(ENUMERATION) Prefetch off: FastEnumerationPrefetchHddOnly is on and the library is all SSD" << std::endl);
 				return;
 			}
@@ -929,11 +979,12 @@ namespace {
 		PrefetchJob* job = new PrefetchJob;
 		job->cacheGeneration = scanCacheGeneration;
 		job->rescanProbeOnly = rescanProbeOnly;
-		job->prepared.resize(count);
 		job->paths.reserve(count);
+		job->prepared.resize(count);
 		for (unsigned int i = count; i > 0; --i)
 			job->paths.emplace_back(QueuedPath(service, i - 1));
 		job->readTicks.reset(new std::atomic<long long>[count]);
+		job->packageValid.reset(new std::atomic<bool>[count]);
 		if (rescanProbeOnly) {
 			job->snapshots.resize(count);
 			job->knownEntries = knownEntries;
@@ -942,6 +993,7 @@ namespace {
 		}
 		for (unsigned int i = 0; i < count; ++i) {
 			job->readTicks[i].store(0, std::memory_order_relaxed);
+			job->packageValid[i].store(false, std::memory_order_relaxed);
 			if (rescanProbeOnly)
 				job->retryable[i].store(false, std::memory_order_relaxed);
 		}
@@ -2090,6 +2142,8 @@ namespace {
 				break;
 			}
 			const unsigned int index = NextInstallIndex(service);
+			if (SkipInvalidPackage(service))
+				continue;
 			if (SkipIfKnown(service)) {
 				if (prefetchJob && index < prefetchJob->prepared.size())
 					prefetchJob->prepared[index].reset();

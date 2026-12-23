@@ -125,6 +125,11 @@ stores the originals. `SitePatch::PatchedSiteGroup` is the adapter used by host 
 the `MemUtil::PreparedPatchSet` that installs and restores those sites. `PreparedPatchSet` is the only
 code-memory writer.
 
+A site both builds have is a row in each table: `SeptSites.hpp` holds the September 2022 VA and bytes,
+`LnpSites.hpp` the Learn & Play RVA and bytes, under the same name. `GameVersion::CheckedSite(owner, name,
+SeptSites::kX, LnpSites::kX)` byte-checks the running build's row and logs a mismatch.
+`Tests/VerifySeptSites.py` and `Tests/VerifyLnpSites.py` check each table against its game image.
+
 - **Keep the owner with the patch.** Keep a group alive while its replacement bytes are installed.
   Restore only through the same group, and only while its replacement bytes still own the site. Never
   restore from inside a hook: code may already be executing its callback.
@@ -519,8 +524,8 @@ DLL/Framework/Tests/BuildAndRun.ps1
 ```
 
 The script locates MSBuild via `vswhere`, builds `UnitTests.vcxproj` (Release|Win32) and runs
-`UnitTests.exe`. AppVeyor runs the same script as a `test_script` step (`appveyor.yml`),
-so a failing test fails the build (and skips deploy) and the tests can't rot out of compilation.
+`UnitTests.exe`. The Windows build runs the same script (`.github/workflows/windows.yml`),
+so a failing test fails the build (and skips publishing) and the tests can't rot out of compilation.
 
 `Tests/BuildAndRun.sh` does the same with g++ or clang++, on Linux, WSL or macOS; the Windows-only cases compile out. GitHub Actions runs it on
 Ubuntu and macOS (`.github/workflows/framework-portable.yml`) when the framework changes.

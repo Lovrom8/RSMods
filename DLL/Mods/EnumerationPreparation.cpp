@@ -3,6 +3,7 @@
 #include "../LnpSiteCheck.hpp"
 #endif
 #include "EnumerationPreparation.hpp"
+#include "EnumerationPackageFilter.hpp"
 #include "../Framework/ShaderScan.hpp"
 #include <atomic>
 #include <unordered_set>
@@ -278,6 +279,17 @@ std::unique_ptr<EnumerationPreparation::Prepared> EnumerationPreparation::Prepar
 	auto& package = result->package;
 	unsigned char header[32]{};
 	const long long start = EnumerationPackage::Clock();
+	const auto pathSeparator = path.find_last_of(L"\\/");
+	const std::wstring_view name(path.data() + (pathSeparator == std::wstring::npos ? 0 : pathSeparator + 1),
+		path.size() - (pathSeparator == std::wstring::npos ? 0 : pathSeparator + 1));
+	if (!EnumerationPackageFilter::HasPsarcSuffix(name))
+		return result;
+	bool ok = EnumerationPackage::Open(path, package);
+	result->isPackage = ok;
+	if (!ok || !EnumerationPackage::ReadIndex(package, header)) {
+		result->package = EnumerationPackage::Package{};
+		return result;
+	}
 #ifndef ENUMERATION_PREPARATION_TEST
 	// Cache-only lookup checks path, size and mtime without a write-denying handle.
 	// A same-size rewrite preserving mtime can escape this check.
@@ -303,16 +315,25 @@ std::unique_ptr<EnumerationPreparation::Prepared> EnumerationPreparation::Prepar
 			std::vector<unsigned char>().swap(package.names);
 			return result;
 		}
+		auto file = std::move(package.file);
+		const uint64_t fileSize = package.fileSize;
+		const uint64_t writeTime = package.writeTime;
 		package = EnumerationPackage::Package{};
+		package.file = std::move(file);
+		package.fileSize = fileSize;
+		package.writeTime = writeTime;
+		ok = EnumerationPackage::ReadIndex(package, header);
+		if (!ok) {
+			result->package = EnumerationPackage::Package{};
+			return result;
+		}
 	}
 #endif
-	bool ok = EnumerationPackage::Open(path, package);
 	if (ok) {
 		// Build the snapshot key from the handle held through native installation.
 		const auto separator = result->snapshot.find('|');
 		result->snapshot = result->snapshot.substr(0, separator) + '|'
 			+ std::to_string(package.fileSize) + '|' + std::to_string(package.writeTime);
-		ok = EnumerationPackage::ReadIndex(package, header);
 	}
 #ifndef ENUMERATION_PREPARATION_TEST
 	auto miss = EnumerationCache::Miss::New;

@@ -1,7 +1,6 @@
 #include "../stdafx.h"
 #include "MissingFileLog.hpp"
 #include "BootIntro.hpp"
-#include "../LnpSiteCheck.hpp"
 
 #include <atomic>
 #include <mutex>
@@ -14,7 +13,8 @@ namespace {
 	// Every archive and loose-file open goes through this one function. A file the game expects that is not there
 	// at the moment it asks (an archive not mounted yet, a broken or replaced psarc) otherwise fails silently.
 	uintptr_t vfsOpen = 0;
-	constexpr unsigned char vfsOpenExpected[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x74 };
+	// push ebp; mov ebp,esp; and esp,-8; sub esp,74h, the same on both builds.
+	constexpr size_t vfsOpenStolenBytes = 9;
 
 	using OpenFn = bool(__fastcall*)(void* fileSystem, void* edx, const char* path, void* out);
 	OpenFn openOriginal = nullptr;
@@ -132,16 +132,15 @@ void MissingFileLog::NoteGameThread() {
 }
 
 void MissingFileLog::Install() {
-	if (GameVersion::IsLearnAndPlay())
-		vfsOpen = LnpSites::Matches(LnpSites::kVfsOpen) ? LnpSites::At(LnpSites::kVfsOpen) : 0;
-	else if (GameVersion::IsSeptember2022())
-		vfsOpen = GameVersion::CheckedSite("VFS", { "file open", 0x0089DA50, 0 }, vfsOpenExpected, nullptr, sizeof(vfsOpenExpected));
+	const bool supported = GameVersion::IsLearnAndPlay() || GameVersion::IsSeptember2022();
+	if (supported)
+		vfsOpen = GameVersion::CheckedSite("VFS", "file open", SeptSites::kVfsOpen, LnpSites::kVfsOpen);
 	if (!vfsOpen) {
 		LOG_INFO("(VFS) Missing-file logging not available on this build" << std::endl);
 		return;
 	}
 	openOriginal = reinterpret_cast<OpenFn>(MemUtil::TrampHook(reinterpret_cast<PBYTE>(vfsOpen),
-		reinterpret_cast<PBYTE>(&OpenHook), sizeof(vfsOpenExpected)));
+		reinterpret_cast<PBYTE>(&OpenHook), vfsOpenStolenBytes));
 	if (!openOriginal)
 		LOG_WARNING("(VFS) Missing-file logging could not be installed" << std::endl);
 }

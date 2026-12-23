@@ -1,6 +1,6 @@
 # The Rocksmith Mods that nobody asked for
 
-[![Build status](https://ci.appveyor.com/api/projects/status/github/Lovrom8/rsmods?svg=true)](https://ci.appveyor.com/project/Lovrom8/rsmods)
+[![Windows build](https://github.com/Lovrom8/RSMods/actions/workflows/windows.yml/badge.svg?branch=develop)](https://github.com/Lovrom8/RSMods/actions/workflows/windows.yml)
 
 ## RSMods 2.0
 2.0 is the biggest update we've ever made: a brand new configurator, a pile of new mods, and a rewrite of nearly everything under the hood. See [the changelog](CHANGELOG.md) for the whole list.
@@ -295,7 +295,9 @@ All keybinds use [Virtual-Key names](https://docs.microsoft.com/en-us/windows/wi
 Visual key reference: ![Virtual keys](https://i.imgur.com/lpNv3yG.png). Stream Deck users often use `VK_F13`–`VK_F24`.
 
 ### `[Audio Keybindings]`
-Same VKey format. Require `VolumeControl = on`. Use Control with the key to decrease volume. Step size is `VolumeControlInterval`.
+Same VKey format. Mixer and volume adjustment keys require `VolumeControl = on`. Use Control with the key to decrease volume. Step size is `VolumeControlInterval`.
+
+Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them set in an earlier version. The old bindings are ignored. A popup shows each change.
 
 | Key | DLL fallback | Info |
 | --- | ------------ | ---- |
@@ -307,15 +309,15 @@ Same VKey format. Require `VolumeControl = on`. Use Control with the key to decr
 | `VoiceOverVolumeKey` | `0` | Voice-over volume. |
 | `SFXVolumeKey` | `S` | SFX volume. |
 | `DisplayMixerKey` | `P` | Show selected volume / mixer display. |
-| `MutePlayer1Key` | `X` | Mute / unmute player 1. |
-| `MutePlayer2Key` | `C` | Mute / unmute player 2. |
+| `MutePlayer1Key` | Unbound | Mute / unmute player 1 during a song while Volume Control is on. |
+| `MutePlayer2Key` | Unbound | Mute / unmute player 2 during a song while Volume Control is on. |
 | `ChangedSelectedVolumeKey` | `B` | Cycle which volume the volume keys adjust. |
 
 ### `[Toggle Switches]`
 | Key | Default | Values | Info |
 | --- | ------- | ------ | ---- |
 | `ToggleLoft` | `off` | on/off | Black out venue loft / background. |
-| `VolumeControl` | `off` | on/off | Enable audio keybinds. |
+| `VolumeControl` | `off` | on/off | Enable mixer and volume adjustment keys. |
 | `ShowSongTimer` | `off` | on/off | Enable song timer. |
 | `ForceReEnumeration` | `off` | `off` / `manual` / `automatic` | Re-scan DLC for new songs. |
 | `RainbowStrings` | `off` | on/off | Rainbow string colors. |

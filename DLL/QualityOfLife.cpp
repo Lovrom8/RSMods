@@ -1,13 +1,16 @@
 #include "stdafx.h"
 #include "QualityOfLife.hpp"
 #include "BorderlessWindow.hpp"
+#include "DesktopModeRestore.hpp"
 #include "EngineString.hpp"
+#include "Mods/DxvkFrameBudget.hpp"
 #ifdef _DEBUG
 #include "Framework/RenderThreadLog.hpp"
 #endif
 #include "SitePatchGroup.hpp"
 #include "VersioningStruct.h"
 
+#include <atomic>
 #include <memory>
 #include <unordered_map>
 
@@ -338,6 +341,122 @@ namespace {
 		const auto prologue = ExactPattern(MakeBytes(0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08));
 		return MakeSite(name, address, VersionedPattern<6>{ prologue, prologue }, jump);
 	}
+
+	static_assert(DesktopModeRestore::kTransientStyleBits == (WS_MINIMIZE | WS_VISIBLE | WS_MAXIMIZE));
+
+	// The game mode put aside on Alt+Tab, for the monitor the game was on. Window thread only.
+	struct StoredGameMode {
+		bool valid = false;
+		WCHAR device[CCHDEVICENAME]{};
+		DesktopModeRestore::Mode game;
+		DesktopModeRestore::Mode desktop;
+		DesktopModeRestore::Window window;
+	};
+	StoredGameMode storedGameMode;
+	bool changingDisplayMode = false;
+
+	bool DesktopModeRestoreApplies() {
+		static const bool applies = DesktopModeRestore::Applies(MemUtil::IsRunningOnWine(), DxvkFrameBudget::GameUsesDxvk());
+		return applies;
+	}
+
+	bool ReadMode(const WCHAR* device, DWORD which, DesktopModeRestore::Mode& mode) {
+		DEVMODEW devMode{};
+		devMode.dmSize = sizeof(devMode);
+		if (!EnumDisplaySettingsExW(device, which, &devMode, 0))
+			return false;
+		mode = { devMode.dmPelsWidth, devMode.dmPelsHeight, devMode.dmBitsPerPel, devMode.dmDisplayFrequency };
+		return true;
+	}
+
+	DesktopModeRestore::Window ReadWindow(HWND hWnd) {
+		return { static_cast<unsigned long>(GetWindowLongW(hWnd, GWL_STYLE)),
+			(GetWindowLongW(hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0 };
+	}
+
+	LONG ApplyGameMode(const WCHAR* device, DesktopModeRestore::Mode mode, bool withFrequency) {
+		DEVMODEW devMode{};
+		devMode.dmSize = sizeof(devMode);
+		devMode.dmPelsWidth = mode.width;
+		devMode.dmPelsHeight = mode.height;
+		devMode.dmBitsPerPel = mode.bitsPerPixel;
+		devMode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
+		if (withFrequency) {
+			devMode.dmDisplayFrequency = mode.frequency;
+			devMode.dmFields |= DM_DISPLAYFREQUENCY;
+		}
+		return ChangeDisplaySettingsExW(device, &devMode, nullptr, CDS_FULLSCREEN, nullptr);
+	}
+
+	std::string DeviceName(const WCHAR* device) {
+		std::string name;
+		for (; *device; ++device)
+			name += static_cast<char>(*device);
+		return name;
+	}
+
+	// One Debug line per successful switch; the mode is what the display reports afterwards, if it could be read.
+	void LogModeSwitch(const char* direction, const WCHAR* device, const DesktopModeRestore::Mode* reported,
+		bool frequencyFallback) {
+		std::ostringstream line;
+		line << "(QOL) " << direction << " on " << DeviceName(device) << ": ";
+		if (reported)
+			line << reported->width << "x" << reported->height << " @ " << reported->frequency << " Hz";
+		else
+			line << "mode readback unavailable";
+		if (frequencyFallback)
+			line << " (refresh rate fallback)";
+		LOG_DEBUG(line.str() << std::endl);
+	}
+
+	// Single shot: the stored mode is dropped before anything else, so a repeated activation does nothing.
+	void ReapplyGameMode(HWND hWnd) {
+		const StoredGameMode stored = storedGameMode;
+		storedGameMode = {};
+		DesktopModeRestore::Mode current;
+		if (!ReadMode(stored.device, ENUM_CURRENT_SETTINGS, current)
+			|| !DesktopModeRestore::ShouldReapply(stored.game, stored.desktop, stored.window, current, ReadWindow(hWnd))) {
+			LOG_INFO("(QOL) Display mode or game window changed while away; game mode not re-applied" << std::endl);
+			return;
+		}
+		LONG result = ApplyGameMode(stored.device, stored.game, true);
+		bool frequencyFallback = false;
+		if (result != DISP_CHANGE_SUCCESSFUL) {
+			frequencyFallback = true;
+			result = ApplyGameMode(stored.device, stored.game, false);
+		}
+		if (result != DISP_CHANGE_SUCCESSFUL) {
+			LOG_WARNING("(QOL) Could not re-apply " << stored.game.width << "x" << stored.game.height
+				<< " on return (" << result << ")" << std::endl);
+			return;
+		}
+		DesktopModeRestore::Mode applied;
+		const bool readable = ReadMode(stored.device, ENUM_CURRENT_SETTINGS, applied);
+		LogModeSwitch("Re-applied game mode", stored.device, readable ? &applied : nullptr, frequencyFallback);
+	}
+
+	// Called after the deactivation was forwarded, with what was read before it.
+	void RestoreDesktopMode(HWND hWnd, const WCHAR* device, DesktopModeRestore::Mode game,
+		DesktopModeRestore::Mode desktop, bool topmostBefore) {
+		if (!DesktopModeRestore::ShouldRestore(game, desktop, topmostBefore, IsIconic(hWnd) != FALSE))
+			return;
+		const LONG result = ChangeDisplaySettingsExW(device, nullptr, nullptr, 0, nullptr);
+		if (result != DISP_CHANGE_SUCCESSFUL) {
+			LOG_WARNING("(QOL) Could not restore the desktop mode after Alt+Tab (" << result << ")" << std::endl);
+			return;
+		}
+		// Compare the return against the mode Windows actually set, not the registry entry.
+		DesktopModeRestore::Mode restored;
+		const bool readable = ReadMode(device, ENUM_CURRENT_SETTINGS, restored);
+		if (!readable)
+			restored = desktop;
+		LogModeSwitch("Restored desktop mode", device, readable ? &restored : nullptr, false);
+		storedGameMode.valid = true;
+		wcscpy_s(storedGameMode.device, device);
+		storedGameMode.game = game;
+		storedGameMode.desktop = restored;
+		storedGameMode.window = ReadWindow(hWnd);
+	}
 }
 
 namespace QualityOfLife {
@@ -473,6 +592,55 @@ namespace QualityOfLife {
 			MakeWindowBorderless(hWnd);
 		else if (mode == DisplayMode::Windowed && borderlessApplied)
 			RestoreWindowFrame(hWnd);
+	}
+
+	/// <summary>
+	/// True while the renderer is in exclusive fullscreen (Fullscreen=2 in Rocksmith.ini). Safe from any thread.
+	/// </summary>
+	bool IsExclusiveFullscreen() {
+		return ReadDisplayMode() == DisplayMode::Exclusive;
+	}
+
+	// The window class paints the system window colour (white) whenever the window is shown or resized
+	// before the game draws, e.g. while the display mode is re-applied after Alt+Tab. Stock D3D9 shows black.
+	void SetGameWindowBackgroundBlack(HWND hWnd) {
+		const auto previous = SetClassLongPtrW(hWnd, GCLP_HBRBACKGROUND, reinterpret_cast<LONG_PTR>(GetStockObject(BLACK_BRUSH)));
+		LOG_DEBUG("(QOL) Game window background set to black (was brush " << static_cast<std::uintptr_t>(previous) << ")" << std::endl);
+	}
+
+	// Forwards WM_ACTIVATEAPP to the game's window proc. With DXVK in exclusive fullscreen, restores the
+	// desktop mode once Alt+Tab has minimized the window and sets the game mode again on return.
+	LRESULT ForwardActivateApp(HWND hWnd, WPARAM active, LPARAM lParam) {
+		if (changingDisplayMode || !DesktopModeRestoreApplies())
+			return CallWindowProc(D3DHooks::oWndProc, hWnd, WM_ACTIVATEAPP, active, lParam);
+
+		changingDisplayMode = true;
+		LRESULT result = 0;
+		if (active) {
+			if (storedGameMode.valid) {
+				ReapplyGameMode(hWnd);
+			}
+			result = CallWindowProc(D3DHooks::oWndProc, hWnd, WM_ACTIVATEAPP, active, lParam);
+		}
+		else if (storedGameMode.valid) {
+			result = CallWindowProc(D3DHooks::oWndProc, hWnd, WM_ACTIVATEAPP, active, lParam);
+		}
+		else {
+			// Read before forwarding: once minimized the window no longer sits on its monitor.
+			MONITORINFOEXW monitor{};
+			monitor.cbSize = sizeof(monitor);
+			DesktopModeRestore::Mode game;
+			DesktopModeRestore::Mode desktop;
+			const bool known = GetMonitorInfoW(MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY), &monitor)
+				&& ReadMode(monitor.szDevice, ENUM_CURRENT_SETTINGS, game)
+				&& ReadMode(monitor.szDevice, ENUM_REGISTRY_SETTINGS, desktop);
+			const bool topmostBefore = ReadWindow(hWnd).topmost;
+			result = CallWindowProc(D3DHooks::oWndProc, hWnd, WM_ACTIVATEAPP, active, lParam);
+			if (known)
+				RestoreDesktopMode(hWnd, monitor.szDevice, game, desktop, topmostBefore);
+		}
+		changingDisplayMode = false;
+		return result;
 	}
 
 	/// <summary>

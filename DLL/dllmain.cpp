@@ -166,7 +166,16 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 		}
 	}
 
-	if (Settings::IsOn(Setting::PreventMidSongPause) && D3DHooks::cachedIsInSong) {
+	// D3D9 minimizes an exclusive fullscreen window and restores the desktop mode when it sees the real
+	// deactivation, so in that mode focus messages pass through unchanged.
+	const bool hideFocusLoss = Settings::IsOn(Setting::PreventMidSongPause) && D3DHooks::cachedIsInSong
+		&& !QualityOfLife::IsExclusiveFullscreen();
+
+	// DXVK leaves the desktop at the game's resolution after minimizing; this restores it.
+	if (msg == WM_ACTIVATEAPP && !hideFocusLoss)
+		return QualityOfLife::ForwardActivateApp(hWnd, keyPressed, lParam);
+
+	if (hideFocusLoss) {
 		switch (msg) {
 			case WM_NCACTIVATE:
 			case WM_ACTIVATEAPP:
@@ -374,7 +383,7 @@ static RSPath PathForPlugins() {
 
 static std::optional<Framework::PluginHost::SongReading> SongForPlugins(RSGameMode mode) {
 	const bool songTuner = mode == RSModeSongTuner;
-	if (!songTuner && !GameState::IsInSong())
+	if (!songTuner && !GameState::Menus::IsInSongModes())
 		return std::nullopt;
 
 	const auto tuning = ChartTuning(songTuner);
@@ -456,7 +465,7 @@ unsigned WINAPI MainThread() {
 			PublishGameToPlugins();
 			ReferenceBuilderHook::Tick();
 			GamePlayback::LogStatus();
-			wantsFastTick = Framework::Registry().Tick(GameState::IsInSong() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
+			wantsFastTick = Framework::Registry().Tick(GameState::Menus::IsInSongModes() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
 		}
 		else {
 			ModManager::UpdateGameLoadingState();

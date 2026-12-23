@@ -16,9 +16,9 @@ public:
 	void OnShutdown(Framework::ModContext& c) override;
 
 private:
-	// Patches the game's aspect load once; never undone, so no toggle rewrites live code.
+	// Installs the byte-checked camera and composite changes as one prepared patch set.
 	void EnsurePatched();
 
-	uintptr_t operandAddress = 0;
 	bool patched = false;
+	bool patchTerminal = false;
 };

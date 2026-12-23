@@ -540,5 +540,11 @@ TEST_F(EnumerationPackageFile, ShortFileRejected) {
 	EXPECT_TRUE(!EnumerationPackage::Prepare(path, FixtureInflate, package));
 }
 
+TEST(EnumerationPackage, ParseRejectsMissingHeaderBuffer) {
+	EnumerationPackage::Package package;
+	unsigned char header[32]{};
+	EXPECT_FALSE(EnumerationPackage::Parse(package, header, FixtureInflate));
+}
+
 #endif
 #endif

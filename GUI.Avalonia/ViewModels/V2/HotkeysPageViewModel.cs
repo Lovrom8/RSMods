@@ -197,7 +197,8 @@ internal sealed partial class HotkeysPageViewModel : ObservableObject, IKeybindO
 
         return item switch
         {
-            HotkeyCardViewModel card => Contains(card.Name, query) || card.Rows.Any(r => Contains(r.Label, query) || Contains(r.Key.KeyDisplay, query)),
+            HotkeyCardViewModel card => Contains(card.Name, query) || Contains(card.Heading, query)
+                || card.Rows.Any(r => Contains(r.Label, query) || Contains(r.Key.KeyDisplay, query)),
             FixedHotkeyViewModel fixedKey => Contains(fixedKey.Name, query) || Contains(fixedKey.KeyText, query),
             _ => false,
         };
@@ -231,10 +232,13 @@ internal sealed partial class HotkeyCardViewModel : ObservableObject
         };
     }
 
+    public bool IsVolumeControl => _card.ModId == "VolumeDisplayMod";
     public string Name => _card.Name;
+    public string Heading => IsVolumeControl ? ManifestKeybinds.AudioCategory : Name;
+    public string OffAction => IsVolumeControl ? "Open Volume Control" : "Mod is off: turn it on";
     public IReadOnlyList<HotkeyRowViewModel> Rows { get; }
 
-    /// <summary>The mod has a switch and it is off, so its keys do nothing until it is on.</summary>
+    /// <summary>The mod has a switch and it is off.</summary>
     public bool IsOff => _card.HasSwitch && !_card.IsOn;
 
     /// <summary>Goes to the mod, so it can be turned on.</summary>

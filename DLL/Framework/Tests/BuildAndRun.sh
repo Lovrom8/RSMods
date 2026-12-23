@@ -40,7 +40,7 @@ compile() {
 echo "=== Building the unit tests with $CXX ==="
 if ! compile "$gtest/src/gtest-all.cc" "$framework"/*.cpp \
     "$dll/Mods/MetronomeSongClock.cpp" "$dll/Mods/MetronomeClickMixer.cpp" \
-    "$dll/Mods/MetronomeCountIn.cpp" "$dll/Mods/MetronomeWav.cpp" \
+    "$dll/Mods/MetronomeCountIn.cpp" "$dll/Mods/MetronomeWav.cpp" "$dll/Mods/CollectColors.cpp" \
     "$unit/Main.cpp" "$unit"/Cases/*.cpp; then
     echo "FRAMEWORK TESTS FAILED: build"
     exit 1

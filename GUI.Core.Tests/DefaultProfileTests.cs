@@ -15,7 +15,7 @@ public sealed class DefaultProfileTests
     private static string? Choose(string json, bool autoLoad, string toLoad = "", string remembered = "")
     {
         using var temporary = new TemporaryDirectory();
-        ProfileCodec.Encode(json, temporary.File("LocalProfiles.json"), [1, 2, 3, 4]);
+        ProfileCodec.Encode(json, temporary.File("LocalProfiles.json"), 1);
         return new ProfileService(() => temporary.Path).ChooseDefaultProfile(autoLoad, toLoad, remembered);
     }
 
@@ -29,7 +29,7 @@ public sealed class DefaultProfileTests
         bool enabled, string wanted, string? previous, string expected)
     {
         using var temporary = new TemporaryDirectory();
-        ProfileCodec.Encode(Json, temporary.File("LocalProfiles.json"), [1, 2, 3, 4]);
+        ProfileCodec.Encode(Json, temporary.File("LocalProfiles.json"), 1);
         var profiles = new ProfileService(() => temporary.Path);
         var settings = new SettingsCoordinator(new ManifestService());
         settings.Find<BoolSettingFieldViewModel>("ProfileAutoLoad")!.Value = enabled;

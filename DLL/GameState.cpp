@@ -2,6 +2,7 @@
 #include "SongSession.hpp"
 #include "GameState.hpp"
 #include "SongKeyPolicy.hpp"
+#include "GameReads/ExtendedRangeReads.hpp"
 
 namespace {
 	// The menu name is an STLport std::string object: a short name is stored inline in the object, a longer one on the
@@ -53,6 +54,8 @@ namespace {
 		return true;
 	}
 
+	std::atomic_bool splitSong = false;
+
 	uintptr_t ReadActiveGameVTable() {
 		return SongSession::ReadPointer(SongSession::GetActiveGamePointer(), 0);
 	}
@@ -75,7 +78,18 @@ bool GameState::IsInSong() {
 		return false;
 	}
 
-	return Contains(GetCurrentMenu(), songModes);
+	return splitSong.load() || Contains(GetCurrentMenu(), songModes);
+}
+
+// Only MainThread follows the charts. Draw calls share its decision.
+void GameState::UpdateSplitSong() {
+	static SplitCharts previous{};
+	if (!previous[0] && currentMenu != "Split_Game") return;
+
+	const SplitCharts charts{ SongSession::GetChart(0), SongSession::GetChart(1) };
+	const bool playing = KeepSplitSong(currentMenu, previous, charts);
+	previous = playing ? charts : SplitCharts{};
+	splitSong.store(playing);
 }
 
 bool GameState::IsMultiplayer() {
@@ -186,24 +200,59 @@ std::string GameState::ReadCurrentMenu() {
 	return ReadMenuName(object, name) ? name : "where are we actually";
 }
 
-/// <summary>
-/// Should we turn on / off ColorBlind colors
-/// </summary>
-/// <param name="enabled"> - Should we turn on colors or turn off?</param>
-void GameState::ToggleCB(bool enabled) {
-	if (!SongSession::GetCurrentPlayerPointer())
-		return;
+namespace {
+	uintptr_t savedManager[2]{};
+	int originalMode[2]{};
+	int lastMode[2]{};
 
-	uintptr_t cbEnabledAddr = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_colorBlindMode, Offsets::ptr_colorBlindModeOffsets);
+	void SelectCB(bool enabled, bool restore, unsigned player) {
+		// The selector lives on the colour manager itself, the same object the string colours are read from.
+		const uintptr_t manager = MemUtil::ReadPtr(Offsets::ptr_stringColor);
+		if (!manager) return;
 
-	if (!cbEnabledAddr) {
-		// LOG_ERROR("Invalid Pointers: ToggleCB(" << std::boolalpha << enabled << ")" << std::endl); // Disabled because it causes log to get huge real quick
-		return;
+		const uintptr_t cbEnabledAddr = manager + ExtendedRangePolicy::ModeOffset(player);
+		const int current = ExtendedRangeReads::ModeOf(MemUtil::LiveMemory(), manager, player);
+		const int desired = enabled ? 1 : 0;
+		if (current < 0 || current == desired) return;
+		if (restore && (manager != savedManager[player] || current != lastMode[player])) return;
+
+		MemUtil::PreparedPatchRequest request{};
+		request.address = reinterpret_cast<void*>(cbEnabledAddr);
+		request.kind = MemUtil::PreparedPatchKind::PointerStore;
+		request.expectedBytes = { reinterpret_cast<const unsigned char*>(&current), sizeof(current) };
+		request.replacementBytes = { reinterpret_cast<const unsigned char*>(&desired), sizeof(desired) };
+
+		MemUtil::PreparedPatchSet patches;
+		if (!patches.Append(request) || manager != MemUtil::ReadPtr(Offsets::ptr_stringColor)) return;
+		if (patches.Commit() != MemUtil::PatchResult::Installed) return;
+
+		if (manager != savedManager[player] || current != lastMode[player])
+			originalMode[player] = current;
+		savedManager[player] = manager;
+		lastMode[player] = desired;
 	}
+}
 
-	// JIC, no need to write the same value constantly
-	if (*(byte*)cbEnabledAddr != (byte)enabled)
-		*(byte*)cbEnabledAddr = enabled;
+void GameState::ToggleCB(bool enabled, unsigned player) {
+	if (player >= 2) return;
+	const bool hasPlayer = SongSession::GetCurrentPlayerPointer(player) != 0;
+	const bool tuner = Menus::IsInPreSongTuner()
+		&& (player == 0 || Menus::IsInMultiplayerTunerMenus());
+	const bool lesson = player == 0 && Menus::IsInLessonModes();
+	const bool sessionMode = player == 0 && Menus::IsInSessionModes();
+	if (ExtendedRangePolicy::CanSelectScheme(hasPlayer, tuner, lesson, sessionMode))
+		SelectCB(enabled, false, player);
+}
+
+void GameState::RestoreCB(unsigned player) {
+	if (player >= 2 || !savedManager[player]) return;
+	SelectCB(originalMode[player] != 0, true, player);
+	savedManager[player] = 0;
+}
+
+void GameState::RestoreCB() {
+	RestoreCB(0);
+	RestoreCB(1);
 }
 
 namespace GameState {
@@ -225,7 +274,7 @@ namespace GameState {
 		}
 
 		bool IsInSongModes() {
-			return Contains(currentMenu, songModes);
+			return splitSong.load() || Contains(currentMenu, songModes);
 		}
 
 		bool IsInScoreAttackModes(std::string_view menu) {
@@ -270,6 +319,10 @@ namespace GameState {
 
 		bool IsInLessonModes() {
 			return Contains(currentMenu, lessonModes);
+		}
+
+		bool IsInSessionModes() {
+			return Contains(currentMenu, sessionModes);
 		}
 
 		bool IsInMenusWithDisallowedAutoEnter() {
