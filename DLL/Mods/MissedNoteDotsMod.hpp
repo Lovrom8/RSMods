@@ -45,7 +45,8 @@ public:
 
 private:
 	Framework::DrawResult OnDraw(Framework::DrawContext& ctx);
-	void MeasureDraw(Framework::DrawContext& ctx, int part);
+	// Returns why the draw couldn't be measured, or null.
+	const char* MeasureDraw(Framework::DrawContext& ctx, int part);
 	void OnFrame();
 	void CloseFrameBounds();
 	void AddSlot(float left, float right);
@@ -88,6 +89,7 @@ private:
 
 	bool measuringThisFrame_ = true;
 	bool skylineDrawnThisFrame_ = false;
+	bool measureFailureLogged_ = false;
 	int framesSinceSkyline_ = 1000;
 	unsigned int frameNumber_ = 0;
 	unsigned int lastMeasuredFrame_ = 0;

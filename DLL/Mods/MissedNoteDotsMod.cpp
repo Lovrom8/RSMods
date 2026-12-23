@@ -82,16 +82,16 @@ namespace {
 		return offset;
 	}
 
-	/// Reading a write-only buffer back is undefined and fails on some drivers and on DXVK.
-	bool CanReadVertices(IDirect3DVertexBuffer9* buffer, UINT end) {
+	bool IsInsideBuffer(IDirect3DVertexBuffer9* buffer, UINT end) {
 		D3DVERTEXBUFFER_DESC description{};
-		if (FAILED(buffer->GetDesc(&description)))
-			return false;
+		return SUCCEEDED(buffer->GetDesc(&description)) && end <= description.Size;
+	}
 
-		const bool writeOnly = (description.Usage & D3DUSAGE_WRITEONLY) != 0;
-		const bool inside = end <= description.Size;
-
-		return !writeOnly && inside;
+	/// The game creates every vertex buffer write-only, so a driver may hand back anything when one is read.
+	bool IsOnScreen(const float* position) {
+		constexpr float kMargin = 0.5f;
+		const auto near01 = [](float value) { return value >= -kMargin && value <= 1.f + kMargin; };
+		return near01(position[0]) && near01(position[1]);
 	}
 }
 
@@ -148,36 +148,41 @@ DrawResult MissedNoteDotsMod::OnDraw(DrawContext& ctx) {
 
 	skylineDrawnThisFrame_ = true;
 
-	if (measuringThisFrame_)
-		MeasureDraw(ctx, part);
+	if (measuringThisFrame_) {
+		const char* failure = MeasureDraw(ctx, part);
+		if (failure && !measureFailureLogged_) {
+			Log("can't read the skyline, so no dots are drawn: %s", failure);
+			measureFailureLogged_ = true;
+		}
+	}
 
 	return { DrawOutcome::Pass };
 }
 
-void MissedNoteDotsMod::MeasureDraw(DrawContext& ctx, int part) {
+const char* MissedNoteDotsMod::MeasureDraw(DrawContext& ctx, int part) {
 	const int positionOffset = FloatPositionOffset(ctx.device);
 	if (positionOffset < 0)
-		return;
+		return "its vertices have no float position";
 
 	IDirect3DVertexBuffer9* buffer = nullptr;
 	UINT streamOffset = 0;
 	UINT stride = 0;
 	if (FAILED(ctx.device->GetStreamSource(0, &buffer, &streamOffset, &stride)) || !buffer)
-		return;
+		return "the draw has no vertex buffer";
 
 	const UINT first = static_cast<UINT>(ctx.baseVertexIndex) + ctx.minVertexIndex;
 	const UINT count = (std::min)(ctx.mesh.NumVertices, 4096u);
 	const UINT lockOffset = streamOffset + first * stride;
 	const UINT lockSize = count * stride;
-	if (!CanReadVertices(buffer, lockOffset + lockSize) || static_cast<UINT>(positionOffset) + 2 * sizeof(float) > stride) {
+	if (!IsInsideBuffer(buffer, lockOffset + lockSize) || static_cast<UINT>(positionOffset) + 2 * sizeof(float) > stride) {
 		buffer->Release();
-		return;
+		return "its vertices lie outside the buffer";
 	}
 
 	void* data = nullptr;
 	if (FAILED(buffer->Lock(lockOffset, lockSize, &data, D3DLOCK_READONLY)) || !data) {
 		buffer->Release();
-		return;
+		return "the buffer can't be locked";
 	}
 
 	D3DVIEWPORT9 viewport{};
@@ -186,12 +191,17 @@ void MissedNoteDotsMod::MeasureDraw(DrawContext& ctx, int part) {
 	// Each bar or line segment is a quad: four vertices in a row.
 	const BYTE* bytes = static_cast<const BYTE*>(data);
 	const UINT perQuad = count % 4 == 0 ? 4 : count;
-	for (UINT quadStart = 0; quadStart < count; quadStart += perQuad) {
+	bool allOnScreen = true;
+	for (UINT quadStart = 0; quadStart < count && allOnScreen; quadStart += perQuad) {
 		Bounds quad;
 		for (UINT v = quadStart; v < quadStart + perQuad; v++) {
 			const float* position = reinterpret_cast<const float*>(bytes + v * stride + positionOffset);
+			allOnScreen = allOnScreen && IsOnScreen(position);
 			quad.Add(viewport.X + position[0] * viewport.Width, viewport.Y + position[1] * viewport.Height);
 		}
+
+		if (!allOnScreen)
+			break;
 
 		frameBounds_[part].Add(quad.left, quad.top);
 		frameBounds_[part].Add(quad.right, quad.bottom);
@@ -201,6 +211,7 @@ void MissedNoteDotsMod::MeasureDraw(DrawContext& ctx, int part) {
 
 	buffer->Unlock();
 	buffer->Release();
+	return allOnScreen ? nullptr : "its positions aren't on the screen";
 }
 
 // ---- Once per frame (render thread, inside the ImGui frame) ----------------------------------------
@@ -217,9 +228,10 @@ void MissedNoteDotsMod::CloseFrameBounds() {
 	// The dots go under the orange section line, along the purple phrase bars.
 	const Bounds& bars = frameBounds_[Bars];
 	const Bounds& line = frameBounds_[SectionLine];
-	if (measuringThisFrame_ && bars.Valid()) {
+	if (measuringThisFrame_ && skylineDrawnThisFrame_)
 		lastMeasuredFrame_ = frameNumber_;
 
+	if (measuringThisFrame_ && bars.Valid()) {
 		const bool firstMeasure = !skyline_.Valid();
 		const bool barCountChanged = slotCount_ != frameSlotCount_;
 		const bool edgesMoved = std::fabs(skyline_.left - bars.left) > 1.f || std::fabs(skyline_.right - bars.right) > 1.f;
@@ -240,7 +252,7 @@ void MissedNoteDotsMod::CloseFrameBounds() {
 	frameBounds_.fill(Bounds{});
 	frameSlotCount_ = 0;
 
-	measuringThisFrame_ = !skyline_.Valid() || frameNumber_ - lastMeasuredFrame_ >= kMeasureEveryFrames;
+	measuringThisFrame_ = frameNumber_ - lastMeasuredFrame_ >= kMeasureEveryFrames;
 }
 
 void MissedNoteDotsMod::AddSlot(float left, float right) {
@@ -352,6 +364,8 @@ void MissedNoteDotsMod::ResetSongState() {
 	slotCount_ = 0;
 	slotsMatched_ = false;
 	measuringThisFrame_ = true;
+	lastMeasuredFrame_ = frameNumber_ - kMeasureEveryFrames;
+	measureFailureLogged_ = false;
 }
 
 void MissedNoteDotsMod::TrackMisses() {
