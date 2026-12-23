@@ -762,6 +762,45 @@ bool ERMode::Toggle7StringMode(int mode, int second, bool tuner) {
 	return true;
 }
 
+namespace {
+	std::atomic<ExtendedRangePolicy::RsxrPlayerStringCountFn> g_rsxrStringCountOverride{ nullptr };
+}
+
+void ERMode::SetRsxrPlayerStringCountOverride(ExtendedRangePolicy::RsxrPlayerStringCountFn fn) noexcept {
+	g_rsxrStringCountOverride.store(fn, std::memory_order_relaxed);
+}
+
+int ERMode::GetRsxrPlayerStringCount(int playerIndex) noexcept {
+	if (playerIndex < 0)
+		return 0;
+	if (auto overrideFn = g_rsxrStringCountOverride.load(std::memory_order_relaxed))
+		return overrideFn(playerIndex);
+	if (HMODULE dinput8 = GetModuleHandleW(L"dinput8.dll")) {
+		if (FARPROC sym = GetProcAddress(dinput8, "rsxr_get_player_string_count")) {
+			auto fn = reinterpret_cast<ExtendedRangePolicy::RsxrPlayerStringCountFn>(sym);
+			return fn(playerIndex);
+		}
+	}
+	return 0;
+}
+
+extern "C" __declspec(dllexport) uint32_t __cdecl GetExtendedRangeLowBColor() {
+	const auto mode = Settings::GetStringColorMode();
+	const bool isZag = mode == StringColorMode::Zag;
+	const bool isCustom = mode == StringColorMode::Custom;
+	uint32_t customRgb = 0;
+	bool hasCustom = false;
+	if (isCustom) {
+		const auto cbColors = Settings::GetStringColors(true);
+		if (!cbColors.empty()) {
+			const RSColor& lowB = cbColors[0];
+			customRgb = ExtendedRangePolicy::PackRgb24(lowB.r, lowB.g, lowB.b);
+			hasCustom = true;
+		}
+	}
+	return ExtendedRangePolicy::ResolveLowBColor(isZag, isCustom, hasCustom, customRgb);
+}
+
 void ERMode::RefreshStandalonePegSets() {
 	// Skip when RSXR's native PegSet is active (RSXR refreshes cached peg RGBs itself).
 	if (HMODULE dinput8 = GetModuleHandleW(L"dinput8.dll")) {

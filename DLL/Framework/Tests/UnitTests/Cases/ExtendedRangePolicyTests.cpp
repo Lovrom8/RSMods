@@ -410,3 +410,35 @@ TEST(ExtendedRangePolicy, MultiplayerP2SchemeAndRevert) {
 	EXPECT_EQ(RampVariant::ExtendedOnly, SelectRampVariant(true, 1, 1));
 	EXPECT_EQ(RampVariant::Split, SelectRampVariant(true, 0, 1));
 }
+
+namespace {
+	int __cdecl FakeRsxrStringCount(int playerIndex) {
+		return playerIndex == 0 ? 7 : 0;
+	}
+
+	int __cdecl FakeRsxrEightString(int) {
+		return 8;
+	}
+}
+
+TEST(ExtendedRangePolicy, RsxrStringCountSkipsExtendedRangePerPlayer) {
+	EXPECT_FALSE(ShouldSkipExtendedRangeForRsxr(0));
+	EXPECT_TRUE(ShouldSkipExtendedRangeForRsxr(7));
+	EXPECT_TRUE(ShouldSkipExtendedRangeForRsxr(8));
+
+	EXPECT_FALSE(ShouldSkipExtendedRangeForRsxr(nullptr, 0));
+	EXPECT_TRUE(ShouldSkipExtendedRangeForRsxr(&FakeRsxrStringCount, 0));
+	EXPECT_FALSE(ShouldSkipExtendedRangeForRsxr(&FakeRsxrStringCount, 1));
+	EXPECT_TRUE(ShouldSkipExtendedRangeForRsxr(&FakeRsxrEightString, 0));
+}
+
+TEST(ExtendedRangePolicy, LowBColorPackingAndResolution) {
+	EXPECT_EQ(0x0000C68Eu, PackRgb24(0.0f, 198.0f / 255.0f, 142.0f / 255.0f));
+	EXPECT_EQ(0x00FFFFFFu, PackRgb24(1.5f, 1.0f, 2.0f));
+	EXPECT_EQ(0x00000000u, PackRgb24(-0.5f, 0.0f, -1.0f));
+
+	EXPECT_EQ(kZagLowBColor, ResolveLowBColor(true, false, false, 0));
+	EXPECT_EQ(0x00123456u, ResolveLowBColor(false, true, true, 0xFF123456u));
+	EXPECT_EQ(kDefaultLowBColor, ResolveLowBColor(false, true, false, 0x00123456u));
+	EXPECT_EQ(kDefaultLowBColor, ResolveLowBColor(false, false, false, 0));
+}

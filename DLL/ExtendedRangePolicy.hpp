@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include "StringState.h"
@@ -211,4 +212,37 @@ namespace ExtendedRangePolicy {
 
 	// Batch limit for color writes to stay well below MemUtil::PreparedPatchSet::MaxSites (64).
 	inline constexpr size_t kColorPatchBatchLimit = 48;
+
+	// RSXR interop: optional dinput8.dll export returning the active string count for a player (0 = stock chart).
+	using RsxrPlayerStringCountFn = int(__cdecl*)(int playerIndex);
+
+	// Skip RSMods ER activation when RSXR reports a non-zero string count for the player.
+	constexpr bool ShouldSkipExtendedRangeForRsxr(int stringCount) noexcept {
+		return stringCount != 0;
+	}
+
+	inline bool ShouldSkipExtendedRangeForRsxr(RsxrPlayerStringCountFn fn, int playerIndex) noexcept {
+		return fn != nullptr && ShouldSkipExtendedRangeForRsxr(fn(playerIndex));
+	}
+
+	// Default low-B colors in 0x00RRGGBB format.
+	inline constexpr uint32_t kZagLowBColor = 0x0000C68Eu;     // Zag low-B teal (0, 198, 142)
+	inline constexpr uint32_t kDefaultLowBColor = 0x00C12A2Au; // Stock colorblind string 0 ("C12A2A")
+
+	constexpr uint32_t PackRgb24(float r, float g, float b) noexcept {
+		auto toByte = [](float value) noexcept -> uint32_t {
+			if (value <= 0.0f) return 0u;
+			if (value >= 1.0f) return 255u;
+			return static_cast<uint32_t>(value * 255.0f + 0.5f);
+		};
+		return (toByte(r) << 16u) | (toByte(g) << 8u) | toByte(b);
+	}
+
+	constexpr uint32_t ResolveLowBColor(bool isZag, bool isCustom, bool hasCustomColor, uint32_t customColorRgb) noexcept {
+		if (isZag)
+			return kZagLowBColor;
+		if (isCustom && hasCustomColor)
+			return customColorRgb & 0x00FFFFFFu;
+		return kDefaultLowBColor;
+	}
 }

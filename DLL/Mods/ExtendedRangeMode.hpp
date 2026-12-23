@@ -35,6 +35,8 @@ namespace ERMode {
 	void RefreshGameRamps(IDirect3DDevice9* pDevice);
 	ExtendedRangePolicy::RampKind ClassifyStage1Texture(IDirect3DBaseTexture9* texture) noexcept;
 	void ClearDiscoveredGameRamps() noexcept;
+	int GetRsxrPlayerStringCount(int playerIndex) noexcept;
+	void SetRsxrPlayerStringCountOverride(ExtendedRangePolicy::RsxrPlayerStringCountFn fn) noexcept;
 
 	inline std::array<LPDIRECT3DTEXTURE9, 3> customStringColorTextures{};
 	inline std::array<LPDIRECT3DTEXTURE9, 3> customNoteColorTextures{};
