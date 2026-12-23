@@ -273,7 +273,7 @@ bool MidiMod::MultiplayerHere() const {
 	if (GameState::Menus::IsInMultiplayerTunerMenus())
 		return true;
 
-	if (menu == "Split_Game" || menu == "SplitDuet_Pause" || menu == "SplitH2H_Pause")
+	if (MidiRouting::IsSplitGame(menu) || menu == "SessionMode_PauseGameMP" || menu == "SplitDuet_Pause" || menu == "SplitH2H_Pause")
 		return true;
 
 	if (Contains(menu, GameState::sessionModes))
@@ -432,7 +432,7 @@ void MidiMod::OnTick(ModContext& c) {
 			seat.attempt.tunerUntil.reset();
 			AutoTuneInSong(c, index);
 		}
-		else if (c.phase != Framework::GamePhase::Song && !Contains(menu, GameState::sessionModes)
+		else if (c.phase != Framework::GamePhase::Song && menu != "SessionMode_PauseGameMP" && !Contains(menu, GameState::sessionModes)
 			&& !MidiRouting::IsLaunchTransition(menu)) {
 			FinishSong(seat);
 		}

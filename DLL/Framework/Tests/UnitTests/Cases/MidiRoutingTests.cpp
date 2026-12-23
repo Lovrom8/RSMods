@@ -34,7 +34,7 @@ TEST(MidiRouting, BassAndGuitarUseTheirOwnStringsAndPitchReference) {
 }
 
 TEST(MidiRouting, SongModesAndNonstopTransitions) {
-	for (const auto menu : { "LearnASong_Game", "ScoreAttack_Game", "NonStopPlay_Game", "Split_Game" })
+	for (const auto menu : { "LearnASong_Game", "ScoreAttack_Game", "NonStopPlay_Game", "Split_Game", "SplitDuet_Game", "SplitH2H_Game" })
 		EXPECT_TRUE(IsPlayingSong(menu)) << menu;
 	EXPECT_FALSE(IsPlayingSong("SplitDuet_Pause")) << "pause keeps the current tuning";
 	EXPECT_TRUE(IsLaunchTransition("NonStopPlay_CalibrationMeter_PreGame")) << "preserve tuning between tuner and song";

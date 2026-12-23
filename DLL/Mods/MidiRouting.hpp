@@ -43,8 +43,12 @@ namespace MidiRouting {
 		return seat == 0 ? firstEnabled : seat == 1 && secondEnabled && multiplayer;
 	}
 
+	constexpr bool IsSplitGame(std::string_view menu) {
+		return menu == "Split_Game" || menu == "SplitH2H_Game" || menu == "SplitDuet_Game";
+	}
+
 	constexpr bool IsPlayingSong(std::string_view menu) {
-		return menu == "LearnASong_Game" || menu == "NonStopPlay_Game" || menu == "ScoreAttack_Game" || menu == "Split_Game";
+		return menu == "LearnASong_Game" || menu == "NonStopPlay_Game" || menu == "ScoreAttack_Game" || IsSplitGame(menu);
 	}
 
 	constexpr bool IsLaunchTransition(std::string_view menu) {
