@@ -91,6 +91,15 @@ namespace Framework::PluginHost {
 	// MainThread, before any plugin runs.
 	void ProvideNotes(const NotesAccess& access);
 
+	// The DLL's side of rsmods.objects. Until it is provided, or while it says no, every call is refused.
+	struct ObjectsAccess {
+		// MainThread. Whether this game's objects can be changed.
+		bool (*available)() = nullptr;
+	};
+
+	// MainThread, before any plugin runs.
+	void ProvideObjects(const ObjectsAccess& access);
+
 	// MainThread, once per tick before the mods tick: the notes judged since the last call.
 	void PublishNotes(std::span<const RSNoteJudged> notes);
 

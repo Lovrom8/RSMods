@@ -19,6 +19,7 @@
 #include "../include/RSModsHooks.h"
 #include "../include/RSModsPlayback.h"
 #include "../include/RSModsNotes.h"
+#include "../include/RSModsObjects.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -55,6 +56,8 @@ RS_LAYOUT(offsetof(RSPlaybackProcessor, structSize) == 0);
 RS_LAYOUT(offsetof(RSPlaybackV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSNoteJudged, structSize) == 0);
 RS_LAYOUT(offsetof(RSNotesV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSObject, structSize) == 0);
+RS_LAYOUT(offsetof(RSObjectsV1, hdr) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -283,6 +286,19 @@ RS_LAYOUT(offsetof(RSNoteJudged, chord) == 32);
 
 RS_LAYOUT(sizeof(RSNotesV1) == 12);
 RS_LAYOUT(offsetof(RSNotesV1, addListener) == 8);
+
+RS_LAYOUT(sizeof(RSObject) == 112);
+RS_LAYOUT(offsetof(RSObject, has) == 4);
+RS_LAYOUT(offsetof(RSObject, kind) == 8);
+RS_LAYOUT(offsetof(RSObject, size) == 72);
+RS_LAYOUT(offsetof(RSObject, position) == 76);
+RS_LAYOUT(offsetof(RSObject, color) == 88);
+RS_LAYOUT(offsetof(RSObject, ambientColor) == 100);
+
+RS_LAYOUT(sizeof(RSObjectsV1) == 20);
+RS_LAYOUT(offsetof(RSObjectsV1, change) == 8);
+RS_LAYOUT(offsetof(RSObjectsV1, restore) == 12);
+RS_LAYOUT(offsetof(RSObjectsV1, list) == 16);
 
 #endif
 

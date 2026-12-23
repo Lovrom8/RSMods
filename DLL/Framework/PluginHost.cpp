@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -27,6 +28,7 @@
 #include "../Plugin/include/RSModsDetection.h"
 #include "../Plugin/include/RSModsHooks.h"
 #include "../Plugin/include/RSModsNotes.h"
+#include "../Plugin/include/RSModsObjects.h"
 #include "../Plugin/include/RSModsPatch.h"
 #include "../Plugin/include/RSModsPlayback.h"
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
@@ -36,6 +38,7 @@
 #include "KeyNames.hpp"
 #include "ModContext.hpp"
 #include "ModRegistry.hpp"
+#include "ObjectChanges.hpp"
 #include "PatchGroups.hpp"
 #include "PlaybackChain.hpp"
 #include "SettingJson.hpp"
@@ -879,7 +882,7 @@ namespace Framework::PluginHost {
 
 		// --- rsmods.patch and rsmods.hooks ---
 
-		bool MayPatch(const IMod* mod) {
+		bool MayChangeGame(const IMod* mod) {
 			if (!mod || mod == g_leaving)
 				return false;
 
@@ -959,7 +962,7 @@ namespace Framework::PluginHost {
 				const IMod* mod = FromCtx(ctx).currentMod;
 				const std::string_view name = View(group->name);
 				std::optional<std::string> refusal = "the mod isn't Active";
-				if (MayPatch(mod))
+				if (MayChangeGame(mod))
 					refusal = g_patches.Apply(*mod, name, *sites);
 
 				if (refusal) {
@@ -990,7 +993,7 @@ namespace Framework::PluginHost {
 				const IMod* mod = FromCtx(ctx).currentMod;
 				const std::string_view name = View(group->name);
 				std::optional<std::string> refusal = "the mod isn't Active";
-				if (MayPatch(mod))
+				if (MayChangeGame(mod))
 					refusal = g_hooks.Place(*mod, name, *sites);
 
 				if (refusal) {
@@ -1147,6 +1150,107 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.objects ---
+
+		ObjectsAccess g_objectsAccess;
+
+		bool ObjectsReachable() {
+			return g_objectsAccess.available && g_objectsAccess.available();
+		}
+
+		std::optional<ObjectSetting> KnownSetting(RSObjectSetting setting) {
+			switch (setting) {
+			case RSObjectSize: return ObjectSetting::Size;
+			case RSObjectPosition: return ObjectSetting::Position;
+			case RSObjectColor: return ObjectSetting::Color;
+			case RSObjectAmbientColor: return ObjectSetting::AmbientColor;
+			default: return std::nullopt;
+			}
+		}
+
+		bool IsUsableAmount(ObjectSetting setting, const ObjectValue& amount) {
+			const bool finite = std::ranges::all_of(amount, [](float number) { return std::isfinite(number); });
+			const bool hasSize = setting != ObjectSetting::Size || amount[0] > 0.0f;
+			return finite && hasSize;
+		}
+
+		RSResult RSCALL ChangeObjects(RSCtx ctx, RSStr kind, RSObjectSetting setting, const float* amount) {
+			return Guarded("objects.change", RSErr, [&] {
+				const IMod* const mod = FromCtx(ctx).currentMod;
+				const auto known = KnownSetting(setting);
+				const bool described = known && amount && !View(kind).empty();
+				if (!described || !MayChangeGame(mod) || !ObjectsReachable())
+					return RSErr;
+
+				ObjectValue value{ amount[0] };
+				if (*known != ObjectSetting::Size)
+					value = { amount[0], amount[1], amount[2] };
+				if (!IsUsableAmount(*known, value))
+					return RSErr;
+
+				Objects().Change(mod, View(kind), *known, value);
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL RestoreObjects(RSCtx ctx, RSStr kind) {
+			return Guarded("objects.restore", RSErr, [&] {
+				const IMod* const mod = FromCtx(ctx).currentMod;
+				if (!mod)
+					return RSErr;
+
+				Objects().Restore(mod, View(kind));
+				return RSOk;
+			});
+		}
+
+		void Fill(RSObject& out, const ObjectReading& reading) {
+			const auto copy = [&](ObjectSetting setting, std::span<float> numbers) {
+				const auto& value = reading.values[static_cast<std::size_t>(setting)];
+				if (!value)
+					return;
+
+				std::copy_n(value->begin(), numbers.size(), numbers.begin());
+				out.has |= 1u << static_cast<std::uint32_t>(setting);
+			};
+
+			const std::uint32_t structSize = out.structSize;
+			out = {};
+			out.structSize = structSize;
+			reading.kind.copy(out.kind, sizeof(out.kind) - 1);
+			copy(ObjectSetting::Size, { &out.size, 1 });
+			copy(ObjectSetting::Position, out.position);
+			copy(ObjectSetting::Color, out.color);
+			copy(ObjectSetting::AmbientColor, out.ambientColor);
+		}
+
+		RSResult RSCALL ListObjects(RSCtx ctx, RSStr kind, RSObject* objects, std::uint32_t capacity, std::uint32_t* count) {
+			return Guarded("objects.list", RSErr, [&] {
+				const ModContext& context = FromCtx(ctx);
+				const bool described = capacity == 0 || (objects && objects->structSize >= sizeof(RSObject));
+				const bool asked = context.currentMod && count && !View(kind).empty() && described;
+				if (!asked || context.phase != GamePhase::Song || !ObjectsReachable())
+					return RSErr;
+
+				const auto readings = Objects().Read(context.currentMod, View(kind));
+				if (!readings)
+					return RSErr;
+
+				// The plugin's elements may be longer than ours.
+				const std::size_t stride = capacity != 0 ? objects->structSize : 0;
+				auto* const start = reinterpret_cast<char*>(objects);
+				const std::size_t filled = (std::min)(readings->size(), static_cast<std::size_t>(capacity));
+				for (std::size_t i = 0; i < filled; ++i) {
+					auto& out = *reinterpret_cast<RSObject*>(start + i * stride);
+					out.structSize = static_cast<std::uint32_t>(stride);
+					Fill(out, (*readings)[i]);
+				}
+
+				*count = static_cast<std::uint32_t>(readings->size());
+				return RSOk;
+			});
+		}
+
 		// --- rsmods.imgui ---
 
 		constexpr std::uint32_t kKnownMenuFlags = RSMenuStandalone | RSMenuPlayerFacing;
@@ -1287,6 +1391,7 @@ namespace Framework::PluginHost {
 		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION }, &AddPlaybackProcessor, &PauseSong,
 			&RestartSong, &SongTime, &SeekSong };
 		const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
+		const RSObjectsV1 kObjects{ { sizeof(RSObjectsV1), RS_OBJECTS_VERSION }, &ChangeObjects, &RestoreObjects, &ListObjects };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1294,7 +1399,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 12> interfaces = { {
+			const std::array<InterfaceEntry, 13> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1307,6 +1412,7 @@ namespace Framework::PluginHost {
 				{ RS_HOOKS_INTERFACE, RS_HOOKS_VERSION, &kHooks.hdr },
 				{ RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION, &kPlayback.hdr },
 				{ RS_NOTES_INTERFACE, RS_NOTES_VERSION, &kNotes.hdr },
+				{ RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION, &kObjects.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -1383,6 +1489,10 @@ namespace Framework::PluginHost {
 
 	void ProvideNotes(const NotesAccess& access) {
 		g_notesAccess = access;
+	}
+
+	void ProvideObjects(const ObjectsAccess& access) {
+		g_objectsAccess = access;
 	}
 
 	void PublishNotes(std::span<const RSNoteJudged> notes) {

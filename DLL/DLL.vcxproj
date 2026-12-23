@@ -199,6 +199,9 @@
     <ClCompile Include="Framework\PatchGroups.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\ObjectChanges.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\PlaybackChain.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -491,6 +494,7 @@
     <ClCompile Include="SongTimer.cpp" />
     <ClCompile Include="SongTuning.cpp" />
     <ClCompile Include="ReferenceBuilderHook.cpp" />
+    <ClCompile Include="GameObjectChanges.cpp" />
     <ClCompile Include="GamePlayback.cpp" />
     <ClCompile Include="ReferenceBuilderStub.cpp" />
     <ClCompile Include="PluginPatchWriter.cpp" />
@@ -619,6 +623,7 @@
     <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
     <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
     <ClInclude Include="GameReads\NoteJudgedReads.hpp" />
+    <ClInclude Include="GameReads\ObjectReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />
@@ -783,6 +788,7 @@
     <ClInclude Include="Framework\HookGroups.hpp" />
     <ClInclude Include="Framework\HookPoint.hpp" />
     <ClInclude Include="Framework\PatchGroups.hpp" />
+    <ClInclude Include="Framework\ObjectChanges.hpp" />
     <ClInclude Include="Framework\PlaybackChain.hpp" />
     <ClInclude Include="Framework\GameModes.hpp" />
     <ClInclude Include="Framework\SongFollower.hpp" />
@@ -816,6 +822,7 @@
     <ClInclude Include="SongTimer.hpp" />
     <ClInclude Include="SongTuning.hpp" />
     <ClInclude Include="ReferenceBuilderHook.hpp" />
+    <ClInclude Include="GameObjectChanges.hpp" />
     <ClInclude Include="GamePlayback.hpp" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="Tests.hpp" />

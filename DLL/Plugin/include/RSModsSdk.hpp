@@ -13,6 +13,7 @@
 // Only C types cross into the host. An exception stops at the hook it was thrown from and becomes RSErr, which
 // faults that mod, as a throw does for an in-tree mod.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -38,6 +39,7 @@
 #include "RSModsHooks.h"
 #include "RSModsPlayback.h"
 #include "RSModsNotes.h"
+#include "RSModsObjects.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -72,6 +74,7 @@ namespace RSModsSdk {
 		const RSHooksV1* hooks = nullptr;
 		const RSPlaybackV1* playback = nullptr;
 		const RSNotesV1* notes = nullptr;
+		const RSObjectsV1* objects = nullptr;
 	};
 
 	namespace Detail {
@@ -343,6 +346,36 @@ namespace RSModsSdk {
 			return Has(host_.playback, &RSPlaybackV1::seekSong) && host_.playback->seekSong(ctx_, seconds) == RSOk;
 		}
 
+		// MainThread, while the mod is Active. Changes every object of `kind` during a song: the game's own name for it, or
+		// the start of one followed by *. A size is multiplied by the first number, a place moved by all three, and a
+		// light's colour replaced. Undone with RestoreObjects, or when the mod stops. False when the host or the game can't.
+		bool ChangeObjects(std::string_view kind, RSObjectSetting setting, const std::array<float, 3>& amount) const {
+			return host_.objects && host_.objects->change(ctx_, Str(kind), setting, amount.data()) == RSOk;
+		}
+
+		// MainThread. Undoes the mod's changes to `kind`, spelled as it was then, or all of them.
+		void RestoreObjects(std::string_view kind = {}) const {
+			if (host_.objects)
+				host_.objects->restore(ctx_, Str(kind));
+		}
+
+		// MainThread, during a song. The objects of `kind` as the game last had them. Nullopt until the game has been
+		// asked, which the first call does, and on a host or game that can't say.
+		[[nodiscard]] std::optional<std::vector<RSObject>> Objects(std::string_view kind) const {
+			std::uint32_t count = 0;
+			if (!host_.objects || host_.objects->list(ctx_, Str(kind), nullptr, 0, &count) != RSOk)
+				return std::nullopt;
+
+			RSObject empty{};
+			empty.structSize = sizeof(empty);
+			std::vector<RSObject> objects(count, empty);
+			if (host_.objects->list(ctx_, Str(kind), objects.data(), count, &count) != RSOk)
+				return std::nullopt;
+
+			objects.resize((std::min)(objects.size(), static_cast<std::size_t>(count)));
+			return objects;
+		}
+
 		// From OnInitialize only. Runs `listener` on MainThread for every note the game judges while the mod is Active,
 		// before OnTick and OnSongExit. Up to a tick late, so time a note by its hitTime; RequestFastTick shortens the
 		// wait. An exception from it faults the mod. False when the host refuses, as it does when the game's scoring
@@ -536,6 +569,7 @@ namespace RSModsSdk {
 			interfaces.hooks = Fetch<RSHooksV1>(host, RS_HOOKS_INTERFACE, RS_HOOKS_VERSION);
 			interfaces.playback = Fetch<RSPlaybackV1>(host, RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION);
 			interfaces.notes = Fetch<RSNotesV1>(host, RS_NOTES_INTERFACE, RS_NOTES_VERSION);
+			interfaces.objects = Fetch<RSObjectsV1>(host, RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION);
 			return interfaces;
 		}
 

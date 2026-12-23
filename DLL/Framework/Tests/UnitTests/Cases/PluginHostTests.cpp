@@ -8,6 +8,7 @@
 #include "Framework/GameModes.hpp"
 #include "Framework/KeyNames.hpp"
 #include "Framework/PlaybackChain.hpp"
+#include "Framework/ObjectChanges.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/SettingsStore.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
@@ -19,6 +20,7 @@
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <utility>
 #include <memory>
 #include <optional>
 #include <span>
@@ -533,6 +535,69 @@ namespace {
 		}
 	};
 
+	struct ObjectCalls {
+		bool enabled = false;
+		bool available = false;
+		// Run once, from the next tick.
+		std::function<void(Context&)> onTick;
+	} g_objects;
+
+	// Changes the game's objects.
+	class ObjectsMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "ObjectsMod"; }
+		bool IsEnabled(const Context&) const override { return g_objects.enabled; }
+
+		void OnTick(Context& ctx) override {
+			if (const auto step = std::exchange(g_objects.onTick, nullptr))
+				step(ctx);
+		}
+	};
+
+	bool FakeObjectsAvailable() {
+		return g_objects.available;
+	}
+
+	// One object, whose size and place can change.
+	class OneObject final : public GameObjects {
+	public:
+		ObjectValue size{ 2 };
+		ObjectValue position{ 1, 2, 3 };
+
+		bool List(std::vector<GameObject>& objects) override {
+			GameObject object{ 7, 0, {} };
+			std::string_view("Number1").copy(object.kind.data(), object.kind.size() - 1);
+			objects.push_back(object);
+			return true;
+		}
+
+		std::optional<ObjectValue> Read(const GameObject&, ObjectSetting setting) override {
+			ObjectValue* const value = ValueOf(setting);
+			return value ? std::optional(*value) : std::nullopt;
+		}
+
+		bool Write(const GameObject&, ObjectSetting setting, const ObjectValue& value) override {
+			*ValueOf(setting) = value;
+			return true;
+		}
+
+		void Frame() {
+			now_ += std::chrono::seconds(1);
+			Objects().Apply(*this, now_);
+		}
+
+	private:
+		ObjectValue* ValueOf(ObjectSetting setting) {
+			switch (setting) {
+			case ObjectSetting::Size: return &size;
+			case ObjectSetting::Position: return &position;
+			default: return nullptr;
+			}
+		}
+
+		ObjectChanges::Clock::time_point now_{ std::chrono::hours(1) };
+	};
+
 	bool FakeNotesInstall() {
 		return g_notes.scoringHooked;
 	}
@@ -571,10 +636,11 @@ namespace {
 		static HookMod hook;
 		static SavingMod saving;
 		static NotesMod notes;
+		static ObjectsMod objects;
 
 		g_observed.host = host;
 		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
-			&shift, &patch, &playback, &hook, &saving, &notes };
+			&shift, &patch, &playback, &hook, &saving, &notes, &objects };
 		return RSModsSdk::Start(host, mods) ? 1 : 0;
 	}
 
@@ -664,8 +730,8 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
 		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
 		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
-		&& Granted(RS_NOTES_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 11) << "what the plugin was given is recorded";
+		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 12) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -724,6 +790,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	ProvideImage(GameVersion::Build::September2022);
 	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong, &FakeSongTime, &FakeSeekSong });
 	PluginHost::ProvideNotes({ &FakeNotesInstall });
+	PluginHost::ProvideObjects({ &FakeObjectsAvailable });
 	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
 		return VirtualKeyFromName(SettingValues().Value(setting));
@@ -737,7 +804,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 10u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 11u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -1272,4 +1339,51 @@ TEST_F(PluginHostIsolated, AFailedNoteListenerFaultsItsMod) {
 	EXPECT_EQ(std::ranges::count(g_notes.seen, "5"), 1) << "the failing note isn't given again as the song closes";
 	EXPECT_EQ(std::ranges::count(g_notes.seen, "6"), 0);
 	EXPECT_EQ(StatusOf("NotesMod"), ModStatusKind::Faulted);
+}
+
+// 23. The game's objects: what is refused, and that a change ends with its mod.
+TEST_F(PluginHostIsolated, GameObjects) {
+	constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+	g_objects.enabled = true;
+
+	bool changed = true;
+	g_objects.onTick = [&](Context& ctx) { changed = ctx.ChangeObjects("Number1", RSObjectSize, { 3 }); };
+	Registry().Tick(GamePhase::Song);
+	EXPECT_FALSE(changed) << "on a game whose objects can't be changed";
+
+	g_objects.available = true;
+	bool refused = false;
+	g_objects.onTick = [&](Context& ctx) {
+		refused = !ctx.ChangeObjects("", RSObjectSize, { 3 }) && !ctx.ChangeObjects("Number1", RSObjectSize, { 0 })
+			&& !ctx.ChangeObjects("Number1", RSObjectPosition, { 0, kNan, 0 })
+			&& !ctx.ChangeObjects("Number1", static_cast<RSObjectSetting>(9), { 1 });
+		changed = ctx.ChangeObjects("Number*", RSObjectSize, { 3 }) && ctx.ChangeObjects("Number1", RSObjectPosition, { 0, 0, 5 });
+	};
+	Registry().Tick(GamePhase::Song);
+	EXPECT_TRUE(refused);
+	ASSERT_TRUE(changed);
+
+	OneObject game;
+	game.Frame();
+	EXPECT_EQ(game.size[0], 6.0f);
+	EXPECT_EQ(game.position[2], 8.0f);
+
+	std::optional<std::vector<RSObject>> listed;
+	g_objects.onTick = [&](Context& ctx) { listed = ctx.Objects("Number*"); };
+	Registry().Tick(GamePhase::Song);
+	EXPECT_FALSE(listed) << "nothing before the game has been asked";
+	game.Frame();
+	g_objects.onTick = [&](Context& ctx) { listed = ctx.Objects("Number*"); };
+	Registry().Tick(GamePhase::Song);
+	ASSERT_TRUE(listed && listed->size() == 1);
+	const RSObject& object = listed->front();
+	EXPECT_STREQ(object.kind, "Number1");
+	EXPECT_EQ(object.has, 1u << RSObjectSize | 1u << RSObjectPosition);
+	EXPECT_TRUE(object.structSize == sizeof(object) && object.size == 6.0f && object.position[2] == 8.0f);
+
+	g_objects.enabled = false;
+	Registry().Tick(GamePhase::Song);
+	game.Frame();
+	EXPECT_EQ(game.size[0], 2.0f) << "a mod that is turned off gives the game back";
+	EXPECT_EQ(game.position[2], 3.0f);
 }

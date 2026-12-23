@@ -53,4 +53,9 @@ namespace SeptSites {
 
 	// Counts a note as hit or missed, through its stack cookie operand: hit in CL, player in EDX, note on the stack.
 	inline constexpr Span kNoteJudged = { 0x007E6AD0, "55 8B EC 83 E4 C0 81 EC 34 02 00 00 A1 @0125B240" };
+
+	// The game's objects: goes through all of them, finds the holder of an object's setting, and changes a setting.
+	inline constexpr Span kListObjects = { 0x0094CD50, "55 8B EC 51 8B 0D @0137C60C 8B 01 8B 50 3C 53" };
+	inline constexpr Span kSettingHolder = { 0x00942DC0, "55 8B EC 53 8B 5D 08 56 8D 4B 08 57 8B F8 8B 41" };
+	inline constexpr Span kChangeSetting = { 0x00942AC0, "55 8B EC 83 EC 08 53 8B 5D 08 56 8D 45 FC 50 51" };
 }

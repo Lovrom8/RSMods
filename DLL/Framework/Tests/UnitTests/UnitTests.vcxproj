@@ -96,6 +96,8 @@
     <ClCompile Include="Cases\MetronomeTests.cpp" />
     <ClCompile Include="Cases\PlayerMuteTests.cpp" />
     <ClCompile Include="Cases\PatchGroupsTests.cpp" />
+    <ClCompile Include="Cases\ObjectChangesTests.cpp" />
+    <ClCompile Include="Cases\ObjectReadsTests.cpp" />
     <ClCompile Include="Cases\PlaybackChainTests.cpp" />
     <ClCompile Include="Cases\PluginConformanceTests.cpp" />
     <ClCompile Include="Cases\PluginHookTests.cpp" />

@@ -637,6 +637,23 @@ Rewind key and `restartSong` make: Wwise's `SeekOnEvent`, then the game's bounda
 
 **Not yet tried in the game.** `PluginHostTests` covers what the host refuses.
 
+### 21. The game's objects: `rsmods.objects`
+
+The game keeps the fret numbers, the venue and its lights as objects with named settings, which its own Lua scripts can
+change. A plugin says what it wants, and the host makes the same native calls those scripts end in.
+
+- **The host holds the changes.** They are applied on the thread that runs the game's scripts, never on the plugin's. The
+  host also remembers the game's values, so a mod that stops can't leave anything behind.
+- **By kind, not by object.** The game creates and parks objects all the time, so an id is stale within a song.
+- **Relative to the game's value.** Asking twice changes nothing, and two mods' changes combine.
+- **Only settings seen to work:** `Scale`, `Position`, and the lights' `DiffuseColor` and `AmbientColor`. The game also
+  accepts `IsVisible`, the fog's colour and the screen effects, but nothing changed on screen.
+- **Objects the game moves itself are left out,** such as gutters and notes: it never looks at their settings.
+- **September 2022 only.** Learn & Play's functions haven't been found, and every call is refused there.
+
+**The interface hasn't been tried in the game.** The four settings have, from a script in the game's own Lua.
+`ObjectChangesTests`, `ObjectReadsTests` and `PluginHostTests` cover the rest on every platform.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

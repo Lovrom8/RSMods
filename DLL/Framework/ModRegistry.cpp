@@ -18,6 +18,7 @@
 
 #include "../Log.hpp"
 #include "AudioInput.hpp"
+#include "ObjectChanges.hpp"
 #include "PlaybackChain.hpp"
 #include "ConflictResolver.hpp"
 #include "HookWatchdog.hpp"
@@ -167,6 +168,7 @@ namespace Framework {
 			Menus().RemoveMod(mod);
 			Draw().RemoveMod(mod);
 			AudioInput().RemoveMod(mod);
+			Objects().RemoveMod(mod);
 			watchdog.Forget(mod);
 		}
 
@@ -187,8 +189,10 @@ namespace Framework {
 				reason = DeactivationReason::Faulted;
 
 			// Unlike command bindings, a HUD element is meaningless once the mod stops ticking,
-			// so drop it on every deactivation. The mod re-publishes on its next active tick.
+			// so drop it on every deactivation. The mod re-publishes on its next active tick. Its changes to the
+			// game's objects go the same way.
 			Hud().RemoveMod(record.mod.get());
+			Objects().RemoveMod(record.mod.get());
 
 			const ModState target = TeardownTargetState(reason);
 			if (target == ModState::Faulted) {
@@ -627,6 +631,7 @@ namespace Framework {
 
 	bool ModRegistry::Tick(GamePhase phase) {
 		impl->ctx.phase = phase;
+		Objects().SetInSong(phase == GamePhase::Song);
 		impl->ctx.fastTickRequested = false; // Reset before the pass; mods re-raise it from their tick hooks.
 
 		if (impl->retryFaultedRequested.exchange(false)) {
@@ -671,6 +676,7 @@ namespace Framework {
 		Draw().RebuildActive([](const IMod*) { return false; });
 		AudioInput().PublishActive([](const IMod*) { return false; });
 		Playback().PublishActive([](const IMod*) { return false; });
+		Objects().SetInSong(false);
 
 		for (auto& record : impl->records) {
 			if (record.state == ModState::Registered)
