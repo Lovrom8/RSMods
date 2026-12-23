@@ -10,6 +10,7 @@
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsPlugin.h"
 #include "GameVersion.hpp"
+#include "PatchGroups.hpp"
 
 // The host side of the plugin ABI (DLL/Plugin/include): a plugin's mods become ordinary IMods in the registry, and
 // every interface table is a thin wrapper over ModContext's binders. See Framework/docs/plugin-loader-plan.md.
@@ -37,6 +38,10 @@ namespace Framework::PluginHost {
 
 	// MainThread, before any plugin runs. Until then, as when a plugin's settings are dumped, the build is unknown.
 	void ProvideGameBuild(GameVersion::Build build);
+
+	// The DLL's side of rsmods.patch, which writes to the running game. MainThread, before any plugin runs. Until it is
+	// provided, as when a plugin's settings are dumped, every patch is refused.
+	void ProvidePatching(const PatchAccess& access);
 
 	// What rsmods.game reports, read from the game by the DLL.
 	struct GameReading {

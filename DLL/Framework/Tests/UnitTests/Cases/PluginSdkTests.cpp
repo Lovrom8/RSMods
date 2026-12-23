@@ -51,6 +51,11 @@ namespace {
 		void* processor = nullptr;
 		bool offerGame = true;
 		bool inSong = true;
+		bool offerPatch = true;
+		RSPatchGroup lastPatch{};
+		std::vector<RSPatchSite> lastPatchSites;
+		std::string lastPatchName;
+		std::string lastRevertedPatch;
 	};
 
 	FakeHost g_host;
@@ -147,6 +152,20 @@ namespace {
 
 	const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameState, &Song, &GameBuild };
 
+	RSResult RSCALL ApplyPatch(RSCtx, const RSPatchGroup* group) {
+		g_host.lastPatch = *group;
+		g_host.lastPatchSites.assign(group->september2022, group->september2022 + group->september2022Count);
+		g_host.lastPatchName = std::string(View(group->name));
+		return RSOk;
+	}
+
+	RSResult RSCALL RevertPatch(RSCtx, RSStr name) {
+		g_host.lastRevertedPatch = std::string(View(name));
+		return RSOk;
+	}
+
+	const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
+
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
 		const bool wantsMods = interfaceName == RS_MODS_INTERFACE && version == RS_MODS_VERSION;
@@ -155,6 +174,7 @@ namespace {
 		const bool wantsCommands = interfaceName == RS_COMMANDS_INTERFACE && version == RS_COMMANDS_VERSION;
 		const bool wantsAudio = interfaceName == RS_AUDIO_INTERFACE && version == RS_AUDIO_VERSION;
 		const bool wantsGame = interfaceName == RS_GAME_INTERFACE && version == RS_GAME_VERSION;
+		const bool wantsPatch = interfaceName == RS_PATCH_INTERFACE && version == RS_PATCH_VERSION;
 
 		if (wantsMods && g_host.offerMods)
 			return &kMods.hdr;
@@ -166,6 +186,8 @@ namespace {
 			return &kAudio.hdr;
 		if (wantsGame && g_host.offerGame)
 			return &kGame.hdr;
+		if (wantsPatch && g_host.offerPatch)
+			return &kPatch.hdr;
 		if (wantsHud) {
 			g_hud.hdr.structSize = g_host.hudStructSize;
 			return &g_hud.hdr;
@@ -485,4 +507,48 @@ TEST(PluginSdk, StateAndSongCopyTheGameReadings) {
 	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
 	EXPECT_TRUE(!olderCtx.State() && !olderCtx.Song()) << "a host without rsmods.game has neither";
 	EXPECT_EQ(olderCtx.Build(), RSBuildUnknown) << "nor a build";
+}
+
+TEST(PluginSdk, PatchesReachTheHostWithTheirSites) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+
+	const RSModsSdk::PatchGroup group{
+		.name = "no-fade",
+		.september2022 = {
+			{ .address = 0x401000, .expected = { 0x74, 0x10 }, .replacement = { 0xEB, 0x10 } },
+			{ .address = 0x402000, .expected = { 0x68, 0, 0, 0, 0 }, .replacement = { 0x90, 0x90, 0x90, 0x90, 0x90 },
+				.mask = { 0xFF, 0, 0, 0, 0 } },
+		},
+	};
+	EXPECT_TRUE(ctx.ApplyPatch(group) && g_host.lastPatchName == "no-fade") << "the group reaches the host";
+	EXPECT_EQ(g_host.lastPatch.structSize, sizeof(RSPatchGroup));
+	EXPECT_EQ(g_host.lastPatch.learnAndPlayDec2024Count, 0u) << "a build left out has no sites";
+
+	const std::vector<RSPatchSite>& sites = g_host.lastPatchSites;
+	ASSERT_EQ(sites.size(), 2u);
+	EXPECT_TRUE(sites[0].address == 0x401000 && sites[0].size == 2 && sites[0].expected == group.september2022[0].expected.data()
+		&& sites[0].replacement == group.september2022[0].replacement.data()) << "a site points at the plugin's bytes";
+	EXPECT_TRUE(sites[0].mask == nullptr && sites[1].mask == group.september2022[1].mask.data()) << "no mask is NULL";
+
+	EXPECT_TRUE(ctx.RevertPatch("no-fade") && g_host.lastRevertedPatch == "no-fade") << "and so does a revert";
+}
+
+TEST(PluginSdk, APatchWhoseArraysDifferInLengthNeverReachesTheHost) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+	g_host.lastPatchName.clear();
+
+	EXPECT_FALSE(ctx.ApplyPatch({ .name = "short", .september2022 = { { 0x401000, { 0x74, 0x10 }, { 0xEB } } } }));
+	EXPECT_FALSE(ctx.ApplyPatch({ .name = "mask", .learnAndPlayDec2024 = { { 0x1000, { 0x74, 0x10 }, { 0xEB, 0x10 }, { 0xFF } } } }));
+	EXPECT_TRUE(g_host.lastPatchName.empty() && LogContains("Patch short")) << "the author sees why in the log";
+}
+
+TEST(PluginSdk, AHostWithoutPatchesRefusesThem) {
+	g_host.offerPatch = false;
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), older, nullptr);
+
+	EXPECT_FALSE(ctx.ApplyPatch({ .name = "no-fade", .september2022 = { { 0x401000, { 0x74 }, { 0xEB } } } }));
+	EXPECT_FALSE(ctx.RevertPatch("no-fade"));
 }

@@ -4,10 +4,10 @@
 // detection and the syscall lookups are cached in function-local statics, and the thread cases count and
 // suspend every thread in the process.
 //
-// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp, SongTimer.cpp and
-// ReferenceBuilderStub.cpp and defines the SettingEdits, Settings, GameVersion::Current, VersioningStruct and
-// ReferenceBuilderHook functions they call, so it owns those symbols: no other case and nothing in FrameworkLib
-// may define them.
+// This file textually includes MemUtil.cpp, Offsets.cpp, GameState.cpp, SongTuning.cpp, SongTimer.cpp,
+// ReferenceBuilderStub.cpp and PluginPatchWriter.cpp and defines the SettingEdits, Settings,
+// GameVersion::Current, VersioningStruct and ReferenceBuilderHook functions they call, so it owns those
+// symbols: no other case and nothing in FrameworkLib may define them.
 #if defined(_WIN32)
 #if defined(_M_IX86)
 
@@ -259,6 +259,7 @@ namespace {
 #undef GetProcAddress
 #undef GetSystemDirectoryA
 #include "ReferenceBuilderStub.cpp"
+#include "PluginPatchWriter.cpp"
 
 namespace {
 	// A committed VirtualAlloc region, released (and the release checked) when it leaves scope or at Release().
@@ -2094,6 +2095,38 @@ TEST_F(MemoryProtectionIsolated, RefusedAppendBlocksCommit) {
 
 TEST_F(MemoryProtectionIsolated, GatewayRefusals) {
 	TestGatewayRefusals();
+}
+
+// rsmods.patch's writer: two sites go in and come out together, and bytes someone else changed are left alone.
+TEST_F(MemoryProtectionIsolated, PluginPatchWriter) {
+	TestPage gameCode(4096, PAGE_READWRITE);
+	ASSERT_TRUE(gameCode);
+	memset(gameCode, 0xCC, 4096);
+	const auto base = reinterpret_cast<uintptr_t>(gameCode.get());
+	const std::vector<CapturedSite> sites = {
+		{ nullptr, base + 0x10, { 0xCC, 0xCC }, { 0xEB, 0x10 } },
+		{ nullptr, base + 0x20, { 0xCC }, { 0xC3 } },
+	};
+
+	const auto patch = PluginPatchWriter::Open("TestMod test", sites);
+	EXPECT_EQ(gameCode[0x10], 0xCC) << "nothing is written before Commit";
+	EXPECT_EQ(patch->Commit(), PatchState::Replaced);
+	EXPECT_TRUE(gameCode[0x10] == 0xEB && gameCode[0x11] == 0x10 && gameCode[0x20] == 0xC3);
+	EXPECT_EQ(ProtectionAt(gameCode), static_cast<DWORD>(PAGE_READWRITE));
+	EXPECT_EQ(patch->Restore(), PatchState::Original);
+	EXPECT_TRUE(gameCode[0x10] == 0xCC && gameCode[0x11] == 0xCC && gameCode[0x20] == 0xCC);
+
+	const auto late = PluginPatchWriter::Open("TestMod late", sites);
+	gameCode[0x20] = 0x55;
+	EXPECT_EQ(late->Commit(), PatchState::Original) << "a site that changed since it was checked refuses the group";
+	EXPECT_EQ(gameCode[0x10], 0xCC);
+
+	gameCode[0x20] = 0xCC;
+	const auto overwritten = PluginPatchWriter::Open("TestMod overwritten", sites);
+	ASSERT_EQ(overwritten->Commit(), PatchState::Replaced);
+	gameCode[0x20] = 0x55;
+	EXPECT_EQ(overwritten->Restore(), PatchState::Unresolved);
+	EXPECT_TRUE(gameCode[0x10] == 0xEB && gameCode[0x20] == 0x55) << "neither site is touched";
 }
 
 #endif

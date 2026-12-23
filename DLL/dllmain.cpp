@@ -23,6 +23,7 @@
 #include "FrameProfiler.hpp"
 #include "GameFolderPath.hpp"
 #include "PluginLoader.hpp"
+#include "PluginPatchWriter.hpp"
 #include "ReferenceBuilderHook.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/GameModes.hpp"
@@ -311,6 +312,14 @@ static void ImGuiAllocators(void** allocFn, void** freeFn, void** user) {
 	*freeFn = reinterpret_cast<void*>(release);
 }
 
+static Framework::PatchAccess PatchingForPlugins() {
+	Framework::PatchAccess access;
+	access.image = { GameVersion::Current(), GameVersion::ModuleBase(), GameVersion::Identity().sizeOfImage };
+	access.read = &MemUtil::TryReadBytes;
+	access.open = &PluginPatchWriter::Open;
+	return access;
+}
+
 /// <summary>
 /// Lets the plugins the player switched on register their mods, before InitializeMods reads the settings so theirs
 /// load with every other mod's.
@@ -319,6 +328,7 @@ static void LoadPlugins() {
 	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators });
 	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install });
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());
+	Framework::PluginHost::ProvidePatching(PatchingForPlugins());
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 

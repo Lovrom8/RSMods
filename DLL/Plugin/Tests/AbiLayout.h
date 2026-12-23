@@ -15,6 +15,7 @@
 #include "../include/RSModsImGui.h"
 #include "../include/RSModsGame.h"
 #include "../include/RSModsDetection.h"
+#include "../include/RSModsPatch.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -41,6 +42,8 @@ RS_LAYOUT(offsetof(RSGameState, structSize) == 0);
 RS_LAYOUT(offsetof(RSSongInfo, structSize) == 0);
 RS_LAYOUT(offsetof(RSGameV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSDetectionV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSPatchGroup, structSize) == 0);
+RS_LAYOUT(offsetof(RSPatchV1, hdr) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -181,6 +184,24 @@ RS_LAYOUT(offsetof(RSGameV1, build) == 16);
 RS_LAYOUT(sizeof(RSDetectionV1) == 16);
 RS_LAYOUT(offsetof(RSDetectionV1, setShift) == 8);
 RS_LAYOUT(offsetof(RSDetectionV1, authoredHz) == 12);
+
+RS_LAYOUT(sizeof(RSPatchSite) == 20);
+RS_LAYOUT(offsetof(RSPatchSite, address) == 0);
+RS_LAYOUT(offsetof(RSPatchSite, size) == 4);
+RS_LAYOUT(offsetof(RSPatchSite, expected) == 8);
+RS_LAYOUT(offsetof(RSPatchSite, mask) == 12);
+RS_LAYOUT(offsetof(RSPatchSite, replacement) == 16);
+
+RS_LAYOUT(sizeof(RSPatchGroup) == 28);
+RS_LAYOUT(offsetof(RSPatchGroup, name) == 4);
+RS_LAYOUT(offsetof(RSPatchGroup, september2022) == 12);
+RS_LAYOUT(offsetof(RSPatchGroup, september2022Count) == 16);
+RS_LAYOUT(offsetof(RSPatchGroup, learnAndPlayDec2024) == 20);
+RS_LAYOUT(offsetof(RSPatchGroup, learnAndPlayDec2024Count) == 24);
+
+RS_LAYOUT(sizeof(RSPatchV1) == 16);
+RS_LAYOUT(offsetof(RSPatchV1, apply) == 8);
+RS_LAYOUT(offsetof(RSPatchV1, revert) == 12);
 
 #endif
 

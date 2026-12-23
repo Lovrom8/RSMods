@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6 and 8 to 14 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6 and 8 to 15 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -481,12 +481,90 @@ interface's major, which step 10 records.
 
 **Done (2026-12-23), not yet tried in the game.** The DLL builds with MSVC and the new tests pass there.
 
+### 15. Patching the game's code: `rsmods.patch`
+
+Many in-tree mods work by changing bytes of the game's code. A plugin that did so itself would need its own page
+protection, byte checks and restore, and RSMods couldn't see its patches. With `rsmods.patch` it describes the bytes and
+the host does the rest. The interface is `RSPatchV1` in `DLL/Plugin/include/RSModsPatch.h`: `apply(ctx, group)` and
+`revert(ctx, name)`.
+
+The shape:
+- **Sites are listed per build.** `RSPatchGroup` has a list for September 2022 and one for Learn & Play, since the
+  compiler's output differs in more than addresses. A new build is an appended field, which an older plugin leaves at
+  zero: no sites, so no patch. `RSPatchSite` has no `structSize` and is frozen like `RSStr`, so arrays of it are safe.
+- **Bytes only.** A hook needs a gateway, saved registers and a rule for threads still inside the plugin. It would be a
+  function of its own, appended later. The host can't tell that replacement bytes jump into the plugin, so the header
+  forbids it.
+- **A mask can hide a patch,** so it may skip only whole 4-byte operands that hold an address inside the game's image.
+  Those are the only bytes of a known build a plugin can't know. An in-tree patch that points such an operand at RSMods'
+  own memory is refused instead of being overwritten.
+
+How the host does it:
+- **The checks are portable** (`Framework/PatchGroups.{hpp,cpp}`): the build, the image's bounds, the bytes, the mask,
+  and overlap with every group a plugin has in the game. The DLL provides the image, a safe read and the writer through
+  `ProvidePatching`. Until then, as when a manifest is dumped, every patch is refused.
+- **The writer is the in-tree one.** `PluginPatchWriter` wraps `SitePatch::PatchedSiteGroup`, so a group is one
+  `PreparedPatchSet`: it checks the bytes again before writing and rolls back a write that fails part way. It doesn't
+  stop the game's threads, as no code patch outside the allocator groups does.
+- **Patches live as long as their mod is Active.** They may go in from `onEnabled`, which runs just before the mod
+  counts as Active. The host reverts them before `onDisabled`, so nothing they point at is gone yet, and after a failed
+  `onEnabled`, for which the registry calls no `onDisabled`. `onDisabled` and `onShutdown` can't patch.
+- **Bytes that can't be confirmed are left alone.** If a write or a revert ends in neither state, the group stays on
+  record so that nothing else patches its sites, isn't written again, and faults its mod when the mod is switched off.
+- **Tests:** `PatchGroupsTests` for the checks; `PluginHostTests` for the mod's lifecycle; `PluginSdkTests` for the
+  wrapper; `MemoryProtectionIsolated.PluginPatchWriter`, Windows only, for the writer on the production `MemUtil`.
+
+Not covered:
+- **An in-tree patch that goes in after a plugin's.** One that checks its bytes stays off. `MemUtil::PatchAdr` doesn't
+  check them itself, so a mod that calls it without checking overwrites the plugin's patch, whose revert then leaves the
+  site alone.
+- **Expected bytes copied from a game that RSMods had already patched.** They match the patch, not the game. Take them
+  from the executable without mods.
+
+**Done (2026-12-23), not yet booted.** The DLL builds with MSVC and `MemoryProtectionIsolated.PluginPatchWriter` passes.
+That was on Windows on Arm, where the memory protection cases that stop threads fail with and without this step, so
+those still need a run on x86 Windows.
+
+## Platforms, scripting and RSMods' own mods
+
+Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
+they should be scripts, and whether RSMods' own mods could use the same interfaces.
+
+**What makes a mod portable is the interfaces, not the language.** On macOS the game is RS Re-ARMed, a recompiled
+executable (`other-hosts.md`). Windows addresses, x86 patches and D3D9 calls have no counterpart there, in C++ or in a
+script. A mod that uses only `rsmods.*` has nothing Windows-specific in it: a host on macOS offers the same tables with
+its own code behind them. `rsmods.patch` is the exception, since a patch is the bytes of one Windows build, and a host
+that runs none of those builds refuses it. A compiled plugin still needs a Mac build; a script would not.
+
+**Proposed: scripts as a second kind of plugin, after v1.** A script host would sit on the same tables as the SDK and
+register one mod per script, so scripts add no second API to keep stable. The package format has room for it:
+`<Id>/<Id>.lua` in place of the DLL. Scripts would suit settings, keys, on-screen text and decisions about the game's
+state. Audio processors, patches and hooks stay compiled: the audio thread can't wait for a script's garbage collector.
+Not decided: the language, and whether scripts get file access, since without it they could be offered with less of a
+warning than a DLL.
+
+**RSMods' own mods are the test of the interfaces, and most of them change the game itself.** Of the 51 mods registered
+in `DLL/Mods`, by what their own source files use (2026-12-23):
+
+| Mods | Need | Interface |
+|---|---|---|
+| 17 | patch or hook game code | `rsmods.patch` for byte patches (step 15); none for hooks |
+| 13 | replace the game's draw calls | none, on purpose: `Draw()` stays in-tree |
+| 5 | read game memory directly | `rsmods.game` as it grows |
+| 16 | none of these | mostly what v1 has; some use in-tree helpers that do |
+
+The next interface to add is **what the game plays**. A volume normalizer (issue 282), the first community mod offered
+since the loader was built, measures and scales the decoded music and the final mix. v1 hands a plugin neither, nor a way
+to pause or restart the song.
+
+Moving one or two in-tree mods onto the SDK is a better check of v1 than another conformance plugin, and `rsmods.patch`
+should be tried on an in-tree mod before it is frozen.
+
 ## Risks
 
-- **Two mods patching the same game code.** An in-tree mod's patches go through `MemUtil::PreparedPatchSet`,
-  with byte checks and thread exclusion. A plugin's own detours don't, and the host can't see them. `ClaimsExclusive`
-  arbitrates only what plugins declare. A later `rsmods.patch` interface over `PreparedPatchSet` would give plugins
-  the same byte checks; v1 relies on declared claims and the patch-site byte checks in-tree mods already have.
+- **Two mods patching the same game code.** A patch through `rsmods.patch` is byte-checked and can't overlap another
+  plugin's (step 15, which also lists what that misses). A plugin's own detours aren't checked, and the host can't see
+  them. `ClaimsExclusive` arbitrates only what plugins declare.
 - **Memory across the boundary.** Nothing allocated on one side is freed on the other. Strings are borrowed for
   one call, and ImGui gets the host's allocators through its interface.
 - **Thread rules.** Every function's thread is part of its contract (sketch, "Rules"). The audio callback must

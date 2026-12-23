@@ -365,6 +365,9 @@
     <ClCompile Include="PluginLoader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="PluginPatchWriter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="FrameProfiler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -595,6 +598,9 @@
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\DetectionReference.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\PatchGroups.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\SettingsSchema.cpp">
@@ -1350,6 +1356,9 @@
     <ClInclude Include="PluginLoader.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="PluginPatchWriter.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="QualityOfLife.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
@@ -1402,6 +1411,9 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\DetectionReference.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\PatchGroups.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\Framework.hpp">

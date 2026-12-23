@@ -33,6 +33,7 @@
 #include "RSModsImGui.h"
 #include "RSModsGame.h"
 #include "RSModsDetection.h"
+#include "RSModsPatch.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -63,6 +64,7 @@ namespace RSModsSdk {
 		const RSImGuiV1* imgui = nullptr;
 		const RSGameV1* game = nullptr;
 		const RSDetectionV1* detection = nullptr;
+		const RSPatchV1* patch = nullptr;
 	};
 
 	// When a key binding fires. The defaults: on key down, while the mod is Active.
@@ -98,6 +100,26 @@ namespace RSModsSdk {
 		std::array<int, 6> tuning{};
 		// What note detection takes for A: 440 at concert pitch.
 		float referenceHz = 0.0f;
+	};
+
+	// One run of the game's bytes to replace. The arrays have the same length.
+	struct PatchSite {
+		// A virtual address on the September 2022 build, an offset from the start of the image on Learn & Play.
+		std::uint32_t address = 0;
+		// The game's own bytes; nothing is written unless they all match.
+		std::vector<std::uint8_t> expected;
+		std::vector<std::uint8_t> replacement;
+		// Empty compares every byte. Otherwise 0xFF compares and 0 skips a 4-byte operand that relocation changes; its
+		// replacement bytes are written all the same.
+		std::vector<std::uint8_t> mask = {};
+	};
+
+	// Sites written together or not at all, listed per game build. A build without any is one the patch doesn't support.
+	struct PatchGroup {
+		// Unique within the mod.
+		std::string_view name;
+		std::vector<PatchSite> september2022 = {};
+		std::vector<PatchSite> learnAndPlayDec2024 = {};
 	};
 
 	// Edits the guitar input before the game's pitch detection sees it. Each capture input has its own format and
@@ -230,6 +252,16 @@ namespace RSModsSdk {
 			return hz;
 		}
 
+		// From OnEnabled, or while the mod is Active. Replaces the group's bytes in the game's code until RevertPatch or
+		// the mod stops being Active. False, with nothing changed and the reason in the log, when the host refuses; a
+		// mod that can't do without the patch throws then. Bytes only: see RSModsPatch.h for what a patch may not do.
+		bool ApplyPatch(const PatchGroup& group) const;
+
+		// Puts one group's bytes back while the mod stays Active. The host does it for every group before OnDisabled.
+		bool RevertPatch(std::string_view name) const {
+			return host_.patch && host_.patch->revert(ctx_, Str(name)) == RSOk;
+		}
+
 		// For rsmods.imgui, which the SDK doesn't wrap: pass Raw() as its RSCtx.
 		[[nodiscard]] RSCtx Raw() const { return ctx_; }
 		[[nodiscard]] const Interfaces& Host() const { return host_; }
@@ -357,6 +389,7 @@ namespace RSModsSdk {
 			interfaces.imgui = FetchOptional<RSImGuiV1>(host, RS_IMGUI_INTERFACE, RS_IMGUI_VERSION);
 			interfaces.game = Fetch<RSGameV1>(host, RS_GAME_INTERFACE, RS_GAME_VERSION);
 			interfaces.detection = Fetch<RSDetectionV1>(host, RS_DETECTION_INTERFACE, RS_DETECTION_VERSION);
+			interfaces.patch = Fetch<RSPatchV1>(host, RS_PATCH_INTERFACE, RS_PATCH_VERSION);
 			return interfaces;
 		}
 
@@ -433,6 +466,22 @@ namespace RSModsSdk {
 			return static_cast<const InputProcessor*>(self)->LatencyFrames(input);
 		}
 
+		// The sites as the ABI takes them, pointing into `sites`. Nullopt when a site's arrays differ in length, which
+		// the ABI's one size per site can't say.
+		inline std::optional<std::vector<RSPatchSite>> PatchSites(const std::vector<PatchSite>& sites) {
+			std::vector<RSPatchSite> converted;
+			for (const PatchSite& site : sites) {
+				const std::size_t size = site.expected.size();
+				const bool maskFits = site.mask.empty() || site.mask.size() == size;
+				if (site.replacement.size() != size || !maskFits)
+					return std::nullopt;
+
+				converted.push_back(RSPatchSite{ site.address, static_cast<std::uint32_t>(size), site.expected.data(),
+					site.mask.empty() ? nullptr : site.mask.data(), site.replacement.data() });
+			}
+			return converted;
+		}
+
 		inline constexpr RSInputProcessor kProcessorTable{ sizeof(RSInputProcessor), &PrepareProcessor, &Process, &LatencyFrames };
 
 		// The host copies the description, so the strings only need to live through registerMod.
@@ -504,6 +553,27 @@ namespace RSModsSdk {
 			song.tuning[string] = reading.tuning[string];
 		song.referenceHz = reading.referenceHz;
 		return song;
+	}
+
+	inline bool Context::ApplyPatch(const PatchGroup& group) const {
+		if (!host_.patch)
+			return false;
+
+		const auto september2022 = Detail::PatchSites(group.september2022);
+		const auto learnAndPlay = Detail::PatchSites(group.learnAndPlayDec2024);
+		if (!september2022 || !learnAndPlay) {
+			Log("Patch " + std::string(group.name) + " has a site whose arrays differ in length");
+			return false;
+		}
+
+		RSPatchGroup patch{};
+		patch.structSize = sizeof(patch);
+		patch.name = Str(group.name);
+		patch.september2022 = september2022->data();
+		patch.september2022Count = static_cast<std::uint32_t>(september2022->size());
+		patch.learnAndPlayDec2024 = learnAndPlay->data();
+		patch.learnAndPlayDec2024Count = static_cast<std::uint32_t>(learnAndPlay->size());
+		return host_.patch->apply(ctx_, &patch) == RSOk;
 	}
 
 	inline bool Context::AddProcessor(InputProcessor& processor, int order) const {

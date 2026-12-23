@@ -16,6 +16,8 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstring>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -142,6 +144,104 @@ namespace {
 		return g_observed.hookAvailable;
 	}
 
+	// The game rsmods.patch writes to: every byte is an int3 until a patch lands.
+	constexpr std::uint32_t kImageBase = 0x00400000;
+	constexpr std::uint8_t kFiller = 0xCC;
+	std::array<std::uint8_t, 0x100> g_image;
+
+	bool ReadImage(std::uintptr_t address, void* destination, std::size_t size) {
+		std::memcpy(destination, g_image.data() + (address - kImageBase), size);
+		return true;
+	}
+
+	class ImageTransaction final : public PatchTransaction {
+	public:
+		explicit ImageTransaction(std::vector<InstructionPatch::CapturedSite> sites) : sites_(std::move(sites)) {}
+
+		PatchState Commit() override {
+			for (const auto& site : sites_)
+				std::memcpy(g_image.data() + (site.address - kImageBase), site.replacement.data(), site.replacement.size());
+			return PatchState::Replaced;
+		}
+
+		PatchState Restore() override {
+			if (stuck)
+				return PatchState::Unresolved;
+
+			for (const auto& site : sites_)
+				std::memcpy(g_image.data() + (site.address - kImageBase), site.original.data(), site.original.size());
+			return PatchState::Original;
+		}
+
+		static inline bool stuck = false;
+
+	private:
+		std::vector<InstructionPatch::CapturedSite> sites_;
+	};
+
+	std::unique_ptr<PatchTransaction> OpenImage(std::string, std::vector<InstructionPatch::CapturedSite> sites) {
+		return std::make_unique<ImageTransaction>(std::move(sites));
+	}
+
+	void ProvideImage(GameVersion::Build build) {
+		const auto size = static_cast<std::uint32_t>(g_image.size());
+		PluginHost::ProvidePatching({ { build, kImageBase, size }, &ReadImage, &OpenImage });
+	}
+
+	// One byte at `offset` in the image, which should hold `expected`.
+	RSModsSdk::PatchGroup BytePatch(std::string_view name, std::uint32_t offset, std::uint8_t expected = kFiller) {
+		return { .name = name, .september2022 = { { .address = kImageBase + offset, .expected = { expected }, .replacement = { 0x90 } } } };
+	}
+
+	struct Patching {
+		bool enabled = false;
+		bool failOnEnabled = false;
+		bool failTick = false;
+		bool fromInitialize = true;
+		bool fromEnabled = false;
+		bool fromDisabled = true;
+		std::uint8_t entryAtDisabled = 0;
+		std::optional<RSModsSdk::PatchGroup> wanted;
+		std::string unwanted;
+		bool accepted = false;
+	} g_patching;
+
+	// Patches the game's code when it is enabled, and whatever a step asks for from its tick.
+	class PatchMod final : public RSModsSdk::Mod {
+	public:
+		static constexpr std::uint32_t kEntry = 0x10;
+
+		std::string_view Id() const override { return "PatchMod"; }
+		bool IsEnabled(const Context&) const override { return g_patching.enabled; }
+
+		void OnInitialize(Context& ctx) override {
+			g_patching.fromInitialize = ctx.ApplyPatch(BytePatch("initialize", 0x80));
+		}
+
+		void OnEnabled(Context& ctx) override {
+			g_patching.fromEnabled = ctx.ApplyPatch(BytePatch("entry", kEntry));
+			if (g_patching.failOnEnabled)
+				throw std::runtime_error("enabling failed");
+		}
+
+		void OnTick(Context& ctx) override {
+			if (g_patching.failTick)
+				throw std::runtime_error("patch tick failed");
+
+			if (g_patching.wanted)
+				g_patching.accepted = ctx.ApplyPatch(*g_patching.wanted);
+			if (!g_patching.unwanted.empty())
+				g_patching.accepted = ctx.RevertPatch(g_patching.unwanted);
+			g_patching.wanted.reset();
+			g_patching.unwanted.clear();
+		}
+
+		void OnDisabled(Context& ctx) override {
+			g_patching.entryAtDisabled = g_image[kEntry];
+			g_patching.fromDisabled = ctx.ApplyPatch(BytePatch("disabled", 0x80));
+		}
+	};
+
 	// Feeds input 0 as a capture hook would, preparing from its tick.
 	class TapMod final : public RSModsSdk::Mod {
 	public:
@@ -204,9 +304,10 @@ namespace {
 		static FailingEnabledMod failingEnabled;
 		static TapMod tap;
 		static ShiftMod shift;
+		static PatchMod patch;
 
 		g_observed.host = host;
-		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap, &shift };
+		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap, &shift, &patch };
 		return RSModsSdk::Start(host, mods) ? 1 : 0;
 	}
 
@@ -294,8 +395,8 @@ TEST_F(PluginHostIsolated, Loading) {
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
 	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
-		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 7) << "what the plugin was given is recorded";
+		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 8) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -350,6 +451,8 @@ TEST_F(PluginHostIsolated, Interfaces) {
 // 3. Startup: the DLL provides its side, the settings load, then every mod initializes.
 TEST_F(PluginHostIsolated, Startup) {
 	PluginHost::ProvideDetection({ &FakeInstall });
+	g_image.fill(kFiller);
+	ProvideImage(GameVersion::Build::September2022);
 	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
 		return VirtualKeyFromName(SettingValues().Value(setting));
@@ -363,7 +466,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 5u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 6u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -531,4 +634,114 @@ TEST_F(PluginHostIsolated, ScreenGroups) {
 	EXPECT_EQ(ModeOfMenu("MainMenu", RSModeLearnASong), RSModeOther) << "anything else is Other";
 	EXPECT_TRUE(GameModes::IsPaused("SessionMode_PauseGame") && !GameModes::IsPaused("LearnASong_Game"))
 		<< "a pause menu pauses";
+}
+
+namespace {
+	bool ApplyFromTick(RSModsSdk::PatchGroup group) {
+		g_patching.wanted = std::move(group);
+		Pass(GamePhase::Menu);
+		return g_patching.accepted;
+	}
+
+	bool RevertFromTick(std::string name) {
+		g_patching.unwanted = std::move(name);
+		Pass(GamePhase::Menu);
+		return g_patching.accepted;
+	}
+
+	bool ImageUntouched() {
+		return std::ranges::all_of(g_image, [](std::uint8_t byte) { return byte == kFiller; });
+	}
+}
+
+// 12. Patches: only while the mod is Active or being enabled, and only where the game holds what the plugin expects.
+TEST_F(PluginHostIsolated, Patches) {
+	EXPECT_FALSE(g_patching.fromInitialize) << "a mod that isn't Active can't patch";
+	EXPECT_TRUE(ImageUntouched());
+
+	g_patching.enabled = true;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(g_patching.fromEnabled && g_image[PatchMod::kEntry] == 0x90) << "it patches from onEnabled";
+
+	EXPECT_TRUE(ApplyFromTick(BytePatch("tick", 0x20)) && g_image[0x20] == 0x90) << "and from a tick";
+	EXPECT_FALSE(ApplyFromTick(BytePatch("mismatch", 0x30, 0x55))) << "different bytes are refused";
+	EXPECT_FALSE(ApplyFromTick(BytePatch("overlap", 0x20, 0x90))) << "a patched site is refused";
+	EXPECT_FALSE(ApplyFromTick({ .name = "other build", .learnAndPlayDec2024 = { { 0x30, { kFiller }, { 0x90 } } } }))
+		<< "a build without sites is refused";
+	EXPECT_TRUE(RevertFromTick("tick") && g_image[0x20] == kFiller) << "it reverts one group";
+	EXPECT_FALSE(RevertFromTick("tick")) << "once";
+
+	ProvideImage(GameVersion::Build::Unknown);
+	EXPECT_FALSE(ApplyFromTick(BytePatch("unknown", 0x30))) << "an unknown build is refused";
+	ProvideImage(GameVersion::Build::LearnAndPlayDec2024);
+	EXPECT_TRUE(ApplyFromTick({ .name = "offset", .learnAndPlayDec2024 = { { 0x30, { kFiller }, { 0x90 } } } }) && g_image[0x30] == 0x90)
+		<< "each build has its own sites";
+	ProvideImage(GameVersion::Build::September2022);
+}
+
+// 13. What a plugin could hand over wrong is refused before the game is looked at.
+TEST_F(PluginHostIsolated, IncompletePatches) {
+	const auto* patch = reinterpret_cast<const RSPatchV1*>(Interface(RS_PATCH_INTERFACE, RS_PATCH_VERSION));
+	ASSERT_NE(patch, nullptr) << "rsmods.patch is offered";
+
+	const std::uint8_t expected = kFiller;
+	const std::uint8_t replacement = 0x90;
+	const RSPatchSite whole{ kImageBase + 0x40, 1, &expected, nullptr, &replacement };
+	const auto refused = [&](RSPatchSite site, std::uint32_t count, RSStr name, std::uint32_t structSize) {
+		RSPatchGroup group{};
+		group.structSize = structSize;
+		group.name = name;
+		group.september2022 = &site;
+		group.september2022Count = count;
+		return patch->apply(nullptr, &group) == RSErr;
+	};
+
+	const auto fullSize = static_cast<std::uint32_t>(sizeof(RSPatchGroup));
+	EXPECT_EQ(patch->apply(nullptr, nullptr), RSErr) << "no group";
+	EXPECT_TRUE(refused(whole, 1, RS_STR("short"), 4)) << "a group without its fields";
+	EXPECT_TRUE(refused(whole, 1, RSStr{}, fullSize)) << "no name";
+	EXPECT_TRUE(refused(whole, RS_PATCH_MAX_SITES + 1, RS_STR("many"), fullSize)) << "more sites than a group may have";
+
+	RSPatchSite incomplete = whole;
+	incomplete.expected = nullptr;
+	EXPECT_TRUE(refused(incomplete, 1, RS_STR("unchecked"), fullSize)) << "nothing to check";
+	incomplete = whole;
+	incomplete.size = 0;
+	EXPECT_TRUE(refused(incomplete, 1, RS_STR("empty"), fullSize)) << "an empty site";
+	EXPECT_EQ(g_image[0x40], kFiller);
+}
+
+// 14. Patches leave the game with their mod: when it is switched off, when it faults, and when enabling it fails.
+TEST_F(PluginHostIsolated, PatchesLeaveWithTheirMod) {
+	g_patching.enabled = false;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(StatusOf("PatchMod") == ModStatusKind::Disabled && ImageUntouched()) << "switched off, every group is out";
+	EXPECT_EQ(g_patching.entryAtDisabled, kFiller) << "before its own onDisabled runs";
+	EXPECT_FALSE(g_patching.fromDisabled) << "which can't patch again";
+
+	g_patching.enabled = true;
+	EXPECT_TRUE(ApplyFromTick(BytePatch("tick", 0x20)) && !ImageUntouched()) << "switched on again, it patches again";
+	g_patching.failTick = true;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(StatusOf("PatchMod") == ModStatusKind::Faulted && ImageUntouched()) << "a fault takes every group out";
+
+	g_patching.failTick = false;
+	g_patching.failOnEnabled = true;
+	Registry().RequestRetryFaulted();
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(g_patching.fromEnabled && StatusOf("PatchMod") == ModStatusKind::Faulted && ImageUntouched())
+		<< "a failed onEnabled leaves nothing behind";
+}
+
+// 15. Last, since the stuck patch stays: a mod whose patch can't be taken out is Faulted rather than merely off.
+TEST_F(PluginHostIsolated, AStuckPatchFaultsItsMod) {
+	g_patching.failOnEnabled = false;
+	Registry().RequestRetryFaulted();
+	Pass(GamePhase::Menu);
+	ASSERT_EQ(StatusOf("PatchMod"), ModStatusKind::Active);
+
+	ImageTransaction::stuck = true;
+	g_patching.enabled = false;
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(StatusOf("PatchMod"), ModStatusKind::Faulted);
 }
