@@ -160,7 +160,7 @@ A mod in its own repo can reach players two ways:
   breaks its build rather than a player's game. But you ship a full copy of RSMods, and players get our releases only when you rebuild.
 - **Binary** (a plugin): it is a DLL of its own that the official RSMods loads. You and RSMods release
   independently, and a player can run several plugins at once. It gets only the C interfaces: `rsmods.mods`,
-  `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `detection`, `patch` and an optional `imgui`.
+  `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `notes`, `detection`, `patch`, `hooks` and an optional `imgui`.
 
 Pick the plugin unless it needs what only the source route has.
 
@@ -213,6 +213,32 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 - Save the plugin's own data in `ctx.Folder()`, its folder in `RSMods\Plugins`, not beside the game.
 - An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
   test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.
+
+### Following the player's notes
+
+`ctx.OnNoteJudged`, from `OnInitialize`, runs a function for every note the game counts as hit or missed, a chord being
+one note:
+
+```cpp
+void OnInitialize(Context& ctx) override {
+	const bool following = ctx.OnNoteJudged([this](Context&, const RSNoteJudged& note) {
+		if (note.hit && note.counted)
+			offsets_.push_back(note.hitTime - note.noteTime);
+	});
+	if (!following)
+		throw std::runtime_error("this game's notes can't be followed");
+}
+
+void OnSongTick(Context& ctx) override { ctx.RequestFastTick(); }
+```
+
+- **It runs on `MainThread`,** before the mod's `OnTick`, while the mod is Active. A song's last notes come before
+  `OnSongExit`.
+- **It comes up to a tick after the game's decision,** 250 ms, or about 33 ms while the mod asks for fast ticks as above.
+  Time a note by its `hitTime`, not by when the function runs.
+- **Skip notes without `counted` in a score.** The game judges some notes that its own totals leave out.
+
+The contract is `Plugin/include/RSModsNotes.h`.
 
 ### Patching the game's code
 

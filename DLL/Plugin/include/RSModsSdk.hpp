@@ -37,6 +37,7 @@
 #include "RSModsPatch.h"
 #include "RSModsHooks.h"
 #include "RSModsPlayback.h"
+#include "RSModsNotes.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -70,6 +71,7 @@ namespace RSModsSdk {
 		const RSPatchV1* patch = nullptr;
 		const RSHooksV1* hooks = nullptr;
 		const RSPlaybackV1* playback = nullptr;
+		const RSNotesV1* notes = nullptr;
 	};
 
 	namespace Detail {
@@ -325,6 +327,12 @@ namespace RSModsSdk {
 			return host_.playback && host_.playback->restartSong(ctx_) == RSOk;
 		}
 
+		// From OnInitialize only. Runs `listener` on MainThread for every note the game judges while the mod is Active,
+		// before OnTick and OnSongExit. Up to a tick late, so time a note by its hitTime; RequestFastTick shortens the
+		// wait. An exception from it faults the mod. False when the host refuses, as it does when the game's scoring
+		// can't be hooked.
+		bool OnNoteJudged(std::function<void(Context&, const RSNoteJudged&)> listener) const;
+
 		// The plugin's own folder, where it may save data. Empty on a host that doesn't say.
 		[[nodiscard]] std::filesystem::path Folder() const;
 
@@ -511,6 +519,7 @@ namespace RSModsSdk {
 			interfaces.patch = Fetch<RSPatchV1>(host, RS_PATCH_INTERFACE, RS_PATCH_VERSION);
 			interfaces.hooks = Fetch<RSHooksV1>(host, RS_HOOKS_INTERFACE, RS_HOOKS_VERSION);
 			interfaces.playback = Fetch<RSPlaybackV1>(host, RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION);
+			interfaces.notes = Fetch<RSNotesV1>(host, RS_NOTES_INTERFACE, RS_NOTES_VERSION);
 			return interfaces;
 		}
 
@@ -564,6 +573,36 @@ namespace RSModsSdk {
 			}
 			catch (...) {
 				LogException(*entry.host, entry.mod, "A key action", "an unknown exception");
+				return RSErr;
+			}
+		}
+
+		// A note listener. The host keeps the pointer for the game's lifetime, so these are never freed.
+		struct NoteListener {
+			std::function<void(Context&, const RSNoteJudged&)> listener;
+			const Interfaces* host;
+			RSMod mod;
+		};
+
+		inline std::deque<NoteListener>& NoteListeners() {
+			static auto& listeners = *new std::deque<NoteListener>();
+			return listeners;
+		}
+
+		inline RSResult RSCALL CallNoteListener(void* user, RSCtx ctx, const RSNoteJudged* note) {
+			const NoteListener& entry = *static_cast<NoteListener*>(user);
+			Context context(ctx, *entry.host, entry.mod);
+
+			try {
+				entry.listener(context, *note);
+				return RSOk;
+			}
+			catch (const std::exception& e) {
+				LogException(*entry.host, entry.mod, "A note listener", e.what());
+				return RSErr;
+			}
+			catch (...) {
+				LogException(*entry.host, entry.mod, "A note listener", "an unknown exception");
 				return RSErr;
 			}
 		}
@@ -773,6 +812,14 @@ namespace RSModsSdk {
 
 	inline bool Context::AddProcessor(PlaybackProcessor& processor) const {
 		return host_.playback && host_.playback->addProcessor(ctx_, &Detail::kPlaybackTable, &processor) == RSOk;
+	}
+
+	inline bool Context::OnNoteJudged(std::function<void(Context&, const RSNoteJudged&)> listener) const {
+		if (!host_.notes)
+			return false;
+
+		Detail::NoteListener& entry = Detail::NoteListeners().emplace_back(Detail::NoteListener{ std::move(listener), &host_, mod_ });
+		return host_.notes->addListener(ctx_, &Detail::CallNoteListener, &entry) == RSOk;
 	}
 
 	inline std::filesystem::path Context::Folder() const {

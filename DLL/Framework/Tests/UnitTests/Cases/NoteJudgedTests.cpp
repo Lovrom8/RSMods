@@ -61,6 +61,19 @@ TEST(NoteJudgedReads, AMissHasNoHitTime) {
 	EXPECT_EQ(note->hitTime, 0.f);
 }
 
+TEST(NoteJudgedReads, IgnoredNotesAndNotesOutsideAPhraseAreNotCounted) {
+	NoteJudged note;
+	note.phraseIteration = 0;
+	EXPECT_TRUE(IsCounted(note));
+
+	note.flags = 0x40002;
+	EXPECT_FALSE(IsCounted(note));
+
+	note.flags = 2;
+	note.phraseIteration = -1;
+	EXPECT_FALSE(IsCounted(note));
+}
+
 TEST(NoteJudgedReads, UnreadableNoteIsSkipped) {
 	EXPECT_FALSE(Read(FakeGameMemory{}, kPlayer, kNote, true));
 	EXPECT_FALSE(Read(GameWithNote(), kPlayer, 0, true));

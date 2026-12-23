@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "NoteJudgedHook.hpp"
+#include "../SongSession.hpp"
 
 namespace {
 	// push ebp; mov ebp,esp; and esp,-40h, the same on both builds.
@@ -10,6 +11,7 @@ namespace {
 	NoteJudgedFn noteJudgedOriginal = nullptr;
 
 	NoteJudgedQueue queue;
+	std::vector<NoteJudgedReads::NoteJudged> latest;
 
 	Framework::GameAddress Address(const void* pointer) {
 		return static_cast<Framework::GameAddress>(reinterpret_cast<uintptr_t>(pointer));
@@ -17,7 +19,9 @@ namespace {
 
 	void __fastcall OnNoteJudged(bool hit, void* player, void* note) {
 		// Read first, in case the game lets go of the note while handling it.
-		const auto judged = NoteJudgedReads::Read(MemUtil::LiveMemory(), Address(player), Address(note), hit);
+		auto judged = NoteJudgedReads::Read(MemUtil::LiveMemory(), Address(player), Address(note), hit);
+		if (judged)
+			judged->playerIndex = SongSession::GetCurrentPlayerPointer(1) == judged->player ? 1 : 0;
 
 		noteJudgedOriginal(hit, player, note);
 
@@ -25,23 +29,37 @@ namespace {
 		if (judged)
 			queue.Push(*judged);
 	}
+
+	bool Place() {
+		const uintptr_t noteJudged = GameVersion::CheckedSite("NOTE JUDGED", "note judged",
+			SeptSites::kNoteJudged, LnpSites::kNoteJudged);
+		if (!noteJudged)
+			return false;
+
+		// Its first call sets up a static, which takes a lock; do that here instead of in the hook.
+		MemUtil::LiveMemory();
+
+		MemUtil::PatchResult result = MemUtil::PatchResult::Original;
+		MemUtil::TrampHook(reinterpret_cast<PBYTE>(noteJudged), reinterpret_cast<PBYTE>(&OnNoteJudged), kStolenBytes,
+			&result, reinterpret_cast<uintptr_t*>(&noteJudgedOriginal));
+		return result == MemUtil::PatchResult::Installed;
+	}
 }
 
 bool NoteJudgedHook::Install() {
-	const uintptr_t noteJudged = GameVersion::CheckedSite("NOTE JUDGED", "note judged",
-		SeptSites::kNoteJudged, LnpSites::kNoteJudged);
-	if (!noteJudged)
-		return false;
-
-	// Its first call sets up a static, which takes a lock; do that here instead of in the hook.
-	MemUtil::LiveMemory();
-
-	MemUtil::PatchResult result = MemUtil::PatchResult::Original;
-	MemUtil::TrampHook(reinterpret_cast<PBYTE>(noteJudged), reinterpret_cast<PBYTE>(&OnNoteJudged), kStolenBytes,
-		&result, reinterpret_cast<uintptr_t*>(&noteJudgedOriginal));
-	return result == MemUtil::PatchResult::Installed;
+	static const bool placed = Place();
+	return placed;
 }
 
-NoteJudgedQueue& NoteJudgedHook::Queue() {
-	return queue;
+void NoteJudgedHook::Tick() {
+	latest.clear();
+	while (const auto note = queue.Pop())
+		latest.push_back(*note);
+
+	if (const size_t dropped = queue.TakeDropped())
+		LOG_WARNING("(NOTE JUDGED) Dropped " << dropped << " notes" << std::endl);
+}
+
+const std::vector<NoteJudgedReads::NoteJudged>& NoteJudgedHook::Latest() {
+	return latest;
 }

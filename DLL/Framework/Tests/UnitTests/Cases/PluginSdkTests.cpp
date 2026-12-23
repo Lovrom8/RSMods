@@ -66,6 +66,9 @@ namespace {
 		std::vector<RSHookSite> lastHookSites;
 		std::string lastHooksName;
 		std::string lastRemovedHooks;
+		bool offerNotes = true;
+		RSNoteJudgedFn noteListener = nullptr;
+		void* noteListenerUser = nullptr;
 	};
 
 	FakeHost g_host;
@@ -201,6 +204,14 @@ namespace {
 
 	const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, &PlaceHooks, &RemoveHooks };
 
+	RSResult RSCALL AddNoteListener(RSCtx, RSNoteJudgedFn listener, void* user) {
+		g_host.noteListener = listener;
+		g_host.noteListenerUser = user;
+		return RSOk;
+	}
+
+	const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
+
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
 		const bool wantsMods = interfaceName == RS_MODS_INTERFACE && version == RS_MODS_VERSION;
@@ -211,6 +222,7 @@ namespace {
 		const bool wantsGame = interfaceName == RS_GAME_INTERFACE && version == RS_GAME_VERSION;
 		const bool wantsPatch = interfaceName == RS_PATCH_INTERFACE && version == RS_PATCH_VERSION;
 		const bool wantsHooks = interfaceName == RS_HOOKS_INTERFACE && version == RS_HOOKS_VERSION;
+		const bool wantsNotes = interfaceName == RS_NOTES_INTERFACE && version == RS_NOTES_VERSION;
 
 		if (wantsMods && g_host.offerMods) {
 			g_mods.hdr.structSize = g_host.modsStructSize;
@@ -230,6 +242,8 @@ namespace {
 			return &kPatch.hdr;
 		if (wantsHooks && g_host.offerHooks)
 			return &kHooks.hdr;
+		if (wantsNotes && g_host.offerNotes)
+			return &kNotes.hdr;
 		if (wantsHud) {
 			g_hud.hdr.structSize = g_host.hudStructSize;
 			return &g_hud.hdr;
@@ -676,6 +690,35 @@ TEST(PluginSdk, AHostWithoutHooksRefusesThem) {
 }
 
 // A line's level and a save reach the host with the mod's handle, and an older host without them is coped with.
+TEST(PluginSdk, ANoteListenerGetsNotesAndItsThrowStopsAtTheBoundary) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+	int chord = 0;
+	const bool added = ctx.OnNoteJudged([&chord](RSModsSdk::Context&, const RSNoteJudged& note) {
+		chord = note.chord;
+		if (!note.hit)
+			throw std::runtime_error("missed");
+	});
+	ASSERT_TRUE(added);
+
+	RSNoteJudged note{};
+	note.structSize = sizeof(note);
+	note.hit = 1;
+	note.chord = 21;
+	EXPECT_EQ(g_host.noteListener(g_host.noteListenerUser, FakeContext(), &note), RSOk);
+	EXPECT_EQ(chord, 21);
+
+	note.hit = 0;
+	EXPECT_EQ(g_host.noteListener(g_host.noteListenerUser, FakeContext(), &note), RSErr);
+	EXPECT_TRUE(LogContains("missed")) << "the reason is logged";
+
+	g_host.offerNotes = false;
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
+	EXPECT_FALSE(olderCtx.OnNoteJudged([](RSModsSdk::Context&, const RSNoteJudged&) {})) << "a host without rsmods.notes";
+	g_host.offerNotes = true;
+}
+
 TEST(PluginSdk, LevelsAndSavesNeedAHostThatHasThem) {
 	const auto mod = reinterpret_cast<RSMod>(static_cast<std::uintptr_t>(7));
 	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);

@@ -15,6 +15,8 @@ namespace NoteJudgedReads {
 		GameAddress player = 0;
 		// The player's vtable, which tells the game modes apart.
 		GameAddress playerType = 0;
+		// 1 for player two in split screen. Filled in by the hook.
+		uint32_t playerIndex = 0;
 		bool hit = false;
 		// The chart's time and, for a hit, the song time the game registered it. In seconds.
 		float noteTime = 0.f;
@@ -26,9 +28,17 @@ namespace NoteJudgedReads {
 		uint8_t fret = 0;
 		// -1 for a single note.
 		int32_t chordId = -1;
-		// -1 for a note the game reports but leaves out of its totals.
 		int32_t phraseIteration = -1;
 	};
+
+	// The chart marks the note as one that isn't scored.
+	inline constexpr uint32_t kIgnoredNote = 0x40000;
+
+	// Whether the game adds the note to its hit and miss totals.
+	inline bool IsCounted(const NoteJudged& note) {
+		const bool ignored = (note.flags & kIgnoredNote) != 0;
+		return !ignored && note.phraseIteration != -1;
+	}
 
 	inline constexpr GameAddress kNoteChart = 0x2C;
 	inline constexpr GameAddress kNoteHitTime = 0xC4;

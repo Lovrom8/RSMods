@@ -354,6 +354,7 @@ visible, reviewed change.
 | Byte patches of the game's code | `rsmods.patch` | Built in step 15 of the plan. The host checks, writes and reverts them. |
 | Hooks in the game's code | `rsmods.hooks` | Built in step 17 of the plan. The host places the jump and saves the registers. |
 | Hooks on what the game plays | `rsmods.playback` | Built in step 16 of the plan. The host's one set of hooks serves the metronome and every plugin. |
+| Notes hit and missed | `rsmods.notes` | Built in step 19 of the plan. The host's one hook on the game's scoring serves every plugin. |
 | A mod's own game-function hooks | Not in the ABI | A plugin can install Detours itself, same as in-tree mods (README "Hooking game functions"). The loader can't see or stop that, which is the trust point in `plugin-distribution.md` #3. |
 
 ## Later, when a consumer asks

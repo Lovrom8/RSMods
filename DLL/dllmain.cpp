@@ -17,6 +17,7 @@
 #include "Mods/BootIntro.hpp"
 #include "Mods/MissingFileLog.hpp"
 #include "Mods/NativeBegin.hpp"
+#include "Mods/NoteJudgedHook.hpp"
 #include "Mods/CalibrationMod.hpp"
 #include "Version.h"
 #include "GitVersion.h"
@@ -350,6 +351,7 @@ static void LoadPlugins() {
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());
 	Framework::PluginHost::ProvidePatching(PatchingForPlugins());
 	Framework::PluginHost::ProvidePlayback({ &GamePlayback::Install, &GamePlayback::PauseSong, &GamePlayback::RestartSong });
+	Framework::PluginHost::ProvideNotes({ &NoteJudgedHook::Install });
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 
@@ -429,6 +431,34 @@ static void PublishGameToPlugins() {
 	Framework::PluginHost::PublishGame(std::move(game), std::move(song));
 }
 
+static RSNoteJudged ToPluginNote(const NoteJudgedReads::NoteJudged& note) {
+	// The game's own mark for a chord, which has no single string or fret.
+	constexpr uint8_t kNone = 0xFF;
+
+	RSNoteJudged converted{};
+	converted.structSize = sizeof(converted);
+	converted.player = note.playerIndex;
+	converted.hit = note.hit ? 1 : 0;
+	converted.counted = NoteJudgedReads::IsCounted(note) ? 1 : 0;
+	converted.noteTime = note.noteTime;
+	converted.hitTime = note.hitTime;
+	converted.string = note.string == kNone ? -1 : note.string;
+	converted.fret = note.fret == kNone ? -1 : note.fret;
+	converted.chord = note.chordId;
+	return converted;
+}
+
+/// <summary>
+/// Hands this tick's judged notes to the plugins that listen for them.
+/// </summary>
+static void PublishNotesToPlugins() {
+	std::vector<RSNoteJudged> notes;
+	for (const auto& note : NoteJudgedHook::Latest())
+		notes.push_back(ToPluginNote(note));
+
+	Framework::PluginHost::PublishNotes(notes);
+}
+
 /// <summary>
 /// Main Thread where we trigger the mods to startup.
 /// </summary>
@@ -470,6 +500,8 @@ unsigned WINAPI MainThread() {
 		if (GameState::GameLoaded) {
 			ModManager::HandlePostGameLoadedMods();
 			PublishGameToPlugins();
+			NoteJudgedHook::Tick();
+			PublishNotesToPlugins();
 			ReferenceBuilderHook::Tick();
 			GamePlayback::LogStatus();
 			wantsFastTick = Framework::Registry().Tick(GameState::Menus::IsInSongModes() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);

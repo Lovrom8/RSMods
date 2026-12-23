@@ -26,6 +26,7 @@
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsDetection.h"
 #include "../Plugin/include/RSModsHooks.h"
+#include "../Plugin/include/RSModsNotes.h"
 #include "../Plugin/include/RSModsPatch.h"
 #include "../Plugin/include/RSModsPlayback.h"
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
@@ -149,6 +150,23 @@ namespace Framework::PluginHost {
 			g_playback.pauseSong(false);
 		}
 
+		// --- rsmods.notes listeners ---
+
+		NotesAccess g_notesAccess;
+
+		struct NoteListener {
+			const IMod* mod = nullptr;
+			RSNoteJudgedFn listener = nullptr;
+			void* user = nullptr;
+		};
+
+		// MainThread only. A mod's listeners are added while it initializes.
+		std::vector<NoteListener> g_noteListeners;
+
+		// This tick's notes. Each mod remembers the last batch it was given, since two of its hooks may deliver it.
+		std::vector<RSNoteJudged> g_notes;
+		std::uint32_t g_notesBatch = 0;
+
 		// --- rsmods.patch and rsmods.hooks groups ---
 
 		GameSites g_gameSites;
@@ -222,6 +240,8 @@ namespace Framework::PluginHost {
 
 			void OnInitialize(ModContext& ctx) override {
 				const HookScope initializing(g_initializing, this);
+				// A retried mod adds its listeners again.
+				std::erase_if(g_noteListeners, [this](const NoteListener& entry) { return entry.mod == this; });
 				Call(desc_.onInitialize, ctx, "onInitialize");
 			}
 
@@ -269,13 +289,19 @@ namespace Framework::PluginHost {
 				if (const auto failure = g_hooks.TakeFailure(*this))
 					throw PluginFailure(id_ + "'s " + *failure);
 
+				DeliverNotes(ctx);
 				Call(desc_.onTick, ctx, "onTick");
 			}
 
 			void OnMenuTick(ModContext& ctx) override { Call(desc_.onMenuTick, ctx, "onMenuTick"); }
 			void OnSongEnter(ModContext& ctx) override { Call(desc_.onSongEnter, ctx, "onSongEnter"); }
 			void OnSongTick(ModContext& ctx) override { Call(desc_.onSongTick, ctx, "onSongTick"); }
-			void OnSongExit(ModContext& ctx) override { Call(desc_.onSongExit, ctx, "onSongExit"); }
+
+			// The registry reports a song's end before it ticks, and the song's last notes belong before both.
+			void OnSongExit(ModContext& ctx) override {
+				DeliverNotes(ctx);
+				Call(desc_.onSongExit, ctx, "onSongExit");
+			}
 
 		private:
 			void Call(RSHookFn hook, ModContext& ctx, const char* name) const {
@@ -285,12 +311,27 @@ namespace Framework::PluginHost {
 				ThrowIfFailed(hook(self_, ToCtx(ctx)), id_ + "::" + name);
 			}
 
+			void DeliverNotes(ModContext& ctx) {
+				if (deliveredNotes_ == g_notesBatch)
+					return;
+
+				// Marked first, so a listener that fails isn't given the same notes again.
+				deliveredNotes_ = g_notesBatch;
+				for (const RSNoteJudged& note : g_notes) {
+					for (const NoteListener& entry : g_noteListeners) {
+						if (entry.mod == this)
+							ThrowIfFailed(entry.listener(entry.user, ToCtx(ctx), &note), id_ + "'s note listener");
+					}
+				}
+			}
+
 			RSModDesc desc_;
 			void* self_;
 			std::string id_;
 			std::vector<std::string> claims_;
 			SettingDefs settings_;
 			std::string folder_;
+			std::uint32_t deliveredNotes_ = 0;
 		};
 
 		// --- Settings declarations ---
@@ -1056,6 +1097,28 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.notes ---
+
+		RSResult RSCALL AddNoteListener(RSCtx ctx, RSNoteJudgedFn listener, void* user) {
+			return Guarded("notes.addListener", RSErr, [&] {
+				if (!listener) {
+					LOG_ERROR("[Plugins] notes.addListener needs a function" << std::endl);
+					return RSErr;
+				}
+				if (!InInitialize(ctx, "notes.addListener"))
+					return RSErr;
+
+				const bool hooked = g_notesAccess.install && g_notesAccess.install();
+				if (!hooked) {
+					LOG_ERROR("[Plugins] " << g_initializing->Id() << " can't follow notes: the game's scoring isn't hooked" << std::endl);
+					return RSErr;
+				}
+
+				g_noteListeners.push_back({ g_initializing, listener, user });
+				return RSOk;
+			});
+		}
+
 		// --- rsmods.imgui ---
 
 		constexpr std::uint32_t kKnownMenuFlags = RSMenuStandalone | RSMenuPlayerFacing;
@@ -1195,6 +1258,7 @@ namespace Framework::PluginHost {
 		const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, &PlaceHookGroup, &RemoveHookGroup };
 		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION }, &AddPlaybackProcessor, &PauseSong,
 			&RestartSong };
+		const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1202,7 +1266,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 11> interfaces = { {
+			const std::array<InterfaceEntry, 12> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1214,6 +1278,7 @@ namespace Framework::PluginHost {
 				{ RS_PATCH_INTERFACE, RS_PATCH_VERSION, &kPatch.hdr },
 				{ RS_HOOKS_INTERFACE, RS_HOOKS_VERSION, &kHooks.hdr },
 				{ RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION, &kPlayback.hdr },
+				{ RS_NOTES_INTERFACE, RS_NOTES_VERSION, &kNotes.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -1286,6 +1351,15 @@ namespace Framework::PluginHost {
 
 	void ProvidePlayback(const PlaybackAccess& access) {
 		g_playback = access;
+	}
+
+	void ProvideNotes(const NotesAccess& access) {
+		g_notesAccess = access;
+	}
+
+	void PublishNotes(std::span<const RSNoteJudged> notes) {
+		g_notes.assign(notes.begin(), notes.end());
+		++g_notesBatch;
 	}
 
 	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,

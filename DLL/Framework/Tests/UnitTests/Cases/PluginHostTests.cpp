@@ -470,6 +470,74 @@ namespace {
 		});
 	}
 
+	struct Notes {
+		bool scoringHooked = false;
+		bool refusedUnhooked = false;
+		bool added = false;
+		bool fromTick = true;
+		bool enabled = true;
+		bool failNext = false;
+		// What the mod saw, in order: a chord's or note's number, "tick" and "exit".
+		std::vector<std::string> seen;
+		RSNoteJudged last{};
+	} g_notes;
+
+	// Follows the notes the game judges.
+	class NotesMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "NotesMod"; }
+		bool IsEnabled(const Context&) const override { return g_notes.enabled; }
+
+		void OnInitialize(Context& ctx) override {
+			g_notes.scoringHooked = false;
+			g_notes.refusedUnhooked = !Listen(ctx);
+			g_notes.scoringHooked = true;
+			g_notes.added = Listen(ctx);
+		}
+
+		void OnTick(Context& ctx) override {
+			g_notes.seen.push_back("tick");
+			g_notes.fromTick = Listen(ctx);
+		}
+
+		void OnSongExit(Context&) override { g_notes.seen.push_back("exit"); }
+
+	private:
+		bool Listen(const Context& ctx) {
+			return ctx.OnNoteJudged([](Context&, const RSNoteJudged& note) {
+				g_notes.seen.push_back(std::to_string(note.chord));
+				g_notes.last = note;
+				if (g_notes.failNext)
+					throw std::runtime_error("note listener failed");
+			});
+		}
+	};
+
+	bool FakeNotesInstall() {
+		return g_notes.scoringHooked;
+	}
+
+	RSNoteJudged JudgedChord(int number) {
+		RSNoteJudged note{};
+		note.structSize = sizeof(note);
+		note.player = 1;
+		note.hit = 1;
+		note.counted = 1;
+		note.noteTime = 12.5f;
+		note.hitTime = 12.25f;
+		note.string = -1;
+		note.fret = -1;
+		note.chord = number;
+		return note;
+	}
+
+	// One tick of the host's loop in which the game had judged `notes`.
+	void PassWithNotes(GamePhase phase, const std::vector<RSNoteJudged>& notes) {
+		g_notes.seen.clear();
+		PluginHost::PublishNotes(notes);
+		Registry().Tick(phase);
+	}
+
 	int32_t RSCALL TestPluginMain(const RSHost* host) {
 		static PluginHostedMod hosted;
 		static DuplicateMod duplicate;
@@ -482,10 +550,11 @@ namespace {
 		static PlaybackMod playback;
 		static HookMod hook;
 		static SavingMod saving;
+		static NotesMod notes;
 
 		g_observed.host = host;
 		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
-			&shift, &patch, &playback, &hook, &saving };
+			&shift, &patch, &playback, &hook, &saving, &notes };
 		return RSModsSdk::Start(host, mods) ? 1 : 0;
 	}
 
@@ -574,8 +643,9 @@ TEST_F(PluginHostIsolated, Loading) {
 	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
 		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
-		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 10) << "what the plugin was given is recorded";
+		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
+		&& Granted(RS_NOTES_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 11) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -633,6 +703,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	g_image.fill(kFiller);
 	ProvideImage(GameVersion::Build::September2022);
 	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong });
+	PluginHost::ProvideNotes({ &FakeNotesInstall });
 	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
 		return VirtualKeyFromName(SettingValues().Value(setting));
@@ -646,7 +717,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 9u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 10u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -1122,4 +1193,42 @@ TEST_F(PluginHostIsolated, RefusedSaves) {
 
 	EXPECT_EQ(settings->save(nullptr, RS_STR("SavingShow"), RS_STR("on")), RSErr) << "without a mod";
 	EXPECT_TRUE(g_saving.written.empty());
+}
+
+// 22. Judged notes reach a listener on MainThread, before the hooks that would look at them.
+TEST_F(PluginHostIsolated, JudgedNotes) {
+	using Seen = std::vector<std::string>;
+	EXPECT_TRUE(g_notes.refusedUnhooked) << "no listener without the game's scoring hooked";
+	ASSERT_TRUE(g_notes.added) << "one is added once it is";
+
+	PassWithNotes(GamePhase::Song, { JudgedChord(1), JudgedChord(2) });
+	EXPECT_EQ(g_notes.seen, (Seen{ "1", "2", "tick" })) << "in order, before the tick";
+	EXPECT_FALSE(g_notes.fromTick) << "a listener can't be added outside onInitialize";
+	const RSNoteJudged& note = g_notes.last;
+	EXPECT_TRUE(note.structSize == sizeof(note) && note.player == 1 && note.hit == 1 && note.counted == 1
+		&& note.noteTime == 12.5f && note.hitTime == 12.25f && note.string == -1 && note.fret == -1)
+		<< "with every field";
+
+	PassWithNotes(GamePhase::Song, {});
+	EXPECT_EQ(g_notes.seen, Seen{ "tick" }) << "each note once";
+
+	PassWithNotes(GamePhase::Menu, { JudgedChord(3) });
+	EXPECT_EQ(g_notes.seen, (Seen{ "3", "exit", "tick" })) << "a song's last notes come before its end";
+}
+
+TEST_F(PluginHostIsolated, AFailedNoteListenerFaultsItsMod) {
+	g_notes.enabled = false;
+	PassWithNotes(GamePhase::Song, {});
+	PassWithNotes(GamePhase::Song, { JudgedChord(4) });
+	EXPECT_TRUE(g_notes.seen.empty()) << "a mod that isn't Active gets none";
+
+	g_notes.enabled = true;
+	PassWithNotes(GamePhase::Song, {});
+	EXPECT_EQ(StatusOf("NotesMod"), ModStatusKind::Active);
+
+	g_notes.failNext = true;
+	PassWithNotes(GamePhase::Song, { JudgedChord(5), JudgedChord(6) });
+	EXPECT_EQ(std::ranges::count(g_notes.seen, "5"), 1) << "the failing note isn't given again as the song closes";
+	EXPECT_EQ(std::ranges::count(g_notes.seen, "6"), 0);
+	EXPECT_EQ(StatusOf("NotesMod"), ModStatusKind::Faulted);
 }

@@ -3,11 +3,13 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "../Plugin/include/RSModsGame.h"
+#include "../Plugin/include/RSModsNotes.h"
 #include "../Plugin/include/RSModsPlugin.h"
 #include "GameSites.hpp"
 #include "GameVersion.hpp"
@@ -75,6 +77,18 @@ namespace Framework::PluginHost {
 
 	// MainThread, before any plugin runs.
 	void ProvidePlayback(const PlaybackAccess& access);
+
+	// The DLL's side of rsmods.notes. Until it is provided, or while install fails, every listener is refused.
+	struct NotesAccess {
+		// MainThread. Hooks the game's scoring on its first call; returns whether the hook is in place.
+		bool (*install)() = nullptr;
+	};
+
+	// MainThread, before any plugin runs.
+	void ProvideNotes(const NotesAccess& access);
+
+	// MainThread, once per tick before the mods tick: the notes judged since the last call.
+	void PublishNotes(std::span<const RSNoteJudged> notes);
 
 	// What rsmods.game reports, read from the game by the DLL.
 	struct GameReading {

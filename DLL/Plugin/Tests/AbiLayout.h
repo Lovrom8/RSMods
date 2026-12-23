@@ -18,6 +18,7 @@
 #include "../include/RSModsPatch.h"
 #include "../include/RSModsHooks.h"
 #include "../include/RSModsPlayback.h"
+#include "../include/RSModsNotes.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -52,6 +53,8 @@ RS_LAYOUT(offsetof(RSHooksV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSPlaybackBlock, structSize) == 0);
 RS_LAYOUT(offsetof(RSPlaybackProcessor, structSize) == 0);
 RS_LAYOUT(offsetof(RSPlaybackV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSNoteJudged, structSize) == 0);
+RS_LAYOUT(offsetof(RSNotesV1, hdr) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -265,6 +268,19 @@ RS_LAYOUT(sizeof(RSPlaybackV1) == 20);
 RS_LAYOUT(offsetof(RSPlaybackV1, addProcessor) == 8);
 RS_LAYOUT(offsetof(RSPlaybackV1, pauseSong) == 12);
 RS_LAYOUT(offsetof(RSPlaybackV1, restartSong) == 16);
+
+RS_LAYOUT(sizeof(RSNoteJudged) == 36);
+RS_LAYOUT(offsetof(RSNoteJudged, player) == 4);
+RS_LAYOUT(offsetof(RSNoteJudged, hit) == 8);
+RS_LAYOUT(offsetof(RSNoteJudged, counted) == 12);
+RS_LAYOUT(offsetof(RSNoteJudged, noteTime) == 16);
+RS_LAYOUT(offsetof(RSNoteJudged, hitTime) == 20);
+RS_LAYOUT(offsetof(RSNoteJudged, string) == 24);
+RS_LAYOUT(offsetof(RSNoteJudged, fret) == 28);
+RS_LAYOUT(offsetof(RSNoteJudged, chord) == 32);
+
+RS_LAYOUT(sizeof(RSNotesV1) == 12);
+RS_LAYOUT(offsetof(RSNotesV1, addListener) == 8);
 
 #endif
 

@@ -36,21 +36,18 @@ void NoteJudgedLogMod::OnSongEnter(ModContext&) {
 }
 
 void NoteJudgedLogMod::OnTick(ModContext&) {
-	while (const auto note = NoteJudgedHook::Queue().Pop())
-		LogNote(*note);
+	for (const auto& note : NoteJudgedHook::Latest())
+		LogNote(note);
 
 	for (auto& [player, counts] : players_) {
 		if (counts.changed)
 			LogTotals(player, counts);
 		counts.changed = false;
 	}
-
-	if (const size_t dropped = NoteJudgedHook::Queue().TakeDropped())
-		LOG_WARNING("(NOTE JUDGED) Dropped " << dropped << " notes" << std::endl);
 }
 
 void NoteJudgedLogMod::LogNote(const NoteJudgedReads::NoteJudged& note) {
-	const bool counted = note.phraseIteration != -1;
+	const bool counted = NoteJudgedReads::IsCounted(note);
 	if (counted) {
 		Counts& counts = players_[note.player];
 		++(note.hit ? counts.hit : counts.missed);

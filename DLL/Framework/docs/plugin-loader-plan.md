@@ -303,7 +303,7 @@ Left out, each until a plugin asks:
   `RSModDesc` field, a minor change.
 - **An event bus** (`rsmods.events` in the sketch), for plugin-to-plugin messages.
 - **Notes, chords and the score.** These are per-note game structs that change between game updates, the same
-  reason `Draw()` stays in-tree.
+  reason `Draw()` stays in-tree. Step 19 has since added the judged notes, copied out of those structs.
 - **The song's title and artist.** The key identifies the song; the names need a read of the song's manifest.
 - **Player 2's song.** `song` reads Player 1's arrangement and tuner.
 
@@ -609,6 +609,22 @@ that lacks them.
 **Done (2026-12-23), not yet tried in the game.** `PluginHostTests`, `PluginSdkTests` and `SongFollowerTests` cover it on
 every platform. Which menu name the game gives while a song loads hasn't been seen, only that the rule doesn't depend on
 it.
+
+### 19. Which notes were hit: `rsmods.notes`
+
+The game's Lua scripts aren't told when a note is judged, and RSMods itself only read running totals. One native function
+reports every hit and miss, in both builds, so the host hooks it once (`Mods/NoteJudgedHook.cpp`) and hands each note on.
+
+- **A listener, not a hook of the plugin's own.** The game's thread only copies the note into a queue. The listener runs on
+  MainThread with a context, so it may log, allocate and set HUD text.
+- **Notes come before `onTick` and before `onSongExit`,** since the registry reports a song's end before it ticks.
+- **The hook goes in with the first listener.** Without one, a release build leaves the game's scoring alone.
+- **`counted` is the game's own rule:** a note the chart marks as ignored, or one outside every phrase, isn't in its totals.
+- **Left out:** the technique flags, whose bits are the game's own, and the game mode, which `rsmods.game` has.
+
+**Done (2026-12-23); the interface hasn't been tried in the game.** The hook has, on both builds: its counts matched the
+game's totals in Learn a Song and Score Attack. Split screen and Guitarcade haven't been tried. `NoteJudgedTests`,
+`PluginHostTests` and `PluginSdkTests` cover the rest on every platform.
 
 ## Platforms, scripting and RSMods' own mods
 
