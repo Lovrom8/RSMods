@@ -15,6 +15,7 @@
 #include <new.h>
 #include <new>
 #include <stdexcept>
+#include <TlHelp32.h>
 #include "DesktopModeRestore.hpp"
 #include "SettingEdits.hpp"
 #include "SongSession.hpp"
@@ -238,6 +239,14 @@ namespace {
 		}
 		return FlushInstructionCache(process, address, size);
 	}
+	// A thread the Toolhelp snapshot leaves out, as it does 64-bit worker threads in a 32-bit process.
+	DWORD g_unlistedThreadId = 0;
+	BOOL WINAPI TestThread32Next(HANDLE snapshot, LPTHREADENTRY32 entry) {
+		BOOL more = Thread32Next(snapshot, entry);
+		while (more && g_unlistedThreadId && entry->th32ThreadID == g_unlistedThreadId)
+			more = Thread32Next(snapshot, entry);
+		return more;
+	}
 	DWORD ProtectionAt(const void* address) {
 		MEMORY_BASIC_INFORMATION info{};
 		EXPECT_TRUE(VirtualQuery(address, &info, sizeof(info)));
@@ -250,11 +259,13 @@ namespace {
 #define VirtualProtect TestVirtualProtect
 #define VirtualQuery TestVirtualQuery
 #define FlushInstructionCache TestFlushInstructionCache
+#define Thread32Next TestThread32Next
 #define CSimpleIniA TestIni
 #define MEMUTIL_TESTING
 #include "MemUtil.cpp"
 #undef MEMUTIL_TESTING
 #undef CSimpleIniA
+#undef Thread32Next
 #undef FlushInstructionCache
 #undef VirtualQuery
 #undef VirtualProtect
@@ -613,13 +624,28 @@ namespace {
 		EXPECT_TRUE(memcmp(page, original, sizeof(original)) == 0);
 	}
 
+	// A thread procedure that spins in a patchable five-byte span: jmp $, padding, then the exit behind
+	// the span: xor eax, eax; ret 4.
+	constexpr unsigned char kSpinLoop[] = { 0xEB, 0xFE, 0x90, 0x90, 0x90, 0x33, 0xC0, 0xC2, 0x04, 0x00 };
+	constexpr std::span<const unsigned char> kSpinSpan{ kSpinLoop, 5 };
+
+	// Points the jump at the exit until the thread has left. TerminateThread on a thread spinning in
+	// emulated code leaves the process unable to exit on Windows on ARM.
+	void EndSpinLoop(unsigned char* page, HANDLE worker) {
+		const unsigned char spinning = page[1];
+		page[1] = 0x03;
+		EXPECT_TRUE(FlushInstructionCache(GetCurrentProcess(), page, 2));
+		EXPECT_TRUE(WaitForSingleObject(worker, INFINITE) == WAIT_OBJECT_0);
+		EXPECT_TRUE(CloseHandle(worker));
+		page[1] = spinning;
+	}
+
 	// A thread that never leaves the span keeps every pass from committing; the set fails closed.
 	void TestThreadInsideSpanFailsClosed() {
-		const unsigned char loop[] = { 0xEB, 0xFE, 0x90, 0x90, 0x90 };
 		const unsigned char replacement[] = { 0xEB, 0xFE, 0xCC, 0xCC, 0xCC };
-		TestPage page(4096, PAGE_EXECUTE_READWRITE, loop);
+		TestPage page(4096, PAGE_EXECUTE_READWRITE, kSpinLoop);
 		ASSERT_TRUE(page);
-		const MemUtil::PreparedPatchRequest request = BytesRequest(page, replacement, loop);
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, replacement, kSpinSpan);
 		MemUtil::PreparedPatchSet patches;
 		patches.RequireThreadExclusion();
 		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
@@ -630,11 +656,9 @@ namespace {
 		Sleep(20);
 		EXPECT_TRUE(patches.Commit() == MemUtil::PatchResult::Original);
 		EXPECT_TRUE(patches.ExclusionFailed());
-		EXPECT_TRUE(memcmp(page, loop, sizeof(loop)) == 0);
+		EXPECT_TRUE(memcmp(page, kSpinLoop, sizeof(kSpinLoop)) == 0);
 		patches.Report("(TEST) Thread inside span");
-		EXPECT_TRUE(TerminateThread(worker, 0));
-		EXPECT_TRUE(WaitForSingleObject(worker, INFINITE) == WAIT_OBJECT_0);
-		EXPECT_TRUE(CloseHandle(worker));
+		EndSpinLoop(page, worker);
 		// With the thread gone the same set commits.
 		EXPECT_TRUE(patches.Commit() == MemUtil::PatchResult::Installed);
 		EXPECT_TRUE(memcmp(page, replacement, sizeof(replacement)) == 0);
@@ -642,11 +666,10 @@ namespace {
 
 	// Without the opt-in a set writes with other threads running, even one inside the span.
 	void TestNoExclusionWithoutOptIn() {
-		const unsigned char loop[] = { 0xEB, 0xFE, 0x90, 0x90, 0x90 };
 		const unsigned char replacement[] = { 0xEB, 0xFE, 0xCC, 0xCC, 0xCC };
-		TestPage page(4096, PAGE_EXECUTE_READWRITE, loop);
+		TestPage page(4096, PAGE_EXECUTE_READWRITE, kSpinLoop);
 		ASSERT_TRUE(page);
-		const MemUtil::PreparedPatchRequest request = BytesRequest(page, replacement, loop);
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, replacement, kSpinSpan);
 		MemUtil::PreparedPatchSet patches;
 		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
 
@@ -657,9 +680,7 @@ namespace {
 		EXPECT_TRUE(patches.Commit() == MemUtil::PatchResult::Installed);
 		EXPECT_TRUE(!patches.ExclusionFailed());
 		EXPECT_TRUE(memcmp(page, replacement, sizeof(replacement)) == 0);
-		EXPECT_TRUE(TerminateThread(worker, 0));
-		EXPECT_TRUE(WaitForSingleObject(worker, INFINITE) == WAIT_OBJECT_0);
-		EXPECT_TRUE(CloseHandle(worker));
+		EndSpinLoop(page, worker);
 	}
 
 	void TestNewThreadRecheck() {
@@ -733,6 +754,44 @@ namespace {
 		EXPECT_TRUE(CloseHandle(g_recheckRelease));
 		g_recheckRelease = nullptr;
 		EXPECT_TRUE(CloseHandle(exited));
+	}
+
+	// A live thread that NtGetNextThread returns and Toolhelp does not is stopped like any other.
+	void TestUnlistedThread() {
+		TestPage page(4096, PAGE_READWRITE);
+		ASSERT_TRUE(page);
+		page[0] = 1;
+		const unsigned char replacement = 2;
+		const MemUtil::PreparedPatchRequest request = BytesRequest(page, { &replacement, 1 });
+		MemUtil::PreparedPatchSet patches;
+		patches.RequireThreadExclusion();
+		EXPECT_TRUE(patches.Prepare({ &request, 1 }));
+
+		g_spinFunction.store(&Replacement, std::memory_order_release);
+		g_spinStop.store(false, std::memory_order_release);
+		g_spinCalls.store(0, std::memory_order_relaxed);
+		g_workerRanWhileSuspended.store(false, std::memory_order_relaxed);
+		g_frozenChecks.store(0, std::memory_order_relaxed);
+		HANDLE worker = CreateThread(nullptr, 0, SpinCodeWorker, nullptr, 0, nullptr);
+		ASSERT_TRUE(worker);
+		while (g_spinCalls.load(std::memory_order_relaxed) < 1000)
+			Sleep(0);
+
+		g_unlistedThreadId = GetThreadId(worker);
+		MemUtil::Detail::SetExecutionSyncWhileSuspendedForTest(CheckWorkerFrozen);
+		const MemUtil::PatchResult result = patches.Commit();
+		MemUtil::Detail::SetExecutionSyncWhileSuspendedForTest(nullptr);
+		g_unlistedThreadId = 0;
+		if (result != MemUtil::PatchResult::Installed)
+			patches.Report("(TEST) Unlisted thread");
+		EXPECT_TRUE(result == MemUtil::PatchResult::Installed);
+		EXPECT_TRUE(page[0] == replacement);
+		EXPECT_TRUE(g_frozenChecks.load(std::memory_order_relaxed) == 1);
+		EXPECT_TRUE(!g_workerRanWhileSuspended.load(std::memory_order_relaxed));
+
+		g_spinStop.store(true, std::memory_order_release);
+		EXPECT_TRUE(WaitForSingleObject(worker, INFINITE) == WAIT_OBJECT_0);
+		EXPECT_TRUE(CloseHandle(worker));
 	}
 
 	void TestResumeThreadFailure() {
@@ -2133,6 +2192,10 @@ TEST_F(MemoryProtectionIsolated, NewThreadRecheck) {
 
 TEST_F(MemoryProtectionIsolated, ExitedThreadWithOpenHandle) {
 	TestExitedThreadWithOpenHandle();
+}
+
+TEST_F(MemoryProtectionIsolated, UnlistedThread) {
+	TestUnlistedThread();
 }
 
 TEST_F(MemoryProtectionIsolated, ResumeThreadFailure) {

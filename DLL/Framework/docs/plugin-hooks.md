@@ -151,7 +151,7 @@ normally, and nothing was refused or faulted:
 - **Controller axes (run and return):** 29,592 updates, half of them for an axis the game has no room for.
 
 The memory protection suites and `PluginHookIsolated` passed three times over on an x86 PC, including the cases that stop
-threads, which fail on Windows on Arm.
+threads.
 
 ## What is left
 

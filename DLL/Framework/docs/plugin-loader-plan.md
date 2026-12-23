@@ -529,7 +529,6 @@ skipped an address if it pointed anywhere inside the game. It patched a site who
 which is why addresses are now compared.
 
 **Done (2026-12-23), not yet booted.** The DLL builds with MSVC and `MemoryProtectionIsolated.PluginPatchWriter` passes.
-The memory protection cases that stop threads fail on Windows on Arm with and without this step; on an x86 PC they pass.
 
 ### 16. What the game plays: `rsmods.playback`
 

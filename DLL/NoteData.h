@@ -15,6 +15,9 @@ private:
     int32_t currentMissStreak;  // 0x44
 
 public:
+    int32_t getTotalHits() const { return totalNotesHit; }
+    int32_t getTotalMisses() const { return totalNotesMissed; }
+
     float getAccuracy() const  {
         if (getTotalNotes() > 0) {
             if (totalNotesHit == 0) {
@@ -41,9 +44,13 @@ private:
     int32_t currentMissStreak;          // 0x40
     int32_t highestHitStreak;           // 0x44
     int32_t highestMissStreak;          // 0x48
-    int32_t totalNotesHit;              // 0x4C
-    int32_t totalNotesMissed;           // 0x50
-    char padding1[0x20];             // 0x54-0x73
+    // Chords are counted apart from single notes.
+    int32_t singleNotesHit;             // 0x4C
+    int32_t singleNotesMissed;          // 0x50
+    char padding1[0x08];             // 0x54-0x5B
+    int32_t chordsHit;                  // 0x5C
+    int32_t chordsMissed;               // 0x60
+    char padding3[0x10];             // 0x64-0x73
     int32_t currentPerfectHitStreak;    // 0x74
     int32_t totalPerfectHits;           // 0x78
     int32_t currentLateHitStreak;       // 0x7C
@@ -66,19 +73,22 @@ private:
     int32_t highestMultiplier;          // 0xEC
 
 public:
+    int32_t getTotalHits() const { return singleNotesHit + chordsHit; }
+    int32_t getTotalMisses() const { return singleNotesMissed + chordsMissed; }
+
     float getAccuracy() const  {
         if (getTotalNotes() > 0) {
-            if (totalNotesHit == 0) {
+            if (getTotalHits() == 0) {
                 return 0.0f;
             }
-            return (static_cast<float>(totalNotesHit) / static_cast<float>(getTotalNotes())) * 100.0f;
+            return (static_cast<float>(getTotalHits()) / static_cast<float>(getTotalNotes())) * 100.0f;
         }
 
         return 100.0f;
     }
 
     int32_t getTotalNotes() const {
-        return totalNotesMissed + totalNotesHit;
+        return getTotalMisses() + getTotalHits();
     }
 };
 #pragma pack(pop)
