@@ -11,6 +11,7 @@ on:
       - DLL/Lib/Json/**
       - '**/mods.manifest.json'
       - DLL/Mods/Metronome*
+      - DLL/Plugin/**
       - Deps/googletest/**
       - .github/workflows/framework-portable.yml
   pull_request:
@@ -20,6 +21,7 @@ on:
       - DLL/Lib/Json/**
       - '**/mods.manifest.json'
       - DLL/Mods/Metronome*
+      - DLL/Plugin/**
       - Deps/googletest/**
       - .github/workflows/framework-portable.yml
 
