@@ -229,9 +229,49 @@ void OnEnabled(Context& ctx) override {
 - **Apply from `OnEnabled` or later, not from `OnInitialize`.** RSMods takes a mod's patches out when it stops being
   Active, before its `OnDisabled`, or when its `OnEnabled` throws. `ctx.RevertPatch("skip-fade")` takes one out sooner.
 - **The game keeps running while the bytes are written.** Patch code that isn't executing at that moment.
-- **Bytes only, no hooks.** Replacement bytes must not jump or call into the plugin. Detours and naked stubs aren't in v1.
+- **Bytes only.** Replacement bytes must not jump or call into the plugin. To run code of your own, hook the place instead.
 
 The log says why a patch was refused. The contract is `Plugin/include/RSModsPatch.h`.
+
+### Hooking the game's code
+
+With `rsmods.hooks` the game runs a function of the plugin's when it reaches an address. RSMods places the jump and saves
+the registers, so the plugin needs no assembly:
+
+```cpp
+// The game's own function takes one argument, a record. Leaves the function when the record is an axis it has no room for.
+RSHookNext CheckAxis(RSHookRegisters& regs) {
+	const auto* arguments = reinterpret_cast<const std::uint32_t*>(regs.esp) + 1;
+	const auto* record = reinterpret_cast<const std::uint32_t*>(arguments[0]);
+
+	const bool isAxis = record[2] == 0xFFFFFFFF;
+	return isAxis && record[1] >= 4 ? RSHookReturn : RSHookRun;
+}
+
+void OnEnabled(Context& ctx) override {
+	const auto check = RSModsSdk::Hook<&AxisGuard::CheckAxis>(this);
+	const bool placed = ctx.PlaceHooks({
+		.name = "axis-guard",
+		.september2022 = { { .address = 0x005E2080, .expected = "55 8B EC 83 EC 08", .run = check, .argumentBytes = 4 } },
+		.learnAndPlayDec2024 = { { .address = 0x001E3070, .expected = "55 8B EC 83 EC 08", .run = check, .argumentBytes = 4 } },
+	});
+	if (!placed)
+		throw std::runtime_error("the axis guard doesn't fit this game");
+}
+```
+
+- **Builds, addresses and `expected` work as for a patch.** The replaced bytes are whole instructions, 5 to 32 bytes in all.
+  Check in a disassembler that nothing jumps into the middle of them, since RSMods can't see that.
+- **The function says where the game goes on:** `RSHookRun` with the replaced instructions, `RSHookSkip` after them,
+  `RSHookReturn` in the function's caller, with `regs.eax` as the result, or `RSHookExit` at one of the site's `exits`.
+- **It runs on the game's threads, several at once if they get there.** It must not allocate, lock, log or block, and it gets
+  no `Context`. Leave results in atomics and act on them in `OnTick`.
+- **A function that crashes or throws switches the mod off as faulted.** The game goes on as if it weren't hooked.
+- **RSMods stops calling it when the mod stops being Active,** before its `OnDisabled`. The jump stays in the game and leads
+  back to the replaced instructions, so switching the mod on again writes nothing.
+
+The contract is `Plugin/include/RSModsHooks.h`; how it works is in [`docs/plugin-hooks.md`](docs/plugin-hooks.md). Prefer an
+interface that already covers what you need, such as `rsmods.playback`: a hook has to be found again for each game build.
 
 ### Shipping one
 

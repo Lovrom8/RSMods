@@ -72,6 +72,8 @@
     <ClCompile Include="Cases\GameFolderPathTests.cpp" />
     <ClCompile Include="Cases\GameVersionTests.cpp" />
     <ClCompile Include="Cases\HeadlessHostTests.cpp" />
+    <ClCompile Include="Cases\HookGroupsTests.cpp" />
+    <ClCompile Include="Cases\HookPointTests.cpp" />
     <ClCompile Include="Cases\HookWatchdogTests.cpp" />
     <ClCompile Include="Cases\HudRegistryTests.cpp" />
     <ClCompile Include="Cases\IniPatchTests.cpp" />
@@ -89,6 +91,7 @@
     <ClCompile Include="Cases\PatchGroupsTests.cpp" />
     <ClCompile Include="Cases\PlaybackChainTests.cpp" />
     <ClCompile Include="Cases\PluginConformanceTests.cpp" />
+    <ClCompile Include="Cases\PluginHookTests.cpp" />
     <ClCompile Include="Cases\PluginHostTests.cpp" />
     <ClCompile Include="Cases\PluginLoaderTests.cpp" />
     <ClCompile Include="Cases\PluginSdkTests.cpp" />

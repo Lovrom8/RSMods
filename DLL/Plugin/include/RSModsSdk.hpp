@@ -35,6 +35,7 @@
 #include "RSModsGame.h"
 #include "RSModsDetection.h"
 #include "RSModsPatch.h"
+#include "RSModsHooks.h"
 #include "RSModsPlayback.h"
 #include "../../Framework/SettingJson.hpp"
 
@@ -67,6 +68,7 @@ namespace RSModsSdk {
 		const RSGameV1* game = nullptr;
 		const RSDetectionV1* detection = nullptr;
 		const RSPatchV1* patch = nullptr;
+		const RSHooksV1* hooks = nullptr;
 		const RSPlaybackV1* playback = nullptr;
 	};
 
@@ -125,6 +127,38 @@ namespace RSModsSdk {
 		std::string_view name;
 		std::vector<PatchSite> september2022 = {};
 		std::vector<PatchSite> learnAndPlayDec2024 = {};
+	};
+
+	// What a hook runs. Hook makes one from a member function.
+	struct HookFunction {
+		RSHookCallback callback = nullptr;
+		void* user = nullptr;
+	};
+
+	// Hook<&AxisGuard::Check>(this), for a `RSHookNext Check(RSHookRegisters&)`. The object must live as long as the game.
+	// The function runs on whichever game thread reaches the site, several at once if they do: it must not allocate, lock,
+	// log or block. See RSHookNext in RSModsHooks.h for what it may answer.
+	template <auto Function, typename Owner>
+	HookFunction Hook(Owner* owner);
+
+	// One place in the game's code that runs a function.
+	struct HookSite {
+		// As in PatchSite. Whole instructions, 5 to 32 bytes in all, that nothing in the game jumps into the middle of.
+		std::uint32_t address = 0;
+		std::string_view expected;
+		HookFunction run;
+		// For RSHookReturn: the bytes of arguments the hooked function pops, the N of its `ret N`.
+		std::uint32_t argumentBytes = 0;
+		// For RSHookExit: other addresses the game can go on at.
+		std::vector<std::uint32_t> exits = {};
+	};
+
+	// Sites hooked together or not at all, listed per game build. A build without any is one the hooks don't support.
+	struct HookGroup {
+		// Unique within the mod.
+		std::string_view name;
+		std::vector<HookSite> september2022 = {};
+		std::vector<HookSite> learnAndPlayDec2024 = {};
 	};
 
 	// Edits the guitar input before the game's pitch detection sees it. Each capture input has its own format and
@@ -299,6 +333,17 @@ namespace RSModsSdk {
 			return host_.patch && host_.patch->revert(ctx_, Str(name)) == RSOk;
 		}
 
+		// From OnEnabled, or while the mod is Active. From here until RemoveHooks, or until the mod stops being Active, the
+		// game runs each site's function when it gets there. False, with nothing changed and the reason in the log, when
+		// the host refuses; a mod that can't do without the hooks throws then.
+		bool PlaceHooks(const HookGroup& group) const;
+
+		// No function of the group starts after it; one that is running may still finish. The host does it for every group
+		// before OnDisabled.
+		bool RemoveHooks(std::string_view name) const {
+			return host_.hooks && host_.hooks->remove(ctx_, Str(name)) == RSOk;
+		}
+
 		// For rsmods.imgui, which the SDK doesn't wrap: pass Raw() as its RSCtx.
 		[[nodiscard]] RSCtx Raw() const { return ctx_; }
 		[[nodiscard]] const Interfaces& Host() const { return host_; }
@@ -427,6 +472,7 @@ namespace RSModsSdk {
 			interfaces.game = Fetch<RSGameV1>(host, RS_GAME_INTERFACE, RS_GAME_VERSION);
 			interfaces.detection = Fetch<RSDetectionV1>(host, RS_DETECTION_INTERFACE, RS_DETECTION_VERSION);
 			interfaces.patch = Fetch<RSPatchV1>(host, RS_PATCH_INTERFACE, RS_PATCH_VERSION);
+			interfaces.hooks = Fetch<RSHooksV1>(host, RS_HOOKS_INTERFACE, RS_HOOKS_VERSION);
 			interfaces.playback = Fetch<RSPlaybackV1>(host, RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION);
 			return interfaces;
 		}
@@ -510,6 +556,41 @@ namespace RSModsSdk {
 			for (const PatchSite& site : sites) {
 				converted.push_back(RSPatchSite{ site.address, Str(site.expected), site.replacement.data(),
 					static_cast<std::uint32_t>(site.replacement.size()) });
+			}
+			return converted;
+		}
+
+		template <typename Function>
+		struct HookOwner;
+
+		template <typename Owner>
+		struct HookOwner<RSHookNext (Owner::*)(RSHookRegisters&)> {
+			using Type = Owner;
+		};
+
+		template <typename Owner>
+		struct HookOwner<RSHookNext (Owner::*)(RSHookRegisters&) noexcept> {
+			using Type = Owner;
+		};
+
+		// A game thread, so a throw can only be reported as a failure.
+		template <auto Function>
+		RSHookNext RSCALL CallHookFunction(void* user, RSHookRegisters* registers) {
+			using Owner = typename HookOwner<decltype(Function)>::Type;
+			try {
+				return (static_cast<Owner*>(user)->*Function)(*registers);
+			}
+			catch (...) {
+				return RSHookFailed;
+			}
+		}
+
+		// The sites as the ABI takes them, pointing into `sites`.
+		inline std::vector<RSHookSite> HookSites(const std::vector<HookSite>& sites) {
+			std::vector<RSHookSite> converted;
+			for (const HookSite& site : sites) {
+				converted.push_back(RSHookSite{ site.address, Str(site.expected), site.run.callback, site.run.user,
+					site.argumentBytes, site.exits.data(), static_cast<std::uint32_t>(site.exits.size()) });
 			}
 			return converted;
 		}
@@ -615,6 +696,30 @@ namespace RSModsSdk {
 		patch.learnAndPlayDec2024 = learnAndPlay.data();
 		patch.learnAndPlayDec2024Count = static_cast<std::uint32_t>(learnAndPlay.size());
 		return host_.patch->apply(ctx_, &patch) == RSOk;
+	}
+
+	template <auto Function, typename Owner>
+	HookFunction Hook(Owner* owner) {
+		using Declared = typename Detail::HookOwner<decltype(Function)>::Type;
+		Declared* const object = owner;
+		return { &Detail::CallHookFunction<Function>, object };
+	}
+
+	inline bool Context::PlaceHooks(const HookGroup& group) const {
+		if (!host_.hooks)
+			return false;
+
+		const std::vector<RSHookSite> september2022 = Detail::HookSites(group.september2022);
+		const std::vector<RSHookSite> learnAndPlay = Detail::HookSites(group.learnAndPlayDec2024);
+
+		RSHookGroup hooks{};
+		hooks.structSize = sizeof(hooks);
+		hooks.name = Str(group.name);
+		hooks.september2022 = september2022.data();
+		hooks.september2022Count = static_cast<std::uint32_t>(september2022.size());
+		hooks.learnAndPlayDec2024 = learnAndPlay.data();
+		hooks.learnAndPlayDec2024Count = static_cast<std::uint32_t>(learnAndPlay.size());
+		return host_.hooks->place(ctx_, &hooks) == RSOk;
 	}
 
 	inline bool Context::AddProcessor(InputProcessor& processor, int order) const {

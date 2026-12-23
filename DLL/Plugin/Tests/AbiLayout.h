@@ -16,6 +16,7 @@
 #include "../include/RSModsGame.h"
 #include "../include/RSModsDetection.h"
 #include "../include/RSModsPatch.h"
+#include "../include/RSModsHooks.h"
 #include "../include/RSModsPlayback.h"
 
 #ifdef __cplusplus
@@ -45,6 +46,9 @@ RS_LAYOUT(offsetof(RSGameV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSDetectionV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSPatchGroup, structSize) == 0);
 RS_LAYOUT(offsetof(RSPatchV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSHookRegisters, structSize) == 0);
+RS_LAYOUT(offsetof(RSHookGroup, structSize) == 0);
+RS_LAYOUT(offsetof(RSHooksV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSPlaybackBlock, structSize) == 0);
 RS_LAYOUT(offsetof(RSPlaybackProcessor, structSize) == 0);
 RS_LAYOUT(offsetof(RSPlaybackV1, hdr) == 0);
@@ -58,6 +62,7 @@ RS_LAYOUT(sizeof(RSHudAnchor) == 4);
 RS_LAYOUT(sizeof(RSGameBuild) == 4);
 RS_LAYOUT(sizeof(RSGameMode) == 4);
 RS_LAYOUT(sizeof(RSPath) == 4);
+RS_LAYOUT(sizeof(RSHookNext) == 4);
 
 #if UINTPTR_MAX == 0xFFFFFFFFu
 
@@ -207,6 +212,39 @@ RS_LAYOUT(offsetof(RSPatchGroup, learnAndPlayDec2024Count) == 24);
 RS_LAYOUT(sizeof(RSPatchV1) == 16);
 RS_LAYOUT(offsetof(RSPatchV1, apply) == 8);
 RS_LAYOUT(offsetof(RSPatchV1, revert) == 12);
+
+RS_LAYOUT(sizeof(RSHookRegisters) == 48);
+RS_LAYOUT(offsetof(RSHookRegisters, eax) == 4);
+RS_LAYOUT(offsetof(RSHookRegisters, ecx) == 8);
+RS_LAYOUT(offsetof(RSHookRegisters, edx) == 12);
+RS_LAYOUT(offsetof(RSHookRegisters, ebx) == 16);
+RS_LAYOUT(offsetof(RSHookRegisters, ebp) == 20);
+RS_LAYOUT(offsetof(RSHookRegisters, esi) == 24);
+RS_LAYOUT(offsetof(RSHookRegisters, edi) == 28);
+RS_LAYOUT(offsetof(RSHookRegisters, eflags) == 32);
+RS_LAYOUT(offsetof(RSHookRegisters, esp) == 36);
+RS_LAYOUT(offsetof(RSHookRegisters, exit) == 40);
+RS_LAYOUT(offsetof(RSHookRegisters, original) == 44);
+
+RS_LAYOUT(sizeof(RSHookSite) == 32);
+RS_LAYOUT(offsetof(RSHookSite, address) == 0);
+RS_LAYOUT(offsetof(RSHookSite, expected) == 4);
+RS_LAYOUT(offsetof(RSHookSite, callback) == 12);
+RS_LAYOUT(offsetof(RSHookSite, user) == 16);
+RS_LAYOUT(offsetof(RSHookSite, argumentBytes) == 20);
+RS_LAYOUT(offsetof(RSHookSite, exits) == 24);
+RS_LAYOUT(offsetof(RSHookSite, exitCount) == 28);
+
+RS_LAYOUT(sizeof(RSHookGroup) == 28);
+RS_LAYOUT(offsetof(RSHookGroup, name) == 4);
+RS_LAYOUT(offsetof(RSHookGroup, september2022) == 12);
+RS_LAYOUT(offsetof(RSHookGroup, september2022Count) == 16);
+RS_LAYOUT(offsetof(RSHookGroup, learnAndPlayDec2024) == 20);
+RS_LAYOUT(offsetof(RSHookGroup, learnAndPlayDec2024Count) == 24);
+
+RS_LAYOUT(sizeof(RSHooksV1) == 16);
+RS_LAYOUT(offsetof(RSHooksV1, place) == 8);
+RS_LAYOUT(offsetof(RSHooksV1, remove) == 12);
 
 RS_LAYOUT(sizeof(RSPlaybackBlock) == 28);
 RS_LAYOUT(offsetof(RSPlaybackBlock, sampleRate) == 4);

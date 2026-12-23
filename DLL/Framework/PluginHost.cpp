@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -23,6 +24,7 @@
 #include "../Plugin/include/RSModsImGui.h"
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsDetection.h"
+#include "../Plugin/include/RSModsHooks.h"
 #include "../Plugin/include/RSModsPatch.h"
 #include "../Plugin/include/RSModsPlayback.h"
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
@@ -144,9 +146,12 @@ namespace Framework::PluginHost {
 			g_playback.pauseSong(false);
 		}
 
-		// --- rsmods.patch groups ---
+		// --- rsmods.patch and rsmods.hooks groups ---
 
-		PatchGroups g_patches;
+		GameSites g_gameSites;
+		PatchGroups g_patches(g_gameSites);
+		// Never destroyed: the game's threads run through its hooks until the process ends.
+		HookGroups& g_hooks = *new HookGroups(g_gameSites);
 
 		// Marks `mod` as inside one of its hooks while the hook runs.
 		class HookScope {
@@ -218,33 +223,46 @@ namespace Framework::PluginHost {
 
 			void OnSettingsChanged(ModContext& ctx) override { Call(desc_.onSettingsChanged, ctx, "onSettingsChanged"); }
 
-			// The registry doesn't call OnDisabled after a failed OnEnabled, so what that one patched is reverted here.
+			// The registry doesn't call OnDisabled after a failed OnEnabled, so what that one patched or hooked is taken out
+			// here.
 			void OnEnabled(ModContext& ctx) override {
 				const HookScope enabling(g_enabling, this);
 				try {
 					Call(desc_.onEnabled, ctx, "onEnabled");
 				}
 				catch (...) {
+					g_hooks.RemoveAll(*this);
 					g_patches.RevertAll(*this);
 					throw;
 				}
 			}
 
-			// A tap, a shift, a pause and patches stop with their mod, as its HUD lines do, before the plugin's own hook
-			// runs. A patch that can't be taken out faults the mod.
+			// A tap, a shift, a pause, hooks and patches stop with their mod, as its HUD lines do, before the plugin's own
+			// hook runs. A patch that can't be taken out faults the mod, and so does a hook that failed since the last tick.
 			void OnDisabled(ModContext& ctx) override {
 				const HookScope leaving(g_leaving, this);
 				ReleaseTapsHeldBy(this);
 				ResetShiftsOf(this);
 				ResumeSongPausedBy(this);
+				const auto hookFailure = g_hooks.TakeFailure(*this);
+				g_hooks.RemoveAll(*this);
 				const bool patchesReverted = g_patches.RevertAll(*this);
 
 				Call(desc_.onDisabled, ctx, "onDisabled");
 				if (!patchesReverted)
 					throw PluginFailure(id_ + " left a patch in the game that couldn't be reverted");
+				if (hookFailure)
+					throw PluginFailure(id_ + "'s " + *hookFailure);
 			}
 
-			void OnTick(ModContext& ctx) override { Call(desc_.onTick, ctx, "onTick"); }
+			// A hook that failed has already stopped running. Its mod faults here, since it failed on a thread of the game's.
+			void OnTick(ModContext& ctx) override {
+				if (const auto failure = g_hooks.TakeFailure(*this))
+					throw PluginFailure(id_ + "'s " + *failure);
+
+				Call(desc_.onTick, ctx, "onTick");
+			}
+
 			void OnMenuTick(ModContext& ctx) override { Call(desc_.onMenuTick, ctx, "onMenuTick"); }
 			void OnSongEnter(ModContext& ctx) override { Call(desc_.onSongEnter, ctx, "onSongEnter"); }
 			void OnSongTick(ModContext& ctx) override { Call(desc_.onSongTick, ctx, "onSongTick"); }
@@ -717,7 +735,7 @@ namespace Framework::PluginHost {
 			return RSOk;
 		}
 
-		// --- rsmods.patch ---
+		// --- rsmods.patch and rsmods.hooks ---
 
 		bool MayPatch(const IMod* mod) {
 			if (!mod || mod == g_leaving)
@@ -726,31 +744,41 @@ namespace Framework::PluginHost {
 			return mod == g_enabling || Registry().IsOwnerAvailable(mod);
 		}
 
-		struct SiteList {
-			const RSPatchSite* sites = nullptr;
-			std::uint32_t count = 0;
-		};
+		// The array and count a plugin passed as a span. Nullopt when there are too many or none where it promised some.
+		template <typename Item>
+		std::optional<std::span<const Item>> ReadArray(const Item* items, std::uint32_t count, std::uint32_t most) {
+			const bool missing = count > 0 && !items;
+			if (missing || count > most)
+				return std::nullopt;
 
-		SiteList SitesForThisGame(const RSPatchGroup& group) {
-			switch (g_patches.Build()) {
+			return std::span<const Item>(items, count);
+		}
+
+		// The sites of an RSPatchGroup or an RSHookGroup for the game that runs, or nullopt when the group is incomplete.
+		template <typename Group>
+		auto SitesForThisGame(const Group* group, std::uint32_t most) {
+			using Sites = decltype(ReadArray(group->september2022, group->september2022Count, most));
+			if (!group || group->structSize < sizeof(Group) || View(group->name).empty())
+				return Sites();
+
+			switch (g_gameSites.Build()) {
 			case GameVersion::Build::September2022:
-				return { group.september2022, group.september2022Count };
+				return ReadArray(group->september2022, group->september2022Count, most);
 			case GameVersion::Build::LearnAndPlayDec2024:
-				return { group.learnAndPlayDec2024, group.learnAndPlayDec2024Count };
+				return ReadArray(group->learnAndPlayDec2024, group->learnAndPlayDec2024Count, most);
 			default:
-				return {};
+				return Sites(std::in_place);
 			}
 		}
 
 		// The sites as views of what the plugin passed, or nullopt when there are too many or one is incomplete.
-		std::optional<std::vector<PatchSite>> ReadSites(const SiteList& list) {
-			const bool missing = list.count > 0 && !list.sites;
-			if (missing || list.count > RS_PATCH_MAX_SITES)
+		std::optional<std::vector<PatchSite>> ReadPatchSites(const RSPatchGroup* group) {
+			const auto listed = SitesForThisGame(group, RS_PATCH_MAX_SITES);
+			if (!listed)
 				return std::nullopt;
 
 			std::vector<PatchSite> sites;
-			for (std::uint32_t i = 0; i < list.count; ++i) {
-				const RSPatchSite& site = list.sites[i];
+			for (const RSPatchSite& site : *listed) {
 				const std::string_view expected = View(site.expected);
 				if (expected.empty() || !site.replacement)
 					return std::nullopt;
@@ -760,10 +788,26 @@ namespace Framework::PluginHost {
 			return sites;
 		}
 
+		std::optional<std::vector<HookSite>> ReadHookSites(const RSHookGroup* group) {
+			const auto listed = SitesForThisGame(group, RS_HOOKS_MAX_SITES);
+			if (!listed)
+				return std::nullopt;
+
+			std::vector<HookSite> sites;
+			for (const RSHookSite& site : *listed) {
+				const std::string_view expected = View(site.expected);
+				const auto exits = ReadArray(site.exits, site.exitCount, RS_HOOKS_MAX_EXITS);
+				if (expected.empty() || !site.callback || !exits)
+					return std::nullopt;
+
+				sites.push_back({ site.address, expected, site.callback, site.user, site.argumentBytes, *exits });
+			}
+			return sites;
+		}
+
 		RSResult RSCALL ApplyPatch(RSCtx ctx, const RSPatchGroup* group) {
 			return Guarded("patch.apply", RSErr, [&] {
-				const bool named = group && group->structSize >= sizeof(RSPatchGroup) && !View(group->name).empty();
-				const auto sites = named ? ReadSites(SitesForThisGame(*group)) : std::nullopt;
+				const auto sites = ReadPatchSites(group);
 				if (!sites) {
 					LOG_ERROR("[Plugins] patch.apply needs a full group with a name, at most " << RS_PATCH_MAX_SITES
 						<< " sites and the bytes of each" << std::endl);
@@ -789,6 +833,37 @@ namespace Framework::PluginHost {
 			return Guarded("patch.revert", RSErr, [&] {
 				const IMod* mod = FromCtx(ctx).currentMod;
 				return mod && g_patches.Revert(*mod, View(name)) ? RSOk : RSErr;
+			});
+		}
+
+		RSResult RSCALL PlaceHookGroup(RSCtx ctx, const RSHookGroup* group) {
+			return Guarded("hooks.place", RSErr, [&] {
+				const auto sites = ReadHookSites(group);
+				if (!sites) {
+					LOG_ERROR("[Plugins] hooks.place needs a full group with a name, at most " << RS_HOOKS_MAX_SITES
+						<< " sites, the bytes and callback of each and at most " << RS_HOOKS_MAX_EXITS << " exits" << std::endl);
+					return RSErr;
+				}
+
+				const IMod* mod = FromCtx(ctx).currentMod;
+				const std::string_view name = View(group->name);
+				std::optional<std::string> refusal = "the mod isn't Active";
+				if (MayPatch(mod))
+					refusal = g_hooks.Place(*mod, name, *sites);
+
+				if (refusal) {
+					LOG_ERROR("[Plugins] " << (mod ? mod->Id() : "a mod") << "'s hook " << name << " is refused: " << *refusal << std::endl);
+					return RSErr;
+				}
+
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL RemoveHookGroup(RSCtx ctx, RSStr name) {
+			return Guarded("hooks.remove", RSErr, [&] {
+				const IMod* mod = FromCtx(ctx).currentMod;
+				return mod && g_hooks.Remove(*mod, View(name)) ? RSOk : RSErr;
 			});
 		}
 
@@ -1014,6 +1089,7 @@ namespace Framework::PluginHost {
 		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf, &GameBuildOf };
 		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz };
 		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
+		const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, &PlaceHookGroup, &RemoveHookGroup };
 		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION }, &AddPlaybackProcessor, &PauseSong,
 			&RestartSong };
 
@@ -1023,7 +1099,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 10> interfaces = { {
+			const std::array<InterfaceEntry, 11> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1033,6 +1109,7 @@ namespace Framework::PluginHost {
 				{ RS_GAME_INTERFACE, RS_GAME_VERSION, &kGame.hdr },
 				{ RS_DETECTION_INTERFACE, RS_DETECTION_VERSION, &kDetection.hdr },
 				{ RS_PATCH_INTERFACE, RS_PATCH_VERSION, &kPatch.hdr },
+				{ RS_HOOKS_INTERFACE, RS_HOOKS_VERSION, &kHooks.hdr },
 				{ RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION, &kPlayback.hdr },
 			} };
 
@@ -1095,7 +1172,9 @@ namespace Framework::PluginHost {
 	}
 
 	void ProvidePatching(const PatchAccess& access) {
-		g_patches.Provide(access);
+		g_gameSites.Provide(access.image, access.read);
+		g_patches.Provide(access.open);
+		g_hooks.Provide(access.hook);
 	}
 
 	void ProvidePlayback(const PlaybackAccess& access) {

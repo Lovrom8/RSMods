@@ -106,7 +106,8 @@ namespace {
 
 		void Run(Build build, std::uint32_t base) {
 			g_game.base = base;
-			patches.Provide({ { build, base, kImageSize }, &ReadGame, &OpenFake });
+			gameSites.Provide({ build, base, kImageSize }, &ReadGame);
+			patches.Provide(&OpenFake);
 		}
 
 		// One site, matching the fake game's filler unless told otherwise.
@@ -116,7 +117,8 @@ namespace {
 			return patches.Apply(mod, name, { &site, 1 });
 		}
 
-		PatchGroups patches;
+		GameSites gameSites;
+		PatchGroups patches{ gameSites };
 		PatchOwner owner;
 		OtherPatchOwner other;
 		const Bytes filler = Bytes(kImageSize, 0xCC);
@@ -152,7 +154,8 @@ TEST_F(PatchGroupsTest, RefusesAnUnknownBuild) {
 	Run(Build::Unknown, kSteamBase);
 	EXPECT_TRUE(RefusedFor(ApplyOne(owner, "unknown", 0x400010, "CC", { 0x90 }), "game build"));
 
-	PatchGroups unprovided;
+	GameSites nowhere;
+	PatchGroups unprovided(nowhere);
 	const Bytes replacement{ 0x90 };
 	const PatchSite site{ 0x400010, "CC", replacement };
 	EXPECT_TRUE(RefusedFor(unprovided.Apply(owner, "outside", { &site, 1 }), "game build")) << "nor outside the game";

@@ -1,9 +1,9 @@
 /* rsmods.patch v1: replaces bytes of the game's code. The host checks the bytes, writes them and puts them back, so a
  * plugin never writes to the game's executable itself.
  *
- * Byte replacement only. Hooks are out of scope for v1: replacement bytes must not send the game into the plugin,
- * through a jump, a call or a naked stub. The host builds no gateway, saves no registers, and doesn't wait for a
- * thread that is still inside the plugin before it puts the bytes back.
+ * Byte replacement only: to run code of the plugin's own, use rsmods.hooks. Replacement bytes must not send the game into
+ * the plugin, through a jump, a call or a naked stub. The host builds no gateway, saves no registers, and doesn't wait
+ * for a thread that is still inside the plugin before it puts the bytes back.
  *
  * The game's other threads keep running while a group is written. Patch code that isn't executing at that moment, or
  * where a half-written group does no harm. */

@@ -24,6 +24,7 @@
 #include "GameFolderPath.hpp"
 #include "GamePlayback.hpp"
 #include "PluginLoader.hpp"
+#include "PluginHookWriter.hpp"
 #include "PluginPatchWriter.hpp"
 #include "ReferenceBuilderHook.hpp"
 #include "Framework/PluginHost.hpp"
@@ -313,11 +314,12 @@ static void ImGuiAllocators(void** allocFn, void** freeFn, void** user) {
 	*freeFn = reinterpret_cast<void*>(release);
 }
 
-static Framework::PatchAccess PatchingForPlugins() {
-	Framework::PatchAccess access;
+static Framework::PluginHost::PatchAccess PatchingForPlugins() {
+	Framework::PluginHost::PatchAccess access;
 	access.image = { GameVersion::Current(), GameVersion::ModuleBase(), GameVersion::Identity().sizeOfImage };
 	access.read = &MemUtil::TryReadBytes;
 	access.open = &PluginPatchWriter::Open;
+	access.hook = &PluginHookWriter::Write;
 	return access;
 }
 

@@ -352,6 +352,7 @@ visible, reviewed change.
 | `Menu()` / overlays | `rsmods.imgui` (optional) | Version-pinned to the host's ImGui; a mismatch costs only the windows. |
 | `Draw()` (interceptors, texture lifecycle, device events) | None | `DrawContext` hands out `Mesh`/`ThiccMesh`, which are reverse-engineered game structs, plus `AfterDraw` restore closures. The D3D9 pointer itself is COM and would cross fine; the game-side data around it is what keeps changing. Stays in-tree; a later `rsmods.draw` can add it without touching anything above. |
 | Byte patches of the game's code | `rsmods.patch` | Built in step 15 of the plan. The host checks, writes and reverts them. |
+| Hooks in the game's code | `rsmods.hooks` | Built in step 17 of the plan. The host places the jump and saves the registers. |
 | Hooks on what the game plays | `rsmods.playback` | Built in step 16 of the plan. The host's one set of hooks serves the metronome and every plugin. |
 | A mod's own game-function hooks | Not in the ABI | A plugin can install Detours itself, same as in-tree mods (README "Hooking game functions"). The loader can't see or stop that, which is the trust point in `plugin-distribution.md` #3. |
 

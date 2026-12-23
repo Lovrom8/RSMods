@@ -9,18 +9,11 @@
 #include <string_view>
 #include <vector>
 
-#include "GameVersion.hpp"
+#include "GameSites.hpp"
 #include "InstructionPatch.hpp"
 
 namespace Framework {
 	class IMod;
-
-	// The running game's executable in memory.
-	struct GameImage {
-		GameVersion::Build build = GameVersion::Build::Unknown;
-		std::uintptr_t base = 0;
-		std::uint32_t size = 0;
-	};
 
 	// Which bytes a group's sites hold after a write.
 	enum class PatchState {
@@ -41,21 +34,13 @@ namespace Framework {
 		virtual PatchState Restore() = 0;
 	};
 
-	// The DLL's side: reading the game and writing to it.
-	struct PatchAccess {
-		GameImage image;
-		// False when any of the bytes can't be read.
-		bool (*read)(std::uintptr_t address, void* destination, std::size_t size) = nullptr;
-		// `description` names the group in the log.
-		std::unique_ptr<PatchTransaction> (*open)(std::string description,
-			std::vector<InstructionPatch::CapturedSite> sites) = nullptr;
-	};
+	// The DLL's side. `description` names the group in the log.
+	using OpenPatch = std::unique_ptr<PatchTransaction> (*)(std::string description,
+		std::vector<InstructionPatch::CapturedSite> sites);
 
-	// A site as described for the running build: a virtual address on the fixed-base build, an RVA on a relocated one.
-	// Text and span are borrowed for the call.
+	// A site as described for the running build, see GameSites. Text and span are borrowed for the call.
 	struct PatchSite {
 		std::uint32_t address = 0;
-		// Hex bytes, with an address inside the game as @ and its RVA; see LnpSites::Expand.
 		std::string_view expected;
 		// As many bytes as `expected` stands for.
 		std::span<const std::uint8_t> replacement;
@@ -64,9 +49,10 @@ namespace Framework {
 	// The groups of bytes that mods outside the DLL have replaced in the game, each owned by one mod. MainThread only.
 	class PatchGroups {
 	public:
+		explicit PatchGroups(GameSites& sites) : gameSites_(sites) {}
+
 		// Until then every group is refused.
-		void Provide(const PatchAccess& access);
-		[[nodiscard]] GameVersion::Build Build() const { return access_.image.build; }
+		void Provide(OpenPatch open) { open_ = open; }
 
 		// Writes every site or none. Returns why the group was refused, or nullopt once it is in the game.
 		std::optional<std::string> Apply(const IMod& owner, std::string_view name, std::span<const PatchSite> sites);
@@ -91,11 +77,12 @@ namespace Framework {
 
 		[[nodiscard]] std::optional<std::string> Refusal(const IMod& owner, std::string_view name, std::size_t siteCount) const;
 		std::optional<std::string> Capture(const PatchSite& site, CapturedSites& captured) const;
-		[[nodiscard]] std::optional<std::string> Overlap(const InstructionPatch::CapturedSite& site, const CapturedSites& sameGroup) const;
+		void Forget(std::size_t index);
 		std::size_t IndexOf(const IMod& owner, std::string_view name) const;
 		bool RevertAt(std::size_t index);
 
-		PatchAccess access_;
+		GameSites& gameSites_;
+		OpenPatch open_ = nullptr;
 		std::vector<Group> groups_;
 	};
 }

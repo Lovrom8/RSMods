@@ -357,6 +357,13 @@ namespace MemUtil {
 		Detail::ProtectionPath protectionPath_ = Detail::ProtectionPath::Documented;
 		bool threadExclusion_ = false;
 	};
+
+	// Code the DLL writes itself, in memory that can be run but no longer written. It must not depend on where it ends up.
+	// Null, with the reason in GetLastError, when there is no memory for it.
+	void* AllocateCode(std::span<const unsigned char> bytes);
+	// Only for code that no thread of the game can have reached.
+	void FreeCode(void* code) noexcept;
+
 	bool PatchAdr(VersioningStruct<uintptr_t>& address, LPCVOID changeToMake, size_t len, bool addBaseHandle = false);
 	bool PatchAdr(LPVOID address, LPCVOID changeToMake, size_t len);
 	bool PatchAdr(uintptr_t address, LPCVOID changeToMake, size_t len, bool addBaseHandle);

@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6 and 8 to 15 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6 and 8 to 17 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -98,7 +98,7 @@ Where the headers differ from the sketch:
 - Portable tests drive a fake plugin compiled into the test, without `LoadLibrary`: hook order, `RSErr` to
   `Faulted`, settings round trip, ownership in the HUD, command and audio registries.
 
-**Done (2026-12-15), portable side.**
+**Done (2026-12-15).**
 - **The adapter:** `Framework/PluginHost.{hpp,cpp}`.
 - **Registration:** `ModRegistry::Register` now returns whether it kept the mod, so `registerMod` can return NULL.
 - **Settings:** declarations are read back with `SettingFromDeclaration` in `Framework/SettingJson.hpp`, which
@@ -128,7 +128,7 @@ Where it differs from the sketch:
   into it.
 - **Test:** a Win32 test that loads a small test plugin DLL through the real loader.
 
-**Done (2026-12-16), not yet built with MSVC or booted in the game.**
+**Done (2026-12-16), and tried in Learn & Play,** where it loaded the hook trial of step 17.
 - **The loader:** `DLL/PluginLoader.{hpp,cpp}`, called from `MainThread` in `dllmain.cpp`, which also provides
   ImGui to `rsmods.imgui`. It lives beside the other Win32 code, outside `Framework/`, so the portable build skips it.
 - **Decisions 2 and 3, as proposed:** a plugin is `RSMods\Plugins\<Id>\<Id>.dll` beside the game, and loads only
@@ -155,7 +155,7 @@ Where it differs from the sketch:
   means the configurator shows the wrong settings.
 - `GUI.Core` tests cover the merge and the duplicate check.
 
-**Done (2026-12-16); the DLL side is not yet built with MSVC.**
+**Done (2026-12-16).**
 - **The dump:** `rundll32 xinput1_3.dll,DumpPluginManifest path\to\<Id>.dll`, with the 32-bit rundll32. It registers
   only the plugin's mods, so `<Id>.manifest.json` beside the DLL is in `mods.manifest.json`'s format and holds only
   the plugin's settings. It is exported by a linker pragma in `dllmain.cpp`, leaving `xinput1_3.def` alone.
@@ -390,7 +390,7 @@ Not in it:
 - **True Tuning.** It still patches inside the builder on its own. If it is ever wired up again it becomes a
   caller: forcing A440 is a shift of minus the authored cents, except for the -1200 bass case.
 
-**Done (2026-12-17), portable side; not yet built with MSVC or booted.** The Steam byte runs come from True Tuning's
+**Done (2026-12-17), not yet tried in the game.** The DLL builds with MSVC. The Steam byte runs come from True Tuning's
 site and the Learn & Play layout, so the first Steam boot's `RSMods_debug.txt` has to show "Hooked the reference
 builder", and a Learn & Play boot that the tuner still reads its reference.
 
@@ -441,7 +441,7 @@ channel; `ReleaseRoute` and the release on rebinding call `InputTap::Release`. I
 and on `IAudioCaptureClient::GetBuffer` stay its own, like the cable-engine detours, and its tap mod declares
 `audio-input-tap`.
 
-**Done (2026-12-17), portable side; not yet built with MSVC.**
+**Done (2026-12-17), not yet tried in the game.** The DLL builds with MSVC.
 
 ### 13. One file to share: `.rsmod` packages
 
@@ -493,8 +493,8 @@ The shape:
 - **Sites are listed per build.** `RSPatchGroup` has a list for September 2022 and one for Learn & Play, since the
   compiler's output differs in more than addresses. A new build is an appended field, which an older plugin leaves at
   zero: no sites, so no patch. `RSPatchSite` has no `structSize` and is frozen like `RSStr`, so arrays of it are safe.
-- **Bytes only.** A hook needs a gateway, saved registers and a rule for threads still inside the plugin. It would be a
-  function of its own, appended later. The host can't tell that replacement bytes jump into the plugin, so the header
+- **Bytes only.** A hook needs a gateway, saved registers and a rule for threads still inside the plugin. That is an
+  interface of its own (step 17). The host can't tell that replacement bytes jump into the plugin, so the header
   forbids it.
 - **Every byte is compared, addresses too.** Expected bytes are text, as RSMods' own sites are, and an address inside
   the game is `@` and its offset in the image. The host moves it to where the image is before comparing. So there is no
@@ -530,8 +530,7 @@ skipped an address if it pointed anywhere inside the game. It patched a site who
 which is why addresses are now compared.
 
 **Done (2026-12-23), not yet booted.** The DLL builds with MSVC and `MemoryProtectionIsolated.PluginPatchWriter` passes.
-That was on Windows on Arm, where the memory protection cases that stop threads fail with and without this step, so
-those still need a run on x86 Windows.
+The memory protection cases that stop threads fail on Windows on Arm with and without this step; on an x86 PC they pass.
 
 ### 16. What the game plays: `rsmods.playback`
 
@@ -572,6 +571,16 @@ one now comes after a gap of 32, and only that plugin was rebuilt.
 **Done (2026-12-23), not yet tried in the game.** The DLL builds with MSVC, and `PlaybackChainTests` and
 `PluginHostTests` pass there. The metronome's move to the shared hooks hasn't run in the game either.
 
+### 17. Hooking the game's code: `rsmods.hooks`
+
+`rsmods.patch` can't run a plugin's code. With `rsmods.hooks` the plugin gives an address, its bytes and a C function.
+RSMods places the jump, hands the function the registers and continues where it says. How it works, its limits and what is
+left to check are in [`plugin-hooks.md`](plugin-hooks.md).
+
+**Done (2026-12-23), and tried in Learn & Play.** Three of RSMods' own hooks ran there as a plugin without a mismatch; the
+September 2022 build hasn't been booted with it. `PluginHookIsolated` runs the production stub on x86 code on Windows.
+`HookPointTests`, `HookGroupsTests`, `PluginHostTests` and `PluginSdkTests` cover the rest on every platform.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
@@ -595,7 +604,7 @@ in `DLL/Mods`, by what their own source files use (2026-12-23):
 
 | Mods | Need | Interface |
 |---|---|---|
-| 17 | patch or hook game code | `rsmods.patch` for byte patches (step 15); none for hooks |
+| 17 | patch or hook game code | `rsmods.patch` for byte patches (step 15); `rsmods.hooks` for hooks (step 17) |
 | 13 | replace the game's draw calls | none, on purpose: `Draw()` stays in-tree |
 | 5 | read game memory directly | `rsmods.game` as it grows |
 | 16 | none of these | mostly what v1 has; some use in-tree helpers that do |

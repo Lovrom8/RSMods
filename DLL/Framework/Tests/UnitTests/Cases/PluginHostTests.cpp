@@ -20,6 +20,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -208,7 +209,7 @@ namespace {
 		return g_observed.hookAvailable;
 	}
 
-	// The game rsmods.patch writes to: every byte is an int3 until a patch lands.
+	// The game rsmods.patch and rsmods.hooks write to: every byte is an int3 until a patch lands.
 	constexpr std::uint32_t kImageBase = 0x00400000;
 	constexpr std::uint8_t kFiller = 0xCC;
 	std::array<std::uint8_t, 0x100> g_image;
@@ -247,9 +248,20 @@ namespace {
 		return std::make_unique<ImageTransaction>(std::move(sites));
 	}
 
+	std::vector<HookPoint*> g_points;
+
+	// Marks each site with the first byte of a jump.
+	HookWrite HookImage(const std::string&, std::span<const NewHook> hooks) {
+		for (const NewHook& hook : hooks) {
+			g_image[hook.site.address - kImageBase] = 0xE9;
+			g_points.push_back(hook.point);
+		}
+		return HookWrite::Placed;
+	}
+
 	void ProvideImage(GameVersion::Build build) {
 		const auto size = static_cast<std::uint32_t>(g_image.size());
-		PluginHost::ProvidePatching({ { build, kImageBase, size }, &ReadImage, &OpenImage });
+		PluginHost::ProvidePatching({ { build, kImageBase, size }, &ReadImage, &OpenImage, &HookImage });
 	}
 
 	// One byte at `offset` in the image, which should hold `expected`.
@@ -303,6 +315,59 @@ namespace {
 		void OnDisabled(Context& ctx) override {
 			g_patching.entryAtDisabled = g_image[kEntry];
 			g_patching.fromDisabled = ctx.ApplyPatch(BytePatch("disabled", 0x80));
+		}
+	};
+
+	struct Hooking {
+		bool enabled = false;
+		bool failOnEnabled = false;
+		bool fromInitialize = true;
+		bool fromEnabled = false;
+		bool fromDisabled = true;
+		bool heldAtDisabled = true;
+		int reached = 0;
+		RSHookNext answer = RSHookSkip;
+		bool removeOnTick = false;
+		bool removed = false;
+	} g_hooking;
+
+	// Hooks one place in the game when it is enabled.
+	class HookMod final : public RSModsSdk::Mod {
+	public:
+		static constexpr std::uint32_t kEntry = 0xA0;
+
+		std::string_view Id() const override { return "HookMod"; }
+		bool IsEnabled(const Context&) const override { return g_hooking.enabled; }
+
+		void OnInitialize(Context& ctx) override { g_hooking.fromInitialize = PlaceEntry(ctx); }
+
+		void OnEnabled(Context& ctx) override {
+			g_hooking.fromEnabled = PlaceEntry(ctx);
+			if (g_hooking.failOnEnabled)
+				throw std::runtime_error("enabling failed");
+		}
+
+		void OnTick(Context& ctx) override {
+			if (g_hooking.removeOnTick)
+				g_hooking.removed = ctx.RemoveHooks("entry");
+			g_hooking.removeOnTick = false;
+		}
+
+		void OnDisabled(Context& ctx) override {
+			g_hooking.heldAtDisabled = g_points.at(0)->binding.load() != nullptr;
+			g_hooking.fromDisabled = PlaceEntry(ctx);
+		}
+
+	private:
+		bool PlaceEntry(const Context& ctx) {
+			return ctx.PlaceHooks({ .name = "entry", .september2022 = {
+				{ .address = kImageBase + kEntry, .expected = "CC CC CC CC CC", .run = RSModsSdk::Hook<&HookMod::Reached>(this) },
+			} });
+		}
+
+		RSHookNext Reached(RSHookRegisters&) {
+			++g_hooking.reached;
+			return g_hooking.answer;
 		}
 	};
 
@@ -370,10 +435,11 @@ namespace {
 		static ShiftMod shift;
 		static PatchMod patch;
 		static PlaybackMod playback;
+		static HookMod hook;
 
 		g_observed.host = host;
 		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
-			&shift, &patch, &playback };
+			&shift, &patch, &playback, &hook };
 		return RSModsSdk::Start(host, mods) ? 1 : 0;
 	}
 
@@ -462,8 +528,8 @@ TEST_F(PluginHostIsolated, Loading) {
 	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
 		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
-		&& Granted(RS_PLAYBACK_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 9) << "what the plugin was given is recorded";
+		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 10) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -534,7 +600,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 7u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 8u) << "a duplicate Id and a core editor are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -839,7 +905,8 @@ TEST_F(PluginHostIsolated, PatchesLeaveWithTheirMod) {
 		<< "a failed onEnabled leaves nothing behind";
 }
 
-// 16. Last, since the stuck patch stays: a mod whose patch can't be taken out is Faulted rather than merely off.
+// 16. After the other patch steps, since the stuck patch stays: a mod whose patch can't be taken out is Faulted rather
+// than merely off.
 TEST_F(PluginHostIsolated, AStuckPatchFaultsItsMod) {
 	g_patching.failOnEnabled = false;
 	Registry().RequestRetryFaulted();
@@ -850,4 +917,118 @@ TEST_F(PluginHostIsolated, AStuckPatchFaultsItsMod) {
 	g_patching.enabled = false;
 	Pass(GamePhase::Menu);
 	EXPECT_EQ(StatusOf("PatchMod"), ModStatusKind::Faulted);
+}
+
+namespace {
+	// The game's thread comes to HookMod's site.
+	void ReachEntry() {
+		HookFrame frame{};
+		RunHook(*g_points.at(0), frame, [](HookBinding& binding, RSHookRegisters& registers) {
+			return binding.callback(binding.user, &registers);
+		});
+	}
+
+	bool EntryHeld() {
+		return g_points.at(0)->binding.load() != nullptr;
+	}
+
+	void SwitchHookMod(bool on) {
+		g_hooking.enabled = on;
+		Pass(GamePhase::Menu);
+	}
+
+	void RetryHookMod() {
+		Registry().RequestRetryFaulted();
+		Pass(GamePhase::Menu);
+	}
+}
+
+// 17. Hooks: only while the mod is Active or being enabled. The jump stays in the game, the callback goes with its mod.
+TEST_F(PluginHostIsolated, Hooks) {
+	EXPECT_FALSE(g_hooking.fromInitialize) << "a mod that isn't Active can't hook";
+	EXPECT_TRUE(g_points.empty());
+
+	SwitchHookMod(true);
+	ASSERT_TRUE(g_hooking.fromEnabled && g_points.size() == 1) << "it hooks from onEnabled";
+	ReachEntry();
+	EXPECT_EQ(g_hooking.reached, 1) << "the game's thread reaches the mod's function";
+
+	SwitchHookMod(false);
+	EXPECT_FALSE(g_hooking.heldAtDisabled) << "its callback is gone before its own onDisabled runs";
+	EXPECT_FALSE(g_hooking.fromDisabled) << "which can't hook again";
+	ReachEntry();
+	EXPECT_EQ(g_hooking.reached, 1);
+	EXPECT_EQ(g_image[HookMod::kEntry], 0xE9) << "the jump stays";
+
+	SwitchHookMod(true);
+	EXPECT_TRUE(g_hooking.fromEnabled && EntryHeld() && g_points.size() == 1) << "switched on again, nothing is written";
+
+	g_hooking.removeOnTick = true;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(g_hooking.removed && !EntryHeld()) << "a mod can take its own hooks out";
+	SwitchHookMod(false);
+}
+
+// 18. A hook that fails stops at once, and its mod faults on MainThread.
+TEST_F(PluginHostIsolated, AFailedHookFaultsItsMod) {
+	g_hooking.answer = RSHookFailed;
+	SwitchHookMod(true);
+	ReachEntry();
+	EXPECT_FALSE(EntryHeld());
+	EXPECT_EQ(StatusOf("HookMod"), ModStatusKind::Active) << "nothing is touched on the game's thread";
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(StatusOf("HookMod"), ModStatusKind::Faulted);
+
+	RetryHookMod();
+	ASSERT_TRUE(StatusOf("HookMod") == ModStatusKind::Active && EntryHeld()) << "a retry hooks again";
+	ReachEntry();
+	SwitchHookMod(false);
+	EXPECT_EQ(StatusOf("HookMod"), ModStatusKind::Faulted) << "switched off before the next tick, it still counts";
+
+	g_hooking.answer = RSHookSkip;
+	g_hooking.enabled = true;
+	g_hooking.failOnEnabled = true;
+	RetryHookMod();
+	EXPECT_TRUE(g_hooking.fromEnabled && StatusOf("HookMod") == ModStatusKind::Faulted && !EntryHeld())
+		<< "a failed onEnabled leaves no callback behind";
+}
+
+// 19. What a plugin could hand over wrong is refused before the game is looked at.
+TEST_F(PluginHostIsolated, IncompleteHooks) {
+	const auto* hooks = reinterpret_cast<const RSHooksV1*>(Interface(RS_HOOKS_INTERFACE, RS_HOOKS_VERSION));
+	ASSERT_NE(hooks, nullptr) << "rsmods.hooks is offered";
+
+	const std::array<std::uint32_t, RS_HOOKS_MAX_EXITS + 1> exits{};
+	const RSHookCallback callback = [](void*, RSHookRegisters*) { return RSHookRun; };
+	const RSHookSite whole{ kImageBase + 0xC0, RS_STR("CC CC CC CC CC"), callback, nullptr, 0, nullptr, 0 };
+	const auto refused = [&](const RSHookSite* site, std::uint32_t count, RSStr name, std::uint32_t structSize) {
+		RSHookGroup group{};
+		group.structSize = structSize;
+		group.name = name;
+		group.september2022 = site;
+		group.september2022Count = count;
+		return hooks->place(nullptr, &group) == RSErr;
+	};
+
+	const auto fullSize = static_cast<std::uint32_t>(sizeof(RSHookGroup));
+	EXPECT_EQ(hooks->place(nullptr, nullptr), RSErr) << "no group";
+	EXPECT_TRUE(refused(&whole, 1, RS_STR("short"), 4)) << "a group without its fields";
+	EXPECT_TRUE(refused(&whole, 1, RSStr{}, fullSize)) << "no name";
+	EXPECT_TRUE(refused(&whole, RS_HOOKS_MAX_SITES + 1, RS_STR("many"), fullSize)) << "more sites than a group may have";
+	EXPECT_TRUE(refused(nullptr, 1, RS_STR("none"), fullSize)) << "a count without its sites";
+
+	RSHookSite incomplete = whole;
+	incomplete.expected = RSStr{};
+	EXPECT_TRUE(refused(&incomplete, 1, RS_STR("unchecked"), fullSize)) << "nothing to check";
+	incomplete = whole;
+	incomplete.callback = nullptr;
+	EXPECT_TRUE(refused(&incomplete, 1, RS_STR("empty"), fullSize)) << "nothing to run";
+	incomplete = whole;
+	incomplete.exitCount = 1;
+	EXPECT_TRUE(refused(&incomplete, 1, RS_STR("exits"), fullSize)) << "a count without its exits";
+	incomplete.exits = exits.data();
+	incomplete.exitCount = RS_HOOKS_MAX_EXITS + 1;
+	EXPECT_TRUE(refused(&incomplete, 1, RS_STR("exits"), fullSize)) << "more exits than a site may have";
+
+	EXPECT_EQ(g_image[0xC0], kFiller);
 }

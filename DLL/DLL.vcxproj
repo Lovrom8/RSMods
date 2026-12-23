@@ -187,6 +187,15 @@
     <ClCompile Include="Framework\DetectionReference.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\GameSites.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Framework\HookGroups.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Framework\HookPoint.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\PatchGroups.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -473,6 +482,8 @@
     <ClCompile Include="GamePlayback.cpp" />
     <ClCompile Include="ReferenceBuilderStub.cpp" />
     <ClCompile Include="PluginPatchWriter.cpp" />
+    <ClCompile Include="PluginHookStub.cpp" />
+    <ClCompile Include="PluginHookWriter.cpp" />
     <ClCompile Include="Tests.cpp" />
     <ClCompile Include="VersioningStruct.cpp" />
     <ClCompile Include="Wwise\Exports.cpp">
@@ -594,6 +605,8 @@
     <ClInclude Include="GameFolderPath.hpp" />
     <ClInclude Include="PluginLoader.hpp" />
     <ClInclude Include="PluginPatchWriter.hpp" />
+    <ClInclude Include="PluginHookStub.hpp" />
+    <ClInclude Include="PluginHookWriter.hpp" />
     <ClInclude Include="MidiPedal.h" />
     <ClInclude Include="ModManager.hpp" />
     <ClInclude Include="Mods\AllowAudioInBackgroundMod.hpp" />
@@ -739,6 +752,9 @@
     <ClInclude Include="Framework\ShaderScan.hpp" />
     <ClInclude Include="Framework\PluginHost.hpp" />
     <ClInclude Include="Framework\DetectionReference.hpp" />
+    <ClInclude Include="Framework\GameSites.hpp" />
+    <ClInclude Include="Framework\HookGroups.hpp" />
+    <ClInclude Include="Framework\HookPoint.hpp" />
     <ClInclude Include="Framework\PatchGroups.hpp" />
     <ClInclude Include="Framework\PlaybackChain.hpp" />
     <ClInclude Include="Framework\GameModes.hpp" />

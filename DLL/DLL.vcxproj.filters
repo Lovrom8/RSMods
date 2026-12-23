@@ -368,6 +368,12 @@
     <ClCompile Include="PluginPatchWriter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="PluginHookStub.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PluginHookWriter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="FrameProfiler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -601,6 +607,15 @@
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\DetectionReference.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\GameSites.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\HookGroups.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\HookPoint.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\PatchGroups.cpp">
@@ -1368,6 +1383,12 @@
     <ClInclude Include="PluginPatchWriter.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="PluginHookStub.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PluginHookWriter.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="QualityOfLife.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
@@ -1420,6 +1441,15 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\DetectionReference.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\GameSites.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\HookGroups.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\HookPoint.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\PatchGroups.hpp">

@@ -38,7 +38,10 @@
     <ClCompile Include="$(RepoDll)Framework\CommandRouter.cpp" />
     <ClCompile Include="$(RepoDll)Framework\DetectionReference.cpp" />
     <ClCompile Include="$(RepoDll)Framework\DrawRegistry.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\GameSites.cpp" />
     <ClCompile Include="$(RepoDll)Framework\GameVersion.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\HookGroups.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\HookPoint.cpp" />
     <ClCompile Include="$(RepoDll)Framework\HookWatchdog.cpp" />
     <ClCompile Include="$(RepoDll)Framework\HudRegistry.cpp" />
     <ClCompile Include="$(RepoDll)Framework\KeyNames.cpp" />

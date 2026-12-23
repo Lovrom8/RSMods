@@ -56,6 +56,11 @@ namespace {
 		std::vector<RSPatchSite> lastPatchSites;
 		std::string lastPatchName;
 		std::string lastRevertedPatch;
+		bool offerHooks = true;
+		RSHookGroup lastHooks{};
+		std::vector<RSHookSite> lastHookSites;
+		std::string lastHooksName;
+		std::string lastRemovedHooks;
 	};
 
 	FakeHost g_host;
@@ -166,6 +171,20 @@ namespace {
 
 	const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
 
+	RSResult RSCALL PlaceHooks(RSCtx, const RSHookGroup* group) {
+		g_host.lastHooks = *group;
+		g_host.lastHookSites.assign(group->september2022, group->september2022 + group->september2022Count);
+		g_host.lastHooksName = std::string(View(group->name));
+		return RSOk;
+	}
+
+	RSResult RSCALL RemoveHooks(RSCtx, RSStr name) {
+		g_host.lastRemovedHooks = std::string(View(name));
+		return RSOk;
+	}
+
+	const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, &PlaceHooks, &RemoveHooks };
+
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
 		const bool wantsMods = interfaceName == RS_MODS_INTERFACE && version == RS_MODS_VERSION;
@@ -175,6 +194,7 @@ namespace {
 		const bool wantsAudio = interfaceName == RS_AUDIO_INTERFACE && version == RS_AUDIO_VERSION;
 		const bool wantsGame = interfaceName == RS_GAME_INTERFACE && version == RS_GAME_VERSION;
 		const bool wantsPatch = interfaceName == RS_PATCH_INTERFACE && version == RS_PATCH_VERSION;
+		const bool wantsHooks = interfaceName == RS_HOOKS_INTERFACE && version == RS_HOOKS_VERSION;
 
 		if (wantsMods && g_host.offerMods)
 			return &kMods.hdr;
@@ -188,6 +208,8 @@ namespace {
 			return &kGame.hdr;
 		if (wantsPatch && g_host.offerPatch)
 			return &kPatch.hdr;
+		if (wantsHooks && g_host.offerHooks)
+			return &kHooks.hdr;
 		if (wantsHud) {
 			g_hud.hdr.structSize = g_host.hudStructSize;
 			return &g_hud.hdr;
@@ -541,4 +563,84 @@ TEST(PluginSdk, AHostWithoutPatchesRefusesThem) {
 
 	EXPECT_FALSE(ctx.ApplyPatch({ .name = "no-fade", .september2022 = { { 0x401000, "74", { 0xEB } } } }));
 	EXPECT_FALSE(ctx.RevertPatch("no-fade"));
+}
+
+namespace {
+	// AudioDevices.cpp's hook_changeSampleRate as a plugin would write it: the game compares the device's rate, and the
+	// jump after the replaced instruction reads the zero flag.
+	class SampleRate {
+	public:
+		RSHookNext Report(RSHookRegisters& registers) {
+			constexpr std::uint32_t kZeroFlag = 0x40;
+			registers.eax = rate;
+			registers.eflags &= ~kZeroFlag;
+			return RSHookSkip;
+		}
+
+		RSHookNext Throw(RSHookRegisters&) { throw std::runtime_error("no rate"); }
+		RSHookNext Quiet(RSHookRegisters&) noexcept { return RSHookRun; }
+
+		std::uint32_t rate = 96000;
+	};
+
+	class DerivedSampleRate final : public RSModsSdk::Mod, public SampleRate {
+	public:
+		std::string_view Id() const override { return "SampleRate"; }
+	};
+}
+
+TEST(PluginSdk, HooksReachTheHostWithTheirFunctions) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+
+	SampleRate mod;
+	const RSModsSdk::HookGroup group{
+		.name = "rate",
+		.september2022 = {
+			{ .address = 0xEC6508, .expected = "B8 80 BB 00 00", .run = RSModsSdk::Hook<&SampleRate::Report>(&mod) },
+			{ .address = 0x401000, .expected = "55 8B EC 83 EC 08", .run = RSModsSdk::Hook<&SampleRate::Quiet>(&mod),
+				.argumentBytes = 4, .exits = { 0x402000, 0x403000 } },
+		},
+	};
+	EXPECT_TRUE(ctx.PlaceHooks(group) && g_host.lastHooksName == "rate") << "the group reaches the host";
+	EXPECT_EQ(g_host.lastHooks.structSize, sizeof(RSHookGroup));
+	EXPECT_EQ(g_host.lastHooks.learnAndPlayDec2024Count, 0u) << "a build left out has no sites";
+
+	const std::vector<RSHookSite>& sites = g_host.lastHookSites;
+	ASSERT_EQ(sites.size(), 2u);
+	EXPECT_TRUE(sites[0].address == 0xEC6508 && View(sites[0].expected) == "B8 80 BB 00 00" && sites[0].exitCount == 0);
+	EXPECT_TRUE(sites[1].argumentBytes == 4 && sites[1].exitCount == 2);
+	EXPECT_EQ(sites[1].exits, group.september2022[1].exits.data()) << "pointing at the plugin's exits";
+
+	RSHookRegisters registers{ sizeof(registers), 48000, 0, 0, 0, 0, 0, 0, 0x246, 0, 0, nullptr };
+	EXPECT_EQ(sites[0].callback(sites[0].user, &registers), RSHookSkip) << "the host's call reaches the member function";
+	EXPECT_TRUE(registers.eax == 96000 && registers.eflags == 0x206);
+
+	EXPECT_TRUE(ctx.RemoveHooks("rate") && g_host.lastRemovedHooks == "rate") << "and so does a removal";
+}
+
+TEST(PluginSdk, AHookFunctionThatThrowsFails) {
+	SampleRate mod;
+	const RSModsSdk::HookFunction function = RSModsSdk::Hook<&SampleRate::Throw>(&mod);
+	RSHookRegisters registers{};
+	EXPECT_EQ(function.callback(function.user, &registers), RSHookFailed);
+}
+
+// The function's class isn't the first base, so the pointer the host keeps isn't the mod's own address.
+TEST(PluginSdk, AHookFunctionOfABaseGetsItsObject) {
+	DerivedSampleRate mod;
+	mod.rate = 44100;
+	const RSModsSdk::HookFunction function = RSModsSdk::Hook<&DerivedSampleRate::Report>(&mod);
+	RSHookRegisters registers{};
+	function.callback(function.user, &registers);
+	EXPECT_EQ(registers.eax, 44100u);
+}
+
+TEST(PluginSdk, AHostWithoutHooksRefusesThem) {
+	g_host.offerHooks = false;
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), older, nullptr);
+
+	EXPECT_FALSE(ctx.PlaceHooks({ .name = "rate" }));
+	EXPECT_FALSE(ctx.RemoveHooks("rate"));
 }

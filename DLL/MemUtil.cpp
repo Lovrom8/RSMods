@@ -1453,6 +1453,15 @@ namespace MemUtil {
 			return VirtualProtect(gateway, length, PAGE_EXECUTE_READ, &previous) ? ERROR_SUCCESS : GetLastError();
 		}
 
+		// Makes finished code executable and no longer writable.
+		DWORD SealCode(unsigned char* code, size_t length) {
+			const DWORD error = ProtectGateway(code, length);
+			if (error != ERROR_SUCCESS)
+				return error;
+
+			return FlushInstructionCache(GetCurrentProcess(), code, length) ? ERROR_SUCCESS : GetLastError();
+		}
+
 		// Builds the native entry for a JMP over [source, source + span). With exactLength the span is
 		// requestedLength and must end on an instruction boundary; otherwise it ends at the first
 		// boundary at or after requestedLength (entries whose bytes are not known in advance).
@@ -1534,9 +1543,7 @@ namespace MemUtil {
 				- (reinterpret_cast<uintptr_t>(allocated) + spanLength + 5));
 			memcpy(allocated + spanLength + 1, &backRelative, sizeof(backRelative));
 			gatewayLength = gatewayCapacity;
-			error = ProtectGateway(allocated, gatewayLength);
-			if (error == ERROR_SUCCESS && !FlushInstructionCache(GetCurrentProcess(), allocated, gatewayLength))
-				error = GetLastError();
+			error = SealCode(allocated, gatewayLength);
 			if (error != ERROR_SUCCESS) {
 				VirtualFree(allocated, 0, MEM_RELEASE);
 				return false;
@@ -1547,6 +1554,25 @@ namespace MemUtil {
 			return true;
 		}
 
+	}
+
+	void* AllocateCode(std::span<const unsigned char> bytes) {
+		auto* code = static_cast<unsigned char*>(VirtualAlloc(nullptr, bytes.size(), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+		if (!code)
+			return nullptr;
+
+		memcpy(code, bytes.data(), bytes.size());
+		if (const DWORD error = SealCode(code, bytes.size()); error != ERROR_SUCCESS) {
+			FreeCode(code);
+			SetLastError(error);
+			return nullptr;
+		}
+
+		return code;
+	}
+
+	void FreeCode(void* code) noexcept {
+		VirtualFree(code, 0, MEM_RELEASE);
 	}
 
 	PreparedPatchSet::~PreparedPatchSet() {
