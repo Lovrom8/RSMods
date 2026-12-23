@@ -516,9 +516,8 @@ TEST(PluginSdk, PatchesReachTheHostWithTheirSites) {
 	const RSModsSdk::PatchGroup group{
 		.name = "no-fade",
 		.september2022 = {
-			{ .address = 0x401000, .expected = { 0x74, 0x10 }, .replacement = { 0xEB, 0x10 } },
-			{ .address = 0x402000, .expected = { 0x68, 0, 0, 0, 0 }, .replacement = { 0x90, 0x90, 0x90, 0x90, 0x90 },
-				.mask = { 0xFF, 0, 0, 0, 0 } },
+			{ .address = 0x401000, .expected = "74 10", .replacement = { 0xEB, 0x10 } },
+			{ .address = 0x402000, .expected = "68 @E25C50", .replacement = { 0x90, 0x90, 0x90, 0x90, 0x90 } },
 		},
 	};
 	EXPECT_TRUE(ctx.ApplyPatch(group) && g_host.lastPatchName == "no-fade") << "the group reaches the host";
@@ -527,21 +526,12 @@ TEST(PluginSdk, PatchesReachTheHostWithTheirSites) {
 
 	const std::vector<RSPatchSite>& sites = g_host.lastPatchSites;
 	ASSERT_EQ(sites.size(), 2u);
-	EXPECT_TRUE(sites[0].address == 0x401000 && sites[0].size == 2 && sites[0].expected == group.september2022[0].expected.data()
-		&& sites[0].replacement == group.september2022[0].replacement.data()) << "a site points at the plugin's bytes";
-	EXPECT_TRUE(sites[0].mask == nullptr && sites[1].mask == group.september2022[1].mask.data()) << "no mask is NULL";
+	EXPECT_TRUE(sites[0].address == 0x401000 && View(sites[0].expected) == "74 10") << "a site as the plugin wrote it";
+	EXPECT_TRUE(sites[0].replacementSize == 2 && sites[0].replacement == group.september2022[0].replacement.data())
+		<< "pointing at the plugin's bytes";
+	EXPECT_TRUE(View(sites[1].expected) == "68 @E25C50" && sites[1].replacementSize == 5) << "the host reads the address";
 
 	EXPECT_TRUE(ctx.RevertPatch("no-fade") && g_host.lastRevertedPatch == "no-fade") << "and so does a revert";
-}
-
-TEST(PluginSdk, APatchWhoseArraysDifferInLengthNeverReachesTheHost) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
-	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
-	g_host.lastPatchName.clear();
-
-	EXPECT_FALSE(ctx.ApplyPatch({ .name = "short", .september2022 = { { 0x401000, { 0x74, 0x10 }, { 0xEB } } } }));
-	EXPECT_FALSE(ctx.ApplyPatch({ .name = "mask", .learnAndPlayDec2024 = { { 0x1000, { 0x74, 0x10 }, { 0xEB, 0x10 }, { 0xFF } } } }));
-	EXPECT_TRUE(g_host.lastPatchName.empty() && LogContains("Patch short")) << "the author sees why in the log";
 }
 
 TEST(PluginSdk, AHostWithoutPatchesRefusesThem) {
@@ -549,6 +539,6 @@ TEST(PluginSdk, AHostWithoutPatchesRefusesThem) {
 	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
 	const RSModsSdk::Context ctx(FakeContext(), older, nullptr);
 
-	EXPECT_FALSE(ctx.ApplyPatch({ .name = "no-fade", .september2022 = { { 0x401000, { 0x74 }, { 0xEB } } } }));
+	EXPECT_FALSE(ctx.ApplyPatch({ .name = "no-fade", .september2022 = { { 0x401000, "74", { 0xEB } } } }));
 	EXPECT_FALSE(ctx.RevertPatch("no-fade"));
 }

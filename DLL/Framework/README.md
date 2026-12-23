@@ -205,8 +205,8 @@ and restores them through `MemUtil::PreparedPatchSet`, as it does its own patche
 void OnEnabled(Context& ctx) override {
 	const bool patched = ctx.ApplyPatch({
 		.name = "skip-fade",
-		.september2022 = { { .address = 0x00401234, .expected = { 0x74, 0x10 }, .replacement = { 0xEB, 0x10 } } },
-		.learnAndPlayDec2024 = { { .address = 0x2345, .expected = { 0x74, 0x12 }, .replacement = { 0xEB, 0x12 } } },
+		.september2022 = { { .address = 0x00401234, .expected = "74 10", .replacement = { 0xEB, 0x10 } } },
+		.learnAndPlayDec2024 = { { .address = 0x2345, .expected = "74 12", .replacement = { 0xEB, 0x12 } } },
 	});
 	if (!patched)
 		throw std::runtime_error("the fade can't be patched on this game");
@@ -218,9 +218,10 @@ void OnEnabled(Context& ctx) override {
   executable RSMods doesn't know, gets no patch.
 - **A group is written whole or not at all.** Every byte of every site has to be what `expected` says. A site that
   overlaps another plugin's patch is refused, and one RSMods has patched itself no longer matches.
-- **Use `mask` only for relocated operands.** On Learn & Play an absolute operand differs from run to run. A mask of 0
-  skips one, 4 bytes at a time, and RSMods checks that it holds an address inside the game. The replacement is written
-  over skipped bytes too, so to keep an operand, split the site around it.
+- **Write an address inside the game as `@` and its offset.** On Learn & Play an absolute operand differs from run to
+  run. `"68 @E25C50"` is a push of the address 0xE25C50 bytes into the image, and RSMods compares it with where that is
+  in this run. It is the notation RSMods' own sites use. The replacement is written over the address too, so to keep one,
+  split the site around it.
 - **Apply from `OnEnabled` or later, not from `OnInitialize`.** RSMods takes a mod's patches out when it stops being
   Active, before its `OnDisabled`, or when its `OnEnabled` throws. `ctx.RevertPatch("skip-fade")` takes one out sooner.
 - **The game keeps running while the bytes are written.** Patch code that isn't executing at that moment.

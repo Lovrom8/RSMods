@@ -4,15 +4,12 @@
 #include <format>
 #include <utility>
 
+#include "../LnpSites.hpp"
 #include "IMod.hpp"
 
 namespace Framework {
 	namespace {
 		using InstructionPatch::CapturedSite;
-
-		constexpr std::uint8_t kCompare = 0xFF;
-		constexpr std::uint8_t kSkip = 0x00;
-		constexpr std::size_t kOperandSize = 4;
 
 		bool Contains(const GameImage& image, std::uintptr_t address, std::size_t size) {
 			return address >= image.base && size <= image.size && address - image.base <= image.size - size;
@@ -22,47 +19,13 @@ namespace Framework {
 			return a.address < b.address + b.original.size() && b.address < a.address + a.original.size();
 		}
 
-		bool IsSkipped(std::uint8_t maskByte) {
-			return maskByte == kSkip;
-		}
+		// The site's bytes in this run of the game: its addresses follow the image. Nullopt when the text can't be read.
+		std::optional<std::vector<std::uint8_t>> ExpectedBytes(const PatchSite& site, const GameImage& image) {
+			std::vector<std::uint8_t> bytes;
+			if (!LnpSites::Expand(std::string(site.expected).c_str(), static_cast<std::uint32_t>(image.base), bytes))
+				return std::nullopt;
 
-		bool Matches(const PatchSite& site, std::span<const std::uint8_t> actual) {
-			for (std::size_t i = 0; i < actual.size(); ++i) {
-				const bool compared = site.mask.empty() || !IsSkipped(site.mask[i]);
-				if (compared && actual[i] != site.expected[i])
-					return false;
-			}
-
-			return true;
-		}
-
-		std::uint32_t OperandAt(std::span<const std::uint8_t> bytes, std::size_t offset) {
-			std::uint32_t value = 0;
-			for (std::size_t i = 0; i < kOperandSize; ++i)
-				value |= static_cast<std::uint32_t>(bytes[offset + i]) << (8 * i);
-
-			return value;
-		}
-
-		// Whether every byte the mask skips belongs to an operand that points into the game. An RSMods patch under a
-		// skipped operand points it elsewhere, so this keeps such a patch from being overwritten unseen.
-		bool SkipsOnlyGameAddresses(std::span<const std::uint8_t> mask, std::span<const std::uint8_t> actual, const GameImage& image) {
-			std::size_t offset = 0;
-			while (offset < mask.size()) {
-				if (mask[offset] == kCompare) {
-					++offset;
-					continue;
-				}
-
-				const auto operand = mask.subspan(offset, std::min(kOperandSize, mask.size() - offset));
-				const bool wholeOperand = operand.size() == kOperandSize && std::ranges::all_of(operand, IsSkipped);
-				if (!wholeOperand || !Contains(image, OperandAt(actual, offset), 1))
-					return false;
-
-				offset += kOperandSize;
-			}
-
-			return true;
+			return bytes;
 		}
 
 		bool ChangesNothing(const std::vector<CapturedSite>& sites) {
@@ -137,9 +100,15 @@ namespace Framework {
 		const GameImage& image = access_.image;
 		const std::string where = std::format("the site at 0x{:X}", site.address);
 
+		const auto expected = ExpectedBytes(site, image);
+		if (!expected)
+			return where + " has expected bytes that aren't hex bytes or @ addresses";
+		if (site.replacement.size() != expected->size())
+			return std::format("{} expects {} bytes and replaces {}", where, expected->size(), site.replacement.size());
+
 		CapturedSite bytes;
 		bytes.address = GameVersion::Resolve({ "", site.address, site.address }, image.build, image.base);
-		bytes.original.resize(site.expected.size());
+		bytes.original.resize(expected->size());
 		if (!Contains(image, bytes.address, bytes.original.size()))
 			return where + " isn't inside the game's executable";
 		if (auto overlap = Overlap(bytes, captured))
@@ -147,12 +116,8 @@ namespace Framework {
 
 		if (!access_.read(bytes.address, bytes.original.data(), bytes.original.size()))
 			return where + " can't be read";
-		if (!Matches(site, bytes.original))
+		if (bytes.original != *expected)
 			return where + " doesn't hold the expected bytes";
-		if (!site.mask.empty() && std::ranges::all_of(site.mask, IsSkipped))
-			return where + " has a mask that compares nothing";
-		if (!SkipsOnlyGameAddresses(site.mask, bytes.original, image))
-			return where + " has a mask that skips more than addresses inside the game";
 
 		bytes.replacement.assign(site.replacement.begin(), site.replacement.end());
 		captured.push_back(std::move(bytes));

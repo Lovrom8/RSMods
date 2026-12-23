@@ -189,8 +189,8 @@ namespace {
 	}
 
 	// One byte at `offset` in the image, which should hold `expected`.
-	RSModsSdk::PatchGroup BytePatch(std::string_view name, std::uint32_t offset, std::uint8_t expected = kFiller) {
-		return { .name = name, .september2022 = { { .address = kImageBase + offset, .expected = { expected }, .replacement = { 0x90 } } } };
+	RSModsSdk::PatchGroup BytePatch(std::string_view name, std::uint32_t offset, std::string_view expected = "CC") {
+		return { .name = name, .september2022 = { { .address = kImageBase + offset, .expected = expected, .replacement = { 0x90 } } } };
 	}
 
 	struct Patching {
@@ -664,9 +664,9 @@ TEST_F(PluginHostIsolated, Patches) {
 	EXPECT_TRUE(g_patching.fromEnabled && g_image[PatchMod::kEntry] == 0x90) << "it patches from onEnabled";
 
 	EXPECT_TRUE(ApplyFromTick(BytePatch("tick", 0x20)) && g_image[0x20] == 0x90) << "and from a tick";
-	EXPECT_FALSE(ApplyFromTick(BytePatch("mismatch", 0x30, 0x55))) << "different bytes are refused";
-	EXPECT_FALSE(ApplyFromTick(BytePatch("overlap", 0x20, 0x90))) << "a patched site is refused";
-	EXPECT_FALSE(ApplyFromTick({ .name = "other build", .learnAndPlayDec2024 = { { 0x30, { kFiller }, { 0x90 } } } }))
+	EXPECT_FALSE(ApplyFromTick(BytePatch("mismatch", 0x30, "55"))) << "different bytes are refused";
+	EXPECT_FALSE(ApplyFromTick(BytePatch("overlap", 0x20, "90"))) << "a patched site is refused";
+	EXPECT_FALSE(ApplyFromTick({ .name = "other build", .learnAndPlayDec2024 = { { 0x30, "CC", { 0x90 } } } }))
 		<< "a build without sites is refused";
 	EXPECT_TRUE(RevertFromTick("tick") && g_image[0x20] == kFiller) << "it reverts one group";
 	EXPECT_FALSE(RevertFromTick("tick")) << "once";
@@ -674,7 +674,7 @@ TEST_F(PluginHostIsolated, Patches) {
 	ProvideImage(GameVersion::Build::Unknown);
 	EXPECT_FALSE(ApplyFromTick(BytePatch("unknown", 0x30))) << "an unknown build is refused";
 	ProvideImage(GameVersion::Build::LearnAndPlayDec2024);
-	EXPECT_TRUE(ApplyFromTick({ .name = "offset", .learnAndPlayDec2024 = { { 0x30, { kFiller }, { 0x90 } } } }) && g_image[0x30] == 0x90)
+	EXPECT_TRUE(ApplyFromTick({ .name = "offset", .learnAndPlayDec2024 = { { 0x30, "CC", { 0x90 } } } }) && g_image[0x30] == 0x90)
 		<< "each build has its own sites";
 	ProvideImage(GameVersion::Build::September2022);
 }
@@ -684,9 +684,8 @@ TEST_F(PluginHostIsolated, IncompletePatches) {
 	const auto* patch = reinterpret_cast<const RSPatchV1*>(Interface(RS_PATCH_INTERFACE, RS_PATCH_VERSION));
 	ASSERT_NE(patch, nullptr) << "rsmods.patch is offered";
 
-	const std::uint8_t expected = kFiller;
 	const std::uint8_t replacement = 0x90;
-	const RSPatchSite whole{ kImageBase + 0x40, 1, &expected, nullptr, &replacement };
+	const RSPatchSite whole{ kImageBase + 0x40, RS_STR("CC"), &replacement, 1 };
 	const auto refused = [&](RSPatchSite site, std::uint32_t count, RSStr name, std::uint32_t structSize) {
 		RSPatchGroup group{};
 		group.structSize = structSize;
@@ -703,11 +702,11 @@ TEST_F(PluginHostIsolated, IncompletePatches) {
 	EXPECT_TRUE(refused(whole, RS_PATCH_MAX_SITES + 1, RS_STR("many"), fullSize)) << "more sites than a group may have";
 
 	RSPatchSite incomplete = whole;
-	incomplete.expected = nullptr;
+	incomplete.expected = RSStr{};
 	EXPECT_TRUE(refused(incomplete, 1, RS_STR("unchecked"), fullSize)) << "nothing to check";
 	incomplete = whole;
-	incomplete.size = 0;
-	EXPECT_TRUE(refused(incomplete, 1, RS_STR("empty"), fullSize)) << "an empty site";
+	incomplete.replacement = nullptr;
+	EXPECT_TRUE(refused(incomplete, 1, RS_STR("empty"), fullSize)) << "nothing to write";
 	EXPECT_EQ(g_image[0x40], kFiller);
 }
 

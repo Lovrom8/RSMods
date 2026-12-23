@@ -25,13 +25,12 @@ extern "C" {
 /* One run of bytes inside the game's executable. Frozen for good, so arrays of it are safe. */
 typedef struct {
 	uint32_t address;           /* Per build, see RSPatchGroup */
-	uint32_t size;              /* Length of each array below; at least 1 */
-	const uint8_t* expected;    /* The game's own bytes. The whole site has to match, or nothing is written */
-	/* NULL compares every byte, which is right wherever the bytes are known. Otherwise 0xFF compares a byte and 0
-	 * skips it. Only a whole 4-byte operand that holds an address inside the game's executable may be skipped, since
-	 * those are what relocation changes; the host checks that it holds one. */
-	const uint8_t* mask;
-	const uint8_t* replacement; /* Written in full, over skipped bytes too. To keep an operand, leave it out of the site */
+	/* The game's own bytes as text, two hex digits each with spaces between: "74 10". The whole site has to match, or
+	 * nothing is written. A 4-byte address inside the game's executable, which relocation changes, is written as @ and
+	 * its offset from the start of the image in hex: "68 @E25C50". */
+	RSStr expected;
+	const uint8_t* replacement; /* Written over the whole site, addresses too. To keep one, leave it out of the site */
+	uint32_t replacementSize;   /* As many bytes as `expected` stands for */
 } RSPatchSite;
 
 /* Sites that are written together or not at all. The sites are listed per game build, since one build's addresses mean

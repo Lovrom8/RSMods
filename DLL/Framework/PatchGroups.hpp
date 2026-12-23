@@ -52,12 +52,12 @@ namespace Framework {
 	};
 
 	// A site as described for the running build: a virtual address on the fixed-base build, an RVA on a relocated one.
-	// The spans are borrowed for the call, and all but an empty mask have the same length.
+	// Text and span are borrowed for the call.
 	struct PatchSite {
 		std::uint32_t address = 0;
-		std::span<const std::uint8_t> expected;
-		// Empty compares every byte; otherwise 0xFF compares and 0 skips an operand holding an address in the game.
-		std::span<const std::uint8_t> mask;
+		// Hex bytes, with an address inside the game as @ and its RVA; see LnpSites::Expand.
+		std::string_view expected;
+		// As many bytes as `expected` stands for.
 		std::span<const std::uint8_t> replacement;
 	};
 

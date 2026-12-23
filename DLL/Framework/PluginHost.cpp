@@ -710,7 +710,7 @@ namespace Framework::PluginHost {
 			}
 		}
 
-		// The sites as views of the plugin's arrays, or nullopt when there are too many or an array is missing.
+		// The sites as views of what the plugin passed, or nullopt when there are too many or one is incomplete.
 		std::optional<std::vector<PatchSite>> ReadSites(const SiteList& list) {
 			const bool missing = list.count > 0 && !list.sites;
 			if (missing || list.count > RS_PATCH_MAX_SITES)
@@ -719,15 +719,11 @@ namespace Framework::PluginHost {
 			std::vector<PatchSite> sites;
 			for (std::uint32_t i = 0; i < list.count; ++i) {
 				const RSPatchSite& site = list.sites[i];
-				if (site.size == 0 || !site.expected || !site.replacement)
+				const std::string_view expected = View(site.expected);
+				if (expected.empty() || !site.replacement)
 					return std::nullopt;
 
-				PatchSite& view = sites.emplace_back();
-				view.address = site.address;
-				view.expected = { site.expected, site.size };
-				view.replacement = { site.replacement, site.size };
-				if (site.mask)
-					view.mask = { site.mask, site.size };
+				sites.push_back({ site.address, expected, { site.replacement, site.replacementSize } });
 			}
 			return sites;
 		}

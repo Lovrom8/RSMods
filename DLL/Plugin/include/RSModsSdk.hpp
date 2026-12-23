@@ -102,16 +102,16 @@ namespace RSModsSdk {
 		float referenceHz = 0.0f;
 	};
 
-	// One run of the game's bytes to replace. The arrays have the same length.
+	// One run of the game's bytes to replace.
 	struct PatchSite {
 		// A virtual address on the September 2022 build, an offset from the start of the image on Learn & Play.
 		std::uint32_t address = 0;
-		// The game's own bytes; nothing is written unless they all match.
-		std::vector<std::uint8_t> expected;
+		// The game's own bytes in hex, such as "74 10"; nothing is written unless they all match. An address inside the
+		// game, which differs from run to run on Learn & Play, is @ and its offset from the start of the image:
+		// "68 @E25C50".
+		std::string_view expected;
+		// As many bytes as `expected` stands for, an address being 4.
 		std::vector<std::uint8_t> replacement;
-		// Empty compares every byte. Otherwise 0xFF compares and 0 skips a 4-byte operand that relocation changes; its
-		// replacement bytes are written all the same.
-		std::vector<std::uint8_t> mask = {};
 	};
 
 	// Sites written together or not at all, listed per game build. A build without any is one the patch doesn't support.
@@ -466,18 +466,12 @@ namespace RSModsSdk {
 			return static_cast<const InputProcessor*>(self)->LatencyFrames(input);
 		}
 
-		// The sites as the ABI takes them, pointing into `sites`. Nullopt when a site's arrays differ in length, which
-		// the ABI's one size per site can't say.
-		inline std::optional<std::vector<RSPatchSite>> PatchSites(const std::vector<PatchSite>& sites) {
+		// The sites as the ABI takes them, pointing into `sites`.
+		inline std::vector<RSPatchSite> PatchSites(const std::vector<PatchSite>& sites) {
 			std::vector<RSPatchSite> converted;
 			for (const PatchSite& site : sites) {
-				const std::size_t size = site.expected.size();
-				const bool maskFits = site.mask.empty() || site.mask.size() == size;
-				if (site.replacement.size() != size || !maskFits)
-					return std::nullopt;
-
-				converted.push_back(RSPatchSite{ site.address, static_cast<std::uint32_t>(size), site.expected.data(),
-					site.mask.empty() ? nullptr : site.mask.data(), site.replacement.data() });
+				converted.push_back(RSPatchSite{ site.address, Str(site.expected), site.replacement.data(),
+					static_cast<std::uint32_t>(site.replacement.size()) });
 			}
 			return converted;
 		}
@@ -559,20 +553,16 @@ namespace RSModsSdk {
 		if (!host_.patch)
 			return false;
 
-		const auto september2022 = Detail::PatchSites(group.september2022);
-		const auto learnAndPlay = Detail::PatchSites(group.learnAndPlayDec2024);
-		if (!september2022 || !learnAndPlay) {
-			Log("Patch " + std::string(group.name) + " has a site whose arrays differ in length");
-			return false;
-		}
+		const std::vector<RSPatchSite> september2022 = Detail::PatchSites(group.september2022);
+		const std::vector<RSPatchSite> learnAndPlay = Detail::PatchSites(group.learnAndPlayDec2024);
 
 		RSPatchGroup patch{};
 		patch.structSize = sizeof(patch);
 		patch.name = Str(group.name);
-		patch.september2022 = september2022->data();
-		patch.september2022Count = static_cast<std::uint32_t>(september2022->size());
-		patch.learnAndPlayDec2024 = learnAndPlay->data();
-		patch.learnAndPlayDec2024Count = static_cast<std::uint32_t>(learnAndPlay->size());
+		patch.september2022 = september2022.data();
+		patch.september2022Count = static_cast<std::uint32_t>(september2022.size());
+		patch.learnAndPlayDec2024 = learnAndPlay.data();
+		patch.learnAndPlayDec2024Count = static_cast<std::uint32_t>(learnAndPlay.size());
 		return host_.patch->apply(ctx_, &patch) == RSOk;
 	}
 

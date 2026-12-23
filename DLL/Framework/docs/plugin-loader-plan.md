@@ -495,13 +495,14 @@ The shape:
 - **Bytes only.** A hook needs a gateway, saved registers and a rule for threads still inside the plugin. It would be a
   function of its own, appended later. The host can't tell that replacement bytes jump into the plugin, so the header
   forbids it.
-- **A mask can hide a patch,** so it may skip only whole 4-byte operands that hold an address inside the game's image.
-  Those are the only bytes of a known build a plugin can't know. An in-tree patch that points such an operand at RSMods'
-  own memory is refused instead of being overwritten.
+- **Every byte is compared, addresses too.** Expected bytes are text, as RSMods' own sites are, and an address inside
+  the game is `@` and its offset in the image. The host moves it to where the image is before comparing. So there is no
+  way to skip a byte, and an in-tree patch that points such an operand anywhere else is refused, not overwritten.
+  Replacements stay raw bytes, which a plugin may compute.
 
 How the host does it:
-- **The checks are portable** (`Framework/PatchGroups.{hpp,cpp}`): the build, the image's bounds, the bytes, the mask,
-  and overlap with every group a plugin has in the game. The DLL provides the image, a safe read and the writer through
+- **The checks are portable** (`Framework/PatchGroups.{hpp,cpp}`): the build, the image's bounds, the bytes, and
+  overlap with every group a plugin has in the game. The DLL provides the image, a safe read and the writer through
   `ProvidePatching`. Until then, as when a manifest is dumped, every patch is refused.
 - **The writer is the in-tree one.** `PluginPatchWriter` wraps `SitePatch::PatchedSiteGroup`, so a group is one
   `PreparedPatchSet`: it checks the bytes again before writing and rolls back a write that fails part way. It doesn't
@@ -520,6 +521,12 @@ Not covered:
   site alone.
 - **Expected bytes copied from a game that RSMods had already patched.** They match the patch, not the game. Take them
   from the executable without mods.
+
+**Tried on an in-tree mod (2026-12-23).** The two-cable bypass, written as a plugin with the SDK, leaves the same bytes as
+`TwoRTCBypassMod` and restores the same originals: on the page of a running Steam game, and on the Learn & Play bytes at
+the addresses Windows gave the image. With both switched on, the second is refused. The first version had a mask that
+skipped an address if it pointed anywhere inside the game. It patched a site whose operand `TwoRTCBypassMod` refused,
+which is why addresses are now compared.
 
 **Done (2026-12-23), not yet booted.** The DLL builds with MSVC and `MemoryProtectionIsolated.PluginPatchWriter` passes.
 That was on Windows on Arm, where the memory protection cases that stop threads fail with and without this step, so
@@ -557,8 +564,8 @@ The next interface to add is **what the game plays**. A volume normalizer (issue
 since the loader was built, measures and scales the decoded music and the final mix. v1 hands a plugin neither, nor a way
 to pause or restart the song.
 
-Moving one or two in-tree mods onto the SDK is a better check of v1 than another conformance plugin, and `rsmods.patch`
-should be tried on an in-tree mod before it is frozen.
+Moving one or two in-tree mods onto the SDK is a better check of v1 than another conformance plugin. `rsmods.patch` has
+had that check, with a trial that isn't shipped (step 15).
 
 ## Risks
 

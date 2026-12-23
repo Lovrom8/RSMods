@@ -187,10 +187,9 @@ RS_LAYOUT(offsetof(RSDetectionV1, authoredHz) == 12);
 
 RS_LAYOUT(sizeof(RSPatchSite) == 20);
 RS_LAYOUT(offsetof(RSPatchSite, address) == 0);
-RS_LAYOUT(offsetof(RSPatchSite, size) == 4);
-RS_LAYOUT(offsetof(RSPatchSite, expected) == 8);
-RS_LAYOUT(offsetof(RSPatchSite, mask) == 12);
-RS_LAYOUT(offsetof(RSPatchSite, replacement) == 16);
+RS_LAYOUT(offsetof(RSPatchSite, expected) == 4);
+RS_LAYOUT(offsetof(RSPatchSite, replacement) == 12);
+RS_LAYOUT(offsetof(RSPatchSite, replacementSize) == 16);
 
 RS_LAYOUT(sizeof(RSPatchGroup) == 28);
 RS_LAYOUT(offsetof(RSPatchGroup, name) == 4);
