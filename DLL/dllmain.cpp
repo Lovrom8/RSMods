@@ -429,16 +429,18 @@ static RSPath PathForPlugins() {
 
 static std::optional<Framework::PluginHost::SongReading> ReadSongForPlugins(Framework::GameModes::SongSource source) {
 	const auto tuning = ChartTuning(source == Framework::GameModes::SongSource::Tuner);
+	if (!tuning)
+		return std::nullopt;
+
+	// The game has none until note detection starts, which Disconnected mode never does.
 	bool referenceRead = false;
 	const float referenceHz = SongTuning::GetTrueTuningHz(&referenceRead);
-	if (!tuning || !referenceRead)
-		return std::nullopt;
 
 	Framework::PluginHost::SongReading song;
 	song.songKey = GameState::GetSongKey();
 	song.path = PathForPlugins();
 	song.tuning = *tuning;
-	song.referenceHz = referenceHz;
+	song.referenceHz = referenceRead ? referenceHz : 0.0f;
 	return song;
 }
 

@@ -704,6 +704,8 @@ What would need a new major later, or would be awkward to append, went in while 
 - **Settings from newer headers.** A heading the host doesn't know is ignored with a warning, so a later RSMods can add
   some without older ones refusing the plugin's settings.
 - **`getString` reads numbers** as text too, instead of returning an empty string.
+- **Songs without a reference pitch.** `rsmods.game` reports the song in Disconnected mode, with `referenceHz` 0. The game
+  has no reference there, and until the probe ran nothing about the song was reported either.
 
 `ConformanceGame` covers the nine interfaces the other conformance plugins don't, through the production patch and hook
 writers.
@@ -712,11 +714,12 @@ writers.
 `Plugin/Examples/Probe`, uses every interface once in the game and reports what worked, so one session on each edition checks
 a release's interfaces.
 
-**Not yet tried in the game.** ImGui 1.93.1 ran in a Direct3D 9 window with the host's own font and frame code: device
-resets, fonts, a throwing window and typing. The probe ran against the plugin host with a make-believe game.
+**The probe on Steam (2026-12-23), in Disconnected mode.** Settings, the patch, the hook, ImGui with its texture and typing,
+playback with pause and seek, the objects and the fade all worked. The judged notes and the detection shift need a guitar and
+are still open, as is the guitar input, which needs a plugin that feeds it.
 
-**To do before the release:** a run of the probe on both editions. The conformance plugins were rebuilt with both compilers
-after the last header change; if the probe leads to another, refresh `v1/` and rebuild them again.
+**To do before the release:** the probe on Steam with a guitar connected, and all of it on Learn & Play. If that leads to
+another header change, refresh `PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
 
 ## Platforms, scripting and RSMods' own mods
 

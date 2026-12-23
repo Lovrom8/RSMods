@@ -122,7 +122,7 @@ namespace RSModsSdk {
 		RSPath path = RSPathUnknown;
 		// Semitones from E Standard, low string first; bass uses the first four.
 		std::array<int, 6> tuning{};
-		// What note detection takes for A: 440 at concert pitch.
+		// What note detection takes for A: 440 at concert pitch. 0 while unknown, which it stays in Disconnected mode.
 		float referenceHz = 0.0f;
 	};
 

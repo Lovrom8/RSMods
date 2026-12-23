@@ -196,7 +196,8 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   callbacks: `ctx.BindKey("DropPedalKey", [this](Context&) { ... })`, `ctx.SetHud("id", { .text = ... })` and
   `ctx.AddProcessor(processor)` with a class derived from `RSModsSdk::InputProcessor`. `ctx.State()` and
   `ctx.Song()` say which screen is up and what is playing, in which tuning, so a plugin reads no game memory for
-  that. `ctx.Build()` says which game executable runs; a plugin with game addresses of its own checks it and leaves
+  that. The song's `referenceHz` is 0 in Disconnected mode, where the game has none. `ctx.Build()` says which game
+  executable runs; a plugin with game addresses of its own checks it and leaves
   an unknown build alone. Only `rsmods.imgui` is reached through `ctx.Raw()`.
 - A key action that takes `(Context&, const RSKeyEvent& event)` also learns how the key was pressed: `event.control` is
   set while Ctrl is held.

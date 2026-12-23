@@ -25,7 +25,8 @@ namespace Framework::GameModes {
 	enum class SongSource { Tuner, Arrangement };
 
 	// Follows the player from a song's tuner into the song. The tuner can't be read once it closes and the arrangement not
-	// until the song has loaded, so in between the tuner's last reading stands.
+	// until the song has loaded, so in between the tuner's last reading stands. Its reference pitch stands until the
+	// song's own can be read.
 	class SongFollower {
 	public:
 		using Reading = PluginHost::SongReading;
@@ -42,14 +43,17 @@ namespace Framework::GameModes {
 		std::optional<Reading> Follow(const Screen& screen, const Read& read) {
 			if (screen.mode == RSModeSongTuner) {
 				approaching_ = true;
-				if (std::optional<Reading> tuner = read(SongSource::Tuner))
+				if (std::optional<Reading> tuner = read(SongSource::Tuner)) {
+					KeepReference(*tuner);
 					tuner_ = std::move(tuner);
+				}
 				return CurrentTuner(screen.songKey);
 			}
 
 			if (screen.inSong) {
 				if (std::optional<Reading> song = read(SongSource::Arrangement)) {
-					Forget();
+					approaching_ = false;
+					KeepReference(*song);
 					return song;
 				}
 			}
@@ -69,6 +73,12 @@ namespace Framework::GameModes {
 			if (tuner_ && tuner_->songKey != songKey)
 				tuner_.reset();
 			return tuner_;
+		}
+
+		void KeepReference(Reading& reading) const {
+			const bool sameSong = tuner_ && tuner_->songKey == reading.songKey;
+			if (reading.referenceHz == 0.0f && sameSong)
+				reading.referenceHz = tuner_->referenceHz;
 		}
 
 		void Forget() {

@@ -126,6 +126,7 @@ namespace Framework::PluginHost {
 		std::string songKey;
 		RSPath path = RSPathUnknown;
 		std::array<std::int8_t, 6> tuning{};
+		// 0 while the game has none.
 		float referenceHz = 0.0f;
 	};
 

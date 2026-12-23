@@ -184,7 +184,8 @@ namespace {
 
 		void CheckShift(Context&) {
 			// DetectionMod has settled it by now, unless it never got to run or the host had no reference for it.
-			g_report.Settle(Check::Detection, State::Skipped, "no reference read; another mod may control the tuning");
+			g_report.Settle(Check::Detection, State::Skipped,
+				"no reference read; no guitar is connected, or another mod controls the tuning");
 			g_wantedCents = 0;
 		}
 

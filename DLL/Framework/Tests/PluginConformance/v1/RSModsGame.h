@@ -55,7 +55,8 @@ typedef struct {
 	RSStr songKey;         /* Borrowed until the next tick */
 	RSPath path;
 	int8_t tuning[6];      /* Semitones from E Standard, low string first; bass uses the first four */
-	float referenceHz;     /* What note detection takes for A: 440 at concert pitch, about 220 on a bass an octave down */
+	float referenceHz;     /* What note detection takes for A: 440 at concert pitch, about 220 on a bass an octave down.
+	                        * 0 while unknown: until detection starts, and throughout Disconnected mode */
 } RSSongInfo;
 
 typedef struct {

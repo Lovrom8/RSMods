@@ -15,7 +15,7 @@ switch it on there.
 
 ## Run it
 
-1. Start the game. The probe's window shows each check and what it still waits for; F8 hides and shows it.
+1. Connect a guitar; in Disconnected mode the judged notes and the detection shift stay open. Then start the game. The probe's window shows each check and what it still waits for; F8 hides and shows it.
 2. Click the text field and type `probe`. The game shouldn't react to the keys.
 3. Open a menu or two.
 4. Play a song in Learn a Song for half a minute. The window closes by itself. The fret numbers double in size for three

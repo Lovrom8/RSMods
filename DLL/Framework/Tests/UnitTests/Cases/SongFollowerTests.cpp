@@ -20,6 +20,11 @@ namespace {
 		return reading;
 	}
 
+	Reading WithReference(Reading reading, float hertz) {
+		reading.referenceHz = hertz;
+		return reading;
+	}
+
 	// The game as the follower sees it. The tuner and the arrangement report different tunings, to tell them apart.
 	struct Game {
 		SongFollower follower;
@@ -27,12 +32,22 @@ namespace {
 		std::optional<Reading> arrangement;
 		std::string songKey = "MySong";
 
+		std::optional<Reading> ReadingOn(std::string_view menu) {
+			const bool inSong = Contains(menu, GameState::songModes);
+			return follower.Follow({ menu, ModeOfMenu(menu, RSModeOther), inSong, songKey },
+				[this](SongSource source) { return source == SongSource::Tuner ? tuner : arrangement; });
+		}
+
 		// The lowest string of the song reported on `menu`, or nullopt when there is none.
 		std::optional<int> On(std::string_view menu) {
-			const bool inSong = Contains(menu, GameState::songModes);
-			const auto song = follower.Follow({ menu, ModeOfMenu(menu, RSModeOther), inSong, songKey },
-				[this](SongSource source) { return source == SongSource::Tuner ? tuner : arrangement; });
+			const auto song = ReadingOn(menu);
 			return song ? std::optional<int>(song->tuning[0]) : std::nullopt;
+		}
+
+		// The same for its reference pitch.
+		std::optional<float> ReferenceOn(std::string_view menu) {
+			const auto song = ReadingOn(menu);
+			return song ? std::optional<float>(song->referenceHz) : std::nullopt;
 		}
 	};
 }
@@ -97,4 +112,36 @@ TEST(SongFollower, AnotherSongDropsTheReading) {
 	game.tuner = InTuning(-4, "NextSong");
 	EXPECT_EQ(game.On("NonStopPlay_PreSongTuner"), -4);
 	EXPECT_EQ(game.On("where are we actually"), -4);
+}
+
+TEST(SongFollower, ASongWithoutAReferenceIsReported) {
+	Game game;
+	game.arrangement = WithReference(InTuning(-1), 0.0f);
+	EXPECT_EQ(game.On("LearnASong_Game"), -1) << "Disconnected mode, which skips the tuner too";
+	EXPECT_EQ(game.ReferenceOn("LearnASong_Game"), 0.0f);
+}
+
+TEST(SongFollower, TheTunersReferenceStandsUntilTheSongsIsRead) {
+	Game game;
+	game.tuner = WithReference(InTuning(-2), 432.0f);
+	EXPECT_EQ(game.ReferenceOn("LearnASong_PreSongTuner"), 432.0f);
+
+	game.tuner = WithReference(InTuning(-2), 0.0f);
+	EXPECT_EQ(game.ReferenceOn("LearnASong_PreSongTuner"), 432.0f) << "it isn't lost as the tuner closes";
+
+	game.arrangement = WithReference(InTuning(-1), 0.0f);
+	EXPECT_EQ(game.ReferenceOn("LearnASong_Game"), 432.0f);
+	EXPECT_EQ(game.ReferenceOn("LearnASong_Game"), 432.0f) << "on every tick";
+
+	game.arrangement = WithReference(InTuning(-1), 220.0f);
+	EXPECT_EQ(game.ReferenceOn("LearnASong_Game"), 220.0f);
+}
+
+TEST(SongFollower, AnotherSongsReferenceIsNotKept) {
+	Game game;
+	EXPECT_EQ(game.ReferenceOn("LearnASong_PreSongTuner"), 440.0f);
+
+	game.songKey = "NextSong";
+	game.arrangement = WithReference(InTuning(-1, "NextSong"), 0.0f);
+	EXPECT_EQ(game.ReferenceOn("LearnASong_Game"), 0.0f);
 }
