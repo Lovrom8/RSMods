@@ -13,8 +13,12 @@ namespace Framework {
 		// The game keeps spare objects at this height until it needs them.
 		constexpr float kParkedHeight = -1000.0f;
 
+		// Too small to see. The game ignores its own IsVisible on the note highway, and a size of 0 can't be undone by
+		// the matrices made from it.
+		constexpr float kHiddenSize = 0.0001f;
+
 		constexpr std::array<ObjectSetting, kObjectSettings> kSettings = {
-			ObjectSetting::Size, ObjectSetting::Position, ObjectSetting::Color, ObjectSetting::AmbientColor };
+			ObjectSetting::Size, ObjectSetting::Position, ObjectSetting::Color, ObjectSetting::AmbientColor, ObjectSetting::Rotation };
 
 		std::string_view KindOf(const GameObject& object) {
 			return object.kind.data();
@@ -23,12 +27,18 @@ namespace Framework {
 		ObjectValue Combine(ObjectSetting setting, const ObjectValue& value, const ObjectValue& amount) {
 			switch (setting) {
 			case ObjectSetting::Size:
-				return { value[0] * amount[0], value[1], value[2] };
+				return { (std::max)(value[0] * amount[0], kHiddenSize), value[1], value[2] };
 			case ObjectSetting::Position:
+			case ObjectSetting::Rotation:
 				return { value[0] + amount[0], value[1] + amount[1], value[2] + amount[2] };
 			default:
 				return amount;
 			}
+		}
+
+		bool CanChange(const GameObject& object, ObjectSetting setting) {
+			const bool placed = setting == ObjectSetting::Position || setting == ObjectSetting::Rotation;
+			return !(object.moving && placed);
 		}
 
 		bool IsParked(GameObjects& game, const GameObject& object) {
@@ -165,7 +175,7 @@ namespace Framework {
 		const AppliedKey key{ object.id, setting };
 		const auto applied = applied_.find(key);
 		const bool known = applied != applied_.end();
-		const bool wanted = Target(object, setting, {}).has_value() && !IsParked(game, object);
+		const bool wanted = CanChange(object, setting) && Target(object, setting, {}).has_value() && !IsParked(game, object);
 		if (!known && !wanted)
 			return;
 

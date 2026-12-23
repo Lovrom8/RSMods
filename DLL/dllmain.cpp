@@ -25,6 +25,7 @@
 #include "GameFolderPath.hpp"
 #include "GameObjectChanges.hpp"
 #include "GamePlayback.hpp"
+#include "GameScreenFades.hpp"
 #include "PluginLoader.hpp"
 #include "PluginHookWriter.hpp"
 #include "PluginPatchWriter.hpp"
@@ -269,6 +270,7 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 	BootIntro::OnFrame();
 	MissingFileLog::NoteGameThread();
 	GameObjectChanges::OnFrame();
+	GameScreenFades::OnFrame();
 
 	// Don't draw our overlay onto a lost / not-yet-reset device (e.g. mid Alt+Tab out of exclusive fullscreen).
 	if (FAILED(pDevice->TestCooperativeLevel())) {
@@ -356,6 +358,7 @@ static void LoadPlugins() {
 		&GamePlayback::SongTime, &GamePlayback::SeekSong });
 	Framework::PluginHost::ProvideNotes({ &NoteJudgedHook::Install });
 	Framework::PluginHost::ProvideObjects({ &GameObjectChanges::Available });
+	Framework::PluginHost::ProvideScreen({ &GameScreenFades::Available });
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 

@@ -40,6 +40,7 @@
 #include "RSModsPlayback.h"
 #include "RSModsNotes.h"
 #include "RSModsObjects.h"
+#include "RSModsScreen.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -75,6 +76,7 @@ namespace RSModsSdk {
 		const RSPlaybackV1* playback = nullptr;
 		const RSNotesV1* notes = nullptr;
 		const RSObjectsV1* objects = nullptr;
+		const RSScreenV1* screen = nullptr;
 	};
 
 	namespace Detail {
@@ -347,8 +349,8 @@ namespace RSModsSdk {
 		}
 
 		// MainThread, while the mod is Active. Changes every object of `kind` during a song: the game's own name for it, or
-		// the start of one followed by *. A size is multiplied by the first number, a place moved by all three, and a
-		// light's colour replaced. Undone with RestoreObjects, or when the mod stops. False when the host or the game can't.
+		// the start of one followed by *. A size is multiplied by the first number, where 0 hides, a place and a
+		// rotation in degrees are added to, and a light's colour is replaced. Undone with RestoreObjects, or when the mod stops. False when the host or the game can't.
 		bool ChangeObjects(std::string_view kind, RSObjectSetting setting, const std::array<float, 3>& amount) const {
 			return host_.objects && host_.objects->change(ctx_, Str(kind), setting, amount.data()) == RSOk;
 		}
@@ -374,6 +376,14 @@ namespace RSModsSdk {
 
 			objects.resize((std::min)(objects.size(), static_cast<std::size_t>(count)));
 			return objects;
+		}
+
+		// MainThread, while the mod is Active. Fades the whole picture to `amount` over `in` seconds, keeps it for `hold`
+		// and fades back over `out`. A saturation uses the first number: 0 is grey. False while an earlier fade of the
+		// same effect still runs, and when the host or the game can't.
+		bool FadeScreen(RSScreenEffect effect, const std::array<float, 3>& amount, float in, float hold, float out) const {
+			const RSScreenFade fade{ sizeof(fade), effect, { amount[0], amount[1], amount[2] }, in, hold, out };
+			return host_.screen && host_.screen->fade(ctx_, &fade) == RSOk;
 		}
 
 		// From OnInitialize only. Runs `listener` on MainThread for every note the game judges while the mod is Active,
@@ -570,6 +580,7 @@ namespace RSModsSdk {
 			interfaces.playback = Fetch<RSPlaybackV1>(host, RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION);
 			interfaces.notes = Fetch<RSNotesV1>(host, RS_NOTES_INTERFACE, RS_NOTES_VERSION);
 			interfaces.objects = Fetch<RSObjectsV1>(host, RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION);
+			interfaces.screen = Fetch<RSScreenV1>(host, RS_SCREEN_INTERFACE, RS_SCREEN_VERSION);
 			return interfaces;
 		}
 

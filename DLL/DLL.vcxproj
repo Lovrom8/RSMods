@@ -205,6 +205,9 @@
     <ClCompile Include="Framework\PlaybackChain.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\ScreenFades.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\SettingsSchema.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -496,6 +499,7 @@
     <ClCompile Include="ReferenceBuilderHook.cpp" />
     <ClCompile Include="GameObjectChanges.cpp" />
     <ClCompile Include="GamePlayback.cpp" />
+    <ClCompile Include="GameScreenFades.cpp" />
     <ClCompile Include="ReferenceBuilderStub.cpp" />
     <ClCompile Include="PluginPatchWriter.cpp" />
     <ClCompile Include="PluginHookStub.cpp" />
@@ -790,6 +794,7 @@
     <ClInclude Include="Framework\PatchGroups.hpp" />
     <ClInclude Include="Framework\ObjectChanges.hpp" />
     <ClInclude Include="Framework\PlaybackChain.hpp" />
+    <ClInclude Include="Framework\ScreenFades.hpp" />
     <ClInclude Include="Framework\GameModes.hpp" />
     <ClInclude Include="Framework\SongFollower.hpp" />
     <ClInclude Include="Framework\SettingJson.hpp" />
@@ -824,6 +829,7 @@
     <ClInclude Include="ReferenceBuilderHook.hpp" />
     <ClInclude Include="GameObjectChanges.hpp" />
     <ClInclude Include="GamePlayback.hpp" />
+    <ClInclude Include="GameScreenFades.hpp" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="Tests.hpp" />
     <ClInclude Include="Tuning.h" />

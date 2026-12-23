@@ -85,10 +85,18 @@ TEST(ObjectReads, ABrokenTreeEnds) {
 	EXPECT_FALSE(FindSetting(game, kObject, 5));
 }
 
-TEST(ObjectReads, KnowsWhatTheGameMovesItself) {
+TEST(ObjectReads, KnowsWhatTheGameMovesAndDrawsItself) {
 	auto game = GameWithObject();
-	EXPECT_FALSE(IsDrivenByGame(game, kObject));
+	auto traits = Traits(game, kObject);
+	EXPECT_TRUE(traits && !traits->moving && !traits->inBatch);
+
 	game.Put(kObject + 0xD8, std::uint32_t{ 9 });
-	EXPECT_TRUE(IsDrivenByGame(game, kObject));
-	EXPECT_TRUE(IsDrivenByGame(FakeGameMemory{}, kObject));
+	traits = Traits(game, kObject);
+	EXPECT_TRUE(traits && traits->moving && !traits->inBatch);
+
+	game.Put(kObject + 0xD8, std::uint32_t{ 5 });
+	traits = Traits(game, kObject);
+	EXPECT_TRUE(traits && traits->moving && traits->inBatch);
+
+	EXPECT_FALSE(Traits(FakeGameMemory{}, kObject));
 }

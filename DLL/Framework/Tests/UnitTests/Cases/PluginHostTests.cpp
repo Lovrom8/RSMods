@@ -10,6 +10,7 @@
 #include "Framework/PlaybackChain.hpp"
 #include "Framework/ObjectChanges.hpp"
 #include "Framework/PluginHost.hpp"
+#include "Framework/ScreenFades.hpp"
 #include "Framework/SettingsStore.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 #include "Plugin/include/RSModsSdk.hpp"
@@ -730,8 +731,9 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
 		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
 		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
-		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 12) << "what the plugin was given is recorded";
+		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
+		&& Granted(RS_SCREEN_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 13) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -791,6 +793,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong, &FakeSongTime, &FakeSeekSong });
 	PluginHost::ProvideNotes({ &FakeNotesInstall });
 	PluginHost::ProvideObjects({ &FakeObjectsAvailable });
+	PluginHost::ProvideScreen({ &FakeObjectsAvailable });
 	SettingValues().LoadDefaults();
 	Commands().SetKeyResolver([](std::string_view setting) {
 		return VirtualKeyFromName(SettingValues().Value(setting));
@@ -1354,7 +1357,7 @@ TEST_F(PluginHostIsolated, GameObjects) {
 	g_objects.available = true;
 	bool refused = false;
 	g_objects.onTick = [&](Context& ctx) {
-		refused = !ctx.ChangeObjects("", RSObjectSize, { 3 }) && !ctx.ChangeObjects("Number1", RSObjectSize, { 0 })
+		refused = !ctx.ChangeObjects("", RSObjectSize, { 3 }) && !ctx.ChangeObjects("Number1", RSObjectSize, { -1 })
 			&& !ctx.ChangeObjects("Number1", RSObjectPosition, { 0, kNan, 0 })
 			&& !ctx.ChangeObjects("Number1", static_cast<RSObjectSetting>(9), { 1 });
 		changed = ctx.ChangeObjects("Number*", RSObjectSize, { 3 }) && ctx.ChangeObjects("Number1", RSObjectPosition, { 0, 0, 5 });
@@ -1386,4 +1389,43 @@ TEST_F(PluginHostIsolated, GameObjects) {
 	game.Frame();
 	EXPECT_EQ(game.size[0], 2.0f) << "a mod that is turned off gives the game back";
 	EXPECT_EQ(game.position[2], 3.0f);
+}
+
+// 24. Fades of the whole picture: what is refused, and what the game gets.
+TEST_F(PluginHostIsolated, ScreenFades) {
+	class RecordingScreen final : public GameScreen {
+	public:
+		std::vector<ScreenFade> started;
+		void Start(const ScreenFade& fade) override { started.push_back(fade); }
+	};
+
+	g_objects.enabled = true;
+	g_objects.available = false;
+	bool faded = true;
+	g_objects.onTick = [&](Context& ctx) { faded = ctx.FadeScreen(RSScreenSaturation, { 0 }, 1, 1, 1); };
+	Registry().Tick(GamePhase::Song);
+	EXPECT_FALSE(faded) << "on a game whose picture can't be faded";
+
+	g_objects.available = true;
+	bool refused = false;
+	g_objects.onTick = [&](Context& ctx) {
+		refused = !ctx.FadeScreen(RSScreenColor, { 1, std::numeric_limits<float>::infinity(), 0 }, 1, 1, 1)
+			&& !ctx.FadeScreen(RSScreenColor, { 1, 0, 0 }, -1, 1, 1)
+			&& !ctx.FadeScreen(RSScreenColor, { 1, 0, 0 }, 1, std::numeric_limits<float>::quiet_NaN(), 1)
+			&& !ctx.FadeScreen(RSScreenColor, { 1, 0, 0 }, 1, 100, 1)
+			&& !ctx.FadeScreen(static_cast<RSScreenEffect>(7), { 1, 0, 0 }, 1, 1, 1);
+		faded = ctx.FadeScreen(RSScreenColor, { 1, 0.5f, 0 }, 1, 2, 3);
+		refused = refused && !ctx.FadeScreen(RSScreenColor, { 0, 0, 0 }, 1, 1, 1);
+	};
+	Registry().Tick(GamePhase::Song);
+	EXPECT_TRUE(refused);
+	EXPECT_TRUE(faded);
+
+	RecordingScreen game;
+	Screen().Apply(game);
+	ASSERT_EQ(game.started.size(), 1u);
+	const ScreenFade& fade = game.started.front();
+	EXPECT_EQ(fade.effect, ScreenEffect::Color);
+	EXPECT_EQ(fade.amount, (std::array<float, 3>{ 1, 0.5f, 0 }));
+	EXPECT_TRUE(fade.in == 1 && fade.hold == 2 && fade.out == 3);
 }

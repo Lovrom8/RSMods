@@ -536,6 +536,9 @@
     <ClCompile Include="GameObjectChanges.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameScreenFades.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="GamePlayback.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -643,6 +646,9 @@
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\ObjectChanges.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\ScreenFades.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\PlaybackChain.cpp">
@@ -1300,6 +1306,9 @@
     <ClInclude Include="GameObjectChanges.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="GameScreenFades.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="GamePlayback.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
@@ -1549,6 +1558,9 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\ObjectChanges.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\ScreenFades.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\PlaybackChain.hpp">

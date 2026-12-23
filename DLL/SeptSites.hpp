@@ -54,8 +54,14 @@ namespace SeptSites {
 	// Counts a note as hit or missed, through its stack cookie operand: hit in CL, player in EDX, note on the stack.
 	inline constexpr Span kNoteJudged = { 0x007E6AD0, "55 8B EC 83 E4 C0 81 EC 34 02 00 00 A1 @0125B240" };
 
-	// The game's objects: goes through all of them, finds the holder of an object's setting, and changes a setting.
+	// The game's objects: goes through all of them, finds the holder of an object's setting, changes a setting, and
+	// resizes an object the game moves itself.
 	inline constexpr Span kListObjects = { 0x0094CD50, "55 8B EC 51 8B 0D @0137C60C 8B 01 8B 50 3C 53" };
 	inline constexpr Span kSettingHolder = { 0x00942DC0, "55 8B EC 53 8B 5D 08 56 8D 4B 08 57 8B F8 8B 41" };
 	inline constexpr Span kChangeSetting = { 0x00942AC0, "55 8B EC 83 EC 08 53 8B 5D 08 56 8D 45 FC 50 51" };
+	inline constexpr Span kResizeMoving = { 0x007AE2C0, "55 8B EC 83 E4 F8 51 53 56 8B F0 8B 86 D8 00 00 00 B3 01 C1 E8 07 57 84 C3" };
+
+	// Fades of the whole picture, there and back.
+	inline constexpr Span kSaturationFade = { 0x00404800, "55 8B EC 51 A1 @0135FBFC 85 C0 74 05 8B 48 04 EB 02 33 C9 8B 01 8B 50 3C 68 16 98 00 01 FF D2" };
+	inline constexpr Span kColorFade = { 0x00404770, "55 8B EC A1 @0135FBFC 83 EC 10 85 C0 74 05 8B 48 04 EB 02 33 C9 8B 01 8B 50 3C 68 16 98 00 01 FF D2" };
 }

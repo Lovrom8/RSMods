@@ -160,7 +160,7 @@ A mod in its own repo can reach players two ways:
   breaks its build rather than a player's game. But you ship a full copy of RSMods, and players get our releases only when you rebuild.
 - **Binary** (a plugin): it is a DLL of its own that the official RSMods loads. You and RSMods release
   independently, and a player can run several plugins at once. It gets only the C interfaces: `rsmods.mods`,
-  `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `notes`, `objects`, `detection`, `patch`, `hooks` and an optional `imgui`.
+  `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `notes`, `objects`, `screen`, `detection`, `patch`, `hooks` and an optional `imgui`.
 
 Pick the plugin unless it needs what only the source route has.
 
@@ -211,9 +211,11 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   decoded stream before the mixer, `ProcessMix` the final mix. `ctx.PauseSong` and `ctx.RestartSong` act on the song
   that is playing. `ctx.SongTime()` says how many seconds in it is, and `ctx.SeekSong(seconds)` jumps back, in Learn a
   Song only.
-- `ctx.ChangeObjects("MeshGuitarNumber*", RSObjectSize, { 2 })` resizes, moves or recolours things in the game during a
-  song, and `ctx.Objects(kind)` lists them. The host puts the game's own values back with `ctx.RestoreObjects()` or when
-  the mod stops. September 2022 only.
+- `ctx.ChangeObjects("MeshGuitarNumber*", RSObjectSize, { 2 })` resizes, hides, moves, turns or recolours things in
+  the game during a song, and `ctx.Objects(kind)` lists them. The host puts the game's own values back with
+  `ctx.RestoreObjects()` or when the mod stops.
+- `ctx.FadeScreen(RSScreenSaturation, { 0 }, 1, 2, 1)` asks the game to fade the stage behind the highway to grey and
+  back; the notes, the fretboard and the text keep their colours.
 - Save the plugin's own data in `ctx.Folder()`, its folder in `RSMods\Plugins`, not beside the game.
 - An interface that gains fields later keeps its version. Calls through the SDK handle that; for a raw table,
   test a field with `RSModsSdk::Has(table, &RSHudV1::set)` before calling it.

@@ -14,7 +14,7 @@ namespace {
 		kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
 		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
 		kNoteJudged,
-		kListObjects, kSettingHolder, kChangeSetting,
+		kListObjects, kSettingHolder, kChangeSetting, kResizeMoving, kSaturationFade, kColorFade,
 	};
 }
 

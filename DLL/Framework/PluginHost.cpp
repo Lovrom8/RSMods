@@ -31,6 +31,7 @@
 #include "../Plugin/include/RSModsObjects.h"
 #include "../Plugin/include/RSModsPatch.h"
 #include "../Plugin/include/RSModsPlayback.h"
+#include "../Plugin/include/RSModsScreen.h"
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
@@ -41,6 +42,7 @@
 #include "ObjectChanges.hpp"
 #include "PatchGroups.hpp"
 #include "PlaybackChain.hpp"
+#include "ScreenFades.hpp"
 #include "SettingJson.hpp"
 
 namespace Framework::PluginHost {
@@ -1164,14 +1166,15 @@ namespace Framework::PluginHost {
 			case RSObjectPosition: return ObjectSetting::Position;
 			case RSObjectColor: return ObjectSetting::Color;
 			case RSObjectAmbientColor: return ObjectSetting::AmbientColor;
+			case RSObjectRotation: return ObjectSetting::Rotation;
 			default: return std::nullopt;
 			}
 		}
 
 		bool IsUsableAmount(ObjectSetting setting, const ObjectValue& amount) {
 			const bool finite = std::ranges::all_of(amount, [](float number) { return std::isfinite(number); });
-			const bool hasSize = setting != ObjectSetting::Size || amount[0] > 0.0f;
-			return finite && hasSize;
+			const bool possible = setting != ObjectSetting::Size || amount[0] >= 0.0f;
+			return finite && possible;
 		}
 
 		RSResult RSCALL ChangeObjects(RSCtx ctx, RSStr kind, RSObjectSetting setting, const float* amount) {
@@ -1222,6 +1225,7 @@ namespace Framework::PluginHost {
 			copy(ObjectSetting::Position, out.position);
 			copy(ObjectSetting::Color, out.color);
 			copy(ObjectSetting::AmbientColor, out.ambientColor);
+			copy(ObjectSetting::Rotation, out.rotation);
 		}
 
 		RSResult RSCALL ListObjects(RSCtx ctx, RSStr kind, RSObject* objects, std::uint32_t capacity, std::uint32_t* count) {
@@ -1248,6 +1252,40 @@ namespace Framework::PluginHost {
 
 				*count = static_cast<std::uint32_t>(readings->size());
 				return RSOk;
+			});
+		}
+
+		// --- rsmods.screen ---
+
+		constexpr float kLongestFade = 60.0f;
+
+		ScreenAccess g_screenAccess;
+
+		std::optional<ScreenEffect> KnownEffect(RSScreenEffect effect) {
+			switch (effect) {
+			case RSScreenSaturation: return ScreenEffect::Saturation;
+			case RSScreenColor: return ScreenEffect::Color;
+			default: return std::nullopt;
+			}
+		}
+
+		bool IsUsableFade(const RSScreenFade& fade) {
+			const bool finite = std::ranges::all_of(fade.amount, [](float number) { return std::isfinite(number); });
+			const bool forward = fade.in >= 0.0f && fade.hold >= 0.0f && fade.out >= 0.0f;
+			return finite && forward && fade.in + fade.hold + fade.out <= kLongestFade;
+		}
+
+		RSResult RSCALL FadeScreen(RSCtx ctx, const RSScreenFade* fade) {
+			return Guarded("screen.fade", RSErr, [&] {
+				const bool described = fade && fade->structSize >= sizeof(RSScreenFade) && IsUsableFade(*fade);
+				const auto effect = described ? KnownEffect(fade->effect) : std::nullopt;
+				const bool reachable = g_screenAccess.available && g_screenAccess.available();
+				if (!effect || !reachable || !MayChangeGame(FromCtx(ctx).currentMod))
+					return RSErr;
+
+				const ScreenFade wanted{ *effect, { fade->amount[0], fade->amount[1], fade->amount[2] },
+					fade->in, fade->hold, fade->out };
+				return Screen().Request(wanted, ScreenFades::Clock::now()) ? RSOk : RSErr;
 			});
 		}
 
@@ -1392,6 +1430,7 @@ namespace Framework::PluginHost {
 			&RestartSong, &SongTime, &SeekSong };
 		const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
 		const RSObjectsV1 kObjects{ { sizeof(RSObjectsV1), RS_OBJECTS_VERSION }, &ChangeObjects, &RestoreObjects, &ListObjects };
+		const RSScreenV1 kScreen{ { sizeof(RSScreenV1), RS_SCREEN_VERSION }, &FadeScreen };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1399,7 +1438,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 13> interfaces = { {
+			const std::array<InterfaceEntry, 14> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1413,6 +1452,7 @@ namespace Framework::PluginHost {
 				{ RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION, &kPlayback.hdr },
 				{ RS_NOTES_INTERFACE, RS_NOTES_VERSION, &kNotes.hdr },
 				{ RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION, &kObjects.hdr },
+				{ RS_SCREEN_INTERFACE, RS_SCREEN_VERSION, &kScreen.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -1493,6 +1533,10 @@ namespace Framework::PluginHost {
 
 	void ProvideObjects(const ObjectsAccess& access) {
 		g_objectsAccess = access;
+	}
+
+	void ProvideScreen(const ScreenAccess& access) {
+		g_screenAccess = access;
 	}
 
 	void PublishNotes(std::span<const RSNoteJudged> notes) {

@@ -18,8 +18,8 @@
 namespace Framework {
 	class IMod;
 
-	enum class ObjectSetting { Size, Position, Color, AmbientColor };
-	inline constexpr std::size_t kObjectSettings = 4;
+	enum class ObjectSetting { Size, Position, Color, AmbientColor, Rotation };
+	inline constexpr std::size_t kObjectSettings = 5;
 
 	// Three numbers; a size uses only the first.
 	using ObjectValue = std::array<float, 3>;
@@ -30,6 +30,8 @@ namespace Framework {
 		GameAddress address = 0;
 		// The game's name for its kind, such as "MeshGuitarNumber1". Not allocated: a frame lists hundreds.
 		std::array<char, 64> kind{};
+		// The game places and turns it itself, every frame, so only its size can change.
+		bool moving = false;
 	};
 
 	// The game's side, called on its frame thread only.
@@ -53,7 +55,7 @@ namespace Framework {
 	bool IsKind(std::string_view kind, std::string_view wanted);
 
 	// What mods want changed about the game's objects during a song. A change is relative to the game's own value: a size
-	// multiplies it, a position is added to it, and a colour replaces it. MainThread says what is wanted, and the game's
+	// multiplies it, a position or rotation is added to it, and a colour replaces it. Size 0 hides an object. MainThread says what is wanted, and the game's
 	// frame thread applies it, also to objects that turn up later, and puts the game's values back once it isn't.
 	class ObjectChanges {
 	public:

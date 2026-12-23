@@ -8,6 +8,7 @@ namespace {
 		std::int64_t id = 0;
 		std::string kind;
 		std::map<ObjectSetting, ObjectValue> values;
+		bool moving = false;
 	};
 
 	class FakeObjects final : public GameObjects {
@@ -29,7 +30,7 @@ namespace {
 		bool List(std::vector<GameObject>& listed) override {
 			++lists;
 			for (const FakeObject& object : objects) {
-				GameObject entry{ object.id, 0, {} };
+				GameObject entry{ object.id, 0, {}, object.moving };
 				object.kind.copy(entry.kind.data(), entry.kind.size() - 1);
 				listed.push_back(entry);
 			}
@@ -105,6 +106,33 @@ TEST_F(ObjectChangesTest, AChangeIsRelativeToTheGamesValueAndIsPutBack) {
 	Frame();
 	EXPECT_EQ(Size(1), 2.0f);
 	EXPECT_EQ(game.Value(1, ObjectSetting::Position), (ObjectValue{ 1, 2, 3 }));
+}
+
+TEST_F(ObjectChangesTest, ASizeOfZeroHidesAndComesBack) {
+	changes.Change(mod, "Number1", ObjectSetting::Size, { 0 });
+	Frame();
+	EXPECT_GT(Size(1), 0.0f);
+	EXPECT_LT(Size(1), 0.001f);
+
+	changes.Restore(mod, "Number1");
+	Frame();
+	EXPECT_EQ(Size(1), 2.0f);
+}
+
+TEST_F(ObjectChangesTest, ARotationIsAdded) {
+	game.Value(1, ObjectSetting::Rotation) = { 90, 0, 0 };
+	changes.Change(mod, "Number1", ObjectSetting::Rotation, { 0, 0, 45 });
+	Frame();
+	EXPECT_EQ(game.Value(1, ObjectSetting::Rotation), (ObjectValue{ 90, 0, 45 }));
+}
+
+TEST_F(ObjectChangesTest, OnlyTheSizeOfAMovingObjectChanges) {
+	game.objects.front().moving = true;
+	changes.Change(mod, "Number1", ObjectSetting::Position, { 5, 5, 5 });
+	changes.Change(mod, "Number1", ObjectSetting::Size, { 2 });
+	Frame();
+	EXPECT_EQ(game.Value(1, ObjectSetting::Position), (ObjectValue{ 1, 2, 3 }));
+	EXPECT_EQ(Size(1), 4.0f);
 }
 
 TEST_F(ObjectChangesTest, ReachesObjectsThatTurnUpLater) {

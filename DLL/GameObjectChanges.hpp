@@ -1,6 +1,6 @@
 #pragma once
 
-// The game's side of Framework::Objects(). September 2022 only.
+// The game's side of Framework::Objects().
 namespace GameObjectChanges {
 	// MainThread. Whether this game's objects can be changed; the first call checks and logs why not.
 	bool Available();

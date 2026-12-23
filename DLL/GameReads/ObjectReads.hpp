@@ -20,8 +20,10 @@ namespace ObjectReads {
 	inline constexpr GameAddress kKindName = 0x18;
 	inline constexpr GameAddress kKindSettingsRoot = 0x40;
 
-	// The game moves and sizes these itself, and never looks at their settings.
-	inline constexpr std::uint32_t kDrivenByGame = 0x1;
+	// The game moves these itself, past their settings.
+	inline constexpr std::uint32_t kMovedByGame = 0x1;
+	// Drawn many at once from a table of the game's own, such as the notes in play.
+	inline constexpr std::uint32_t kDrawnInBatch = 0x4;
 
 	inline constexpr std::uint32_t kFloatType = 0xF000000B;
 	inline constexpr std::uint32_t kColorType = 0xF000000D;
@@ -70,9 +72,17 @@ namespace ObjectReads {
 		return kind ? ReadText(memory, *kind + kKindName) : std::nullopt;
 	}
 
-	inline bool IsDrivenByGame(const GameMemory& memory, GameAddress object) {
+	struct ObjectTraits {
+		bool moving = false;
+		bool inBatch = false;
+	};
+
+	inline std::optional<ObjectTraits> Traits(const GameMemory& memory, GameAddress object) {
 		const auto flags = memory.Read<std::uint32_t>(object + kObjectFlags);
-		return !flags || (*flags & kDrivenByGame) != 0;
+		if (!flags)
+			return std::nullopt;
+
+		return ObjectTraits{ (*flags & kMovedByGame) != 0, (*flags & kDrawnInBatch) != 0 };
 	}
 
 	// A node of the tree that holds a kind's settings by id.

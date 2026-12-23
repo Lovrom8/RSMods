@@ -100,6 +100,15 @@ namespace Framework::PluginHost {
 	// MainThread, before any plugin runs.
 	void ProvideObjects(const ObjectsAccess& access);
 
+	// The DLL's side of rsmods.screen. Until it is provided, or while it says no, every fade is refused.
+	struct ScreenAccess {
+		// MainThread. Whether this game's picture can be faded.
+		bool (*available)() = nullptr;
+	};
+
+	// MainThread, before any plugin runs.
+	void ProvideScreen(const ScreenAccess& access);
+
 	// MainThread, once per tick before the mods tick: the notes judged since the last call.
 	void PublishNotes(std::span<const RSNoteJudged> notes);
 

@@ -110,6 +110,7 @@
     <ClCompile Include="Cases\ResourceLedgerTests.cpp" />
     <ClCompile Include="Cases\RsAsioInstalledTests.cpp" />
     <ClCompile Include="Cases\ScoreAttackSpeedPolicyTests.cpp" />
+    <ClCompile Include="Cases\ScreenFadesTests.cpp" />
     <ClCompile Include="Cases\SeptSitesTests.cpp" />
     <ClCompile Include="Cases\SettingsManifestTests.cpp" />
     <ClCompile Include="Cases\SettingsSchemaTests.cpp" />

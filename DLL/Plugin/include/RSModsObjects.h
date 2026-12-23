@@ -15,10 +15,11 @@ extern "C" {
 
 /* Append-only. */
 typedef enum {
-	RSObjectSize = 0,        /* One number, times the game's own size. Above 0 */
+	RSObjectSize = 0,        /* One number, times the game's own size. 0 hides it */
 	RSObjectPosition = 1,    /* x, y and z, added to the game's own place; z is up */
 	RSObjectColor = 2,       /* Red, green and blue of a light, instead of the game's. 1 is full, and more is brighter */
-	RSObjectAmbientColor = 3 /* The same for the light it casts everywhere */
+	RSObjectAmbientColor = 3, /* The same for the light it casts everywhere */
+	RSObjectRotation = 4     /* Degrees around x, y and z, added to the game's own */
 } RSObjectSetting;
 
 typedef struct {
@@ -29,6 +30,7 @@ typedef struct {
 	float position[3];
 	float color[3];
 	float ambientColor[3];
+	float rotation[3];
 } RSObject;
 
 /* Everything here is MainThread only. A kind is the game's own name for it, or the start of one followed by *. */
@@ -36,8 +38,8 @@ typedef struct {
 	RSInterfaceHeader hdr;
 	/* While the mod is Active. Three finite numbers, of which a size uses the first. Replaces the mod's earlier change of
 	 * the same kind and setting. It shows only during a song, within about a tenth of a second, and goes away with the
-	 * mod. Parts of the note highway that the game moves itself, such as notes and gutters, stay as they are. RSErr on a
-	 * game whose objects can't be changed. */
+	 * mod. Of what the game moves itself, such as the gutters and beat lines, only the size changes, and the notes in play
+	 * can't be reached at all. RSErr on a game whose objects can't be changed. */
 	RSResult (RSCALL *change)(RSCtx ctx, RSStr kind, RSObjectSetting setting, const float* amount);
 	/* Undoes the mod's changes to `kind`, spelled as in `change`; an empty kind undoes all of them. */
 	RSResult (RSCALL *restore)(RSCtx ctx, RSStr kind);

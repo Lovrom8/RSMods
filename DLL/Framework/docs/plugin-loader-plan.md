@@ -646,13 +646,37 @@ change. A plugin says what it wants, and the host makes the same native calls th
   host also remembers the game's values, so a mod that stops can't leave anything behind.
 - **By kind, not by object.** The game creates and parks objects all the time, so an id is stale within a song.
 - **Relative to the game's value.** Asking twice changes nothing, and two mods' changes combine.
-- **Only settings seen to work:** `Scale`, `Position`, and the lights' `DiffuseColor` and `AmbientColor`. The game also
-  accepts `IsVisible`, the fog's colour and the screen effects, but nothing changed on screen.
-- **Objects the game moves itself are left out,** such as gutters and notes: it never looks at their settings.
-- **September 2022 only.** Learn & Play's functions haven't been found, and every call is refused there.
+- **Only a few settings:** `Scale`, `Position`, `Rotation`, and the lights' `DiffuseColor` and `AmbientColor`. The game
+  also accepts the fog's colour, but nothing changed on screen.
+- **Hiding is a size of 0.** The game accepts `IsVisible` on the fret numbers and still draws them. It hides its own
+  spares by parking them far below the stage.
+- **Objects the game moves itself only change size,** through the function the game resizes them with, since it never looks
+  at their settings. Those it draws many at once, such as the notes in play, are left out.
+- **Both builds.** Learn & Play's functions were found by their code, with the same object layout and setting ids.
 
-**The interface hasn't been tried in the game.** The four settings have, from a script in the game's own Lua.
+**The interface hasn't been tried in the game.** `Scale`, `Position` and the colours have, in September 2022, from a script
+in the game's own Lua.
 `ObjectChangesTests`, `ObjectReadsTests` and `PluginHostTests` cover the rest on every platform.
+
+### 22. Fades of the whole picture: `rsmods.screen`
+
+The game fades its saturation and a tint of the picture there and back, for its own menus and scenes. A plugin asks for one
+fade, and the game runs it to the end.
+
+- **Nothing to undo.** A mod that stops leaves at most the rest of one fade, which is why it may last a minute at most.
+- **One at a time for each effect.** The game may take the picture's current state as the one to come back to, so a second
+  fade started in the middle could leave a tint behind.
+- **The host shows them with the game's colour filter.** The game counts its fades in its colour correction, whose shader
+  doesn't use those numbers. A separate filter has shaders for exactly these two effects, but nothing in the game was
+  found to switch it on. The host copies the numbers to it on every frame of a fade, then switches it off.
+- **Grey wins over a tint.** With both at once the filter adds the colour first and then takes all colours away.
+- **Left out:** bloom, depth of field and colour grading, whose numbers aren't understood yet.
+
+**Tried in the September 2022 game (2026-12-23):** the filter changes the stage behind the highway, not the notes, the
+fretboard or the text. Measured on screen, it adds its colour to the picture and multiplies the brightness, so the 1 that
+means "as usual" in a fade is an added 0. Grey, tints both ways and the return to the usual picture all work. Not tried
+on Learn & Play.
+`ScreenFadesTests` and `PluginHostTests` cover the rest.
 
 ## Platforms, scripting and RSMods' own mods
 

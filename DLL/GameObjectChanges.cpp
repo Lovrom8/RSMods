@@ -24,6 +24,7 @@ namespace {
 	uintptr_t listObjects = 0;
 	uintptr_t settingHolder = 0;
 	uintptr_t changeSetting = 0;
+	uintptr_t resizeMoving = 0;
 	std::atomic<bool> available = false;
 
 	// A colour can carry a fourth number, which is kept as it was.
@@ -33,6 +34,7 @@ namespace {
 		switch (setting) {
 		case ObjectSetting::Size: return "Scale";
 		case ObjectSetting::Position: return "Position";
+		case ObjectSetting::Rotation: return "Rotation";
 		case ObjectSetting::Color: return "DiffuseColor";
 		default: return "AmbientColor";
 		}
@@ -41,7 +43,8 @@ namespace {
 	bool HasExpectedType(ObjectSetting setting, std::uint32_t type) {
 		switch (setting) {
 		case ObjectSetting::Size: return type == ObjectReads::kFloatType;
-		case ObjectSetting::Position: return type == ObjectReads::kPointType;
+		case ObjectSetting::Position:
+		case ObjectSetting::Rotation: return type == ObjectReads::kPointType;
 		default: return type == ObjectReads::kColorType || type == ObjectReads::kColorWithAlphaType;
 		}
 	}
@@ -76,6 +79,18 @@ namespace {
 		return result;
 	}
 
+	// The game passes the object in EAX. Also changes the model, which the game never updates from a moving object's
+	// settings.
+	void ResizeMoving(void* object, float newSize) {
+		__asm {
+			push newSize
+			mov eax, object
+			mov ecx, resizeMoving
+			call ecx
+			add esp, 4
+		}
+	}
+
 	bool ReadHolder(void* object, const ObjectReads::Setting& setting, RawValue& value) {
 		void* const holder = HolderOf(object, reinterpret_cast<void*>(setting.description));
 		if (!holder)
@@ -92,12 +107,13 @@ namespace {
 		const auto& memory = MemUtil::LiveMemory();
 		const auto id = memory.Read<std::int64_t>(address + ObjectReads::kObjectId);
 		const auto kind = ObjectReads::KindName(memory, address);
-		if (id && kind && !ObjectReads::IsDrivenByGame(memory, address))
-			objects.push_back({ *id, address, *kind });
+		const auto traits = ObjectReads::Traits(memory, address);
+		if (id && kind && traits && !traits->inBatch)
+			objects.push_back({ *id, address, *kind, traits->moving });
 		return false;
 	}
 
-	// These three hold no objects of their own, as __try requires. A crash in the game's code comes back as false.
+	// These four hold no objects of their own, as __try requires. A crash in the game's code comes back as false.
 	bool TryList(std::vector<GameObject>* objects) {
 		// An empty list points at itself.
 		void* list[2] = { list, list };
@@ -130,6 +146,16 @@ namespace {
 		}
 	}
 
+	bool TryResizeMoving(void* object, float size) {
+		__try {
+			ResizeMoving(object, size);
+			return true;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return false;
+		}
+	}
+
 	class LiveObjects final : public Framework::GameObjects {
 	public:
 		bool List(std::vector<GameObject>& objects) override {
@@ -142,6 +168,9 @@ namespace {
 		}
 
 		bool Write(const GameObject& object, ObjectSetting setting, const ObjectValue& value) override {
+			if (object.moving && setting == ObjectSetting::Size)
+				return Survived(TryResizeMoving(reinterpret_cast<void*>(object.address), value[0]), "resizing an object");
+
 			const auto found = Find(object, setting);
 			auto raw = ReadRaw(object, setting);
 			if (!found || !raw)
@@ -190,23 +219,19 @@ namespace {
 		std::set<std::pair<std::array<char, 64>, ObjectSetting>> searched_;
 	};
 
-	uintptr_t Checked(const char* name, const SeptSites::Span& site) {
-		return GameVersion::CheckedSite("GAME OBJECTS", name, site, LnpSites::Span{});
+	uintptr_t Checked(const char* name, const SeptSites::Span& september, const LnpSites::Span& learnAndPlay) {
+		return GameVersion::CheckedSite("GAME OBJECTS", name, september, learnAndPlay);
 	}
 
 	bool Prepare() {
-		if (!GameVersion::IsSeptember2022()) {
-			LOG_WARNING("(GAME OBJECTS) Objects can only be changed in the September 2022 game so far" << std::endl);
-			return false;
-		}
-
-		listObjects = Checked("list objects", SeptSites::kListObjects);
-		settingHolder = Checked("setting holder", SeptSites::kSettingHolder);
-		changeSetting = Checked("change setting", SeptSites::kChangeSetting);
+		listObjects = Checked("list objects", SeptSites::kListObjects, LnpSites::kListObjects);
+		settingHolder = Checked("setting holder", SeptSites::kSettingHolder, LnpSites::kSettingHolder);
+		changeSetting = Checked("change setting", SeptSites::kChangeSetting, LnpSites::kChangeSetting);
+		resizeMoving = Checked("resize moving", SeptSites::kResizeMoving, LnpSites::kResizeMoving);
 		// Its first call sets up a static, which takes a lock; do that here instead of on the frame.
 		MemUtil::LiveMemory();
 
-		available = listObjects != 0 && settingHolder != 0 && changeSetting != 0;
+		available = listObjects != 0 && settingHolder != 0 && changeSetting != 0 && resizeMoving != 0;
 		return available;
 	}
 }
