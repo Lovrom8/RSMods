@@ -295,6 +295,18 @@ namespace {
 		return Change(L, RSObjectAmbientColor, { NumberArgument(L, 2), NumberArgument(L, 3), NumberArgument(L, 4) });
 	}
 
+	// group:tint(red, green, blue)
+	int Tint(lua_State* L) {
+		return Change(L, RSObjectSurfaceColor, { NumberArgument(L, 2), NumberArgument(L, 3), NumberArgument(L, 4) });
+	}
+
+	// group:zoom(times)
+	int Zoom(lua_State* L) {
+		const float times = NumberArgument(L, 2);
+		luaL_argcheck(L, times > 0, 2, "a zoom above 0 expected");
+		return Change(L, RSObjectFieldOfView, { 1 / times });
+	}
+
 	int RestoreGroup(lua_State* L) {
 		HostOf(L).RestoreObjects(KindArgument(L));
 		return 0;
@@ -333,6 +345,10 @@ namespace {
 				SetField(L, "ambient_color", object.ambientColor);
 			if (has(RSObjectRotation))
 				SetField(L, "rotation", object.rotation);
+			if (has(RSObjectSurfaceColor))
+				SetField(L, "tint", object.surfaceColor);
+			if (has(RSObjectFieldOfView))
+				SetField(L, "field_of_view", static_cast<double>(object.fieldOfView));
 			lua_rawseti(L, -2, static_cast<lua_Integer>(i) + 1);
 		}
 		return 1;
@@ -353,7 +369,7 @@ namespace {
 	}
 
 	void AddObjectGroups(lua_State* L) {
-		const luaL_Reg methods[] = { { "resize", &Resize }, { "hide", &Hide }, { "move", &Move }, { "rotate", &Rotate }, { "color", &Color },
+		const luaL_Reg methods[] = { { "resize", &Resize }, { "hide", &Hide }, { "tint", &Tint }, { "zoom", &Zoom }, { "move", &Move }, { "rotate", &Rotate }, { "color", &Color },
 			{ "ambient_color", &AmbientColor }, { "restore", &RestoreGroup }, { "list", &ListGroup }, { nullptr, nullptr } };
 		luaL_newmetatable(L, kObjectGroup);
 		luaL_newlib(L, methods);

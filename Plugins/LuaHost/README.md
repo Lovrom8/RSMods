@@ -57,20 +57,26 @@ numbers:resize(2)
 | `group:move(x, y, z)` | moves them from where the game puts them; `z` is up |
 | `group:rotate(x, y, z)` | turns them by that many degrees |
 | `group:color(red, green, blue)`, `group:ambient_color(...)` | recolours lights; 1 is full, more is brighter |
+| `group:tint(red, green, blue)` | recolours their surface, such as the fret numbers; 1 is full |
+| `group:zoom(times)` | zooms a camera in; 0.5 zooms out |
 | `group:restore()` | gives them back to the game |
-| `group:list()` | what there is now: `kind`, `size`, `position`, `rotation`, `color`, `ambient_color`; nil on the first call, so ask again next tick |
+| `group:list()` | what there is now: `kind`, `size`, `position`, `rotation`, `color`, `ambient_color`, `tint`, `field_of_view`; nil on the first call, so ask again next tick |
 
 - **Changes last until you restore them,** and show only during a song. They also reach things that appear later. When the
   script stops, fails or is saved again, everything goes back.
 - **Always relative to the game's own value:** `resize(2)` twice is still twice as big.
 - **The calls return false when the game can't be changed,** and the log says why.
-- **Moving parts of the note highway only change size,** such as the gutters and beat lines. The notes in play can't be
-  changed at all.
+- **The notes, gutters and beat lines in play can only be resized or hidden.** The game draws many of them at once, in one
+  shared colour.
+- **`GRCameraBot` is the camera of the note highway.** `move` shifts the places the game steers it between, and `list`
+  reports the far one.
 - **Fades change the stage behind the highway.** The notes, the fretboard and the text keep their colours.
   A tint doesn't show while the stage is all grey.
 - **A fade returns false while the last one of the same kind still runs.** It ends by itself, even when the script stops.
 
-Kinds seen to work: `MeshGuitarNumber0` to `9` (fret numbers), `GRVenueActor*` (curtains and the like),
+Kinds seen to work: `MeshGuitarNumber0` to `9` (fret numbers) and `MeshGuitarFretBar*`, both also with `tint`,
+`MeshNotewayGutter`, `MeshBpm*` (beat lines) and `MeshNoteSingle*` (notes) with `resize` and `hide`,
+`GRCameraBot` with `zoom` and `move`, `GRVenueActor*` and `GRVenueMesh` (the amps, the floor and the like),
 `GRLoftCabinetScreen` (the amp's screen), and the lights `GRVenuePointLight`, `GRLoftSpotLight` and `GRLoftAmbientLight`, the
 last with `ambient_color`. `game.objects("*"):list()` names the rest.
 

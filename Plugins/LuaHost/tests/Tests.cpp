@@ -233,18 +233,19 @@ namespace {
 		Recorder host;
 		Script script(host);
 		CHECK(!script.Load("t.lua", "local n = game.objects('Num*') n:resize(3) n:move(1, 2, 3) n:color(4, 0, 0) "
-			"n:ambient_color(0, 5, 0) n:rotate(0, 0, 45) n:hide() n:restore() print(n:list(), getmetatable(n)) "
+			"n:ambient_color(0, 5, 0) n:rotate(0, 0, 45) n:tint(1, 0, 0) n:zoom(0.5) n:hide() n:restore() print(n:list(), getmetatable(n)) "
 			"function show() local o = n:list()[1] print(#n:list(), o.kind, o.size, o.position[3], o.color) end"));
-		CHECK(host.changes == "Num* 0 3 0 0;Num* 1 1 2 3;Num* 2 4 0 0;Num* 3 0 5 0;Num* 4 0 0 45;Num* 0 0 0 0;Num* back;");
+		CHECK(host.changes == "Num* 0 3 0 0;Num* 1 1 2 3;Num* 2 4 0 0;Num* 3 0 5 0;Num* 4 0 0 45;Num* 5 1 0 0;Num* 6 2 0 0;Num* 0 0 0 0;Num* back;");
 		CHECK(host.log == "nil\tfalse\n");
 
-		RSObject object{ sizeof(RSObject), 1u << RSObjectSize | 1u << RSObjectPosition, "Num1", 0.5f, { 1, 2, 9 }, {}, {}, {} };
+		RSObject object{ sizeof(RSObject), 1u << RSObjectSize | 1u << RSObjectPosition, "Num1", 0.5f, { 1, 2, 9 }, {}, {}, {}, {}, 0 };
 		host.objects = std::vector<RSObject>{ object, object };
 		host.log.clear();
 		CHECK(!script.Call("show") && host.log == "2\tNum1\t0.5\t9.0\tnil\n");
 
 		CHECK(Mentions(RunAlone("game.objects('')").error, "name of a kind"));
 		CHECK(Mentions(RunAlone("game.objects('a'):resize(-1)").error, "0 or more"));
+		CHECK(Mentions(RunAlone("game.objects('a'):zoom(0)").error, "above 0"));
 		CHECK(Mentions(RunAlone("game.objects('a'):move(1, 2)").error, "number expected"));
 		CHECK(Mentions(RunAlone("game.objects('a'):color(0/0, 0, 0)").error, "finite"));
 		CHECK(Mentions(RunAlone("local a = game.objects('a') a.resize('b', 2)").error, "rsmods.objects"));
@@ -277,11 +278,12 @@ namespace {
 			}
 			return true;
 		}
-		std::optional<ObjectValue> Read(const GameObject& object, ObjectSetting setting) override {
+		int Parts(const Framework::GameObject&, Framework::ObjectSetting) override { return 1; }
+		std::optional<ObjectValue> Read(const GameObject& object, ObjectSetting setting, int) override {
 			const auto found = values.find({ object.kind.data(), setting });
 			return found != values.end() ? std::optional(found->second) : std::nullopt;
 		}
-		bool Write(const GameObject& object, ObjectSetting setting, const ObjectValue& value) override {
+		bool Write(const GameObject& object, ObjectSetting setting, int, const ObjectValue& value) override {
 			values[{ object.kind.data(), setting }] = value;
 			return true;
 		}
