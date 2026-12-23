@@ -44,7 +44,7 @@ private:
 	void Run(const char* function);
 	void OnNote(const RSNoteJudged& note);
 	void StopOn(const std::optional<std::string>& error);
-	void ClearScreen();
+	void UndoEverything();
 	void BindHotkey(RSModsSdk::Context& ctx, const DeclaredHotkey& hotkey);
 	std::string SettingKeyOf(const DeclaredHotkey& hotkey) const;
 	void WarnOf(const std::optional<std::string>& problem);
@@ -57,6 +57,9 @@ private:
 	void RequestFastTick() override;
 	std::optional<float> SongTime() override;
 	bool SeekSong(float seconds) override;
+	bool ChangeObjects(const std::string& kind, RSObjectSetting setting, const std::array<float, 3>& amount) override;
+	void RestoreObjects(const std::string& kind) override;
+	std::optional<std::vector<RSObject>> Objects(const std::string& kind) override;
 	std::optional<std::string> AddHotkey(const std::string& name, const std::string& key, const std::string& label) override;
 	const nlohmann::json* Saved(const std::string& key) override;
 	std::optional<std::string> Save(const std::string& key, nlohmann::json value) override;
@@ -71,6 +74,7 @@ private:
 	bool loading_ = false;
 	bool followsNotes_ = false;
 	bool inSong_ = false;
+	bool warnedOfObjects_ = false;
 	std::filesystem::file_time_type savedAt_{};
 	Clock::time_point nextCheck_{};
 	// The lines on screen, so a reload can clear them.

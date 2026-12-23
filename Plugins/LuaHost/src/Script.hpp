@@ -1,10 +1,12 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "RSModsSdk.hpp"
 
@@ -26,6 +28,12 @@ public:
 	// Seconds into the song, or nullopt outside one. SeekSong jumps back, and returns whether RSMods did it.
 	virtual std::optional<float> SongTime() = 0;
 	virtual bool SeekSong(float seconds) = 0;
+
+	// Things in the game, by the kind the game calls them. Change returns whether this game allows it. Restore undoes the
+	// script's changes to a kind. Objects are nullopt until the game has been asked.
+	virtual bool ChangeObjects(const std::string& kind, RSObjectSetting setting, const std::array<float, 3>& amount) = 0;
+	virtual void RestoreObjects(const std::string& kind) = 0;
+	virtual std::optional<std::vector<RSObject>> Objects(const std::string& kind) = 0;
 
 	// A key the player can rebind, `key` being its default or empty for none. Returns why it was refused.
 	virtual std::optional<std::string> AddHotkey(const std::string& name, const std::string& key, const std::string& label) = 0;

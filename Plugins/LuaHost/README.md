@@ -1,7 +1,8 @@
 # LuaHost (prototype)
 
 An RSMods plugin that runs each `.lua` file in its `scripts` folder as a mod of its own, in Lua 5.4. It needs an RSMods with
-`rsmods.notes`, and with song time and seeking in `rsmods.playback` for `game.time` and `game.seek`.
+`rsmods.notes`, with song time and seeking in `rsmods.playback` for `game.time` and `game.seek`, and with `rsmods.objects` for
+`game.objects`.
 
 - **Change a script while the game runs:** save the file and it restarts within a second. A new file needs a game restart.
 - **A script that fails stops,** with the file, line and reason in red on screen and in `RSMods_debug.txt`. Fix it and save.
@@ -31,11 +32,39 @@ An RSMods plugin that runs each `.lua` file in its `scripts` folder as a mod of 
 | `store.get(key, default)`, `store.set(key, value)` | reads and keeps a number, text or true/false between games; `nil` removes it |
 | `game.time()` | seconds into the song; nil outside one |
 | `game.seek(seconds)` | jumps back in the song; returns false for a place ahead, or outside Learn a Song |
+| `game.objects(kind)` | a group of things in the game to resize, move or recolour; see below |
 | `log(...)`, `print(...)` | writes to `RSMods_debug.txt` |
 | `request_fast_tick()` | asks for the next tick sooner, about 33 ms instead of 250 |
 
 Lua's own `string`, `table`, `math`, `utf8` and `coroutine` are there. Files, programs, native libraries, `require` and `load`
 are not. Each call may run 2 million instructions, and each script may use 16 MB.
+
+### Things in the game
+
+```lua
+local numbers = game.objects("MeshGuitarNumber*")
+numbers:resize(2)
+```
+
+`game.objects(kind)` takes the game's own name for a kind of object, or the start of one followed by `*`. The group has:
+
+| Call | Does |
+|---|---|
+| `group:resize(times)` | makes them that many times bigger than the game does; 0.5 is half |
+| `group:move(x, y, z)` | moves them from where the game puts them; `z` is up |
+| `group:color(red, green, blue)`, `group:ambient_color(...)` | recolours lights; 1 is full, more is brighter |
+| `group:restore()` | gives them back to the game |
+| `group:list()` | what there is now: `kind`, `size`, `position`, `color`, `ambient_color`; nil on the first call, so ask again next tick |
+
+- **Changes last until you restore them,** and show only during a song. They also reach things that appear later. When the
+  script stops, fails or is saved again, everything goes back.
+- **Always relative to the game's own value:** `resize(2)` twice is still twice as big.
+- **September 2022 only so far.** Elsewhere the calls return false, and the log says so.
+- **Notes, gutters and other moving parts of the note highway can't be changed.** Hiding isn't there either.
+
+Kinds seen to work: `MeshGuitarNumber0` to `9` (fret numbers), `GRVenueActor*` (curtains and the like),
+`GRLoftCabinetScreen` (the amp's screen), and the lights `GRVenuePointLight`, `GRLoftSpotLight` and `GRLoftAmbientLight`, the
+last with `ambient_color`. `game.objects("*"):list()` names the rest.
 
 ### Hotkeys
 

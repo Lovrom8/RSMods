@@ -75,6 +75,9 @@ namespace {
 		void RequestFastTick() override {}
 		std::optional<float> SongTime() override { return std::nullopt; }
 		bool SeekSong(float) override { return false; }
+		bool ChangeObjects(const std::string&, RSObjectSetting, const std::array<float, 3>&) override { return true; }
+		void RestoreObjects(const std::string&) override {}
+		std::optional<std::vector<RSObject>> Objects(const std::string&) override { return std::nullopt; }
 		const nlohmann::json* Saved(const std::string&) override { return nullptr; }
 		std::optional<std::string> Save(const std::string&, nlohmann::json) override { return std::nullopt; }
 	};
@@ -225,7 +228,7 @@ void LuaMod::ReloadIfSaved() {
 		return;
 
 	script_.reset();
-	ClearScreen();
+	UndoEverything();
 	Start();
 }
 
@@ -244,7 +247,7 @@ void LuaMod::StopOn(const std::optional<std::string>& error) {
 		return;
 
 	script_.reset();
-	ClearScreen();
+	UndoEverything();
 	ctx_->Log(fileName_ + " stopped: " + *error, RSLogError);
 	SetHud(kErrorLine, (fileName_ + " stopped: " + *error).substr(0, kLongestErrorOnScreen), kErrorColor, 0);
 }
@@ -254,9 +257,11 @@ void LuaMod::WarnOf(const std::optional<std::string>& problem) {
 		ctx_->Log(fileName_ + ": " + *problem, RSLogWarning);
 }
 
-void LuaMod::ClearScreen() {
+// What the script put on screen or changed in the game.
+void LuaMod::UndoEverything() {
 	for (const std::string& id : std::set<std::string>(lines_))
 		ClearHud(id);
+	ctx_->RestoreObjects();
 }
 
 void LuaMod::Log(std::string_view text) {
@@ -291,6 +296,23 @@ std::optional<float> LuaMod::SongTime() {
 
 bool LuaMod::SeekSong(float seconds) {
 	return ctx_->SeekSong(seconds);
+}
+
+bool LuaMod::ChangeObjects(const std::string& kind, RSObjectSetting setting, const std::array<float, 3>& amount) {
+	const bool changed = ctx_->ChangeObjects(kind, setting, amount);
+	if (!changed && !warnedOfObjects_) {
+		warnedOfObjects_ = true;
+		WarnOf("things in the game can't be changed here; so far that takes the September 2022 game");
+	}
+	return changed;
+}
+
+void LuaMod::RestoreObjects(const std::string& kind) {
+	ctx_->RestoreObjects(kind);
+}
+
+std::optional<std::vector<RSObject>> LuaMod::Objects(const std::string& kind) {
+	return ctx_->Objects(kind);
 }
 
 std::optional<std::string> LuaMod::AddHotkey(const std::string& name, const std::string& key, const std::string&) {

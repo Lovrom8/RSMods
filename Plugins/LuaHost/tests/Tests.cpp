@@ -1,5 +1,6 @@
 // The Lua scripts run by RSMods' own plugin host, with a fake game behind it: notes, songs and ticks come from here.
 #include "Framework/Framework.hpp"
+#include "Framework/ObjectChanges.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/KeyNames.hpp"
 #include "Framework/SettingsStore.hpp"
@@ -118,6 +119,18 @@ namespace {
 		std::optional<float> SongTime() override { return std::nullopt; }
 		bool SeekSong(float) override { return false; }
 
+		std::string changes;
+		std::optional<std::vector<RSObject>> objects;
+		bool ChangeObjects(const std::string& kind, RSObjectSetting setting, const std::array<float, 3>& amount) override {
+			changes += kind + " " + std::to_string(setting);
+			for (const float number : amount)
+				changes += " " + std::to_string(static_cast<int>(number));
+			changes += ";";
+			return true;
+		}
+		void RestoreObjects(const std::string& kind) override { changes += kind + " back;"; }
+		std::optional<std::vector<RSObject>> Objects(const std::string&) override { return objects; }
+
 		std::string hotkeys;
 		SavedData saved;
 		std::optional<std::string> AddHotkey(const std::string& name, const std::string& key, const std::string&) override {
@@ -209,6 +222,72 @@ namespace {
 		CHECK(fs::exists(file.string() + ".broken") && !fs::exists(file));
 	}
 
+	void ObjectTests() {
+		std::puts("-- game.objects");
+		Recorder host;
+		Script script(host);
+		CHECK(!script.Load("t.lua", "local n = game.objects('Num*') n:resize(3) n:move(1, 2, 3) n:color(4, 0, 0) "
+			"n:ambient_color(0, 5, 0) n:restore() print(n:list(), getmetatable(n)) "
+			"function show() local o = n:list()[1] print(#n:list(), o.kind, o.size, o.position[3], o.color) end"));
+		CHECK(host.changes == "Num* 0 3 0 0;Num* 1 1 2 3;Num* 2 4 0 0;Num* 3 0 5 0;Num* back;");
+		CHECK(host.log == "nil\tfalse\n");
+
+		RSObject object{ sizeof(RSObject), 1u << RSObjectSize | 1u << RSObjectPosition, "Num1", 0.5f, { 1, 2, 9 }, {}, {} };
+		host.objects = std::vector<RSObject>{ object, object };
+		host.log.clear();
+		CHECK(!script.Call("show") && host.log == "2\tNum1\t0.5\t9.0\tnil\n");
+
+		CHECK(Mentions(RunAlone("game.objects('')").error, "name of a kind"));
+		CHECK(Mentions(RunAlone("game.objects('a'):resize(0)").error, "above 0"));
+		CHECK(Mentions(RunAlone("game.objects('a'):move(1, 2)").error, "number expected"));
+		CHECK(Mentions(RunAlone("game.objects('a'):color(0/0, 0, 0)").error, "finite"));
+		CHECK(Mentions(RunAlone("local a = game.objects('a') a.resize('b', 2)").error, "rsmods.objects"));
+	}
+
+	// The game's objects, with their settings by kind.
+	class FakeObjects final : public GameObjects {
+	public:
+		std::map<std::pair<std::string, ObjectSetting>, ObjectValue> values;
+
+		bool List(std::vector<GameObject>& objects) override {
+			std::int64_t id = 0;
+			for (const auto& [key, value] : values) {
+				GameObject object{ ++id, 0, {} };
+				key.first.copy(object.kind.data(), object.kind.size() - 1);
+				objects.push_back(object);
+			}
+			return true;
+		}
+		std::optional<ObjectValue> Read(const GameObject& object, ObjectSetting setting) override {
+			const auto found = values.find({ object.kind.data(), setting });
+			return found != values.end() ? std::optional(found->second) : std::nullopt;
+		}
+		bool Write(const GameObject& object, ObjectSetting setting, const ObjectValue& value) override {
+			values[{ object.kind.data(), setting }] = value;
+			return true;
+		}
+	};
+
+	FakeObjects gameObjects;
+
+	ObjectValue& NumberSize() {
+		return gameObjects.values[{ "MeshGuitarNumber1", ObjectSetting::Size }];
+	}
+
+	ObjectValue& LightColor() {
+		return gameObjects.values[{ "GRVenuePointLight", ObjectSetting::Color }];
+	}
+
+	void Frame() {
+		static auto now = ObjectChanges::Clock::time_point{} + std::chrono::hours(1);
+		now += std::chrono::seconds(1);
+		Objects().Apply(gameObjects, now);
+	}
+
+	bool ObjectsChangeable() {
+		return true;
+	}
+
 	std::optional<float> songTime;
 	std::optional<float> soughtTo;
 	bool learnASong = true;
@@ -236,6 +315,9 @@ namespace {
 		playback.songTime = &ReadSongTime;
 		playback.seekSong = &TakeSeek;
 		PluginHost::ProvidePlayback(playback);
+		PluginHost::ProvideObjects({ &ObjectsChangeable });
+		NumberSize() = { 1.5f };
+		LightColor() = { 1, 1, 1 };
 		SettingValues().LoadDefaults();
 		Commands().SetKeyResolver([](std::string_view setting) { return VirtualKeyFromName(SettingValues().Value(setting)); });
 		FakeIni ini;
@@ -243,7 +325,7 @@ namespace {
 		SettingValues().Load(ini);
 		CHECK(SettingValues().Value("Lua-note_streak_toggle") == "VK_F6");
 		Registry().DispatchInitialize();
-		CHECK(Registry().StatusSnapshot().size() == 7);
+		CHECK(Registry().StatusSnapshot().size() == 9);
 
 		PluginHost::PublishGame(PluginHost::GameReading{ RSModeScoreAttack, false, false, "MySong" },
 			PluginHost::SongReading{ "MySong", RSPathLead, { -2, 0, 0, 0, 0, 0 }, 440.0f });
@@ -307,6 +389,30 @@ namespace {
 		CHECK(Line("mark") == "Mark at 1:23");
 		CHECK(Mentions(RunAlone("game.seek('here')").error, "number expected"));
 
+		std::puts("-- big_fret_numbers.lua");
+		Frame();
+		CHECK(NumberSize()[0] == 3.0f);
+		Press("VK_F4", GamePhase::Song);
+		Frame();
+		CHECK(NumberSize()[0] == 1.5f);
+		Press("VK_F4", GamePhase::Song);
+		Frame();
+		CHECK(NumberSize()[0] == 3.0f);
+
+		std::puts("-- miss_lights.lua");
+		const ObjectValue white{ 1, 1, 1 }, red{ 4, 0, 0 }, green{ 0, 3, 0 };
+		songTime = 100.0f;
+		Tick(GamePhase::Song, { Note(false, 100.0f, 0) });
+		Frame();
+		CHECK(LightColor() == red);
+		songTime = 100.7f;
+		Tick(GamePhase::Song);
+		Frame();
+		CHECK(LightColor() == white);
+		Tick(GamePhase::Song, std::vector<RSNoteJudged>(10, Note(true, 101.0f, 101.0f)));
+		Frame();
+		CHECK(LightColor() == green);
+
 		std::puts("-- a script that fails, and is fixed");
 		CHECK(Mentions(Line("error", "Lua-broken"), "broken.lua stopped: broken.lua:2:"));
 		CHECK(Mentions(Line("error", "Lua-bad_key"), "F1 to F10"));
@@ -329,7 +435,23 @@ namespace {
 		Tick(GamePhase::Song);
 		CHECK(Line("other") == "new version");
 
+		std::puts("-- a failing script gives the game back");
+		const std::string numbersScript = Contents(kScripts / "big_fret_numbers.lua");
+		Save("big_fret_numbers.lua", "game.objects('MeshGuitarNumber*'):resize(5)\nerror('mine')");
+		WaitForSaveCheck();
+		Tick(GamePhase::Song);
+		Frame();
+		CHECK(NumberSize()[0] == 1.5f);
+		Save("big_fret_numbers.lua", numbersScript);
+		fs::last_write_time(kScripts / "big_fret_numbers.lua", fs::last_write_time(kScripts / "big_fret_numbers.lua") + std::chrono::seconds(5));
+		WaitForSaveCheck();
+		Tick(GamePhase::Song);
+		Frame();
+		CHECK(NumberSize()[0] == 3.0f);
+
 		Tick(GamePhase::Menu, { Note(false, 14.0f, 0) });
+		Frame();
+		CHECK(NumberSize()[0] == 1.5f && LightColor() == white);
 		CHECK(Line("last").empty() && Line("total").empty() && Line("streak").empty());
 		Tick(GamePhase::Song);
 		CHECK(Mentions(Contents(kStreakFile), "\"record MySong lead\": 10"));
@@ -372,6 +494,7 @@ int main(int, char** arguments) {
 
 	SandboxTests();
 	SavedDataTests();
+	ObjectTests();
 	HostTests();
 	fs::remove_all(kPlugin);
 	std::printf(failures ? "%d CHECKS FAILED\n" : "ALL LUA HOST TESTS PASSED\n", failures);

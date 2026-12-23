@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 
 // Lua is compiled as C++ here, so its errors are exceptions and destructors run on the way out.
 #include "lua.h"
@@ -243,6 +244,115 @@ namespace {
 		return 1;
 	}
 
+	// --- game.objects ---
+
+	constexpr const char* kObjectGroup = "rsmods.objects";
+
+	const std::string& KindArgument(lua_State* L) {
+		return *static_cast<const std::string*>(luaL_checkudata(L, 1, kObjectGroup));
+	}
+
+	float NumberArgument(lua_State* L, int index) {
+		const auto number = static_cast<float>(luaL_checknumber(L, index));
+		luaL_argcheck(L, std::isfinite(number), index, "a finite number expected");
+		return number;
+	}
+
+	int Change(lua_State* L, RSObjectSetting setting, const std::array<float, 3>& amount) {
+		lua_pushboolean(L, HostOf(L).ChangeObjects(KindArgument(L), setting, amount));
+		return 1;
+	}
+
+	// group:resize(times)
+	int Resize(lua_State* L) {
+		const float times = NumberArgument(L, 2);
+		luaL_argcheck(L, times > 0, 2, "a size above 0 expected");
+		return Change(L, RSObjectSize, { times });
+	}
+
+	// group:move(x, y, z)
+	int Move(lua_State* L) {
+		return Change(L, RSObjectPosition, { NumberArgument(L, 2), NumberArgument(L, 3), NumberArgument(L, 4) });
+	}
+
+	// group:color(red, green, blue)
+	int Color(lua_State* L) {
+		return Change(L, RSObjectColor, { NumberArgument(L, 2), NumberArgument(L, 3), NumberArgument(L, 4) });
+	}
+
+	// group:ambient_color(red, green, blue)
+	int AmbientColor(lua_State* L) {
+		return Change(L, RSObjectAmbientColor, { NumberArgument(L, 2), NumberArgument(L, 3), NumberArgument(L, 4) });
+	}
+
+	int RestoreGroup(lua_State* L) {
+		HostOf(L).RestoreObjects(KindArgument(L));
+		return 0;
+	}
+
+	void SetField(lua_State* L, const char* name, const float (&values)[3]) {
+		lua_createtable(L, 3, 0);
+		for (int i = 0; i < 3; ++i) {
+			lua_pushnumber(L, values[i]);
+			lua_rawseti(L, -2, i + 1);
+		}
+		lua_setfield(L, -2, name);
+	}
+
+	// group:list(): nil until the game has been asked. What an object doesn't have stays nil.
+	int ListGroup(lua_State* L) {
+		const auto objects = HostOf(L).Objects(KindArgument(L));
+		if (!objects) {
+			lua_pushnil(L);
+			return 1;
+		}
+
+		lua_newtable(L);
+		for (std::size_t i = 0; i < objects->size(); ++i) {
+			const RSObject& object = (*objects)[i];
+			const auto has = [&](RSObjectSetting setting) { return (object.has >> setting & 1u) != 0; };
+			lua_newtable(L);
+			SetField(L, "kind", std::string_view(object.kind));
+			if (has(RSObjectSize))
+				SetField(L, "size", static_cast<double>(object.size));
+			if (has(RSObjectPosition))
+				SetField(L, "position", object.position);
+			if (has(RSObjectColor))
+				SetField(L, "color", object.color);
+			if (has(RSObjectAmbientColor))
+				SetField(L, "ambient_color", object.ambientColor);
+			lua_rawseti(L, -2, static_cast<lua_Integer>(i) + 1);
+		}
+		return 1;
+	}
+
+	int ForgetGroup(lua_State* L) {
+		static_cast<std::string*>(luaL_checkudata(L, 1, kObjectGroup))->~basic_string();
+		return 0;
+	}
+
+	// game.objects(kind): a group to change, such as "MeshGuitarNumber*".
+	int ObjectsOf(lua_State* L) {
+		const std::string_view kind = TextArgument(L, 1);
+		luaL_argcheck(L, !kind.empty(), 1, "the name of a kind expected");
+		new (lua_newuserdatauv(L, sizeof(std::string), 0)) std::string(kind);
+		luaL_setmetatable(L, kObjectGroup);
+		return 1;
+	}
+
+	void AddObjectGroups(lua_State* L) {
+		const luaL_Reg methods[] = { { "resize", &Resize }, { "move", &Move }, { "color", &Color },
+			{ "ambient_color", &AmbientColor }, { "restore", &RestoreGroup }, { "list", &ListGroup }, { nullptr, nullptr } };
+		luaL_newmetatable(L, kObjectGroup);
+		luaL_newlib(L, methods);
+		lua_setfield(L, -2, "__index");
+		lua_pushcfunction(L, &ForgetGroup);
+		lua_setfield(L, -2, "__gc");
+		// Out of the script's reach, so it can't call __gc itself.
+		SetField(L, "__metatable", false);
+		lua_pop(L, 1);
+	}
+
 	int FastTick(lua_State* L) {
 		HostOf(L).RequestFastTick();
 		return 0;
@@ -304,9 +414,11 @@ namespace {
 		luaL_newlib(L, hud);
 		lua_setglobal(L, "hud");
 
-		const luaL_Reg game[] = { { "state", &StateOf }, { "song", &SongOf }, { "time", &TimeOf }, { "seek", &Seek }, { nullptr, nullptr } };
+		const luaL_Reg game[] = { { "state", &StateOf }, { "song", &SongOf }, { "time", &TimeOf }, { "seek", &Seek },
+			{ "objects", &ObjectsOf }, { nullptr, nullptr } };
 		luaL_newlib(L, game);
 		lua_setglobal(L, "game");
+		AddObjectGroups(L);
 	}
 
 	void PushNote(lua_State* L, const RSNoteJudged& note) {
