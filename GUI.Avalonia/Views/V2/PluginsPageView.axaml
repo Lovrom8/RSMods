@@ -9,16 +9,19 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <v2:PageColumn ContentMaxWidth="1004">
             <StackPanel Classes="v2page">
-                <StackPanel Spacing="4">
-                    <TextBlock Classes="pagetitle" Text="Plugins" />
-                    <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="Mods from other authors, installed in their own folders. Rocksmith loads only the ones switched on here." />
-                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="pagetitle" Text="Plugins" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="Mods made by the community, not by the RSMods team. Rocksmith loads only the ones switched on here." />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="accent" VerticalAlignment="Center" Content="Install from file" Command="{Binding InstallCommand}" />
+                </Grid>
 
                 <StackPanel Spacing="4" IsVisible="{Binding !HasPlugins}">
                     <TextBlock Classes="muted" Text="No plugins are installed." />
                     <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding PluginsFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                               Text="{Binding PluginsFolder, StringFormat='A plugin goes in its own folder under {0}.'}" />
+                               Text="{Binding PluginsFolder, StringFormat='A plugin comes as a .rsmod file. Each one is installed in its own folder under {0}.'}" />
                 </StackPanel>
 
                 <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"

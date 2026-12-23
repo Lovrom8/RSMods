@@ -197,8 +197,15 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 
 ### Shipping one
 
-A plugin lives in `RSMods\Plugins\<Id>\` beside `Rocksmith2014.exe`, as `<Id>.dll` with `<Id>.manifest.json`
-and any files of its own. The id is letters, digits, `-` and `_`, up to 64. Its DLLs resolve from that folder.
+Players install a plugin from one `.rsmod` file, with "Install from file" on the configurator's Plugins page.
+
+A `.rsmod` is a zip with one folder in it, named after the plugin's id, that holds `<Id>.dll` and everything beside
+it. The id is letters, digits, `-` and `_`, up to 64. The configurator refuses a package with anything outside that
+folder, without a 32-bit `<Id>.dll`, or that needs an interface this RSMods doesn't have.
+
+Installed, a plugin is `RSMods\Plugins\<Id>\` beside `Rocksmith2014.exe`, and its DLLs resolve from that folder. It
+may save its own data there: an update replaces the files its package holds and keeps the others, so never ship a
+file the plugin also writes.
 
 After every build, write the manifest fragment the configurator reads the plugin's settings from, using the
 32-bit rundll32 and an RSMods `xinput1_3.dll` of the version you target:
@@ -213,8 +220,9 @@ have, and the Plugins page says it needs a newer RSMods. `rsmods.imgui` is never
 without ImGui. RSMods logs a warning at load when a fragment is missing or no longer matches the DLL.
 
 The player switches a plugin on in the configurator's Plugins page (`[Plugins] <Id> = on` in `RSMods.ini`);
-copying it in isn't enough. The page marks a plugin verified when its SHA-256 is one the RSMods team has
-reviewed, and asks before switching on one that isn't. Upgrading RSMods keeps the `Plugins` folder.
+installing it or copying it in isn't enough. The page marks a plugin verified when its SHA-256 is one the RSMods team
+has reviewed. It asks before switching on one that isn't, and before installing one over a plugin that is switched on.
+Upgrading RSMods keeps the `Plugins` folder.
 
 A plugin's mods are listed under "Community plugins" on the Mods page, each naming its plugin, and never among RSMods'
 own. A plugin whose mod uses the id of a mod that is already there gets none of its settings shown, as the game

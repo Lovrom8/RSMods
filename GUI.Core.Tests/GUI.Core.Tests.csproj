@@ -31,6 +31,8 @@
   <ItemGroup>
     <!-- The soundpack import tests extract real archives through SevenZipSharp's native library. -->
     <None Include="..\RuntimeAssets\7z64.dll" Link="7z64.dll" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The plugin package tests need a real 32-bit plugin DLL. -->
+    <None Include="..\DLL\Framework\Tests\PluginConformance\Binaries\msvc\ConformancePlugin.dll" Link="ConformancePlugin.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- Off Windows the GUI only reads the manifest next to it. -->
     <None Include="..\mods.manifest.json" Link="mods.manifest.json" CopyToOutputDirectory="PreserveNewest" Condition="'$(RsModsMac)' == 'true'" />
   </ItemGroup>

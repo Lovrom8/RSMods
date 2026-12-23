@@ -2,8 +2,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
 using RSMods.Core.Settings;
 using RSMods.Services;
@@ -12,8 +14,9 @@ using RSMods.Util;
 namespace RSMods.ViewModels;
 
 /// <summary>
-/// The plugins in the game's RSMods\Plugins folder, each with its switch. The game loads only the ones switched on,
-/// so this page is where the player consents to running one, seeing first whether the team reviewed it.
+/// The plugins in the game's RSMods\Plugins folder, each with its switch, and where a .rsmod package is installed. The
+/// game loads only the ones switched on, so this page is where the player consents to running one, seeing first
+/// whether the team reviewed it.
 /// </summary>
 internal sealed partial class PluginsPageViewModel(SettingsService settings, IDialogService dialogs, IManifestService manifest)
     : ObservableObject
@@ -27,10 +30,12 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
     [ObservableProperty]
     private bool _hasPlugins;
 
+    /// <summary>Empty until the Rocksmith folder is known; nothing can be installed before that.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(InstallCommand))]
     private string _pluginsFolder = string.Empty;
 
-    /// <summary>After a switch: when it takes effect, or why it couldn't be saved.</summary>
+    /// <summary>After a change: when it takes effect, or why it couldn't be saved.</summary>
     [ObservableProperty]
     private string? _statusMessage;
 
@@ -52,10 +57,51 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
         HasPlugins = Plugins.Count > 0;
     }
 
+    private bool CanInstall => PluginsFolder.Length > 0;
+
+    [RelayCommand(CanExecute = nameof(CanInstall))]
+    private async Task InstallAsync()
+    {
+        var files = await dialogs.PickFilesAsync("Install a plugin", "RSMods plugin", [PluginPackage.FilePattern], allowMultiple: false);
+        if (files.Count == 0)
+            return;
+
+        try
+        {
+            await InstallAsync(files[0]);
+        }
+        catch (PluginPackageException ex)
+        {
+            await dialogs.ShowErrorAsync(ex.Message, "Install a plugin");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await dialogs.ShowErrorAsync($"The plugin couldn't be installed. If Rocksmith is running, close it and try again.\n\n{ex.Message}", "Install a plugin");
+        }
+    }
+
+    private async Task InstallAsync(string path)
+    {
+        string gameFolder = GenUtil.GetRSDirectory();
+        using var package = await Task.Run(() => PluginPackage.Open(path, gameFolder, RsModsSettings.Ini));
+
+        InstalledPlugin plugin = package.Plugin;
+        if (package.NeedsConsent && !await ConfirmUnverifiedAsync(plugin.Id, $"{plugin.Id} is switched on, so Rocksmith loads this build from its next start. Install it?"))
+            return;
+
+        await Task.Run(package.Install);
+        await InitializeAsync();
+
+        string installed = plugin.Version is null ? $"{plugin.Id} is installed" : $"{plugin.Id} {plugin.Version} is installed";
+        StatusMessage = plugin.Enabled
+            ? $"{installed} and loads the next time Rocksmith starts."
+            : $"{installed}. Switch it on to use it.";
+    }
+
     // False when the switch stays as it was: the player declined, or the change couldn't be saved.
     private async Task<bool> SwitchAsync(PluginRowViewModel row, bool on)
     {
-        if (on && !row.Verified && !await ConfirmUnverifiedAsync(row.Id))
+        if (on && !row.Verified && !await ConfirmUnverifiedAsync(row.Id, $"Switch {row.Id} on?"))
             return false;
 
         var ini = RsModsSettings.Ini;
@@ -77,10 +123,10 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
         return true;
     }
 
-    private Task<bool> ConfirmUnverifiedAsync(string id) => dialogs.ShowConfirmAsync(
+    private Task<bool> ConfirmUnverifiedAsync(string id, string question) => dialogs.ShowConfirmAsync(
         $"The RSMods team hasn't reviewed this build of {id}. A plugin runs inside Rocksmith with the same access to "
-        + "your computer as RSMods itself, so only switch it on if you trust where it came from.\n\n"
-        + $"Switch {id} on?",
+        + "your computer as RSMods itself, so only use it if you trust where it came from.\n\n"
+        + question,
         "Unverified plugin");
 }
 

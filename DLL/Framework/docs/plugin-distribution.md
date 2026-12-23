@@ -14,6 +14,9 @@
 > **Update 2026-12-16:** #2 and #3 are being built together, as the sequence below asks, with Drop Pedal as the
 > first plugin and before the second-author trigger is met: [`plugin-loader-plan.md`](plugin-loader-plan.md). The
 > loader, consent in the configurator and the verified badge are in; the conformance plugin is not yet.
+>
+> **Update 2026-12-23:** the conformance plugins are in, and a plugin ships as one `.rsmod` file that the configurator
+> installs (step 13 of the plan).
 
 ## The one question is really three
 

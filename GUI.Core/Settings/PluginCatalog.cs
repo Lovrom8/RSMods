@@ -35,7 +35,7 @@ public static partial class PluginCatalog
     public static readonly IReadOnlyList<ReviewedBuild> ReviewedBuilds = [];
 
     // The DLL's rule: an id names an ini key and a settings section, so it stays plain.
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
+    [GeneratedRegex(@"\A[A-Za-z0-9_-]{1,64}\z")]
     internal static partial Regex PluginId();
 
     public static string PluginsFolder(string gameFolder) => Path.Combine(gameFolder, "RSMods", "Plugins");
@@ -72,24 +72,26 @@ public static partial class PluginCatalog
         if (!Directory.Exists(pluginsFolder))
             return [];
 
-        var plugins = new List<InstalledPlugin>();
-        foreach (string id in Ids(pluginsFolder))
+        return Ids(pluginsFolder)
+            .Select(id => Read(pluginsFolder, id, ini, reviewed))
+            .OfType<InstalledPlugin>()
+            .ToList();
+    }
+
+    /// <summary>The plugin in its folder under <paramref name="pluginsFolder"/>, or null without a readable DLL.</summary>
+    internal static InstalledPlugin? Read(string pluginsFolder, string id, IniManager ini, IReadOnlyList<ReviewedBuild> reviewed)
+    {
+        string dll = DllPath(pluginsFolder, id);
+        string? sha256 = Sha256(dll);
+        if (sha256 == null)
+            return null;
+
+        var info = FileVersionInfo.GetVersionInfo(dll);
+        bool verified = reviewed.Any(build => build.Id == id && string.Equals(build.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
+        return new InstalledPlugin(id, Version(info), Blank(info.CompanyName), sha256, verified, IsEnabled(ini, id))
         {
-            string dll = DllPath(pluginsFolder, id);
-            string? sha256 = Sha256(dll);
-            if (sha256 == null)
-                continue;
-
-            var info = FileVersionInfo.GetVersionInfo(dll);
-            bool verified = reviewed.Any(build => build.Id == id && string.Equals(build.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
-            var missing = PluginInterfaces.Missing(Path.Combine(pluginsFolder, id), id);
-            plugins.Add(new InstalledPlugin(id, Version(info), Blank(info.CompanyName), sha256, verified, IsEnabled(ini, id))
-            {
-                MissingInterfaces = missing,
-            });
-        }
-
-        return plugins;
+            MissingInterfaces = PluginInterfaces.Missing(Path.Combine(pluginsFolder, id), id),
+        };
     }
 
     internal static IEnumerable<string> Ids(string pluginsFolder) =>

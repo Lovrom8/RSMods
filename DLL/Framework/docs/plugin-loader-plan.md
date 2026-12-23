@@ -1,6 +1,6 @@
 # Plugin loader: plan (2026-12-15)
 
-> **Status: steps 1 to 6 and 8 to 12 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
+> **Status: steps 1 to 6 and 8 to 13 done; 7 to go.** This turns [`plugin-abi-sketch.md`](plugin-abi-sketch.md) (the interfaces) and
 > steps #2 and #3 of [`plugin-distribution.md`](plugin-distribution.md) (binary loading and trust) into ordered
 > steps, with Drop Pedal as the first plugin. The sketch stays the reference for the interfaces themselves; this
 > note covers what has to be built around them and in which order.
@@ -441,6 +441,34 @@ and on `IAudioCaptureClient::GetBuffer` stay its own, like the cable-engine deto
 `audio-input-tap`.
 
 **Done (2026-12-17), portable side; not yet built with MSVC.**
+
+### 13. One file to share: `.rsmod` packages
+
+Steps 3 to 6 load a plugin from a folder, but left getting the folder there to the player. Other mod managers settled
+on one file that the author uploads and the player installs, so a plugin gets that too.
+
+- **The format is the folder, zipped:** `<Id>/<Id>.dll` and what belongs beside it, named `.rsmod`. It has no metadata
+  file of its own. The version and author are in the DLL, the settings and required interfaces in the files the dump
+  writes, and a second copy of any of them could disagree. Unzipping one by hand into `RSMods/Plugins` works as well.
+- **Only the configurator reads it.** The DLL still loads plain folders, so nothing is unpacked while the game starts,
+  and DLLs in a package resolve as they always did.
+- **Checked before it is installed** (`GUI.Core/Settings/PluginPackage.cs`): one folder with a plain id, nothing written
+  outside it, a 32-bit `<Id>.dll`, and no interface this release lacks. It is unpacked to `Plugins/.staging`, which the
+  loader skips, and then moved into place, so a refused or failed update leaves the working build alone.
+- **Installing isn't consent.** A new plugin arrives switched off. An unreviewed build over a switched-on plugin would
+  load without the player ever seeing the warning, so that asks first.
+- **An update keeps files the package doesn't hold,** because plugins save their data beside their DLL. The old build's
+  manifest and required interfaces go with it.
+- **Community mods are told apart everywhere.** Their mods have a category of their own on the Mods page and name their
+  plugin there and in Mod Settings. A fragment that reuses another mod's id is left out, or its settings would have
+  shown on that mod's card.
+
+**Done (2026-12-23).** Tests: `PluginPackageTests`, and the label cases in `PluginManifestTests`.
+
+Left out:
+- **A list of plugins to download from inside the configurator.** It needs someone to host and curate it. The updates
+  list already points at a plugin's own releases.
+- **Opening a `.rsmod` by double-clicking it.** It needs a file association from the installer.
 
 ## Risks
 
