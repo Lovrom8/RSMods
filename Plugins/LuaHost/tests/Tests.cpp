@@ -278,6 +278,7 @@ namespace {
 			}
 			return true;
 		}
+		bool Exists(const Framework::GameObject&) override { return true; }
 		int Parts(const Framework::GameObject&, Framework::ObjectSetting) override { return 1; }
 		std::optional<ObjectValue> Read(const GameObject& object, ObjectSetting setting, int) override {
 			const auto found = values.find({ object.kind.data(), setting });
