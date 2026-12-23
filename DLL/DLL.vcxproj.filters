@@ -512,6 +512,9 @@
     <ClCompile Include="ReferenceBuilderHook.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GamePlayback.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ReferenceBuilderStub.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1223,6 +1226,9 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="ReferenceBuilderHook.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GamePlayback.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="GameState.hpp">

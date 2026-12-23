@@ -22,6 +22,7 @@
 #include "GitVersion.h"
 #include "FrameProfiler.hpp"
 #include "GameFolderPath.hpp"
+#include "GamePlayback.hpp"
 #include "PluginLoader.hpp"
 #include "PluginPatchWriter.hpp"
 #include "ReferenceBuilderHook.hpp"
@@ -450,6 +451,7 @@ unsigned WINAPI MainThread() {
 			ModManager::HandlePostGameLoadedMods();
 			PublishGameToPlugins();
 			ReferenceBuilderHook::Tick();
+			GamePlayback::LogStatus();
 			wantsFastTick = Framework::Registry().Tick(GameState::IsInSong() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
 		}
 		else {

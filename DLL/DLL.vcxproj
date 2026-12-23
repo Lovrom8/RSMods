@@ -470,6 +470,7 @@
     <ClCompile Include="SongTimer.cpp" />
     <ClCompile Include="SongTuning.cpp" />
     <ClCompile Include="ReferenceBuilderHook.cpp" />
+    <ClCompile Include="GamePlayback.cpp" />
     <ClCompile Include="ReferenceBuilderStub.cpp" />
     <ClCompile Include="PluginPatchWriter.cpp" />
     <ClCompile Include="Tests.cpp" />
@@ -767,6 +768,7 @@
     <ClInclude Include="SongTimer.hpp" />
     <ClInclude Include="SongTuning.hpp" />
     <ClInclude Include="ReferenceBuilderHook.hpp" />
+    <ClInclude Include="GamePlayback.hpp" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="Tests.hpp" />
     <ClInclude Include="Tuning.h" />

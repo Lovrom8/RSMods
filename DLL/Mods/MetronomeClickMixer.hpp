@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "../Framework/PlaybackChain.hpp"
 #include "MetronomeBeats.hpp"
 #include "MetronomeSongClock.hpp"
 #include "MetronomeWav.hpp"
@@ -18,7 +19,7 @@ namespace Metronome {
 		float beat = 1.f;   // Every other beat.
 	};
 
-	enum class SampleFormat { Float32, Int16, Int32 };
+	using Framework::SampleFormat;
 
 	// A buffer of the game's final mix, about to go to the audio device.
 	struct OutputBuffer {

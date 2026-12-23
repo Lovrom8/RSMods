@@ -176,7 +176,6 @@ void MetronomeMod::OnSongExit(ModContext&) {
 }
 
 void MetronomeMod::OnMenuTick(ModContext& c) {
-	Metronome::AudioHook::LogStatus();
 	ShowIndicator(c);
 }
 
@@ -208,7 +207,6 @@ void MetronomeMod::OnSongTick(ModContext& c) {
 	else {
 		Metronome::AudioHook::ClearChartTime();
 	}
-	Metronome::AudioHook::LogStatus();
 
 	if (std::chrono::steady_clock::now() < songIndicatorHideTime)
 		ShowIndicator(c);
