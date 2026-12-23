@@ -49,6 +49,7 @@ internal sealed record SearchPage(string Title, string Hint, string Keywords, Na
         new("MIDI", "MIDI device and pedal settings", "midi auto tuning pedal", NavigationTarget.Midi),
         new("Library & Profile", "Profile loading, backups and your song library", "profile backups songs scan release dates screenshots uplay", NavigationTarget.Library),
         new("Profile editor", "Song lists, rewards, tones and backups of a profile", "profiles song lists rewards tones import backups restore", NavigationTarget.Profiles),
+        new("Plugins", "Install and switch on mods from the community", "community mods plugin install remove rsmod download verified", NavigationTarget.Plugins),
         new("Hotkeys", "Keyboard keys for every mod action", "keys keybinds shortcuts bindings", NavigationTarget.Hotkeys),
         new("Guitar Speak", "Guitar notes for menu controls, in Mod Settings", "notes menu controls", NavigationTarget.ModSettings, new ModSettingsLocation("GuitarSpeak", "GuitarSpeak")),
         new("Game assets mods", "Formerly Set & Forget", "set and forget tunings tones guitarcade direct connect exit game menu fast load restore original files verify steam", NavigationTarget.SetAndForget),
