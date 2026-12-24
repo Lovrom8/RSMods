@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Builds the plugin into bin\<Configuration>\AudioNormalization\, the folder Pack-Plugin.ps1 packs. It uses only files the
+     SDK package holds, so it builds from this checkout and, with RSModsSdk set, from an unpacked SDK. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <ProjectGuid>{5B0C6E1B-6F0E-4B53-9B8C-6B7C0B4A2C71}</ProjectGuid>
+    <RootNamespace>AudioNormalization</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <RSModsSdk Condition="'$(RSModsSdk)' == ''">$(MSBuildThisFileDirectory)..\..\</RSModsSdk>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <RSModsDll>$(RSModsSdk)DLL\</RSModsDll>
+    <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\AudioNormalization\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)obj\$(Configuration)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalIncludeDirectories>src;$(RSModsDll);$(RSModsDll)Plugin\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <!-- The static runtime, so players need no redistributable. -->
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\AudioNormalizationMod.cpp" />
+    <ClCompile Include="src\PlaybackNormalizer.cpp" />
+    <ClCompile Include="src\Plugin.cpp" />
+    <ClCompile Include="src\PreviewSession.cpp" />
+    <ClCompile Include="src\SongLibrary.cpp" />
+    <ClCompile Include="src\SongSession.cpp" />
+    <ClCompile Include="src\StatusWindow.cpp" />
+  </ItemGroup>
+  <!-- RSMods' own copy of ImGui: the plugin draws only when the two versions match. -->
+  <ItemGroup>
+    <ClCompile Include="$(RSModsDll)Lib\ImGUI\imgui.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="$(RSModsDll)Lib\ImGUI\imgui_draw.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="$(RSModsDll)Lib\ImGUI\imgui_tables.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="$(RSModsDll)Lib\ImGUI\imgui_widgets.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\AudioNormalizationMod.hpp" />
+    <ClInclude Include="src\Latest.hpp" />
+    <ClInclude Include="src\LoudnessMeter.hpp" />
+    <ClInclude Include="src\PlaybackNormalizer.hpp" />
+    <ClInclude Include="src\PreviewSession.hpp" />
+    <ClInclude Include="src\SongLibrary.hpp" />
+    <ClInclude Include="src\SongSession.hpp" />
+    <ClInclude Include="src\StatusWindow.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="AudioNormalization.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

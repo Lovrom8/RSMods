@@ -1,0 +1,41 @@
+// The version and author the Plugins page shows.
+#include <winver.h>
+
+// Raise the version for every release.
+#define PLUGIN_MAJOR 1
+#define PLUGIN_MINOR 0
+#define PLUGIN_PATCH 0
+
+#define PLUGIN_AUTHOR "SimpForShrimp, ported by RSMods"
+
+#define AS_TEXT(number) #number
+#define DOTTED(major, minor, patch) AS_TEXT(major) "." AS_TEXT(minor) "." AS_TEXT(patch)
+#define PLUGIN_VERSION DOTTED(PLUGIN_MAJOR, PLUGIN_MINOR, PLUGIN_PATCH)
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION PLUGIN_MAJOR,PLUGIN_MINOR,PLUGIN_PATCH,0
+ PRODUCTVERSION PLUGIN_MAJOR,PLUGIN_MINOR,PLUGIN_PATCH,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", PLUGIN_AUTHOR "\0"
+            VALUE "FileDescription", "Audio Normalization for RSMods\0"
+            VALUE "FileVersion", PLUGIN_VERSION "\0"
+            VALUE "InternalName", "AudioNormalization\0"
+            VALUE "OriginalFilename", "AudioNormalization.dll\0"
+            VALUE "ProductName", "Audio Normalization\0"
+            VALUE "ProductVersion", PLUGIN_VERSION "\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
