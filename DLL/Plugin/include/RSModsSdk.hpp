@@ -46,8 +46,11 @@
 #include "RSModsMemory.h"
 #include "RSModsFeatures.h"
 #include "RSModsShared.h"
+#include "RSModsDraw.h"
 #include "RSModsChart.h"
 #include "../../Framework/SettingJson.hpp"
+
+struct IDirect3DDevice9;
 
 namespace RSModsSdk {
 	using Framework::SettingDef;
@@ -86,6 +89,7 @@ namespace RSModsSdk {
 		const RSMemoryV1* memory = nullptr;
 		const RSFeaturesV1* features = nullptr;
 		const RSSharedV1* shared = nullptr;
+		const RSDrawV1* draw = nullptr;
 		const RSChartV1* chart = nullptr;
 	};
 
@@ -271,6 +275,31 @@ namespace RSModsSdk {
 
 		// Everything the player hears, guitar included, on its way to the audio device.
 		virtual bool ProcessMix(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) { return false; }
+	};
+
+	// One of the game's draw calls, inside an interceptor and on its thread only.
+	class GameDraw {
+	public:
+		GameDraw(const RSDrawV1* draw, void* device, const RSDrawCall& call, const RSDrawContext& context)
+			: draw_(draw), device_(device), call_(call), context_(context) {}
+
+		// The call's arguments.
+		[[nodiscard]] const RSDrawCall& Call() const { return call_; }
+		// Where the call comes from and what is bound for it.
+		[[nodiscard]] const RSDrawContext& Context() const { return context_; }
+		// The game's device, not AddRef'd. Include d3d9.h to use it.
+		[[nodiscard]] IDirect3DDevice9* Device() const { return static_cast<IDirect3DDevice9*>(device_); }
+
+		// Draws now, past every interceptor, as the game made the call. Return RSDrawHide afterwards, or it is drawn twice.
+		bool Draw() const { return draw_->draw(nullptr) == RSOk; }
+		// A changed copy of Call(), such as a range of its indices.
+		bool Draw(const RSDrawCall& changed) const { return draw_->draw(&changed) == RSOk; }
+
+	private:
+		const RSDrawV1* draw_;
+		void* device_;
+		const RSDrawCall& call_;
+		const RSDrawContext& context_;
 	};
 
 	// Feeds the guitar input through the chain in place of RSMods' own tap, for a mod that reads the guitar another way and
@@ -578,6 +607,11 @@ namespace RSModsSdk {
 			return host_.features && host_.features->release(ctx_, Str(key)) == RSOk;
 		}
 
+		// OnInitialize only. `decide` runs on the render thread for each of the game's draws on `paths` (RSDrawPath flags)
+		// while the mod is Active, thousands of times a frame: see RSDrawFn for what it may do. An exception from it faults
+		// the mod. False when the host refuses. RSModsDraw.h says what `priority` to use.
+		bool InterceptDraws(std::uint32_t paths, std::int32_t priority, std::function<RSDrawOutcome(const GameDraw&)> decide) const;
+
 		// From OnEnabled, or while the mod is Active. A number other mods can read, by this mod's id and `name`, until this
 		// mod stops. Say in your documentation what it means. False when the host can't take it.
 		bool Publish(std::string_view name, double value) const {
@@ -815,6 +849,7 @@ namespace RSModsSdk {
 			interfaces.features = Fetch<RSFeaturesV1>(host, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
 			interfaces.chart = Fetch<RSChartV1>(host, RS_CHART_INTERFACE, RS_CHART_VERSION);
 			interfaces.shared = Fetch<RSSharedV1>(host, RS_SHARED_INTERFACE, RS_SHARED_VERSION);
+			interfaces.draw = Fetch<RSDrawV1>(host, RS_DRAW_INTERFACE, RS_DRAW_VERSION);
 			return interfaces;
 		}
 
@@ -870,6 +905,35 @@ namespace RSModsSdk {
 			catch (...) {
 				LogException(*entry.host, entry.mod, "A key action", "an unknown exception");
 				return RSErr;
+			}
+		}
+
+		// A draw interceptor. The host keeps the pointer for the game's lifetime, so these are never freed.
+		struct DrawListener {
+			std::function<RSDrawOutcome(const GameDraw&)> decide;
+			const Interfaces* host;
+			RSMod mod;
+		};
+
+		inline std::deque<DrawListener>& DrawListeners() {
+			static auto& listeners = *new std::deque<DrawListener>();
+			return listeners;
+		}
+
+		inline RSDrawOutcome RSCALL CallDrawListener(void* user, void* device, const RSDrawCall* call,
+			const RSDrawContext* context) {
+			const DrawListener& entry = *static_cast<DrawListener*>(user);
+
+			try {
+				return entry.decide(GameDraw(entry.host->draw, device, *call, *context));
+			}
+			catch (const std::exception& e) {
+				LogException(*entry.host, entry.mod, "A draw interceptor", e.what());
+				return RSDrawFailed;
+			}
+			catch (...) {
+				LogException(*entry.host, entry.mod, "A draw interceptor", "an unknown exception");
+				return RSDrawFailed;
 			}
 		}
 
@@ -1138,6 +1202,15 @@ namespace RSModsSdk {
 
 		Detail::NoteListener& entry = Detail::NoteListeners().emplace_back(Detail::NoteListener{ std::move(listener), &host_, mod_ });
 		return host_.notes->addListener(ctx_, &Detail::CallNoteListener, &entry) == RSOk;
+	}
+
+	inline bool Context::InterceptDraws(std::uint32_t paths, std::int32_t priority,
+		std::function<RSDrawOutcome(const GameDraw&)> decide) const {
+		if (!host_.draw)
+			return false;
+
+		Detail::DrawListener& entry = Detail::DrawListeners().emplace_back(Detail::DrawListener{ std::move(decide), &host_, mod_ });
+		return host_.draw->intercept(ctx_, paths, priority, &Detail::CallDrawListener, &entry) == RSOk;
 	}
 
 	inline std::filesystem::path Context::Folder() const {

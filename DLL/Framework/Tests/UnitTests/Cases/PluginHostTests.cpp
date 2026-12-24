@@ -13,6 +13,7 @@
 #include "Framework/PluginHost.hpp"
 #include "Framework/ScreenFades.hpp"
 #include "Framework/SettingsStore.hpp"
+#include "Framework/Tests/UnitTests/TestDrawTypes.h"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 #include "Plugin/include/RSModsSdk.hpp"
 
@@ -722,6 +723,9 @@ namespace {
 		bool available = false;
 		// Run once, from the next tick.
 		std::function<void(Context&)> onTick;
+		std::function<RSDrawOutcome(const RSModsSdk::GameDraw&)> onDraw;
+		bool intercepts = false;
+		bool interceptsUnknownPath = false;
 		int settingsChanges = 0;
 		int mainMenus = 0;
 		int ticks = 0;
@@ -736,6 +740,12 @@ namespace {
 		std::string_view Id() const override { return "ObjectsMod"; }
 		bool IsEnabled(const Context&) const override { return g_objects.enabled; }
 		void OnSettingsChanged(Context&) override { ++g_objects.settingsChanges; }
+
+		void OnInitialize(Context& ctx) override {
+			const auto decide = [](const RSModsSdk::GameDraw& draw) { return g_objects.onDraw ? g_objects.onDraw(draw) : RSDrawPass; };
+			g_objects.intercepts = ctx.InterceptDraws(RSDrawIndexed | RSDrawPrimitive | RSDrawPrimitiveUP, 100, decide);
+			g_objects.interceptsUnknownPath = ctx.InterceptDraws(0, 100, decide) || ctx.InterceptDraws(16, 100, decide);
+		}
 
 		void OnMainMenu(Context&) override {
 			++g_objects.mainMenus;
@@ -991,8 +1001,9 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
 		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
 		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1)
-		&& Granted(RS_FEATURES_INTERFACE, 1) && Granted(RS_CHART_INTERFACE, 1) && Granted(RS_SHARED_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 17) << "what the plugin was given is recorded";
+		&& Granted(RS_FEATURES_INTERFACE, 1) && Granted(RS_CHART_INTERFACE, 1) && Granted(RS_SHARED_INTERFACE, 1)
+		&& Granted(RS_DRAW_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 18) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -1018,7 +1029,7 @@ TEST_F(PluginHostIsolated, Interfaces) {
 	late.id = RS_STR("LateMod");
 	EXPECT_TRUE(mods && mods->registerMod(&late, nullptr) == nullptr) << "registerMod after RSModsPluginMain is refused";
 	EXPECT_EQ(Interface(RS_HUD_INTERFACE, 2), nullptr) << "an unknown major is NULL";
-	EXPECT_EQ(Interface("rsmods.draw", 1), nullptr) << "an unknown interface is NULL";
+	EXPECT_EQ(Interface("rsmods.nothing", 1), nullptr) << "an unknown interface is NULL";
 	EXPECT_EQ(Interface(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION), nullptr) << "rsmods.imgui is NULL until the DLL provides ImGui";
 
 	PluginHost::ProvideImGui({ 19200, &FakeImGuiContext, nullptr, &FakeDevice });
@@ -1288,6 +1299,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 	EXPECT_TRUE(RefusesOtherThreads(features->hold) && RefusesOtherThreads(features->release));
 	const auto* shared = TableOf<RSSharedV1>(RS_SHARED_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(shared->publish) && RefusesOtherThreads(shared->read));
+	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSDrawV1>(RS_DRAW_INTERFACE)->intercept));
 
 	// Some of them answer RSErr to a null context anyway, so each has to be named in the log too.
 	TestHelpers::CerrCapture log;
@@ -1300,7 +1312,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 			"playback.addProcessor", "playback.pauseSong", "playback.restartSong", "playback.songTime", "playback.seekSong",
 			"notes.addListener", "objects.change", "objects.restore", "objects.list", "screen.fade", "chart.info", "chart.beats",
 			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "chart.levels", "chart.shownNotes", "features.hold", "features.release",
-			"shared.publish", "shared.read" })
+			"shared.publish", "shared.read", "draw.intercept" })
 		EXPECT_NE(lines.find("Test.dll called " + std::string(function) + " "), std::string::npos) << function;
 }
 
@@ -2400,7 +2412,135 @@ TEST_F(PluginHostIsolated, ASongPausedByAModThatFailsToEnable) {
 	Pass(GamePhase::Menu);
 }
 
-// 33. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
+// 33. Draw calls: a plugin sees them while it is Active, and can hide them or draw a part.
+namespace {
+	struct DrawnCalls {
+		std::vector<Framework::DrawCall> calls;
+		std::vector<Framework::DrawPath> paths;
+	} g_drawn;
+
+	long RecordDraw(IDirect3DDevice9*, Framework::DrawPath path, const Framework::DrawCall& call) {
+		g_drawn.calls.push_back(call);
+		g_drawn.paths.push_back(path);
+		return 0;
+	}
+
+	// What the plugin's interceptor answers to one draw, called from `returnAddress`.
+	std::optional<Framework::DrawOutcome> AskForDraw(Framework::DrawPath path, std::uintptr_t returnAddress = 0) {
+		const Mesh mesh;
+		const ThiccMesh thicc;
+		Framework::DrawContext draw(reinterpret_cast<IDirect3DDevice9*>(0x1000), mesh, thicc, path, true);
+		draw.call.startIndex = 30;
+		draw.call.primitiveCount = 10;
+		draw.call.stream0Stride = 32;
+		draw.call.returnAddress = reinterpret_cast<const void*>(returnAddress);
+
+		const auto active = Framework::Draw().ActiveSnapshot(path);
+		for (const auto& entry : *active) {
+			if (entry.ownerId == "ObjectsMod")
+				return Framework::Draw().Intercept(entry, draw).outcome;
+		}
+		return std::nullopt;
+	}
+}
+
+TEST_F(PluginHostIsolated, DrawCalls) {
+	using Framework::DrawOutcome;
+	using Framework::DrawPath;
+	EXPECT_TRUE(g_objects.intercepts && !g_objects.interceptsUnknownPath);
+	EXPECT_FALSE(AskForDraw(DrawPath::Indexed)) << "nothing runs while the mod is off";
+
+	g_objects.enabled = true;
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(AskForDraw(DrawPath::Indexed), DrawOutcome::Pass);
+	EXPECT_FALSE(AskForDraw(DrawPath::IndexedUP)) << "a path it didn't ask for";
+
+	RSDrawCall seen{};
+	RSDrawContext from{};
+	void* device = nullptr;
+	g_objects.onDraw = [&](const RSModsSdk::GameDraw& draw) {
+		seen = draw.Call();
+		from = draw.Context();
+		device = draw.Device();
+		return RSDrawShow;
+	};
+	EXPECT_EQ(AskForDraw(DrawPath::PrimitiveUP, kImageBase + 0x10), DrawOutcome::Show);
+	EXPECT_TRUE(from.path == RSDrawPrimitiveUP && from.inSong == 1 && seen.primitiveCount == 10);
+	EXPECT_TRUE(seen.vertexStride == 32 && from.stream0Stride == 0) << "the stride is the call's own";
+	EXPECT_EQ(from.caller, kImageBase + 0x10) << "an address as a disassembler shows it";
+	EXPECT_EQ(device, reinterpret_cast<void*>(0x1000));
+	AskForDraw(DrawPath::Indexed, 0x10);
+	EXPECT_EQ(from.caller, 0u) << "from outside the game";
+	EXPECT_TRUE(seen.startIndex == 30 && seen.startVertex == 0);
+	EXPECT_TRUE(seen.vertexStride == 0 && from.stream0Stride == 32) << "the stride is the bound buffer's";
+	AskForDraw(DrawPath::Primitive);
+	EXPECT_TRUE(from.path == RSDrawPrimitive && seen.startIndex == 0 && seen.startVertex == 30);
+
+	ProvideImage(GameVersion::Build::LearnAndPlayDec2024);
+	AskForDraw(DrawPath::Indexed, kImageBase + 0x10);
+	EXPECT_EQ(from.caller, 0x10u) << "an RVA on Learn & Play";
+	ProvideImage(GameVersion::Build::September2022);
+
+	const auto* table = TableOf<RSDrawV1>(RS_DRAW_INTERFACE);
+	Framework::DrawContext::SetOriginalDraw(&RecordDraw);
+	EXPECT_EQ(table->draw(nullptr), RSErr) << "outside an interceptor";
+	g_objects.onDraw = [](const RSModsSdk::GameDraw& draw) {
+		RSDrawCall part = draw.Call();
+		part.startIndex += 6;
+		part.primitiveCount = 4;
+		return draw.Draw() && draw.Draw(part) ? RSDrawHide : RSDrawPass;
+	};
+	EXPECT_EQ(AskForDraw(DrawPath::Indexed), DrawOutcome::Hide);
+	ASSERT_EQ(g_drawn.calls.size(), 2u);
+	EXPECT_TRUE(g_drawn.paths[1] == DrawPath::Indexed && g_drawn.calls[0].startIndex == 30 && g_drawn.calls[0].primitiveCount == 10);
+	EXPECT_TRUE(g_drawn.calls[1].startIndex == 36 && g_drawn.calls[1].primitiveCount == 4);
+
+	g_objects.onDraw = [](const RSModsSdk::GameDraw& draw) {
+		RSDrawCall part = draw.Call();
+		part.startVertex += 3;
+		return draw.Draw(part) ? RSDrawHide : RSDrawPass;
+	};
+	AskForDraw(DrawPath::Primitive);
+	ASSERT_EQ(g_drawn.calls.size(), 3u);
+	EXPECT_TRUE(g_drawn.paths[2] == DrawPath::Primitive && g_drawn.calls[2].startIndex == 33) << "from another vertex";
+
+	// A plugin with older headers, whose struct ends before startIndex.
+	g_objects.onDraw = [&](const RSModsSdk::GameDraw& draw) {
+		RSDrawCall older = draw.Call();
+		older.structSize = offsetof(RSDrawCall, startIndex);
+		older.primitiveCount = 4;
+		older.startIndex = 99;
+		draw.Draw(older);
+		return RSDrawHide;
+	};
+	AskForDraw(DrawPath::Indexed);
+	ASSERT_EQ(g_drawn.calls.size(), 4u);
+	EXPECT_TRUE(g_drawn.calls[3].primitiveCount == 4 && g_drawn.calls[3].startIndex == 30);
+	Framework::DrawContext::SetOriginalDraw(nullptr);
+
+	g_objects.onDraw = nullptr;
+	g_objects.enabled = false;
+	Pass(GamePhase::Menu);
+	EXPECT_FALSE(AskForDraw(DrawPath::Indexed));
+}
+
+// 34. A draw interceptor that throws costs its own mod only.
+TEST_F(PluginHostIsolated, AFailingDrawInterceptor) {
+	g_objects.enabled = true;
+	Pass(GamePhase::Menu);
+	g_objects.onDraw = [](const RSModsSdk::GameDraw&) -> RSDrawOutcome { throw std::runtime_error("drawing failed"); };
+	EXPECT_EQ(AskForDraw(Framework::DrawPath::Indexed), Framework::DrawOutcome::Pass) << "the game's draw goes on";
+	EXPECT_FALSE(AskForDraw(Framework::DrawPath::Indexed)) << "and isn't asked about again";
+
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(StatusOf("ObjectsMod"), ModStatusKind::Faulted);
+	g_objects.onDraw = nullptr;
+	g_objects.enabled = false;
+	Registry().RequestRetryFaulted();
+	Pass(GamePhase::Menu);
+}
+
+// 35. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
 TEST_F(PluginHostIsolated, AFeatureHeldByAModThatFailsToEnable) {
 	g_objects.failOnEnabled = true;
 	g_objects.enabled = true;

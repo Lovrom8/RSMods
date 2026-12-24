@@ -447,6 +447,37 @@ std::optional<float> SongClock(const RSModsSdk::MemoryReader& memory) {
 Prefer `ctx.State()`, `ctx.Song()` and `ctx.SongTime()` where they cover it: those addresses are RSMods' to keep right. The
 contract is `Plugin/include/RSModsMemory.h`.
 
+### Changing what the game draws
+
+`ctx.InterceptDraws` asks your function about each of the game's draw calls. This one draws only the first half of a mesh:
+
+```cpp
+void OnInitialize(Context& ctx) override {
+	ctx.InterceptDraws(RSDrawIndexed, 100, [this](const RSModsSdk::GameDraw& draw) {
+		if (!halved_ || draw.Context().stream0Stride != 32 || draw.Call().primitiveCount != 24)
+			return RSDrawPass;
+
+		RSDrawCall half = draw.Call();
+		half.primitiveCount /= 2;
+		draw.Draw(half);
+		return RSDrawHide;
+	});
+}
+```
+
+- **It runs thousands of times a frame,** on the render thread. Decide from `Call()` and `Context()` first, and don't allocate,
+  lock or log. `halved_` above is a `std::atomic<bool>` that `OnTick` sets.
+- **`Call()` is what you can change, `Context()` is what you can only look at.** The first holds the call's arguments; the second
+  says which function it was, where it came from and what is bound. To draw with something else bound, set it on the device.
+- **Tell draws apart** by stride and counts, and where those are the same, by `caller`: the place in the game's code, as a
+  disassembler shows it on September 2022 and as an RVA on Learn & Play.
+- **`Draw()` draws past every interceptor.** Return `RSDrawHide` afterwards. For other device state in one draw, set it, call
+  `Draw()` and put it back.
+- **Use a priority of 100 or more** to run after RSMods' own mods, so that what you draw has the player's colours.
+- **For something new on the screen,** use an overlay (`rsmods.imgui`), not this.
+
+The contract is `Plugin/include/RSModsDraw.h`.
+
 ### Sharing values between plugins
 
 A mod can publish numbers for others to read, such as how far it shifts the guitar:

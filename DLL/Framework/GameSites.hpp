@@ -39,6 +39,8 @@ namespace Framework {
 		// relocated one.
 		[[nodiscard]] std::uintptr_t Locate(std::uint32_t address) const;
 		[[nodiscard]] bool Contains(std::uintptr_t address, std::size_t size) const;
+		// The other way round: how authors write this address, or 0 outside the game's executable.
+		[[nodiscard]] std::uint32_t AsWritten(std::uintptr_t address) const;
 
 		// Fills in where the site is and, from `expected`, the bytes it should hold: hex, with an address inside the game
 		// as @ and its RVA; see LnpSites::Expand. Returns why it can't, or nullopt.

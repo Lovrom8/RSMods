@@ -35,6 +35,7 @@
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsChart.h"
 #include "../Plugin/include/RSModsDetection.h"
+#include "../Plugin/include/RSModsDraw.h"
 #include "../Plugin/include/RSModsFeatures.h"
 #include "../Plugin/include/RSModsShared.h"
 #include "../Plugin/include/RSModsHooks.h"
@@ -1623,6 +1624,121 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.draw ---
+
+		constexpr std::uint32_t kDrawPaths = RSDrawIndexed | RSDrawPrimitive | RSDrawIndexedUP | RSDrawPrimitiveUP;
+		static_assert(kDrawPaths == static_cast<std::uint32_t>(DrawPath::All) && RSDrawIndexed == static_cast<int>(DrawPath::Indexed)
+			&& RSDrawPrimitive == static_cast<int>(DrawPath::Primitive) && RSDrawIndexedUP == static_cast<int>(DrawPath::IndexedUP));
+
+		// The draw a plugin is deciding about on this thread.
+		thread_local const DrawContext* g_drawing = nullptr;
+
+		// The UP functions take their vertices from the call, not from stream 0.
+		bool BringsItsVertices(DrawPath path) {
+			return path == DrawPath::IndexedUP || path == DrawPath::PrimitiveUP;
+		}
+
+		RSDrawCall ToDrawCall(const DrawContext& draw) {
+			const DrawCall& call = draw.call;
+			return {
+				.structSize = sizeof(RSDrawCall),
+				.primitiveType = call.primitiveType,
+				.primitiveCount = call.primitiveCount,
+				.baseVertexIndex = call.baseVertexIndex,
+				.minVertexIndex = call.minVertexIndex,
+				.vertexCount = call.numVertices,
+				.startIndex = draw.path == DrawPath::Indexed ? call.startIndex : 0,
+				.startVertex = draw.path == DrawPath::Primitive ? call.startIndex : 0,
+				.vertexData = call.vertexData,
+				.vertexStride = BringsItsVertices(draw.path) ? call.stream0Stride : 0,
+				.indexData = call.indexData,
+				.indexFormat = call.indexFormat,
+			};
+		}
+
+		RSDrawContext ToDrawContext(const DrawContext& draw) {
+			const DrawCall& call = draw.call;
+			return {
+				.structSize = sizeof(RSDrawContext),
+				.path = static_cast<RSDrawPath>(draw.path),
+				.caller = g_gameSites.AsWritten(reinterpret_cast<std::uintptr_t>(call.returnAddress)),
+				.inSong = draw.inSong ? 1 : 0,
+				.stream0 = call.stream0,
+				.stream0Offset = call.stream0Offset,
+				.stream0Stride = BringsItsVertices(draw.path) ? 0 : call.stream0Stride,
+			};
+		}
+
+		DrawCall FromDrawCall(const RSDrawCall& call, DrawPath path) {
+			return {
+				.primitiveType = call.primitiveType,
+				.baseVertexIndex = call.baseVertexIndex,
+				.minVertexIndex = call.minVertexIndex,
+				.numVertices = call.vertexCount,
+				.startIndex = path == DrawPath::Primitive ? call.startVertex : call.startIndex,
+				.primitiveCount = call.primitiveCount,
+				.stream0Stride = call.vertexStride,
+				.vertexData = call.vertexData,
+				.indexData = call.indexData,
+				.indexFormat = call.indexFormat,
+			};
+		}
+
+		DrawResult ToDrawResult(RSDrawOutcome outcome) {
+			switch (outcome) {
+			case RSDrawPass:
+				return { DrawOutcome::Pass };
+			case RSDrawShow:
+				return { DrawOutcome::Show };
+			case RSDrawHide:
+				return { DrawOutcome::Hide };
+			default:
+				throw PluginFailure("A draw interceptor returned RSDrawFailed");
+			}
+		}
+
+		DrawResult AskPlugin(DrawContext& draw, RSDrawFn fn, void* user, PluginRun* run) {
+			const RSDrawCall call = ToDrawCall(draw);
+			const RSDrawContext context = ToDrawContext(draw);
+			const PluginRunScope drawing(run, PluginStage::Drawing);
+
+			// Restored rather than cleared: a draw the plugin makes on the device itself comes back through here.
+			const DrawContext* outer = std::exchange(g_drawing, &draw);
+			const RSDrawOutcome outcome = fn(user, draw.device, &call, &context);
+			g_drawing = outer;
+
+			return ToDrawResult(outcome);
+		}
+
+		RSResult RSCALL InterceptDraws(RSCtx ctx, uint32_t paths, int32_t priority, RSDrawFn fn, void* user) {
+			return Guarded("draw.intercept", RSErr, [&] {
+				const bool knownPaths = paths != 0 && (paths & ~kDrawPaths) == 0;
+				if (!fn || !knownPaths) {
+					LOG_ERROR("[Plugins] draw.intercept needs a function and RSDrawPath flags" << std::endl);
+					return RSErr;
+				}
+				if (!InInitialize(ctx, "draw.intercept"))
+					return RSErr;
+
+				static int registered = 0;
+				FromCtx(ctx).Draw().Register("plugin-" + std::to_string(++registered), priority, static_cast<DrawPath>(paths),
+					[fn, user, run = InitializingRun()](DrawContext& draw) { return AskPlugin(draw, fn, user, run); });
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL DrawNow(const RSDrawCall* changed) {
+			if (!g_drawing)
+				return RSErr;
+			if (!changed)
+				return g_drawing->DrawOriginal() >= 0 ? RSOk : RSErr;
+
+			// A shorter struct is an older plugin's, whose missing fields stay as the game made them.
+			RSDrawCall call = ToDrawCall(*g_drawing);
+			std::memcpy(&call, changed, (std::min)(static_cast<std::size_t>(changed->structSize), sizeof(call)));
+			return g_drawing->DrawOriginal(FromDrawCall(call, g_drawing->path)) >= 0 ? RSOk : RSErr;
+		}
+
 		// --- rsmods.memory ---
 
 		// The running game, through the DLL's checked read. Set before any plugin runs.
@@ -1896,6 +2012,7 @@ namespace Framework::PluginHost {
 			OnMainThread<"features.hold", &HoldFeature>, OnMainThread<"features.release", &ReleaseFeature> };
 		const RSSharedV1 kShared{ { sizeof(RSSharedV1), RS_SHARED_VERSION },
 			OnMainThread<"shared.publish", &PublishValue>, OnMainThread<"shared.read", &ReadValue> };
+		const RSDrawV1 kDraw{ { sizeof(RSDrawV1), RS_DRAW_VERSION }, OnMainThread<"draw.intercept", &InterceptDraws>, &DrawNow };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1903,7 +2020,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 18> interfaces = { {
+			const std::array<InterfaceEntry, 19> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1922,6 +2039,7 @@ namespace Framework::PluginHost {
 				{ RS_FEATURES_INTERFACE, RS_FEATURES_VERSION, &kFeatures.hdr },
 				{ RS_CHART_INTERFACE, RS_CHART_VERSION, &kChart.hdr },
 				{ RS_SHARED_INTERFACE, RS_SHARED_VERSION, &kShared.hdr },
+				{ RS_DRAW_INTERFACE, RS_DRAW_VERSION, &kDraw.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {

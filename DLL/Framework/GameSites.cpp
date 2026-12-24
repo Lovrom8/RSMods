@@ -35,6 +35,15 @@ namespace Framework {
 		return address >= image_.base && size <= image_.size && address - image_.base <= image_.size - size;
 	}
 
+	std::uint32_t GameSites::AsWritten(std::uintptr_t address) const {
+		if (!Contains(address, 1))
+			return 0;
+
+		const auto offset = static_cast<std::uint32_t>(address - image_.base);
+		const bool writtenAsOffset = Locate(offset) == address;
+		return writtenAsOffset ? offset : static_cast<std::uint32_t>(address);
+	}
+
 	std::optional<std::string> GameSites::Resolve(std::uint32_t address, std::string_view expected, CapturedSite& site) const {
 		if (!LnpSites::Expand(std::string(expected).c_str(), static_cast<std::uint32_t>(image_.base), site.original))
 			return "has expected bytes that aren't hex bytes or @ addresses";

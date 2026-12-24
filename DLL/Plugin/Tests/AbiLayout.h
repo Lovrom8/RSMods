@@ -25,6 +25,7 @@
 #include "../include/RSModsFeatures.h"
 #include "../include/RSModsChart.h"
 #include "../include/RSModsShared.h"
+#include "../include/RSModsDraw.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -69,6 +70,9 @@ RS_LAYOUT(offsetof(RSMemoryV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSFeaturesV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSChartV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSSharedV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSDrawV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSDrawCall, structSize) == 0);
+RS_LAYOUT(offsetof(RSDrawContext, structSize) == 0);
 RS_LAYOUT(offsetof(RSChartInfo, structSize) == 0);
 RS_LAYOUT(offsetof(RSChartBeat, structSize) == 0);
 RS_LAYOUT(offsetof(RSChartSection, structSize) == 0);
@@ -354,6 +358,31 @@ RS_LAYOUT(offsetof(RSFeaturesV1, release) == 12);
 RS_LAYOUT(sizeof(RSSharedV1) == 16);
 RS_LAYOUT(offsetof(RSSharedV1, publish) == 8);
 RS_LAYOUT(offsetof(RSSharedV1, read) == 12);
+
+RS_LAYOUT(sizeof(RSDrawCall) == 48);
+RS_LAYOUT(offsetof(RSDrawCall, primitiveType) == 4);
+RS_LAYOUT(offsetof(RSDrawCall, primitiveCount) == 8);
+RS_LAYOUT(offsetof(RSDrawCall, baseVertexIndex) == 12);
+RS_LAYOUT(offsetof(RSDrawCall, minVertexIndex) == 16);
+RS_LAYOUT(offsetof(RSDrawCall, vertexCount) == 20);
+RS_LAYOUT(offsetof(RSDrawCall, startIndex) == 24);
+RS_LAYOUT(offsetof(RSDrawCall, startVertex) == 28);
+RS_LAYOUT(offsetof(RSDrawCall, vertexData) == 32);
+RS_LAYOUT(offsetof(RSDrawCall, vertexStride) == 36);
+RS_LAYOUT(offsetof(RSDrawCall, indexData) == 40);
+RS_LAYOUT(offsetof(RSDrawCall, indexFormat) == 44);
+
+RS_LAYOUT(sizeof(RSDrawContext) == 28);
+RS_LAYOUT(offsetof(RSDrawContext, path) == 4);
+RS_LAYOUT(offsetof(RSDrawContext, caller) == 8);
+RS_LAYOUT(offsetof(RSDrawContext, inSong) == 12);
+RS_LAYOUT(offsetof(RSDrawContext, stream0) == 16);
+RS_LAYOUT(offsetof(RSDrawContext, stream0Offset) == 20);
+RS_LAYOUT(offsetof(RSDrawContext, stream0Stride) == 24);
+
+RS_LAYOUT(sizeof(RSDrawV1) == 16);
+RS_LAYOUT(offsetof(RSDrawV1, intercept) == 8);
+RS_LAYOUT(offsetof(RSDrawV1, draw) == 12);
 
 RS_LAYOUT(sizeof(RSChartInfo) == 16);
 RS_LAYOUT(offsetof(RSChartInfo, number) == 4);

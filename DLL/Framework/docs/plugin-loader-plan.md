@@ -1047,6 +1047,24 @@ couldn't ask: nothing passed from one plugin to another.
 
 `PluginHostTests` covers it.
 
+### 43. Draw calls: `rsmods.draw`
+
+Note by Note hides and redraws parts of the highway. For that its fork patched our draw interceptors, to hand over the call's
+arguments, where in the game it came from, and a way to issue it again. That patch is in RSMods now, and plugins get the same
+through `rsmods.draw`.
+
+- **Decided per draw, with C data only.** The plugin gets the arguments and the device. Our mesh signatures and texture
+  checksums stay ours, since both may change.
+- **One struct for all four draw functions, split by what a plugin can change.** `RSDrawCall` holds the arguments, which
+  Direct3D 9 has fixed. `RSDrawContext` holds what RSMods adds, and can grow at its end. A callback per function would work
+  too, but a plugin that watches several would write each decision, and each redraw, once per function.
+- **`draw` stands in for undo hooks.** A plugin that needs other device state for one draw sets it, draws, puts it back and
+  returns `RSDrawHide`.
+- **The caller is written as addresses in `rsmods.hooks` are,** so one constant per build works in both.
+- **Left out until someone needs it:** replacing a texture, which the device does already, and the events around the draws.
+
+`PluginHostTests` and `DrawRegistryTests` cover it. Not tried in the game yet.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
