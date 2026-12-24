@@ -1389,6 +1389,9 @@
     <ClInclude Include="Framework\StallMonitor.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\RefusedCalls.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\RenderThreadLog.hpp">
       <Filter>Framework</Filter>
     </ClInclude>

@@ -558,6 +558,7 @@ unsigned WINAPI MainThread() {
 			PublishNotesToPlugins();
 			ReferenceBuilderHook::Tick();
 			GamePlayback::LogStatus();
+			Framework::PluginHost::LogRefusedCalls(&PluginLoader::ModuleNameAt);
 			wantsFastTick = Framework::Registry().Tick(GameState::Menus::IsInSongModes() ? Framework::GamePhase::Song : Framework::GamePhase::Menu);
 		}
 		else {

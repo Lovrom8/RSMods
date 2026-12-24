@@ -8,7 +8,8 @@
  * - Zero is the old behaviour: a field an older side doesn't have reads as zero.
  * - Strings are borrowed for one call. Handles (RSMod, RSCtx) are opaque, and an RSCtx is valid only during
  *   the call that received it.
- * - Every function states the thread it runs on.
+ * - Every function states the thread it runs on. One that takes an RSCtx is MainThread's, as are registerMod and
+ *   prepareTap: on any other thread it does nothing, returns RSErr, 0 or NULL, and the log names it and the plugin.
  */
 #ifndef RSMODS_PLUGIN_H
 #define RSMODS_PLUGIN_H

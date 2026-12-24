@@ -14,8 +14,13 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
+
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 #include "../Log.hpp"
 #include "../Plugin/include/RSModsMods.h"
@@ -47,6 +52,7 @@
 #include "ObjectChanges.hpp"
 #include "PatchGroups.hpp"
 #include "PlaybackChain.hpp"
+#include "RefusedCalls.hpp"
 #include "ScreenFades.hpp"
 #include "SettingJson.hpp"
 #include "SettingsStore.hpp"
@@ -117,6 +123,48 @@ namespace Framework::PluginHost {
 			out->structSize = size;
 			return RSOk;
 		}
+
+		// --- Which thread a call comes from ---
+
+		// The thread that runs the plugins' RSModsPluginMain, every hook and the ticks.
+		std::atomic<std::thread::id> g_mainThread{};
+		RefusedCalls g_refusedCalls;
+
+		// A string literal as a template argument.
+		template <std::size_t Length>
+		struct FunctionName {
+			char text[Length]{};
+
+			consteval FunctionName(const char (&name)[Length]) {
+				std::copy_n(name, Length, text);
+			}
+		};
+
+		template <FunctionName Name, auto Function>
+		struct MainThreadOnly;
+
+		// Stands in a table for a function that belongs to MainThread. On any other thread it answers RSErr, 0 or null and
+		// does nothing else.
+		template <FunctionName Name, typename Result, typename... Args, Result (RSCALL* Function)(Args...)>
+		struct MainThreadOnly<Name, Function> {
+			static Result RSCALL Call(Args... args) {
+				if (std::this_thread::get_id() == g_mainThread.load())
+					return Function(args...);
+
+#if defined(_MSC_VER)
+				g_refusedCalls.Add(Name.text, _ReturnAddress());
+#else
+				g_refusedCalls.Add(Name.text, __builtin_return_address(0));
+#endif
+				if constexpr (std::is_same_v<Result, RSResult>)
+					return RSErr;
+				else
+					return Result();
+			}
+		};
+
+		template <FunctionName Name, auto Function>
+		constexpr auto OnMainThread = &MainThreadOnly<Name, Function>::Call;
 
 		// --- rsmods.audio tap holders ---
 
@@ -1571,18 +1619,24 @@ namespace Framework::PluginHost {
 		}
 
 		// --- The tables ---
+		//
+		// Every function that takes an RSCtx belongs to MainThread and goes in through OnMainThread.
 
-		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, &RegisterMod, &Log, &Phase, &RequestFastTick, &Folder,
-			&LogAt };
-		const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION }, &IsOn, &GetInt, &GetString,
-			&SaveSetting };
-		const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION }, &BindSetting, &BindKey };
-		const RSHudV1 kHud{ { sizeof(RSHudV1), RS_HUD_VERSION }, &SetHud };
-		const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION }, &AddProcessor, &TapLive, &PrepareTap,
+		const RSModsV1 kMods{ { sizeof(RSModsV1), RS_MODS_VERSION }, OnMainThread<"mods.registerMod", &RegisterMod>, &Log,
+			OnMainThread<"mods.phase", &Phase>, OnMainThread<"mods.requestFastTick", &RequestFastTick>, &Folder, &LogAt };
+		const RSSettingsV1 kSettings{ { sizeof(RSSettingsV1), RS_SETTINGS_VERSION },
+			OnMainThread<"settings.isOn", &IsOn>, OnMainThread<"settings.getInt", &GetInt>,
+			OnMainThread<"settings.getString", &GetString>, &SaveSetting };
+		const RSCommandsV1 kCommands{ { sizeof(RSCommandsV1), RS_COMMANDS_VERSION },
+			OnMainThread<"commands.bindSetting", &BindSetting>, OnMainThread<"commands.bindKey", &BindKey> };
+		const RSHudV1 kHud{ { sizeof(RSHudV1), RS_HUD_VERSION }, OnMainThread<"hud.set", &SetHud> };
+		const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION },
+			OnMainThread<"audio.addProcessor", &AddProcessor>, &TapLive, OnMainThread<"audio.prepareTap", &PrepareTap>,
 			&ProcessTap, &ReleaseTap };
 		// imguiVersionNum is filled in by ProvideImGui.
 		RSImGuiV1 g_imguiTable{ { sizeof(RSImGuiV1), RS_IMGUI_VERSION }, 0, &ImGuiContext, &ImGuiAllocators,
-			&RegisterMenu, &RegisterOverlay, &RegisterFonts, &ClaimInput, &ImGuiDevice };
+			OnMainThread<"imgui.registerMenu", &RegisterMenu>, OnMainThread<"imgui.registerOverlay", &RegisterOverlay>,
+			OnMainThread<"imgui.registerFonts", &RegisterFonts>, &ClaimInput, &ImGuiDevice };
 
 		struct InterfaceEntry {
 			std::string_view name;
@@ -1681,21 +1735,33 @@ namespace Framework::PluginHost {
 			return RSOk;
 		}
 
-		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf, &GameBuildOf };
-		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz, &Heard };
-		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
-		const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, &PlaceHookGroup, &RemoveHookGroup };
-		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION }, &AddPlaybackProcessor, &PauseSong,
-			&RestartSong, &SongTime, &SeekSong };
-		const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
-		const RSObjectsV1 kObjects{ { sizeof(RSObjectsV1), RS_OBJECTS_VERSION }, &ChangeObjects, &RestoreObjects, &ListObjects };
-		const RSScreenV1 kScreen{ { sizeof(RSScreenV1), RS_SCREEN_VERSION }, &FadeScreen };
+		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, OnMainThread<"game.state", &GameStateOf>,
+			OnMainThread<"game.song", &SongOf>, &GameBuildOf };
+		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION },
+			OnMainThread<"detection.setShift", &SetShift>, OnMainThread<"detection.authoredHz", &AuthoredHz>,
+			OnMainThread<"detection.heard", &Heard> };
+		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, OnMainThread<"patch.apply", &ApplyPatch>,
+			OnMainThread<"patch.revert", &RevertPatch> };
+		const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, OnMainThread<"hooks.place", &PlaceHookGroup>,
+			OnMainThread<"hooks.remove", &RemoveHookGroup> };
+		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION },
+			OnMainThread<"playback.addProcessor", &AddPlaybackProcessor>, OnMainThread<"playback.pauseSong", &PauseSong>,
+			OnMainThread<"playback.restartSong", &RestartSong>, OnMainThread<"playback.songTime", &SongTime>,
+			OnMainThread<"playback.seekSong", &SeekSong> };
+		const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, OnMainThread<"notes.addListener", &AddNoteListener> };
+		const RSObjectsV1 kObjects{ { sizeof(RSObjectsV1), RS_OBJECTS_VERSION },
+			OnMainThread<"objects.change", &ChangeObjects>, OnMainThread<"objects.restore", &RestoreObjects>,
+			OnMainThread<"objects.list", &ListObjects> };
+		const RSScreenV1 kScreen{ { sizeof(RSScreenV1), RS_SCREEN_VERSION }, OnMainThread<"screen.fade", &FadeScreen> };
 		const RSMemoryV1 kMemory{ { sizeof(RSMemoryV1), RS_MEMORY_VERSION }, &LocateInGame, &ReadGameMemory, &FollowPointers };
-		const RSChartV1 kChart{ { sizeof(RSChartV1), RS_CHART_VERSION }, &ChartInfoOf,
-			&ListOfChart<RSChartBeat, &SongChart::beats>, &ListOfChart<RSChartSection, &SongChart::sections>,
-			&ListOfChart<RSChartPhrase, &SongChart::phrases>, &ListOfChart<RSChartNote, &SongChart::notes>,
-			&ListOfChart<RSChartChord, &SongChart::chords> };
-		const RSFeaturesV1 kFeatures{ { sizeof(RSFeaturesV1), RS_FEATURES_VERSION }, &HoldFeature, &ReleaseFeature };
+		const RSChartV1 kChart{ { sizeof(RSChartV1), RS_CHART_VERSION }, OnMainThread<"chart.info", &ChartInfoOf>,
+			OnMainThread<"chart.beats", &ListOfChart<RSChartBeat, &SongChart::beats>>,
+			OnMainThread<"chart.sections", &ListOfChart<RSChartSection, &SongChart::sections>>,
+			OnMainThread<"chart.phrases", &ListOfChart<RSChartPhrase, &SongChart::phrases>>,
+			OnMainThread<"chart.notes", &ListOfChart<RSChartNote, &SongChart::notes>>,
+			OnMainThread<"chart.chords", &ListOfChart<RSChartChord, &SongChart::chords>> };
+		const RSFeaturesV1 kFeatures{ { sizeof(RSFeaturesV1), RS_FEATURES_VERSION },
+			OnMainThread<"features.hold", &HoldFeature>, OnMainThread<"features.release", &ReleaseFeature> };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1820,6 +1886,15 @@ namespace Framework::PluginHost {
 		g_screenAccess = access;
 	}
 
+	void LogRefusedCalls(ModuleNameAt moduleNameAt) {
+		g_refusedCalls.TakeNew([&](const char* function, const void* caller) {
+			const std::string module = moduleNameAt(caller);
+			LOG_ERROR("[Plugins] " << (module.empty() ? "A plugin" : module) << " called " << function
+				<< " from a thread of its own or the game's, so it was refused. It belongs to MainThread, where a mod's hooks and"
+				<< " key actions run" << std::endl);
+		});
+	}
+
 	void PublishNotes(std::span<const RSNoteJudged> notes) {
 		g_notes.assign(notes.begin(), notes.end());
 		++g_notesBatch;
@@ -1834,6 +1909,7 @@ namespace Framework::PluginHost {
 		g_loadingFolder = std::string(folder);
 		g_loadingRun = run;
 		g_granted.clear();
+		g_mainThread.store(std::this_thread::get_id());
 		g_recordingThread.store(std::this_thread::get_id());
 		const std::int32_t accepted = main(&g_host);
 		g_recordingThread.store(std::thread::id{});

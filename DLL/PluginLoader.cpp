@@ -372,6 +372,17 @@ namespace PluginLoader {
 		return Framework::PluginHost::RunPluginMain(pluginMain, id, hostVersion, Utf8(dll.parent_path()), run);
 	}
 
+	std::string ModuleNameAt(const void* address) {
+		constexpr DWORD kFlags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+		HMODULE module = nullptr;
+		if (!GetModuleHandleExW(kFlags, static_cast<LPCWSTR>(address), &module))
+			return {};
+
+		std::array<wchar_t, MAX_PATH> path{};
+		const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+		return Utf8(std::filesystem::path(std::wstring_view(path.data(), length)).filename());
+	}
+
 	void EndRuns() {
 		for (Framework::PluginRun* run : g_runs)
 			run->closed.store(1);

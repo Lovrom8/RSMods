@@ -881,6 +881,23 @@ to judge. RSMods read the note for Guitar Speak and Show Current Note, but a plu
 played read the same memory by itself, and that worked on September 2022. The function has not been tried in the game yet;
 the probe checks it.
 
+### 33. Calls from the wrong thread
+
+The headers say which thread each function belongs to, but nothing held a plugin to it. A call from an audio thread or a game
+hook read and changed `MainThread`'s data while `MainThread` used it, and the crash that followed at some later moment looked
+like RSMods' own.
+
+- **One rule covers it.** A function that takes an `RSCtx` belongs to `MainThread`; so do `registerMod` and `prepareTap`. Their
+  table entries go through `OnMainThread`, which compares thread ids and otherwise returns `RSErr`, 0 or null.
+- **Nothing is logged on the wrong thread,** since that may be an audio thread. `RefusedCalls` keeps the function and the
+  address that called it in fixed slots, and the next tick logs each once, with the name of the plugin's DLL.
+- **Before v1, because it can't come after.** A plugin that calls from the wrong thread and gets away with it would break.
+- **Not covered:** a context kept and used later on `MainThread`, `releaseTap` on its own audio thread, and the functions of
+  `rsmods.imgui` that belong to the render thread.
+
+**Done (2026-12-24), not yet tried in the game.** `PluginHostTests` calls every such function from another thread, and
+`RefusedCallsTests` covers the slots. The probe makes one such call and says so in the log first.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

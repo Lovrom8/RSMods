@@ -43,7 +43,8 @@ The shape is chosen for room to change later:
   violation inside a plugin still takes the game down, exactly like an in-tree mod today. The next start then leaves the
   plugin out (step 24 of the plan).
 - **Every function states its thread.** Moving a call to another thread is a break even when the signature
-  doesn't change, so it needs a new major (and the conformance plugin checks it).
+  doesn't change, so it needs a new major (and the conformance plugin checks it). The host refuses a `MainThread` function
+  on any other thread and logs who called it (step 33 of the plan).
 - **A plugin imports nothing from the host and touches no game memory before `onInitialize`.** That keeps a
   plugin DLL loadable outside the game, which the schema dump below relies on.
 

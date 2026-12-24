@@ -199,6 +199,10 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 - `PluginMods` also runs outside the game, when the manifest is dumped, so it and the mods' constructors touch
   no game memory.
 - A plugin can't be unloaded; it stays until the game exits.
+- **Call `Context` on `MainThread` only,** inside the hook or key action that got it. From another thread, such as an audio
+  processor's, a game hook's or one of the plugin's own, a call through it does nothing and returns false or empty.
+  `RSMods_debug.txt` then names the plugin and the function, once for each place. `ctx.Log`, `ctx.Build()` and
+  `ctx.Folder()` work on any thread, and so do the readers and savers from `ctx.Memory()` and `ctx.Saver()`.
 - **When to act:** `OnInitialize` runs while the game still boots, `OnEnabled` whenever the mod becomes Active, which may be
   then too, and `OnMainMenu` once the game has reached its main menu. Use that one for a patch or a read that needs the
   game to be up. It comes once per activation, so a mod the player switches on later gets it as well.

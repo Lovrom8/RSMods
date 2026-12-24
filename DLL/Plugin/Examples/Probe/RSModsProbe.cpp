@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -297,6 +298,7 @@ namespace {
 
 			CheckCounters();
 			CheckGame(ctx);
+			CheckThreads(ctx);
 			CheckHeardNote(ctx);
 			ShowProgress(ctx);
 			if (g_report.Settled() != written_)
@@ -478,6 +480,17 @@ namespace {
 			const bool known = ctx.Build() != RSBuildUnknown;
 			if (ctx.State())
 				g_report.Settle(Check::Game, known, "build " + std::to_string(ctx.Build()));
+		}
+
+		// The host logs an error that names the probe, which is what this tests.
+		void CheckThreads(Context& ctx) {
+			if (!g_report.IsWaiting(Check::Threads) || !ctx.State())
+				return;
+
+			ctx.Log("The next error, about game.state from the wrong thread, is a test; nothing is wrong", RSLogWarning);
+			bool refused = false;
+			std::thread([&] { refused = !ctx.State(); }).join();
+			g_report.Settle(Check::Threads, refused, refused ? "" : "a call from another thread went through");
 		}
 
 		void CheckHeardNote(Context& ctx) {

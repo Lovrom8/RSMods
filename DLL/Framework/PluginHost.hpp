@@ -118,6 +118,13 @@ namespace Framework::PluginHost {
 	// MainThread, before any plugin runs.
 	void ProvideScreen(const ScreenAccess& access);
 
+	// The file name of the module `address` is in; empty when it is in none.
+	using ModuleNameAt = std::string (*)(const void* address);
+
+	// MainThread, once per tick. Logs the calls that were refused because a plugin made them from the wrong thread, each
+	// place in a plugin once.
+	void LogRefusedCalls(ModuleNameAt moduleNameAt);
+
 	// MainThread, once per tick before the mods tick: the notes judged since the last call.
 	void PublishNotes(std::span<const RSNoteJudged> notes);
 

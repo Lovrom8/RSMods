@@ -27,6 +27,9 @@ namespace PluginLoader {
 	// MainThread, once the game is closing: if it stops under a plugin from here on, that isn't held against the plugin.
 	void EndRuns();
 
+	// Any thread. The file name of the module `address` is in, such as DropPedal.dll; empty when it is in none.
+	std::string ModuleNameAt(const void* address);
+
 	// <Id>.requires.json, which DumpPluginManifest writes beside the fragment: the interfaces the plugin was given,
 	// as [{ "interface": "rsmods.mods", "version": 1 }, ...]. LoadEnabled skips a plugin that needs one this host
 	// lacks, and so does the configurator.

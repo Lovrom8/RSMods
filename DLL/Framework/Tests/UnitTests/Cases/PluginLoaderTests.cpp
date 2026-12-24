@@ -133,6 +133,16 @@ TEST_F(PluginLoaderIsolated, WhatLoaded) {
 	EXPECT_TRUE(SurvivesFreeLibrary(L"LoaderTestPlugin.dll")) << "a loaded plugin is pinned";
 }
 
+TEST_F(PluginLoaderIsolated, AnAddressNamesItsModule) {
+	const HMODULE plugin = GetModuleHandleW(L"LoaderTestPlugin.dll");
+	ASSERT_NE(plugin, nullptr);
+	EXPECT_EQ(PluginLoader::ModuleNameAt(reinterpret_cast<const void*>(GetProcAddress(plugin, RS_PLUGIN_MAIN_NAME))),
+		"LoaderTestPlugin.dll");
+
+	const int onTheStack = 0;
+	EXPECT_EQ(PluginLoader::ModuleNameAt(&onTheStack), "") << "an address in no module";
+}
+
 // What DumpPluginManifest writes beside a plugin.
 TEST(PluginLoader, RequiresJsonNamesASizeOnlyWhenOneWasAskedFor) {
 	const std::string text = PluginLoader::RequiresJson({ { "rsmods.mods", 1 }, { "rsmods.hud", 1, 16 } });

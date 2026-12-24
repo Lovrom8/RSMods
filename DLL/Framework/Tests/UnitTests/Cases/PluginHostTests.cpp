@@ -800,6 +800,38 @@ namespace {
 		return &device;
 	}
 
+	// Calls a function of the host from a thread that isn't MainThread, with a null context it would crash on if it went
+	// ahead. Returns whether it answered RSErr, 0 or null.
+	template <typename Result, typename... Args>
+	bool RefusesOtherThreads(Result (RSCALL* function)(Args...)) {
+		bool refused = false;
+		std::thread other([&] {
+			if constexpr (std::is_void_v<Result>) {
+				function(Args{}...);
+				refused = true;
+			}
+			else {
+				const Result answer = function(Args{}...);
+				refused = answer == (std::is_same_v<Result, RSResult> ? Result(RSErr) : Result());
+			}
+		});
+		other.join();
+		return refused;
+	}
+
+	template <typename Table>
+	const Table* TableOf(const char* name) {
+		return reinterpret_cast<const Table*>(Interface(name, 1));
+	}
+
+	std::string NoModule(const void*) {
+		return {};
+	}
+
+	std::string TestModule(const void*) {
+		return "Test.dll";
+	}
+
 	class PluginHostIsolated : public testing::Test {
 	protected:
 		static void TearDownTestSuite() {
@@ -1020,6 +1052,102 @@ TEST_F(PluginHostIsolated, HeardNote) {
 	older.pickedAgo = 9.0f;
 	EXPECT_EQ(detection->heard(nullptr, 0, &older), RSOk);
 	EXPECT_TRUE(older.pick == 3 && older.pickedAgo == 9.0f) << "a shorter struct is filled only as far as it goes";
+}
+
+TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
+	const auto* mods = TableOf<RSModsV1>(RS_MODS_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(mods->registerMod) && RefusesOtherThreads(mods->phase)
+		&& RefusesOtherThreads(mods->requestFastTick));
+	const auto* settings = TableOf<RSSettingsV1>(RS_SETTINGS_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(settings->isOn) && RefusesOtherThreads(settings->getInt)
+		&& RefusesOtherThreads(settings->getString));
+	const auto* commands = TableOf<RSCommandsV1>(RS_COMMANDS_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(commands->bindSetting) && RefusesOtherThreads(commands->bindKey));
+	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSHudV1>(RS_HUD_INTERFACE)->set));
+	const auto* audio = TableOf<RSAudioV1>(RS_AUDIO_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(audio->addProcessor) && RefusesOtherThreads(audio->prepareTap));
+	const auto* imgui = TableOf<RSImGuiV1>(RS_IMGUI_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(imgui->registerMenu) && RefusesOtherThreads(imgui->registerOverlay)
+		&& RefusesOtherThreads(imgui->registerFonts));
+	const auto* game = TableOf<RSGameV1>(RS_GAME_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(game->state) && RefusesOtherThreads(game->song));
+	const auto* detection = TableOf<RSDetectionV1>(RS_DETECTION_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(detection->setShift) && RefusesOtherThreads(detection->authoredHz)
+		&& RefusesOtherThreads(detection->heard));
+	const auto* patch = TableOf<RSPatchV1>(RS_PATCH_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(patch->apply) && RefusesOtherThreads(patch->revert));
+	const auto* hooks = TableOf<RSHooksV1>(RS_HOOKS_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(hooks->place) && RefusesOtherThreads(hooks->remove));
+	const auto* playback = TableOf<RSPlaybackV1>(RS_PLAYBACK_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(playback->addProcessor) && RefusesOtherThreads(playback->pauseSong)
+		&& RefusesOtherThreads(playback->restartSong) && RefusesOtherThreads(playback->songTime)
+		&& RefusesOtherThreads(playback->seekSong));
+	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSNotesV1>(RS_NOTES_INTERFACE)->addListener));
+	const auto* objects = TableOf<RSObjectsV1>(RS_OBJECTS_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(objects->change) && RefusesOtherThreads(objects->restore)
+		&& RefusesOtherThreads(objects->list));
+	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSScreenV1>(RS_SCREEN_INTERFACE)->fade));
+	const auto* chart = TableOf<RSChartV1>(RS_CHART_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(chart->info) && RefusesOtherThreads(chart->beats) && RefusesOtherThreads(chart->sections)
+		&& RefusesOtherThreads(chart->phrases) && RefusesOtherThreads(chart->notes) && RefusesOtherThreads(chart->chords));
+	const auto* features = TableOf<RSFeaturesV1>(RS_FEATURES_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(features->hold) && RefusesOtherThreads(features->release));
+
+	// Some of them answer RSErr to a null context anyway, so each has to be named in the log too.
+	TestHelpers::CerrCapture log;
+	PluginHost::LogRefusedCalls(&TestModule);
+	const std::string lines = log.Take();
+	for (const char* function : { "mods.registerMod", "mods.phase", "mods.requestFastTick", "settings.isOn", "settings.getInt",
+			"settings.getString", "commands.bindSetting", "commands.bindKey", "hud.set", "audio.addProcessor", "audio.prepareTap",
+			"imgui.registerMenu", "imgui.registerOverlay", "imgui.registerFonts", "game.state", "game.song", "detection.setShift",
+			"detection.authoredHz", "detection.heard", "patch.apply", "patch.revert", "hooks.place", "hooks.remove",
+			"playback.addProcessor", "playback.pauseSong", "playback.restartSong", "playback.songTime", "playback.seekSong",
+			"notes.addListener", "objects.change", "objects.restore", "objects.list", "screen.fade", "chart.info", "chart.beats",
+			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "features.hold", "features.release" })
+		EXPECT_NE(lines.find("Test.dll called " + std::string(function) + " "), std::string::npos) << function;
+}
+
+TEST_F(PluginHostIsolated, ARefusedCallChangesNothingAndIsLoggedOnce) {
+	const auto* detection = TableOf<RSDetectionV1>(RS_DETECTION_INTERFACE);
+	g_observed.playerOnePlays = RSHeardNote{ sizeof(RSHeardNote), 45, 3, 0.1f };
+	RSHeardNote heard{};
+	heard.structSize = sizeof(heard);
+	RSResult result = RSOk;
+	const auto ask = [&] {
+		for (int time = 0; time < 3; ++time)
+			result = detection->heard(nullptr, 0, &heard);
+	};
+	std::thread(ask).join();
+	EXPECT_TRUE(result == RSErr && heard.pick == 0);
+
+	TestHelpers::CerrCapture log;
+	PluginHost::LogRefusedCalls(&NoModule);
+	const std::string line = log.Take();
+	EXPECT_NE(line.find("A plugin called detection.heard "), std::string::npos) << "a caller in no module: " << line;
+	EXPECT_EQ(line.find("called"), line.rfind("called")) << "one line for the three";
+
+	std::thread(ask).join();
+	PluginHost::LogRefusedCalls(&NoModule);
+	EXPECT_EQ(log.Take(), "") << "and none for the same place later";
+
+	ask();
+	EXPECT_TRUE(result == RSOk && heard.pick == 3) << "the same call from MainThread";
+}
+
+TEST_F(PluginHostIsolated, WhatRunsOnAnyThreadStillDoes) {
+	const auto* game = TableOf<RSGameV1>(RS_GAME_INTERFACE);
+	const auto* mods = TableOf<RSModsV1>(RS_MODS_INTERFACE);
+	const RSGameBuild here = game->build();
+	RSGameBuild there = RSBuildUnknown;
+	TestHelpers::CerrCapture log;
+	std::thread([&] {
+		there = game->build();
+		mods->log(nullptr, RS_STR("from a thread of the plugin's own"));
+	}).join();
+	EXPECT_EQ(there, here);
+	EXPECT_NE(log.Take().find("from a thread of the plugin's own"), std::string::npos);
+	PluginHost::LogRefusedCalls(&NoModule);
+	EXPECT_EQ(log.Take(), "");
 }
 
 // 7. Song

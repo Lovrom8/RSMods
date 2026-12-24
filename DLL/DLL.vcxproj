@@ -785,6 +785,7 @@
     <ClInclude Include="Framework\ResourceLedger.hpp" />
     <ClInclude Include="Framework\HookWatchdog.hpp" />
     <ClInclude Include="Framework\StallMonitor.hpp" />
+    <ClInclude Include="Framework\RefusedCalls.hpp" />
     <ClInclude Include="Framework\RenderThreadLog.hpp" />
     <ClInclude Include="Framework\InputCapture.hpp" />
     <ClInclude Include="DirectInputCapture.hpp" />

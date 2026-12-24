@@ -112,6 +112,7 @@
     <ClCompile Include="Cases\PluginSdkTests.cpp" />
     <ClCompile Include="Cases\ProfilePatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ProxyLazyLoadTests.cpp" />
+    <ClCompile Include="Cases\RefusedCallsTests.cpp" />
     <ClCompile Include="Cases\RenderThreadLogTests.cpp" />
     <ClCompile Include="Cases\ResourceLedgerTests.cpp" />
     <ClCompile Include="Cases\RsAsioInstalledTests.cpp" />
