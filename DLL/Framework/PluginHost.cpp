@@ -588,6 +588,11 @@ namespace Framework::PluginHost {
 				}
 
 				const std::string id(View(desc->id));
+				if (desc->claimCount > 0 && !desc->claims) {
+					LOG_ERROR("[Plugins] " << id << ": claimCount is " << desc->claimCount << ", but claims is NULL" << std::endl);
+					return nullptr;
+				}
+
 				std::optional<SettingDefs> settings = ReadSettings(id, View(desc->settingsJson));
 				if (!settings)
 					return nullptr;

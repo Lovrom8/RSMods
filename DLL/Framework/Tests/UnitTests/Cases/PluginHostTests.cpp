@@ -606,6 +606,16 @@ namespace {
 		mods->registerMod(&desc, nullptr);
 	}
 
+	// Says it has a claim and doesn't list any.
+	void RegisterModWithoutItsClaims(const RSHost* host) {
+		const auto* mods = reinterpret_cast<const RSModsV1*>(host->getInterface(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION));
+		RSModDesc desc{};
+		desc.structSize = sizeof(desc);
+		desc.id = RS_STR("MissingClaimsMod");
+		desc.claimCount = 1;
+		mods->registerMod(&desc, nullptr);
+	}
+
 	class FailingEnabledMod final : public RSModsSdk::Mod {
 	public:
 		std::string_view Id() const override { return "FailingEnabledMod"; }
@@ -837,6 +847,7 @@ namespace {
 		const bool started = RSModsSdk::Start(host, mods);
 		RegisterModWithNewHeading(host);
 		RegisterModsWithShortDescs(host);
+		RegisterModWithoutItsClaims(host);
 		return started ? 1 : 0;
 	}
 
@@ -1060,7 +1071,8 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 16u) << "a duplicate Id, a core editor and a truncated description are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 16u)
+		<< "a duplicate Id, a core editor, a truncated description and missing claims are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_FALSE(g_observed.boundTwice) << "a second binding of the same key and edge is refused, and says so";
