@@ -357,6 +357,9 @@
     <ClCompile Include="Mods\ScreenShotScoresMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\InSongTunerMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\ShowCurrentNoteMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -719,6 +722,8 @@
     <ClInclude Include="Mods\RiffRepeaterMod.hpp" />
     <ClInclude Include="Mods\ScoreAttackSpeedPolicy.hpp" />
     <ClInclude Include="Mods\ScreenShotScoresMod.hpp" />
+    <ClInclude Include="Mods\InSongTunerMod.hpp" />
+    <ClInclude Include="Mods\InSongTunerReadout.hpp" />
     <ClInclude Include="Mods\ShowCurrentNoteMod.hpp" />
     <ClInclude Include="Mods\ShowSongTimerMod.hpp" />
     <ClInclude Include="Mods\FpsCounterMod.hpp" />

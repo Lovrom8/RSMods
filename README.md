@@ -375,6 +375,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `AutoTuneForSoftwareTrueTuningTriggers` | _(empty)_ | string | True tuning ↔ PC/CC map, e.g. `432 32, 455 2`. |
 | `ChordsMode` | `off` | on/off | Pedal chords mode (with AutoTuneForSong). |
 | `ShowCurrentNoteOnScreen` | `off` | on/off | Show current note name (single notes only). |
+| `ShowInSongTuner` | `off` | on/off | In songs, show the note you play and how many cents sharp or flat it is. |
 | `OnScreenFont` | `Arial` | font name | Font for on-screen text. |
 | `ProfileToLoad` | _(empty)_ | profile name | Profile for `ProfileAutoLoad`. Empty loads the profile you picked last. |
 | `ShowSongTimerWhen` | `manual` | `automatic` / `manual` | When song timer is shown. |

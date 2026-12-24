@@ -67,4 +67,10 @@ namespace SeptSites {
 	inline constexpr Span kBassThresholdPrecisionRead = { 0x00402399, "D9 05 @01224640 D8 58 04 83 C4 04 DF E0 F6 C4 41 0F 85" };
 	inline constexpr Span kBassThresholdHistoryRead = { 0x004023E4, "D9 05 @01224640 8B F0 B9 F4 01 00 00 8D 7C 24 14 F3 A5 D8 5C 24 18 DF" };
 	inline constexpr Span kBassThresholdCalibrationRead = { 0x005EF3CA, "D9 05 @01224640 D8 D2 DF E0 F6 C4 41 0F 85" };
+
+	// In-song tuner: NoteDetection::GetTuningNote (input id in EDX, MIDI note as a float in ST0, -1.0 without a
+	// pitch) and the two detector getters it calls, root +0x10 -> +0x4 DSP and +0x8 analysis, each with the root.
+	inline constexpr Span kTuningNote = { 0x004E92E0, "56 8B CA E8 68 F8 FF FF 8B CA 8B F0 E8 0F F8 FF FF 85 F6 74 39 85 C0 74 35 8B 48 04 85 C9 74 26 D9 05 @0119AA60 D8 99 94 0D 00 00 DF E0 F6 C4 41 74 1B D9 05 @0122437C D8 99 E8 0C 00 00 DF E0 F6 C4 41 74 08 D9 86 98 0D 00 00 5E C3 D9 05 @0118F90C 5E C3" };
+	inline constexpr Span kTuningNoteDsp = { 0x004E8B50, "83 F9 05 74 11 33 C0 39 0C 85 @013577B0 74 09 40 83 F8 0A 7C F1 33 C0 C3 83 F8 FF 74 F8 85 C9 75 0A A1 @0135F57C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @0135F57C 8B 41 14 85 C0 74 D8 8B 40 04 C3" };
+	inline constexpr Span kTuningNoteAnalysis = { 0x004E8B00, "83 F9 05 74 11 33 C0 39 0C 85 @013577B0 74 09 40 83 F8 0A 7C F1 33 C0 C3 83 F8 FF 74 F8 85 C9 75 0A A1 @0135F57C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @0135F57C 8B 41 14 85 C0 74 D8 8B 40 08 C3" };
 }

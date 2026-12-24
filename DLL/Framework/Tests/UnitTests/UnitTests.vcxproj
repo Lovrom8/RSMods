@@ -74,6 +74,7 @@
     <ClCompile Include="Cases\ImGuiFontValidationTests.cpp" />
     <ClCompile Include="Cases\ScoreAttackReturnPolicyTests.cpp" />
     <ClCompile Include="Cases\FpsCounterReadoutTests.cpp" />
+    <ClCompile Include="Cases\InSongTunerReadoutTests.cpp" />
     <ClCompile Include="Cases\GameFolderPathTests.cpp" />
     <ClCompile Include="Cases\GameVersionTests.cpp" />
     <ClCompile Include="Cases\HeadlessHostTests.cpp" />

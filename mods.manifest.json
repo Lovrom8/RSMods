@@ -1766,6 +1766,30 @@
     "entryTitle": null
   },
   {
+    "key": "ShowInSongTuner",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "ShowInSongTuner"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Show In-Song Tuner",
+    "hint": "While a song plays, shows the note you are playing and how many cents sharp (+) or flat (-) it is, so bends and intonation are visible.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "InSongTunerMod",
+    "entry": "ShowInSongTuner",
+    "heading": "On-Screen Info",
+    "entryTitle": "Show In-Song Tuner"
+  },
+  {
     "key": "ScreenShotScores",
     "ini": {
       "section": "Toggle Switches",

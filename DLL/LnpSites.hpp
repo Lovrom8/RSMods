@@ -245,4 +245,9 @@ namespace LnpSites {
 	inline constexpr Span kBassThresholdPrecisionRead = { 0x2389, "D9 05 @E25ED8 D8 58 04 83 C4 04 DF E0 F6 C4 41 0F 85" };
 	inline constexpr Span kBassThresholdHistoryRead = { 0x23D4, "D9 05 @E25ED8 8B F0 B9 F4 01 00 00 8D 7C 24 14 F3 A5 D8 5C 24 18 DF" };
 	inline constexpr Span kBassThresholdCalibrationRead = { 0x1EFE9A, "D9 05 @E25ED8 D8 D2 DF E0 F6 C4 41 0F 85" };
+
+	// In-song tuner: the same sites as the SeptSites spans of these names.
+	inline constexpr Span kTuningNote = { 0xE9F70, "56 8B CA E8 68 F8 FF FF 8B CA 8B F0 E8 0F F8 FF FF 85 F6 74 39 85 C0 74 35 8B 48 04 85 C9 74 26 D9 05 @D9C2E8 D8 99 94 0D 00 00 DF E0 F6 C4 41 74 1B D9 05 @E25C14 D8 99 E8 0C 00 00 DF E0 F6 C4 41 74 08 D9 86 98 0D 00 00 5E C3 D9 05 @D8F8BC 5E C3" };
+	inline constexpr Span kTuningNoteDsp = { 0xE97E0, "83 F9 05 74 11 33 C0 39 0C 85 @F587B0 74 09 40 83 F8 0A 7C F1 33 C0 C3 83 F8 FF 74 F8 85 C9 75 0A A1 @F6057C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @F6057C 8B 41 14 85 C0 74 D8 8B 40 04 C3" };
+	inline constexpr Span kTuningNoteAnalysis = { 0xE9790, "83 F9 05 74 11 33 C0 39 0C 85 @F587B0 74 09 40 83 F8 0A 7C F1 33 C0 C3 83 F8 FF 74 F8 85 C9 75 0A A1 @F6057C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @F6057C 8B 41 14 85 C0 74 D8 8B 40 08 C3" };
 }

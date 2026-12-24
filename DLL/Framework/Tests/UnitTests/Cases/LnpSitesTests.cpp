@@ -68,6 +68,7 @@ TEST(LnpSites, EverySpanParses) {
 		kGetPitchTolerance, kDoNoteRating, kTunerSetStringFocusStore,
 		kPeakSecondInterval, kBassThresholdConstant, kBassThresholdPrecisionRead,
 		kBassThresholdHistoryRead, kBassThresholdCalibrationRead,
+		kTuningNote, kTuningNoteDsp, kTuningNoteAnalysis,
 	};
 	for (const Span& span : all) {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);
