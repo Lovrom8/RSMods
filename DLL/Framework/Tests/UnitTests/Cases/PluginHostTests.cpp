@@ -66,6 +66,7 @@ namespace {
 		std::int32_t shiftCents = -200;
 		bool hookAvailable = false;
 		int installs = 0;
+		std::optional<RSHeardNote> playerOnePlays;
 		bool playbackHooked = false;
 		bool playbackRefused = false;
 		bool playbackAdded = false;
@@ -234,6 +235,10 @@ namespace {
 	bool FakeInstall() {
 		++g_observed.installs;
 		return g_observed.hookAvailable;
+	}
+
+	std::optional<RSHeardNote> FakeHeard(std::uint32_t player) {
+		return player == 0 ? g_observed.playerOnePlays : std::nullopt;
 	}
 
 	// The game rsmods.patch and rsmods.hooks write to and rsmods.memory reads: every byte is an int3 until a patch lands.
@@ -880,7 +885,7 @@ TEST_F(PluginHostIsolated, Interfaces) {
 
 // 3. Startup: the DLL provides its side, the settings load, then every mod initializes.
 TEST_F(PluginHostIsolated, Startup) {
-	PluginHost::ProvideDetection({ &FakeInstall });
+	PluginHost::ProvideDetection({ &FakeInstall, &FakeHeard });
 	g_image.fill(kFiller);
 	ProvideImage(GameVersion::Build::September2022);
 	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong, &FakeSongTime, &FakeSeekSong });
@@ -993,6 +998,28 @@ TEST_F(PluginHostIsolated, Detection) {
 	const bool shiftsCleared = Detection().Shift(0) == 0 && Detection().Shift(1) == 0;
 	EXPECT_TRUE(StatusOf("ShiftMod") == ModStatusKind::Faulted && shiftsCleared)
 		<< "a shift goes back to 0 when its mod stops being Active";
+}
+
+TEST_F(PluginHostIsolated, HeardNote) {
+	const auto* detection = reinterpret_cast<const RSDetectionV1*>(Interface(RS_DETECTION_INTERFACE, RS_DETECTION_VERSION));
+	ASSERT_NE(detection, nullptr);
+
+	RSHeardNote heard{};
+	heard.structSize = sizeof(heard);
+	EXPECT_EQ(detection->heard(nullptr, 0, &heard), RSErr) << "the game isn't listening yet";
+
+	g_observed.playerOnePlays = RSHeardNote{ sizeof(RSHeardNote), 45, 3, 0.1f };
+	EXPECT_EQ(detection->heard(nullptr, 0, &heard), RSOk);
+	EXPECT_TRUE(heard.note == 45 && heard.pick == 3 && heard.pickedAgo == 0.1f);
+	EXPECT_EQ(detection->heard(nullptr, 1, &heard), RSErr) << "nobody plays as player 2";
+	EXPECT_EQ(detection->heard(nullptr, RS_DETECTION_PLAYERS, &heard), RSErr) << "an unknown player";
+	EXPECT_EQ(detection->heard(nullptr, 0, nullptr), RSErr);
+
+	RSHeardNote older{};
+	older.structSize = offsetof(RSHeardNote, pickedAgo);
+	older.pickedAgo = 9.0f;
+	EXPECT_EQ(detection->heard(nullptr, 0, &older), RSOk);
+	EXPECT_TRUE(older.pick == 3 && older.pickedAgo == 9.0f) << "a shorter struct is filled only as far as it goes";
 }
 
 // 7. Song

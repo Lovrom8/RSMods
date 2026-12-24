@@ -268,6 +268,34 @@ void OnSongTick(Context& ctx) override { ctx.RequestFastTick(); }
 
 The contract is `Plugin/include/RSModsNotes.h`.
 
+### Hearing what the player plays
+
+`ctx.Heard()` says which note the game's note detection hears now, in a song or outside one, whether or not the chart has
+a note there:
+
+```cpp
+void OnTick(Context& ctx) override {
+	ctx.RequestFastTick();
+	const auto heard = ctx.Heard();
+	if (!heard || heard->pick == lastPick_ || heard->note < 0)
+		return;
+
+	lastPick_ = heard->pick;
+	ctx.SetHud("heard", { .text = "MIDI note " + std::to_string(heard->note) });
+}
+```
+
+- **`note` is a MIDI number,** or -1 while nothing sounds or detection isn't sure. In a song it is the open string (40, 45,
+  50, 55, 59, 64 on a guitar; 28, 33, 38, 43 on a bass) plus `ctx.Song()->tuning` plus the fret, so it compares directly
+  with a chart's note.
+- **`pick` changes every time a string is picked.** Compare it to tell the same note played twice from one that rings on.
+  Wait for `note` as above: detection may need a moment after the pick.
+- **Ask on every tick, with fast ticks.** It looks back half a second and gives only the last pick.
+- **It is made for single notes.** A chord may give any of its notes, or none.
+- **It is empty while the game isn't listening,** as in Disconnected mode. `ctx.Heard(1)` is player 2.
+
+The contract is `Plugin/include/RSModsDetection.h`.
+
 ### Reading the chart
 
 `ctx.ReadChart()` copies the arrangement being played: beats, sections, phrases, notes and chords, as the game loaded them.
@@ -485,7 +513,7 @@ holds that promise: plugins built once, by MSVC and by clang-cl, and committed a
 The `PluginConformance*Isolated` suites of the framework unit tests run them through the loader on every build.
 - `ConformancePlugin` is a C plugin built against a frozen copy of the v1 headers.
 - `ConformanceGame` is the same for the interfaces that reach into the game, but for `rsmods.memory`,
-  `rsmods.features` and `rsmods.chart`, which are newer than it.
+  `rsmods.features`, `rsmods.chart` and `heard` of `rsmods.detection`, which are newer than it.
 - `ConformanceFuture` was built against invented newer headers. It checks that the host refuses a major it
   doesn't have and accepts larger structs.
 - `ConformanceSdk` is built with the C++ SDK. The SDK compiles into each plugin, so this binary keeps the SDK as

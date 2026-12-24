@@ -91,7 +91,6 @@ namespace Offsets {
 
 	// Current Note (Midi value: https://djip.co/w/wp-content/uploads/drupal/blog/logic-midi-note-numbers.png | 0 - 96 are used in Rocksmith).
 	inline VersioningStruct<uintptr_t> ptr_guitarSpeak;
-	extern std::vector<unsigned int> ptr_guitarSpeakOffets;
 
 	// Note Detection
 	inline VersioningStruct<uintptr_t> ptr_noteDetectionFloor;

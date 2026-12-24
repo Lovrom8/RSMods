@@ -34,6 +34,7 @@
 #include "Framework/GameModes.hpp"
 #include "Framework/SongFollower.hpp"
 #include "GameReads/ChartReads.hpp"
+#include "GameReads/HeardNoteReads.hpp"
 #include "SettingEdits.hpp"
 
 namespace Setting = Settings::Setting;
@@ -356,13 +357,29 @@ static void SaveSettingForPlugin(const Framework::SettingDef& setting, std::stri
 }
 
 /// <summary>
+/// What the game's note detection hears from a player, when a plugin asks.
+/// </summary>
+static std::optional<RSHeardNote> HeardForPlugins(std::uint32_t player) {
+	static std::array<HeardNoteReads::Listener, HeardNoteReads::kPlayers> listeners;
+	if (player >= listeners.size())
+		return std::nullopt;
+
+	const auto manager = Offsets::GameAddressOf(Offsets::ptr_guitarSpeak);
+	const auto heard = listeners[player].Listen(MemUtil::LiveMemory(), manager, player);
+	if (!heard)
+		return std::nullopt;
+
+	return RSHeardNote{ sizeof(RSHeardNote), heard->note, heard->pick, heard->pickedAgo };
+}
+
+/// <summary>
 /// Lets the plugins the player switched on register their mods, before InitializeMods reads the settings so theirs
 /// load with every other mod's.
 /// </summary>
 static void LoadPlugins() {
 	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators, &OverlayDevice });
 	Framework::PluginHost::ProvideSettings({ &SaveSettingForPlugin });
-	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install });
+	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install, &HeardForPlugins });
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());
 	Framework::PluginHost::ProvidePatching(PatchingForPlugins());
 	Framework::PluginHost::ProvidePlayback({ &GamePlayback::Install, &GamePlayback::PauseSong, &GamePlayback::RestartSong,

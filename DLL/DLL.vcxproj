@@ -634,6 +634,7 @@
     <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
     <ClInclude Include="GameReads\CaptureReads.hpp" />
     <ClInclude Include="GameReads\ChartReads.hpp" />
+    <ClInclude Include="GameReads\HeardNoteReads.hpp" />
     <ClInclude Include="GameReads\NoteJudgedReads.hpp" />
     <ClInclude Include="GameReads\ObjectReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />

@@ -147,6 +147,16 @@ namespace RSModsSdk {
 		float referenceHz = 0.0f;
 	};
 
+	// What note detection hears from a player. RSModsDetection.h has the details.
+	struct HeardNote {
+		// The MIDI note that sounds, or -1.
+		int note = -1;
+		// Another number every time a string is picked; 0 before the first.
+		std::uint32_t pick = 0;
+		// Seconds since that pick.
+		float pickedAgo = 0.0f;
+	};
+
 	// One run of the game's bytes to replace.
 	struct PatchSite {
 		// A virtual address on the September 2022 build, an offset from the start of the image on Learn & Play.
@@ -526,6 +536,11 @@ namespace RSModsSdk {
 		// MainThread. Nullopt outside a song, its tuner and the loading between them, while the song can't be read yet,
 		// or on a host without rsmods.game.
 		[[nodiscard]] std::optional<SongInfo> Song() const;
+
+		// MainThread. What `player` plays now, in a song or outside one. Ask on every tick, with RequestFastTick, or a pick
+		// may be missed. Nullopt while the game isn't listening to them, as in Disconnected mode, and on a host that can't
+		// say.
+		[[nodiscard]] std::optional<HeardNote> Heard(std::uint32_t player = 0) const;
 
 		// MainThread, for a mod that claims "tuning-controller". Detection expects `player`'s notes `cents` higher
 		// than the chart, until set again; 0 when the mod stops being Active. Set it before the pre-song tuner
@@ -959,6 +974,15 @@ namespace RSModsSdk {
 			song.tuning[string] = reading.tuning[string];
 		song.referenceHz = reading.referenceHz;
 		return song;
+	}
+
+	inline std::optional<HeardNote> Context::Heard(std::uint32_t player) const {
+		RSHeardNote reading{};
+		reading.structSize = sizeof(reading);
+		if (!Has(host_.detection, &RSDetectionV1::heard) || host_.detection->heard(ctx_, player, &reading) != RSOk)
+			return std::nullopt;
+
+		return HeardNote{ reading.note, reading.pick, reading.pickedAgo };
 	}
 
 	inline bool Context::ApplyPatch(const PatchGroup& group) const {

@@ -106,6 +106,18 @@ namespace Framework::PluginHost {
 			return failed;
 		}
 
+		// Fills only the part of the plugin's struct its structSize covers, keeping that size.
+		template <typename Struct>
+		RSResult CopyOut(const Struct& filled, Struct* out) {
+			if (!out || out->structSize < sizeof(std::uint32_t))
+				return RSErr;
+
+			const std::uint32_t size = out->structSize;
+			std::memcpy(out, &filled, size < sizeof(Struct) ? size : sizeof(Struct));
+			out->structSize = size;
+			return RSOk;
+		}
+
 		// --- rsmods.audio tap holders ---
 
 		static_assert(RS_MAX_AUDIO_INPUTS == kMaxAudioInputs);
@@ -946,6 +958,16 @@ namespace Framework::PluginHost {
 			return RSOk;
 		}
 
+		RSResult RSCALL Heard(RSCtx, uint32_t player, RSHeardNote* out) {
+			return Guarded("detection.heard", RSErr, [&] {
+				if (player >= kDetectionPlayers || !g_detection.heard)
+					return RSErr;
+
+				const std::optional<RSHeardNote> heard = g_detection.heard(player);
+				return heard ? CopyOut(*heard, out) : RSErr;
+			});
+		}
+
 		// --- rsmods.patch and rsmods.hooks ---
 
 		bool MayChangeGame(const IMod* mod) {
@@ -1574,18 +1596,6 @@ namespace Framework::PluginHost {
 		std::atomic<bool> g_gameWanted{ false };
 		RSGameBuild g_gameBuild = RSBuildUnknown;
 
-		// Fills only the part of the plugin's struct its structSize covers, keeping that size.
-		template <typename Struct>
-		RSResult CopyOut(const Struct& filled, Struct* out) {
-			if (!out || out->structSize < sizeof(std::uint32_t))
-				return RSErr;
-
-			const std::uint32_t size = out->structSize;
-			std::memcpy(out, &filled, size < sizeof(Struct) ? size : sizeof(Struct));
-			out->structSize = size;
-			return RSOk;
-		}
-
 		RSResult RSCALL GameStateOf(RSCtx, RSGameState* out) {
 			if (!g_game)
 				return RSErr;
@@ -1672,7 +1682,7 @@ namespace Framework::PluginHost {
 		}
 
 		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf, &GameBuildOf };
-		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz };
+		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz, &Heard };
 		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
 		const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, &PlaceHookGroup, &RemoveHookGroup };
 		const RSPlaybackV1 kPlayback{ { sizeof(RSPlaybackV1), RS_PLAYBACK_VERSION }, &AddPlaybackProcessor, &PauseSong,

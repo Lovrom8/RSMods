@@ -364,6 +364,7 @@ visible, reviewed change.
 | Fades of the whole picture | `rsmods.screen` | Built in step 22 of the plan. The game runs each fade to its end. |
 | Checked reads and pointer chains, `MemUtil::LiveMemory()` | `rsmods.memory` | Built in step 25 of the plan. Any thread, and reads only. |
 | The metronome's beats and the chart mods' records | `rsmods.chart` | Built in step 30 of the plan. A copy of the loaded arrangement. |
+| `GuitarSpeak::GetCurrentNote()` | `rsmods.detection` | Built in step 32 of the plan. The note that sounds, and when a string was picked. |
 | None: in-tree mods read each other's settings | `rsmods.features` | Built in step 26 of the plan. Holds an on/off setting over the player's value. |
 | A mod's own game-function hooks | Not in the ABI | A plugin can install Detours itself, same as in-tree mods (README "Hooking game functions"). The loader can't see or stop that, which is the trust point in `plugin-distribution.md` #3. |
 

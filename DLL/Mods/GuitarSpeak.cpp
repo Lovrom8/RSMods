@@ -1,5 +1,6 @@
 #include "../stdafx.h"
-#include "../SongSession.hpp"
+#include "../GameReads/HeardNoteReads.hpp"
+#include "../MemUtil.hpp"
 #include "GuitarSpeak.hpp"
 
 namespace Setting = Settings::Setting;
@@ -14,23 +15,9 @@ Open source here: https://github.com/uklooney/G2RS
 /// </summary>
 /// <returns>Current Note (MIDI Number)</returns>
 byte GuitarSpeak::GetCurrentNote() {
-	uintptr_t noteBase = Offsets::baseHandle + Offsets::ptr_guitarSpeak;
-	for (const auto offset : Offsets::ptr_guitarSpeakOffets) {
-		const auto object = SongSession::ReadPointer(noteBase, 0);
-		if (!object || object > UINTPTR_MAX - offset)
-			return noNote;
-		noteBase = object + offset;
-	}
-
-	int instrument = 0;
-	const bool knownInstrument = noteBase <= UINTPTR_MAX - 0x11EC && MemUtil::TryRead(noteBase + 0x11EC, instrument);
-	if (!knownInstrument || (instrument != 1 && instrument != 2))
-		return noNote;
-
-	// The game keeps the note for bass at a different spot than for guitar. +0x11EC is 2 when it's listening for a bass.
-	byte note = noNote;
-	const uintptr_t noteOffset = instrument == 2 ? 0x5F4 : 0x5FC;
-	return MemUtil::TryRead(noteBase + noteOffset, note) ? note : noNote;
+	const auto manager = Offsets::GameAddressOf(Offsets::ptr_guitarSpeak);
+	const auto note = HeardNoteReads::ReadLatestNote(MemUtil::LiveMemory(), manager, 0);
+	return note ? static_cast<byte>(*note) : noNote;
 }
 
 /// <summary>

@@ -297,6 +297,7 @@ namespace {
 
 			CheckCounters();
 			CheckGame(ctx);
+			CheckHeardNote(ctx);
 			ShowProgress(ctx);
 			if (g_report.Settled() != written_)
 				WriteReport(ctx);
@@ -477,6 +478,14 @@ namespace {
 			const bool known = ctx.Build() != RSBuildUnknown;
 			if (ctx.State())
 				g_report.Settle(Check::Game, known, "build " + std::to_string(ctx.Build()));
+		}
+
+		void CheckHeardNote(Context& ctx) {
+			const auto heard = ctx.Heard();
+			const bool justPlayed = heard && heard->note >= 0 && heard->pick > 0 && heard->pickedAgo < 1.0f;
+			if (justPlayed)
+				g_report.Settle(Check::HeardNote, State::Passed, "MIDI note " + std::to_string(heard->note) + ", pick "
+					+ std::to_string(heard->pick) + ", " + std::to_string(heard->pickedAgo) + " s ago");
 		}
 
 		void CheckSong(Context& ctx) {

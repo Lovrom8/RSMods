@@ -57,6 +57,7 @@ namespace {
 		void* processor = nullptr;
 		bool offerGame = true;
 		bool inSong = true;
+		std::uint32_t detectionStructSize = sizeof(RSDetectionV1);
 		bool offerPatch = true;
 		RSPatchGroup lastPatch{};
 		std::vector<RSPatchSite> lastPatchSites;
@@ -181,6 +182,25 @@ namespace {
 
 	const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameState, &Song, &GameBuild };
 
+	RSResult RSCALL SetShift(RSCtx, uint32_t, int32_t) {
+		return RSErr;
+	}
+
+	RSResult RSCALL AuthoredHz(RSCtx, uint32_t, float*) {
+		return RSErr;
+	}
+
+	// Only player 1 plays.
+	RSResult RSCALL Heard(RSCtx, uint32_t player, RSHeardNote* out) {
+		if (player != 0 || out->structSize != sizeof(RSHeardNote))
+			return RSErr;
+
+		*out = { sizeof(RSHeardNote), 45, 7, 0.25f };
+		return RSOk;
+	}
+
+	RSDetectionV1 g_detection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz, &Heard };
+
 	RSResult RSCALL ApplyPatch(RSCtx, const RSPatchGroup* group) {
 		g_host.lastPatch = *group;
 		g_host.lastPatchSites.assign(group->september2022, group->september2022 + group->september2022Count);
@@ -262,6 +282,7 @@ namespace {
 		const bool wantsCommands = interfaceName == RS_COMMANDS_INTERFACE && version == RS_COMMANDS_VERSION;
 		const bool wantsAudio = interfaceName == RS_AUDIO_INTERFACE && version == RS_AUDIO_VERSION;
 		const bool wantsGame = interfaceName == RS_GAME_INTERFACE && version == RS_GAME_VERSION;
+		const bool wantsDetection = interfaceName == RS_DETECTION_INTERFACE && version == RS_DETECTION_VERSION;
 		const bool wantsPatch = interfaceName == RS_PATCH_INTERFACE && version == RS_PATCH_VERSION;
 		const bool wantsHooks = interfaceName == RS_HOOKS_INTERFACE && version == RS_HOOKS_VERSION;
 		const bool wantsNotes = interfaceName == RS_NOTES_INTERFACE && version == RS_NOTES_VERSION;
@@ -282,6 +303,10 @@ namespace {
 			return &kAudio.hdr;
 		if (wantsGame && g_host.offerGame)
 			return &kGame.hdr;
+		if (wantsDetection) {
+			g_detection.hdr.structSize = g_host.detectionStructSize;
+			return &g_detection.hdr;
+		}
 		if (wantsPatch && g_host.offerPatch)
 			return &kPatch.hdr;
 		if (wantsHooks && g_host.offerHooks)
@@ -621,6 +646,19 @@ TEST(PluginSdk, StateAndSongCopyTheGameReadings) {
 	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
 	EXPECT_TRUE(!olderCtx.State() && !olderCtx.Song()) << "a host without rsmods.game has neither";
 	EXPECT_EQ(olderCtx.Build(), RSBuildUnknown) << "nor a build";
+}
+
+TEST(PluginSdk, HeardCopiesWhatAPlayerPlays) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+	const auto heard = ctx.Heard();
+	EXPECT_TRUE(heard && heard->note == 45 && heard->pick == 7 && heard->pickedAgo == 0.25f);
+	EXPECT_FALSE(ctx.Heard(1)) << "nobody plays as player 2";
+
+	g_host.detectionStructSize = offsetof(RSDetectionV1, heard);
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	EXPECT_FALSE(RSModsSdk::Context(FakeContext(), older, nullptr).Heard()) << "an older host can't say";
+	g_host.detectionStructSize = sizeof(RSDetectionV1);
 }
 
 TEST(PluginSdk, PatchesReachTheHostWithTheirSites) {

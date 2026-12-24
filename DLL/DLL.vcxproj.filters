@@ -1473,6 +1473,9 @@
     <ClInclude Include="GameReads\CaptureReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
+    <ClInclude Include="GameReads\HeardNoteReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
     <ClInclude Include="GameReads\ChartReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>

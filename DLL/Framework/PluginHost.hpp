@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../Plugin/include/RSModsDetection.h"
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsNotes.h"
 #include "../Plugin/include/RSModsPlugin.h"
@@ -47,10 +48,12 @@ namespace Framework::PluginHost {
 	void ProvideSettings(const SettingsAccess& access);
 
 	// The DLL's side of rsmods.detection. Until it is provided, or while install fails, a shift other than 0 is
-	// refused.
+	// refused, and nobody is heard.
 	struct DetectionAccess {
 		// MainThread. Hooks the game's reference builder on its first call; returns whether the hook is in place.
 		bool (*install)() = nullptr;
+		// MainThread. What `player`, 0 or 1, plays now. Nullopt while the game isn't listening to them.
+		std::optional<RSHeardNote> (*heard)(std::uint32_t player) = nullptr;
 	};
 
 	// MainThread, before any plugin runs.

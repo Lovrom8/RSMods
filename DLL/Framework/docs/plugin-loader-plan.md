@@ -725,8 +725,8 @@ builds, so nothing depends on being in place before the game registers its codec
 
 With those hooks and a guitar connected, everything passed on both editions except the guitar input.
 
-**To do before the release:** the guitar input (step 31), and the fades on Learn & Play: the probe ran before they were
-moved to the colour filter (step 22). If that leads to another header change, refresh
+**To do before the release:** the guitar input (step 31), the heard note (step 32), and the fades on Learn & Play: the
+probe ran before they were moved to the colour filter (step 22). If that leads to another header change, refresh
 `PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
 
 ### 24. A plugin that crashes the game
@@ -861,6 +861,25 @@ packet passed there.
 
 **Done (2026-12-24), not yet tried in the game.** `GuitarFeedTests` covers the streams and whose input is whose, and
 `GuitarFeedCrashTests`, Windows only, a processor that crashes. RS_ASIO and two players need a session of their own.
+
+### 32. The note being played: `heard` in `rsmods.detection`
+
+A tuner, a scale trainer or a mod that waits for the right note has to know what the player plays when the chart has nothing
+to judge. RSMods read the note for Guitar Speak and Show Current Note, but a plugin couldn't ask for it.
+
+- **One reader for both,** `GameReads/HeardNoteReads.hpp`. Guitar Speak still takes the note however unsure detection is of
+  it, as before. A plugin gets it under the conditions the game's own scripts use: loud and certain enough, and the same in
+  two readings in a row.
+- **The pick is what Guitar Speak doesn't have.** The detector keeps its recent readings and marks those where a string was
+  picked. Without that, a note that rings on looks like one played again.
+- **A number for each pick, not a time.** The detector's clock is its own and starts again with a new detector, so the host
+  counts the picks and says how long ago the last one was.
+- **Nothing is hooked,** and the game is read only when a plugin asks. The game code these places come from, its scripts'
+  own note check, is the same in both editions.
+
+**Done (2026-12-24).** `HeardNoteReadsTests` covers the reader. A trial plugin that stopped a song at each note until it was
+played read the same memory by itself, and that worked on September 2022. The function has not been tried in the game yet;
+the probe checks it.
 
 ## Platforms, scripting and RSMods' own mods
 

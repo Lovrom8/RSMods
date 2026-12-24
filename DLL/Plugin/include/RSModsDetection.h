@@ -1,5 +1,6 @@
-/* rsmods.detection v1: moves note detection's reference, so the player plays a chart in a tuning other than its own.
- * The host owns the one hook on the game's reference builder; a plugin never patches it itself. */
+/* rsmods.detection v1: what the game's note detection hears, and moving its reference, so the player plays a chart in a
+ * tuning other than its own. The host owns the one hook on the game's reference builder; a plugin never patches it
+ * itself. */
 #ifndef RSMODS_DETECTION_H
 #define RSMODS_DETECTION_H
 
@@ -16,6 +17,18 @@ extern "C" {
 #define RS_DETECTION_PLAYERS 2
 
 typedef struct {
+	uint32_t structSize; /* Set by the plugin; the host fills only what fits */
+	/* The MIDI note that sounds: 40 is the low E of a guitar in E Standard, 28 that of a bass. In a song it is the open
+	 * string plus its tuning plus the fret, whatever the song's referenceHz. -1 while nothing sounds or detection isn't
+	 * sure, as it may be for a moment after a pick. It follows single notes: a chord may give any of its notes, or none. */
+	int32_t note;
+	/* Another number every time a string is picked, which tells the same note played twice from one that rings on. 0 before
+	 * the first. */
+	uint32_t pick;
+	float pickedAgo;     /* Seconds since that pick; 0 before the first */
+} RSHeardNote;
+
+typedef struct {
 	RSInterfaceHeader hdr;
 	/* MainThread, from a mod that claims "tuning-controller" and is Active. Detection expects every note `cents`
 	 * higher than the chart (negative: lower) for `player`, until set again. Applies to the arrangement already
@@ -29,6 +42,10 @@ typedef struct {
 	 * concert pitch. RSErr until a shift has been set and that player's reference read. Before then, rsmods.game's
 	 * referenceHz is the authored one. */
 	RSResult (RSCALL *authoredHz)(RSCtx ctx, uint32_t player, float* hz);
+	/* MainThread, in a song or outside one. What `player` plays now. It looks back half a second, so ask on every tick and
+	 * request fast ticks: of several picks between two calls it counts the last. RSErr for an unknown player and while the
+	 * game isn't listening to that one, as in Disconnected mode. */
+	RSResult (RSCALL *heard)(RSCtx ctx, uint32_t player, RSHeardNote* out);
 } RSDetectionV1;
 
 #ifdef __cplusplus
