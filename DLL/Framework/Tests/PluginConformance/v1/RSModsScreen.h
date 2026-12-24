@@ -12,7 +12,7 @@ extern "C" {
 #define RS_SCREEN_VERSION 1
 
 /* Append-only. */
-typedef enum {
+typedef enum RS_INT32 {
 	RSScreenSaturation = 0, /* One number: 1 is the usual colours, 0 is grey */
 	RSScreenColor = 1       /* Red, green and blue: 1 is as usual, less takes that colour away, more adds it */
 } RSScreenEffect;

@@ -30,7 +30,9 @@
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -170,6 +172,8 @@ namespace {
 	constexpr std::uint32_t kGameSize = 0x1000;
 	constexpr std::uint32_t kPatchedJump = 0x100;
 	constexpr std::uint32_t kHookedFunction = 0x200;
+	constexpr std::uint32_t kPointer = 0x300;
+	constexpr std::uint32_t kPointedAt = 0x310;
 	constexpr std::array<unsigned char, 2> kJump{ 0x74, 0x10 };
 	// Returns its one argument: push ebp; mov ebp,esp; mov eax,[ebp+8]; pop ebp; ret 4.
 	constexpr std::array<unsigned char, 10> kReturnArgument{ 0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x5D, 0xC2, 0x04, 0x00 };
@@ -182,12 +186,21 @@ namespace {
 			std::memset(page, 0xCC, kGameSize);
 			std::ranges::copy(kJump, page + kPatchedJump);
 			std::ranges::copy(kReturnArgument, page + kHookedFunction);
+
+			const auto pointer = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(page)) + kPointedAt;
+			const std::int32_t value = 1234;
+			std::memcpy(page + kPointer, &pointer, sizeof(pointer));
+			std::memcpy(page + kPointedAt + 4, &value, sizeof(value));
 			return page;
 		}();
 		return code;
 	}
 
 	bool ReadCode(std::uintptr_t address, void* destination, std::size_t size) {
+		const auto start = reinterpret_cast<std::uintptr_t>(GameCode());
+		if (address < start || address + size > start + kGameSize)
+			return false;
+
 		std::memcpy(destination, reinterpret_cast<const void*>(address), size);
 		return true;
 	}
@@ -260,13 +273,48 @@ namespace {
 		}
 	};
 
+	std::optional<RSHeardNote> HeardNote(std::uint32_t) {
+		return RSHeardNote{ sizeof(RSHeardNote), 45, 3, 0.25f };
+	}
+
+	std::optional<bool> ChordPlayed(std::uint32_t, std::span<const std::int32_t> notes) {
+		constexpr std::array<std::int32_t, 2> kE5{ 40, 47 };
+		return std::ranges::equal(notes, kE5);
+	}
+
+	// Two of everything, and two levels.
+	std::shared_ptr<const SongChart> TestChart() {
+		constexpr auto kNoteSize = static_cast<std::uint32_t>(sizeof(RSChartNote));
+		const RSChartNote easy{ .structSize = kNoteSize, .time = 1.0f, .string = 0, .fret = 3, .chord = -1, .phrase = 0 };
+		const RSChartNote hard{ .structSize = kNoteSize, .time = 1.5f, .string = 2, .fret = 5, .chord = -1, .phrase = 0 };
+
+		SongChart chart{ .length = 90.0f };
+		chart.beats = { { sizeof(RSChartBeat), 1.0f, 1, 0 }, { sizeof(RSChartBeat), 1.5f, 1, 1 } };
+		chart.sections = { { sizeof(RSChartSection), "intro", 1, 0.0f, 1.0f }, { sizeof(RSChartSection), "verse", 2, 1.0f, 9.0f } };
+		chart.phrases = { { sizeof(RSChartPhrase), "riff", 0, 1.0f, 5.0f, 1 }, { sizeof(RSChartPhrase), "hook", 1, 5.0f, 9.0f, 0 } };
+		chart.chords = { { sizeof(RSChartChord), "D", { -1, -1, 0, 2, 3, 2 } }, { sizeof(RSChartChord), "Em", { 0, 2, 2, 0, 0, 0 } } };
+		chart.levels = { { easy }, { easy, hard } };
+		chart.notes = { easy, hard };
+		return std::make_shared<const SongChart>(std::move(chart));
+	}
+
+	// Has the setting ConformanceGame holds off.
+	class HostShineMod final : public IMod {
+	public:
+		std::string_view Id() const override { return "HostShineMod"; }
+
+		SettingDefs Settings() const override {
+			return { SettingDef::Toggle("HostShine", "Shine").Default("on").Ini("Toggle Switches", "Shine") };
+		}
+	};
+
 	void ProvideGame() {
 		const auto base = reinterpret_cast<std::uintptr_t>(GameCode());
 		constexpr auto kBuild = Framework::GameVersion::Build::LearnAndPlayDec2024;
 
 		PluginHost::ProvideImGui({ 1, &ImGuiContextOfHost, &NoAllocators, &DeviceOfHost });
 		PluginHost::ProvideSettings({ &SaveSetting });
-		PluginHost::ProvideDetection({ &Available });
+		PluginHost::ProvideDetection({ &Available, &HeardNote, &ChordPlayed });
 		PluginHost::ProvideGameBuild(kBuild);
 		PluginHost::ProvidePatching({ { kBuild, base, kGameSize }, &ReadCode, &PluginPatchWriter::Open, &PluginHookWriter::Write });
 		PluginHost::ProvidePlayback({ &Available, &AcceptPause, &Available, &SongTime, &SeekSong });
@@ -290,6 +338,10 @@ namespace {
 		game.mode = RSModeLearnASong;
 		PluginHost::SongReading song{ "TestSong", RSPathBass, { -2, 0, 0, 0, 0, 1 }, 220.0f };
 		PluginHost::PublishGame(game, song);
+
+		static const auto chart = TestChart();
+		constexpr std::array<std::int32_t, 2> kLevels{ 0, 0 };
+		PluginHost::PublishChart(0, chart, kLevels);
 		Pass(GamePhase::Song);
 	}
 
@@ -318,6 +370,10 @@ namespace {
 		SongPass();
 		EXPECT_EQ(HudLine("song", HudAnchor::TopRight), "mode=1 paused=0 key=TestSong path=3 tuning=-2,1 a=220.0 time=12.5")
 			<< "it reads the screen and the song";
+		EXPECT_EQ(HudLine("chart", HudAnchor::TopRight),
+			"length=90.0 number=1 beat=1.5:1 section=verse:2 phrase=hook:0 note=1.5:2:5 chord=Em:0") << "it reads the chart";
+		EXPECT_EQ(HudLine("player", HudAnchor::TopRight),
+			"number=1 levels=2:0,0 shown=1:1.0 heard=45:3:0.25 chord=1:1,0") << "and what the player is shown and plays";
 		EXPECT_EQ(HudLine("changes", HudAnchor::TopRight), "shift=1 authored=1:440.0 changed=1 listed=0:0:- fade=1 seek=1")
 			<< "its changes to the song are taken";
 		EXPECT_EQ(Detection().Shift(0), -100) << "detection moves by its cents";
@@ -332,6 +388,7 @@ namespace {
 
 	void CheckGame(const fs::path& dll) {
 		ProvideGame();
+		Registry().Register(std::make_unique<HostShineMod>());
 		ASSERT_TRUE(LoadAndStart(dll)) << "it loads and accepts the host";
 		const auto isImGui = [](const PluginHost::InterfaceVersion& granted) { return granted.name == RS_IMGUI_INTERFACE; };
 		EXPECT_TRUE(std::ranges::none_of(PluginHost::LastGranted(), isImGui)) << "ImGui is only queried, so not recorded";
@@ -339,6 +396,8 @@ namespace {
 		Pass(GamePhase::Menu);
 		EXPECT_EQ(HudLine("host", HudAnchor::TopRight), "saved=1 build=2 patched=1 hooked=1 hits=0 early=0.00 device=0")
 			<< "its patch and hook go in on the build it knows";
+		EXPECT_EQ(HudLine("reads", HudAnchor::TopRight), "followed=1 value=1234 refused=1 menus=0 held=1 on=0")
+			<< "it reads the game's memory and holds a feature off";
 		CheckGameCode();
 		CheckPlayback();
 
@@ -347,9 +406,12 @@ namespace {
 		const RSNoteJudged hit{ sizeof(RSNoteJudged), 0, 1, 1, 12.5f, 12.25f, 0, 3, -1 };
 		const RSNoteJudged miss{ sizeof(RSNoteJudged), 0, 0, 1, 13.0f, 0.0f, 0, 3, -1 };
 		PluginHost::PublishNotes(std::array{ hit, miss });
+		PluginHost::NoteMainMenu();
 		Pass(GamePhase::Menu);
 		EXPECT_EQ(HudLine("host", HudAnchor::TopRight), "saved=42 build=2 patched=1 hooked=1 hits=1 early=0.25 device=1")
 			<< "it saves its setting, hears the notes and sees the device";
+		EXPECT_EQ(HudLine("reads", HudAnchor::TopRight), "followed=1 value=1234 refused=1 menus=1 held=1 on=0")
+			<< "it hears of the main menu once";
 
 		CheckSong();
 		EXPECT_EQ(StatusOf("ConformanceGameMod"), ModStatusKind::Active) << "nothing it did faulted it";

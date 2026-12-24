@@ -571,8 +571,7 @@ a table or struct, never move or retype one, and put anything else in a new majo
 holds that promise: plugins built once, by MSVC and by clang-cl, and committed as binaries.
 The `PluginConformance*Isolated` suites of the framework unit tests run them through the loader on every build.
 - `ConformancePlugin` is a C plugin built against a frozen copy of the v1 headers.
-- `ConformanceGame` is the same for the interfaces that reach into the game, but for `rsmods.memory`,
-  `rsmods.features`, `rsmods.chart` and `heard` of `rsmods.detection`, which are newer than it.
+- `ConformanceGame` is the same for the interfaces that reach into the game.
 - `ConformanceFuture` was built against invented newer headers. It checks that the host refuses a major it
   doesn't have and accepts larger structs.
 - `ConformanceSdk` is built with the C++ SDK. The SDK compiles into each plugin, so this binary keeps the SDK as

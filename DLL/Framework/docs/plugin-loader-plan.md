@@ -183,7 +183,7 @@ As in the sketch:
 - Build the committed binary with clang-cl as well as MSVC, to show the ABI doesn't depend on our compiler.
 
 **Done (2026-12-16).** `Tests/PluginConformance/` holds the frozen v1 headers, three plugins and `Build.ps1`,
-which builds each with MSVC 19.44 and clang-cl 22.1 into `Binaries/` (committed, about 0.8 MB in all):
+which builds each with MSVC and clang-cl into `Binaries/` (committed, about 0.8 MB in all):
 - `ConformancePlugin` (C) checks that no table shrank, registers a mod with a claim and four settings, binds a
   key, adds an audio processor and shows what it read on a HUD line. A second line records the order its hooks
   ran in and whether they all ran on one thread, and its song exit returns `RSErr` to show that faults the mod.
@@ -771,8 +771,7 @@ chain safely took a check at every step, which each author had to write.
 - **What it can't catch:** an object that was freed and used again still reads. The plugin has to know what it looks at.
 
 `PluginHostTests` covers the rules on a fake game and `PluginMemoryIsolated`, Windows only, the DLL's own read on memory that
-is freed meanwhile. The probe checks the song clock, reached through a chain, against `rsmods.playback`. `ConformanceGame`
-doesn't cover the interface: add it when the conformance plugins are next rebuilt.
+is freed meanwhile. The probe checks the song clock, reached through a chain, against `rsmods.playback`.
 
 ### 26. Switching RSMods' own features: `rsmods.features`
 
@@ -927,6 +926,7 @@ in the menus on September 2022.
 - **"Was this chord just played?":** `chordPlayed` in `rsmods.detection`. The game's own function for it allocates memory of the
   game's, so RSMods reads the same detector readings and applies the same rules. It can't name an unknown chord,
   because the game's detection only ever checks for one it is told.
+- **`ConformanceGame` covers all of v1 now,** with the memory, feature and chart interfaces, which it didn't have.
 
 Both places were found by reading the code of the two editions, where it is the same.
 

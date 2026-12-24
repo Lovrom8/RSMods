@@ -21,7 +21,7 @@ extern "C" {
 #define RS_HOOKS_MAX_EXITS 8
 
 /* Where the game goes on after a callback. Append-only. */
-typedef enum {
+typedef enum RS_INT32 {
 	RSHookFailed = -1, /* Switches the mod off as faulted. The game goes on as with RSHookRun, its registers unchanged */
 	RSHookRun = 0,     /* The replaced instructions, then what follows them */
 	RSHookSkip = 1,    /* What follows the replaced instructions */

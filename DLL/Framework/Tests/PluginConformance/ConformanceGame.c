@@ -1,5 +1,6 @@
 /* As ConformancePlugin, for the interfaces that reach into the game: rsmods.game, detection, patch, hooks, playback,
- * notes, objects, screen and imgui, with saving a setting and getInterfaceSized. Built once against the frozen v1 headers
+ * notes, objects, screen, memory, features, chart and imgui, with saving a setting, the main menu event and
+ * getInterfaceSized. Built once against the frozen v1 headers
  * in v1/. Rebuild it only with Build.ps1, and only when the v1 ABI itself is meant to change. */
 #include "v1/RSModsPlugin.h"
 #include "v1/RSModsMods.h"
@@ -13,6 +14,9 @@
 #include "v1/RSModsNotes.h"
 #include "v1/RSModsObjects.h"
 #include "v1/RSModsScreen.h"
+#include "v1/RSModsMemory.h"
+#include "v1/RSModsFeatures.h"
+#include "v1/RSModsChart.h"
 #include "v1/RSModsImGui.h"
 
 #include <stdio.h>
@@ -37,6 +41,9 @@ static const RSPlaybackV1* g_playback;
 static const RSNotesV1* g_notes;
 static const RSObjectsV1* g_objects;
 static const RSScreenV1* g_screen;
+static const RSMemoryV1* g_memory;
+static const RSFeaturesV1* g_features;
+static const RSChartV1* g_chart;
 static const RSImGuiV1* g_imgui;
 
 static RSMod g_mod;
@@ -46,6 +53,8 @@ static int g_hooked;
 static int g_hits;
 static float g_early;
 static int g_deviceSeen;
+static int g_held;
+static int g_mainMenus;
 
 /* RS_STR is a compound literal, which C doesn't allow in a static initializer. */
 static const RSStr kClaims[] = { { "tuning-controller", sizeof("tuning-controller") - 1 } };
@@ -155,7 +164,34 @@ static RSResult RSCALL Enabled(void* self, RSCtx ctx) {
 	hooks.learnAndPlayDec2024 = &hookSite;
 	hooks.learnAndPlayDec2024Count = 1;
 	g_hooked = g_hooks->place(ctx, &hooks) == RSOk;
+
+	/* On/off setting of a mod of the test's, which is on. */
+	g_held = g_features->hold(ctx, RS_STR("HostShine"), 0) == RSOk;
 	return RSOk;
+}
+
+static RSResult RSCALL MainMenu(void* self, RSCtx ctx) {
+	(void)self;
+	(void)ctx;
+	++g_mainMenus;
+	return RSOk;
+}
+
+/* The test's stand-in for the game has a pointer at 0x300, and 1234 four bytes into what it points at. */
+static RSResult ShowReads(RSCtx ctx) {
+	static const uint32_t kOffsets[] = { 4 };
+	uint32_t pointer = 0;
+	uint32_t place = 0;
+	int32_t value = 0;
+	const int followed = g_memory->locate(0, 0x300, &pointer) == RSOk
+		&& g_memory->follow(pointer, kOffsets, 1, &place) == RSOk && g_memory->read(place, &value, sizeof(value)) == RSOk;
+	int32_t nothing = 0;
+	const int refused = g_memory->read(0x1000, &nothing, sizeof(nothing)) == RSErr;
+
+	char line[160];
+	const int length = snprintf(line, sizeof(line), "followed=%d value=%d refused=%d menus=%d held=%d on=%d", followed,
+		(int)value, refused, g_mainMenus, g_held, (int)g_settings->isOn(ctx, RS_STR("HostShine")));
+	return ShowLine(ctx, RS_STR("reads"), line, length, sizeof(line));
 }
 
 static RSResult RSCALL Tick(void* self, RSCtx ctx) {
@@ -169,7 +205,7 @@ static RSResult RSCALL Tick(void* self, RSCtx ctx) {
 	const int length = snprintf(line, sizeof(line), "saved=%d build=%d patched=%d hooked=%d hits=%d early=%.2f device=%d",
 		(int)g_settings->getInt(ctx, RS_STR("ConformanceGameSaved")), (int)g_game->build(), g_patched, g_hooked, g_hits,
 		g_early, g_deviceSeen);
-	return ShowLine(ctx, RS_STR("host"), line, length, sizeof(line));
+	return ShowLine(ctx, RS_STR("host"), line, length, sizeof(line)) == RSOk ? ShowReads(ctx) : RSErr;
 }
 
 /* What the plugin reads about the song. */
@@ -217,9 +253,75 @@ static RSResult ShowChanges(RSCtx ctx) {
 	return ShowLine(ctx, RS_STR("changes"), line, length, sizeof(line));
 }
 
+/* The last element of each part of the chart, so the distance between elements counts too. */
+static RSResult ShowChart(RSCtx ctx) {
+	RSChartInfo info = { 0 };
+	info.structSize = sizeof(info);
+	RSChartBeat beats[2] = { 0 };
+	beats[0].structSize = sizeof(beats[0]);
+	RSChartSection sections[2] = { 0 };
+	sections[0].structSize = sizeof(sections[0]);
+	RSChartPhrase phrases[2] = { 0 };
+	phrases[0].structSize = sizeof(phrases[0]);
+	RSChartNote notes[2] = { 0 };
+	notes[0].structSize = sizeof(notes[0]);
+	RSChartChord chords[2] = { 0 };
+	chords[0].structSize = sizeof(chords[0]);
+
+	uint32_t counts[5] = { 0 };
+	const int whole = g_chart->info(ctx, 0, &info) == RSOk && g_chart->beats(ctx, 0, beats, 2, &counts[0]) == RSOk
+		&& g_chart->sections(ctx, 0, sections, 2, &counts[1]) == RSOk && g_chart->phrases(ctx, 0, phrases, 2, &counts[2]) == RSOk
+		&& g_chart->notes(ctx, 0, notes, 2, &counts[3]) == RSOk && g_chart->chords(ctx, 0, chords, 2, &counts[4]) == RSOk;
+	if (!whole)
+		return RSErr;
+
+	for (int part = 0; part < 5; ++part) {
+		if (counts[part] != 2)
+			return RSErr;
+	}
+
+	char line[160];
+	const int length = snprintf(line, sizeof(line), "length=%.1f number=%d beat=%.1f:%d section=%s:%d phrase=%s:%d note=%.1f:%d:%d chord=%s:%d",
+		info.length, info.number != 0, beats[1].time, (int)beats[1].beat, sections[1].name, (int)sections[1].number,
+		phrases[1].name, (int)phrases[1].maxDifficulty, notes[1].time, (int)notes[1].string, (int)notes[1].fret,
+		chords[1].name, (int)chords[1].frets[5]);
+	return ShowLine(ctx, RS_STR("chart"), line, length, sizeof(line));
+}
+
+/* What the player has in front of them, and what they play. */
+static RSResult ShowPlayer(RSCtx ctx) {
+	RSChartInfo info = { 0 };
+	info.structSize = sizeof(info);
+	int32_t levels[2] = { 0 };
+	RSChartNote shown[2] = { 0 };
+	shown[0].structSize = sizeof(shown[0]);
+	uint32_t levelCount = 0;
+	uint32_t shownCount = 0;
+	RSHeardNote heard = { 0 };
+	heard.structSize = sizeof(heard);
+	const int read = g_chart->info(ctx, 0, &info) == RSOk && g_chart->levels(ctx, 0, levels, 2, &levelCount) == RSOk
+		&& g_chart->shownNotes(ctx, 0, shown, 2, &shownCount) == RSOk && g_detection->heard(ctx, 0, &heard) == RSOk;
+	if (!read)
+		return RSErr;
+
+	static const int32_t kPlayed[] = { 40, 47 };
+	static const int32_t kNotPlayed[] = { 40, 48 };
+	int32_t right = -1;
+	int32_t wrong = -1;
+	const int asked = g_detection->chordPlayed(ctx, 0, kPlayed, 2, &right) == RSOk
+		&& g_detection->chordPlayed(ctx, 0, kNotPlayed, 2, &wrong) == RSOk;
+
+	char line[160];
+	const int length = snprintf(line, sizeof(line), "number=%d levels=%u:%d,%d shown=%u:%.1f heard=%d:%u:%.2f chord=%d:%d,%d",
+		info.shownNumber != 0, (unsigned)levelCount, (int)levels[0], (int)levels[1], (unsigned)shownCount, shown[0].time,
+		(int)heard.note, (unsigned)heard.pick, heard.pickedAgo, asked, (int)right, (int)wrong);
+	return ShowLine(ctx, RS_STR("player"), line, length, sizeof(line));
+}
+
 static RSResult RSCALL SongTick(void* self, RSCtx ctx) {
 	(void)self;
-	return ShowSong(ctx) == RSOk ? ShowChanges(ctx) : RSErr;
+	const int shown = ShowSong(ctx) == RSOk && ShowChart(ctx) == RSOk && ShowPlayer(ctx) == RSOk;
+	return shown ? ShowChanges(ctx) : RSErr;
 }
 
 RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
@@ -234,9 +336,12 @@ RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
 	g_notes = FETCH(host, RSNotesV1, RS_NOTES_INTERFACE, RS_NOTES_VERSION);
 	g_objects = FETCH(host, RSObjectsV1, RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION);
 	g_screen = FETCH(host, RSScreenV1, RS_SCREEN_INTERFACE, RS_SCREEN_VERSION);
+	g_memory = FETCH(host, RSMemoryV1, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
+	g_features = FETCH(host, RSFeaturesV1, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
+	g_chart = FETCH(host, RSChartV1, RS_CHART_INTERFACE, RS_CHART_VERSION);
 
 	const int complete = g_mods && g_settings && g_hud && g_game && g_detection && g_patch && g_hooks && g_playback
-		&& g_notes && g_objects && g_screen;
+		&& g_notes && g_objects && g_screen && g_memory && g_features && g_chart;
 	if (!complete)
 		return 0;
 
@@ -253,6 +358,7 @@ RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
 	desc.settingsJson = RS_STR(CONFORMANCE_SETTINGS);
 	desc.onInitialize = &Initialize;
 	desc.onEnabled = &Enabled;
+	desc.onMainMenu = &MainMenu;
 	desc.onTick = &Tick;
 	desc.onSongTick = &SongTick;
 	g_mod = g_mods->registerMod(&desc, NULL);
