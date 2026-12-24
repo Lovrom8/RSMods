@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 using namespace Framework;
@@ -21,12 +22,12 @@ namespace {
 	public:
 		explicit Gain(float gain) : gain_(gain) {}
 
-		bool ProcessMusic(const PlaybackBlock& block, float* const* channels) noexcept override {
+		std::optional<bool> ProcessMusic(const PlaybackBlock& block, float* const* channels) noexcept override {
 			music.push_back(block);
 			return Apply(block, channels);
 		}
 
-		bool ProcessMix(const PlaybackBlock& block, float* const* channels) noexcept override {
+		std::optional<bool> ProcessMix(const PlaybackBlock& block, float* const* channels) noexcept override {
 			mix.push_back(block);
 			return Apply(block, channels);
 		}

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace Framework {
@@ -27,13 +28,13 @@ namespace Framework {
 
 	// Edits what the game plays. The music and the mix come from two audio threads, neither of which may allocate,
 	// lock, log or throw; one that throws or crashes isn't called again. Samples are planar float, edited in place; each
-	// returns whether any changed.
+	// returns whether any changed, or nullopt when it failed, which counts as a crash.
 	class IPlaybackProcessor {
 	public:
 		virtual ~IPlaybackProcessor() = default;
 
-		virtual bool ProcessMusic(const PlaybackBlock& block, float* const* channels) = 0;
-		virtual bool ProcessMix(const PlaybackBlock& block, float* const* channels) = 0;
+		virtual std::optional<bool> ProcessMusic(const PlaybackBlock& block, float* const* channels) = 0;
+		virtual std::optional<bool> ProcessMix(const PlaybackBlock& block, float* const* channels) = 0;
 	};
 
 	// The processors on the game's playback. The audio threads run from startup on, so a processor is only ever
@@ -60,7 +61,7 @@ namespace Framework {
 		void ProcessMix(void* samples, SampleFormat format, const PlaybackBlock& buffer) noexcept;
 
 	private:
-		using Step = bool (IPlaybackProcessor::*)(const PlaybackBlock&, float* const*);
+		using Step = std::optional<bool> (IPlaybackProcessor::*)(const PlaybackBlock&, float* const*);
 
 		struct Slot {
 			const IMod* owner = nullptr;

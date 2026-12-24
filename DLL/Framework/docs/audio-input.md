@@ -75,8 +75,8 @@ a reconnected device is close then open; a buffer size change on a running strea
 - **Processors never leave.** When the owner isn't `Active` (disabled, suppressed, faulted, shut down),
   `Process` still runs with `active = false`: pass the audio through with the same delay. The framework
   sets the flag from the registry's state, so mods don't track it.
-- **`Process` is `noexcept`** and runs on the audio thread: no allocating, locking, logging or blocking.
-  It returns whether it changed the buffer.
+- **`Process` runs on the audio thread:** no allocating, locking, logging, blocking or throwing. It returns whether it
+  changed the buffer. A processor that has to report a failure overrides `TryProcess` and returns `nullopt`.
 - **`Prepare` runs off that input's audio thread**, on each `PrepareTap`. Allocate there.
 - **Order:** lower `order` runs first, ties go by owner Id. Same order on every input.
 - `c.Audio().InputTapLive()` tells a mod whether the tap is running on any input, `InputTapLive(input)` on
@@ -90,8 +90,9 @@ bypassed by a delay of its latency. MainThread faults its owner from `TakeFaults
 fault. It runs again from its input's next `PrepareTap`.
 
 A processor that crashes is caught as it does. What it had written to that one buffer stays in it, and the processor
-isn't called again, on any input, until its mod adds it again. A processor that hangs still takes the audio thread
-with it, and so does an exception out of a `noexcept` function, which is what the SDK's processing functions are.
+isn't called again, on any input, until its mod adds it again. One that reports a failure is treated the same. A
+processor that hangs still takes the audio thread with it, and so does an exception out of a `noexcept` function, which is
+what the SDK's processing functions are.
 
 ## Threads
 

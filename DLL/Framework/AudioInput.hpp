@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,6 +40,13 @@ namespace Framework {
 		// through with the same delay. Returns whether any sample changed.
 		virtual bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
 			bool active) = 0;
+
+		// What the chain calls: Process, for a processor that can also say it failed, as a plugin's can. nullopt counts
+		// as a crash.
+		virtual std::optional<bool> TryProcess(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
+			std::uint32_t frames, bool active) {
+			return Process(input, channels, channelCount, frames, active);
+		}
 
 		// Constant delay in frames for this input, active or not. Rocksmith calibrates input latency when a stream
 		// opens, so it must not change while the stream is open.

@@ -76,6 +76,7 @@ RS_LAYOUT(offsetof(RSChartChord, structSize) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
+RS_LAYOUT(sizeof(RSAudioResult) == 4);
 RS_LAYOUT(sizeof(RSGamePhase) == 4);
 RS_LAYOUT(sizeof(RSLogLevel) == 4);
 RS_LAYOUT(sizeof(RSKeyEdge) == 4);

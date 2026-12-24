@@ -26,9 +26,9 @@ typedef struct {
 	uint32_t structSize;
 	/* Off that input's audio thread, before its first process and again when its format changes. Allocate here. */
 	RSResult (RSCALL *prepare)(void* self, uint32_t input, const RSCaptureFormat* fmt);
-	/* Audio thread: must not allocate, lock, log or fail. Planar float in [-1, 1], edited in place. `active` is
-	 * zero while the mod isn't Active: pass the audio through with the same delay. Returns nonzero if any sample
-	 * changed. */
+	/* Audio thread: must not allocate, lock or log. Planar float in [-1, 1], edited in place. `active` is zero while
+	 * the mod isn't Active: pass the audio through with the same delay. Returns an RSAudioResult. After RSAudioFailed
+	 * the game still gets the buffer as it was left. */
 	int32_t (RSCALL *process)(void* self, uint32_t input, float* const* channels, uint32_t channelCount,
 		uint32_t frames, int32_t active);
 	/* Constant for an input, active or not: Rocksmith calibrates its input latency once per stream. */

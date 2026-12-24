@@ -846,6 +846,13 @@ namespace Framework::PluginHost {
 			return *processors.emplace_back(new Processor(owner, vt, self));
 		}
 
+		// Whether a plugin's audio function changed any sample, or nullopt when it failed.
+		std::optional<bool> Edited(int32_t result) {
+			if (result < 0)
+				return std::nullopt;
+			return result != RSAudioUnchanged;
+		}
+
 		// A plugin's processor in the input chain.
 		class PluginInputProcessor final : public IInputProcessor {
 		public:
@@ -861,7 +868,12 @@ namespace Framework::PluginHost {
 
 			bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
 				bool active) override {
-				return vt_.process(self_, input, channels, channelCount, frames, active ? 1 : 0) != 0;
+				return TryProcess(input, channels, channelCount, frames, active).value_or(false);
+			}
+
+			std::optional<bool> TryProcess(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
+				std::uint32_t frames, bool active) override {
+				return Edited(vt_.process(self_, input, channels, channelCount, frames, active ? 1 : 0));
 			}
 
 			std::uint32_t GetLatencyFrames(std::uint32_t input) const override {
@@ -1200,24 +1212,24 @@ namespace Framework::PluginHost {
 
 			bool Is(const IMod* owner, const void* self) const { return owner_ == owner && self_ == self; }
 
-			bool ProcessMusic(const PlaybackBlock& block, float* const* channels) override {
+			std::optional<bool> ProcessMusic(const PlaybackBlock& block, float* const* channels) override {
 				return Run(vt_.music, block, channels);
 			}
 
-			bool ProcessMix(const PlaybackBlock& block, float* const* channels) override {
+			std::optional<bool> ProcessMix(const PlaybackBlock& block, float* const* channels) override {
 				return Run(vt_.mix, block, channels);
 			}
 
 		private:
 			using ProcessFn = decltype(RSPlaybackProcessor::music);
 
-			bool Run(ProcessFn process, const PlaybackBlock& block, float* const* channels) const {
+			std::optional<bool> Run(ProcessFn process, const PlaybackBlock& block, float* const* channels) const {
 				if (!process)
 					return false;
 
 				const RSPlaybackBlock converted{ sizeof(RSPlaybackBlock), block.sampleRate, block.channelCount,
 					block.frames, block.stream, block.position, block.length };
-				return process(self_, &converted, channels) != 0;
+				return Edited(process(self_, &converted, channels));
 			}
 
 			const IMod* owner_;

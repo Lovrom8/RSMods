@@ -24,9 +24,9 @@ typedef struct {
 	uint32_t length;       /* The stream's length in frames */
 } RSPlaybackBlock;
 
-/* Either function may be NULL. They run on two different audio threads and must not allocate, lock, log or fail.
- * Samples are planar float with full scale at 1.0, edited in place. Return nonzero if any sample changed. Called while
- * the mod is Active; a last call may overlap onDisabled. */
+/* Either function may be NULL. They run on two different audio threads and must not allocate, lock or log. Samples are
+ * planar float with full scale at 1.0, edited in place. Each returns an RSAudioResult; after RSAudioFailed the game plays
+ * its own block. Called while the mod is Active; a last call may overlap onDisabled. */
 typedef struct {
 	uint32_t structSize;
 	/* Wwise's render thread. Every stereo music stream as it is decoded, before the game's mixer: songs, their

@@ -265,12 +265,12 @@ namespace Framework {
 			}
 
 			for (const IMod* owner : Playback().TakeCrashed()) {
-				LOG_ERROR("[Framework] " << (owner ? owner->Id() : "host") << " crashed while it processed what the game plays"
+				LOG_ERROR("[Framework] " << (owner ? owner->Id() : "host") << " crashed or failed while it processed what the game plays"
 					<< std::endl);
 
 				Record* record = owner ? FindByMod(owner) : nullptr;
 				if (record && (record->state == ModState::Inactive || record->state == ModState::Active))
-					FaultSettled(*record, "crashed on an audio thread");
+					FaultSettled(*record, "crashed or failed on an audio thread");
 			}
 		}
 

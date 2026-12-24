@@ -121,7 +121,8 @@ namespace Framework {
 			if (!slot.active.load(std::memory_order_acquire) || slot.crashed.load(std::memory_order_acquire))
 				continue;
 
-			const bool ran = RanWithoutCrash([&] { changed |= (slot.processor->*step)(block, channels); });
+			std::optional<bool> edited;
+			const bool ran = RanWithoutCrash([&] { edited = (slot.processor->*step)(block, channels); }) && edited;
 			if (!ran) {
 				slot.crashed.store(true, std::memory_order_release);
 				slot.crashUnreported.store(true, std::memory_order_release);
@@ -129,6 +130,7 @@ namespace Framework {
 				// The block may be half edited, so the game plays its own.
 				return false;
 			}
+			changed |= *edited;
 		}
 		return changed;
 	}

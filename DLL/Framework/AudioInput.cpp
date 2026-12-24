@@ -40,7 +40,7 @@ namespace Framework {
 			case Overload:
 				return "audio input processor overloaded the audio thread";
 			default:
-				return "audio input processor crashed";
+				return "audio input processor crashed or failed";
 			}
 		}
 
@@ -191,10 +191,11 @@ namespace Framework {
 				}
 
 				const auto start = Clock::now();
+				std::optional<bool> edited;
 				const bool ran = RanWithoutCrash([&] {
-					changed |= entry->processor->Process(input, channels, channelCount, frames,
+					edited = entry->processor->TryProcess(input, channels, channelCount, frames,
 						entry->active.load(std::memory_order_relaxed));
-				});
+				}) && edited;
 				const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
 
 				const bool valid = SanitizeOutput(channels, channelCount, frames);
@@ -205,6 +206,7 @@ namespace Framework {
 					changed = true;
 					continue;
 				}
+				changed |= *edited;
 
 				// Budget: half the buffer's duration, leaving the rest to the tap, the game and the driver.
 				if (sampleRate == 0) continue;

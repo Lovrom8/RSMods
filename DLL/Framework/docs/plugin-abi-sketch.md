@@ -222,8 +222,8 @@ typedef struct {
 	RSResult (RSCALL *prepare)(void* self, uint32_t input,                 // Off that input's audio thread
 	                           const RSCaptureFormat* fmt);
 	int32_t  (RSCALL *process)(void* self, uint32_t input,                 // Audio thread: must not
-	                           float* const* channels, uint32_t channelCount, // allocate, lock or fail;
-	                           uint32_t frames, int32_t active);           // planar float, 1 = changed
+	                           float* const* channels, uint32_t channelCount, // allocate or lock; planar
+	                           uint32_t frames, int32_t active);           // float, 1 = changed, -1 = failed
 	uint32_t (RSCALL *latencyFrames)(void* self, uint32_t input);          // Constant, active or not
 } RSInputProcessor;
 

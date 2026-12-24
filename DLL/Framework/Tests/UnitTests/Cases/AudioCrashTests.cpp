@@ -51,8 +51,8 @@ namespace {
 
 	class Music final : public IPlaybackProcessor {
 	public:
-		bool ProcessMusic(const PlaybackBlock&, float* const* channels) override { return Run(channels); }
-		bool ProcessMix(const PlaybackBlock&, float* const* channels) override { return Run(channels); }
+		std::optional<bool> ProcessMusic(const PlaybackBlock&, float* const* channels) override { return Run(channels); }
+		std::optional<bool> ProcessMix(const PlaybackBlock&, float* const* channels) override { return Run(channels); }
 
 		Failure failure = Failure::None;
 		int calls = 0;
@@ -69,8 +69,8 @@ namespace {
 	// Its functions are noexcept, as the SDK's are, and it crashes on a real write.
 	class NoexceptMusic final : public IPlaybackProcessor {
 	public:
-		bool ProcessMusic(const PlaybackBlock&, float* const*) noexcept override { return WriteNowhere(); }
-		bool ProcessMix(const PlaybackBlock&, float* const*) noexcept override { return WriteNowhere(); }
+		std::optional<bool> ProcessMusic(const PlaybackBlock&, float* const*) noexcept override { return WriteNowhere(); }
+		std::optional<bool> ProcessMix(const PlaybackBlock&, float* const*) noexcept override { return WriteNowhere(); }
 
 	private:
 		bool WriteNowhere() const noexcept {

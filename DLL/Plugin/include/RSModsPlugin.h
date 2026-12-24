@@ -65,6 +65,13 @@ typedef enum RS_INT32 {
 	RSErr = 1
 } RSResult;
 
+/* What a plugin's function on an audio thread did with its buffer. */
+typedef enum RS_INT32 {
+	RSAudioFailed = -1,   /* Switches the mod off as faulted, as a crash there does */
+	RSAudioUnchanged = 0,
+	RSAudioChanged = 1
+} RSAudioResult;
+
 /* Every interface table starts with this. */
 typedef struct {
 	uint32_t structSize; /* Minor: grows as fields are appended */
