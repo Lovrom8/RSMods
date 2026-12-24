@@ -47,6 +47,8 @@ TEST(EnumerationBootPriority, FallbackPathHeuristic) {
 	EXPECT_FALSE(EnumerationBootPriority::IsLikelyNonSongPath("dlc\\cherubrock_p.psarc"));
 }
 
+// The engine's string entries hold 4-byte pointers.
+#if defined(_M_IX86)
 TEST(EnumerationBootPriority, PartitionsQueueWithInlineAndHeapStrings) {
 	struct FakeEngineString {
 		unsigned char bytes[EnumerationBootPriority::kEngineStringSize]{};
@@ -106,6 +108,8 @@ TEST(EnumerationBootPriority, PartitionsQueueWithInlineAndHeapStrings) {
 	EXPECT_FALSE(EnumerationBootPriority::IsLikelyNonSongPath(readString(queue[1])));
 	EXPECT_FALSE(EnumerationBootPriority::IsLikelyNonSongPath(readString(queue[2])));
 }
+
+#endif
 
 TEST(EnumerationBootPriority, GateHoldsAndReleasesCleanly) {
 	// Case 1: no scan open -> never holds.
