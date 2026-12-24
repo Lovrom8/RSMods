@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <utility>
 #include <memory>
@@ -479,6 +480,70 @@ namespace {
 		}
 	};
 
+	// Processors as a C plugin writes them: functions and globals, so neither passes a `self`.
+	std::array<int, 2> g_guitarRuns{};
+	std::array<int, 2> g_musicRuns{};
+
+	RSResult RSCALL PrepareNothing(void*, uint32_t, const RSCaptureFormat*) {
+		return RSOk;
+	}
+
+	uint32_t RSCALL NoLatency(void*, uint32_t) {
+		return 0;
+	}
+
+	template <std::size_t Which>
+	int32_t RSCALL CountGuitar(void*, uint32_t, float* const*, uint32_t, uint32_t, int32_t) {
+		++g_guitarRuns[Which];
+		return RSAudioUnchanged;
+	}
+
+	template <std::size_t Which>
+	int32_t RSCALL CountMusic(void*, const RSPlaybackBlock*, float* const*) {
+		++g_musicRuns[Which];
+		return RSAudioUnchanged;
+	}
+
+	template <std::size_t Which>
+	constexpr RSInputProcessor kGuitarCounter{ sizeof(RSInputProcessor), &PrepareNothing, &CountGuitar<Which>, &NoLatency };
+	template <std::size_t Which>
+	constexpr RSPlaybackProcessor kMusicCounter{ sizeof(RSPlaybackProcessor), &CountMusic<Which>, nullptr };
+
+	// Does what a test tells it to in its hooks. Off until one switches it on.
+	struct Script {
+		using Step = std::function<void(Context&)>;
+
+		bool enabled = false;
+		Step onEnabled;
+		Step onDisabled;
+		Step onTick;
+	} g_script;
+
+	class ScriptedMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "ScriptedMod"; }
+		std::vector<std::string_view> ClaimsExclusive() const override { return { "tuning-controller", "audio-input-tap" }; }
+		bool IsEnabled(const Context&) const override { return g_script.enabled; }
+
+		void OnInitialize(Context& ctx) override {
+			const RSModsSdk::Interfaces& host = ctx.Host();
+			host.audio->addProcessor(ctx.Raw(), &kGuitarCounter<0>, nullptr, 0);
+			host.audio->addProcessor(ctx.Raw(), &kGuitarCounter<1>, nullptr, 1);
+			host.playback->addProcessor(ctx.Raw(), &kMusicCounter<0>, nullptr);
+			host.playback->addProcessor(ctx.Raw(), &kMusicCounter<1>, nullptr);
+		}
+
+		void OnEnabled(Context& ctx) override { Run(g_script.onEnabled, ctx); }
+		void OnDisabled(Context& ctx) override { Run(g_script.onDisabled, ctx); }
+		void OnTick(Context& ctx) override { Run(g_script.onTick, ctx); }
+
+	private:
+		static void Run(const Script::Step& step, Context& ctx) {
+			if (step)
+				step(ctx);
+		}
+	};
+
 	// Takes the first mod's Id, so the host refuses it.
 	class DuplicateMod final : public RSModsSdk::Mod {
 	public:
@@ -760,10 +825,11 @@ namespace {
 		static SavingMod saving;
 		static NotesMod notes;
 		static ObjectsMod objects;
+		static ScriptedMod scripted;
 
 		g_observed.host = host;
 		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
-			&shift, &patch, &playback, &throwingGuitar, &throwingMusic, &hook, &saving, &notes, &objects };
+			&shift, &patch, &playback, &throwingGuitar, &throwingMusic, &hook, &saving, &notes, &objects, &scripted };
 		const bool started = RSModsSdk::Start(host, mods);
 		RegisterModWithNewHeading(host);
 		RegisterModsWithShortDescs(host);
@@ -990,7 +1056,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 15u) << "a duplicate Id, a core editor and a truncated description are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 16u) << "a duplicate Id, a core editor and a truncated description are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -2137,6 +2203,34 @@ TEST_F(PluginHostIsolated, ChartElementSizes) {
 	EXPECT_EQ(table->beats(nullptr, 0, nullptr, 1, &count), RSErr) << "nowhere to put it";
 	EXPECT_EQ(table->beats(nullptr, 0, &longer[0].beat, 1, nullptr), RSErr);
 	PluginHost::PublishChart(0, nullptr, {});
+}
+
+// Two processors that share a `self`, as every C plugin's without state do, are two processors.
+TEST_F(PluginHostIsolated, ProcessorsWithoutASelf) {
+	g_throwingGuitar.fail = false;
+	g_throwingMusic.fail = false;
+	g_script = { .enabled = true };
+	Pass(GamePhase::Song);
+
+	g_guitarRuns = {};
+	std::array<float, 4> guitar{};
+	float* channels[] = { guitar.data() };
+	AudioInput().PrepareTap(0, { 48000, 1, 4 });
+	(void)AudioInput().ProcessTap(0, channels, 4);
+	AudioInput().ReleaseTap(0);
+	EXPECT_EQ(g_guitarRuns, (std::array<int, 2>{ 1, 1 }));
+
+	g_musicRuns = {};
+	std::array<std::int16_t, 4> music{};
+	PlaybackBlock block;
+	block.sampleRate = 48000;
+	block.channelCount = 2;
+	block.frames = 2;
+	Playback().ProcessMusic(music.data(), SampleFormat::Int16, block);
+	EXPECT_EQ(g_musicRuns, (std::array<int, 2>{ 1, 1 }));
+
+	g_script = {};
+	Pass(GamePhase::Menu);
 }
 
 // 33. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.

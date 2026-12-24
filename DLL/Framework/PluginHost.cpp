@@ -858,13 +858,13 @@ namespace Framework::PluginHost {
 
 		// --- rsmods.audio ---
 
-		// The processor `owner` added with `self`, made on the first call. A retried mod adds its own again. Never
+		// The processor `owner` added with `vt` and `self`, made on the first call. A retried mod adds its own again. Never
 		// freed: the audio threads may still run it while the game exits.
 		template <typename Processor, typename Table>
 		Processor& ProcessorFor(const IMod* owner, const Table& vt, void* self) {
 			static auto& processors = *new std::vector<Processor*>();
 			for (Processor* processor : processors) {
-				if (processor->Is(owner, self))
+				if (processor->Is(owner, vt, self))
 					return *processor;
 			}
 
@@ -884,7 +884,11 @@ namespace Framework::PluginHost {
 			PluginInputProcessor(const IMod* owner, const RSInputProcessor& vt, void* self)
 				: owner_(owner), vt_(vt), self_(self) {}
 
-			bool Is(const IMod* owner, const void* self) const { return owner_ == owner && self_ == self; }
+			bool Is(const IMod* owner, const RSInputProcessor& vt, const void* self) const {
+				const bool sameFunctions = vt_.prepare == vt.prepare && vt_.process == vt.process
+					&& vt_.latencyFrames == vt.latencyFrames;
+				return owner_ == owner && self_ == self && sameFunctions;
+			}
 
 			void Prepare(std::uint32_t input, const CaptureFormat& format) override {
 				const RSCaptureFormat converted{ sizeof(RSCaptureFormat), format.sampleRate, format.channelCount, format.maxFrames };
@@ -1235,7 +1239,10 @@ namespace Framework::PluginHost {
 			PluginPlaybackProcessor(const IMod* owner, const RSPlaybackProcessor& vt, void* self)
 				: owner_(owner), vt_(vt), self_(self) {}
 
-			bool Is(const IMod* owner, const void* self) const { return owner_ == owner && self_ == self; }
+			bool Is(const IMod* owner, const RSPlaybackProcessor& vt, const void* self) const {
+				const bool sameFunctions = vt_.music == vt.music && vt_.mix == vt.mix;
+				return owner_ == owner && self_ == self && sameFunctions;
+			}
 
 			std::optional<bool> ProcessMusic(const PlaybackBlock& block, float* const* channels) override {
 				return Run(vt_.music, block, channels);
