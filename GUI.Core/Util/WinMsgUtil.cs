@@ -54,7 +54,7 @@ namespace RSMods.Util
             }
 
             public string AsAnsiString => Marshal.PtrToStringAnsi(lpData, cbData);
-            public string AsUnicodeString => Marshal.PtrToStringUni(lpData);
+            public string AsUnicodeString => Marshal.PtrToStringUni(lpData, cbData / 2);
 
             public static CopyData CreateForString(int dwData, string value, bool Unicode = false)
             {

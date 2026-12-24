@@ -16,7 +16,7 @@ namespace RSMods.Services;
 /// </summary>
 internal sealed class GameSettingsReceiver(SettingsCoordinator coordinator, SetupAppRunner setupApp)
 {
-    private const string WindowMarker = "RSModsGUI"; // Must match kGuiWindowMarker in DLL/SettingEdits.cpp
+    internal const string WindowMarker = "RSModsGUI"; // Must match kGuiWindowMarker in DLL/SettingEdits.cpp
     private const uint WM_COPYDATA = 0x004A;
     private const int SettingEditData = 1;           // COPYDATASTRUCT.dwData, as for the GUI's own messages
 

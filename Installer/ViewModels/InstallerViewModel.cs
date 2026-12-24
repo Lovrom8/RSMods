@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -223,6 +224,8 @@ internal sealed partial class InstallerViewModel(EmbeddedInstallerResources reso
     {
         var warnings = new List<string>();
 
+        TryRegisterPluginFiles(configuratorPath, warnings);
+
         if (CreateDesktopShortcut)
             TryCreateDesktopShortcut(configuratorPath, warnings);
 
@@ -231,6 +234,18 @@ internal sealed partial class InstallerViewModel(EmbeddedInstallerResources reso
 
         if (warnings.Count > 0)
             ErrorMessage = "RSMods was installed, but:\n" + string.Join(Environment.NewLine, warnings);
+    }
+
+    private static void TryRegisterPluginFiles(string configuratorPath, List<string> warnings)
+    {
+        try
+        {
+            PluginFileType.Register(configuratorPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            warnings.Add("double-clicking a .rsmod plugin won't open RSMods (install it from the Plugins page instead): " + ex.Message);
+        }
     }
 
     private void TryCreateDesktopShortcut(string configuratorPath, List<string> warnings)

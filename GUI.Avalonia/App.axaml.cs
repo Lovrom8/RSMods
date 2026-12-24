@@ -112,8 +112,14 @@ public sealed class App : Application
 
             TryApplySavedAppearanceEarly();
 
-            desktop.MainWindow = _services.GetRequiredService<MainWindow>();
-            _services.GetRequiredService<GameSettingsReceiver>().Attach(desktop.MainWindow);
+            var window = _services.GetRequiredService<MainWindow>();
+            desktop.MainWindow = window;
+            _services.GetRequiredService<GameSettingsReceiver>().Attach(window);
+
+            PluginFileReceiver.Attach(window, window.OpenPluginFile);
+            if (PluginFileReceiver.PackageFrom(desktop.Args ?? []) is { } package)
+                window.OpenPluginFile(package);
+
             desktop.Exit += (_, _) => _services.Dispose();
         }
 

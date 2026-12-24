@@ -4,8 +4,8 @@ A plugin for [RSMods](https://github.com/Lovrom8/RSMods). It shows how far into 
 
 ## Install
 
-Download `StarterPlugin.rsmod` from the releases, choose "Install from file" on the Plugins page of the RSMods
-configurator, and switch it on there.
+Download `StarterPlugin.rsmod` from the releases and double-click it, or choose "Install from file" on the Plugins page
+of the RSMods configurator. Then switch it on there.
 
 ## Build
 

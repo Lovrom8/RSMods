@@ -97,6 +97,20 @@ internal sealed partial class MainWindow : Window, ISearchViewport
         _viewModel.Appearance.KokoIcon = !_viewModel.Appearance.KokoIcon;
     }
 
+    /// <summary>Installs a plugin package the player opened in Explorer.</summary>
+    public async void OpenPluginFile(string path)
+    {
+        try
+        {
+            await _viewModel.OpenPluginFileAsync(path);
+        }
+        catch (Exception ex)
+        {
+            // async void: nothing awaits this, so an error is reported here.
+            CrashReporter.Report(ex, fatal: false);
+        }
+    }
+
     // Coming back from the game may bring its first save or profile with it.
     private async void OnActivated(object? sender, EventArgs e)
     {

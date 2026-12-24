@@ -510,8 +510,8 @@ plugin loads, so that build needs the newer RSMods, and the Plugins page says so
 
 ### Shipping one
 
-Players install a plugin from one `.rsmod` file, with "Install from file" on the configurator's Plugins page or by
-dropping the file there. Pack it after every build, with an RSMods `xinput1_3.dll` of the version you target:
+Players install a plugin from one `.rsmod` file: they double-click it, drop it on the configurator's Plugins page or
+choose "Install from file" there. Pack it after every build, with an RSMods `xinput1_3.dll` of the version you target:
 
 ```
 powershell Build/Pack-Plugin.ps1 -Dll <build>\DropPedal.dll -RSMods <RSMods>\xinput1_3.dll
@@ -522,8 +522,8 @@ it. The id is letters, digits, `-` and `_`, up to 64. The configurator refuses a
 folder, without a 32-bit `<Id>.dll`, or that needs an interface this RSMods doesn't have.
 
 For a site that wants a `.zip`, such as Nexus Mods, rename the `.rsmod` or zip it, with a readme beside it if you like.
-The configurator installs both. Put one plugin in each file. The configurator offers updates only from GitHub releases,
-as described below, so publish there too.
+The configurator installs both from its Plugins page; only a `.rsmod` opens with a double-click. Put one plugin in each
+file. The configurator offers updates only from GitHub releases, as described below, so publish there too.
 
 Installed, a plugin is `RSMods\Plugins\<Id>\` beside `Rocksmith2014.exe`, and its DLLs resolve from that folder. It
 may save its own data there: an update replaces the files its package holds and keeps the others, so never ship a

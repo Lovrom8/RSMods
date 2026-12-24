@@ -471,7 +471,7 @@ run on Windows on a conformance plugin, and the configurator installs what it wr
 Left out:
 - **A list of plugins to download from inside the configurator.** It needs someone to host and curate it. The updates
   list already points at a plugin's own releases.
-- **Opening a `.rsmod` by double-clicking it.** It needs a file association from the installer.
+- **Opening a `.rsmod` by double-clicking it.** It needs a file association from the installer. Step 38 adds it.
 
 ### 14. Which game build runs
 
@@ -960,9 +960,25 @@ A site such as Nexus Mods hands players a `.zip`, which "Install from file" didn
 - **A plugin's own DLL decides first,** so a plugin may ship a `.rsmod` among its files without it being installed instead.
 - **Dropping the file on the Plugins page** installs it as picking it does, with the same checks and the same question.
 
-Left out: opening a `.rsmod` from Explorer (step 13), and one-click installs from a site.
+Left out: one-click installs from a site.
 
 `PluginPackageTests` covers the packages.
+
+### 38. Opening a package from Explorer
+
+- **The installer registers `.rsmod`** for the current user, which needs no administrator (`Installer.Core/PluginFileType`).
+  There is no switch for it, since nothing else uses the extension. Without an uninstaller, the entry stays behind when a
+  player deletes RSMods.
+- **The configurator installs the file it is started with,** on the Plugins page and with the same checks and question as
+  any other install. A new plugin still arrives switched off.
+- **One window.** If RSMods is already open, the second instance hands it the path over `WM_COPYDATA` and exits
+  (`PluginFileReceiver`). An older RSMods doesn't answer, and then the new one opens as before.
+- **Opening another file while RSMods starts** works too, since it takes a few seconds to show. The second instance knows
+  of the first by a named mutex and waits for its window, and the packages are installed one after another.
+- **One file at a time.** Explorer starts a program once per selected file, so the entry is offered for a single file only.
+- **Not `.zip`,** which belongs to the player's archive program.
+
+`PluginFileTypeTests`, Windows only, covers the registration.
 
 ## Platforms, scripting and RSMods' own mods
 

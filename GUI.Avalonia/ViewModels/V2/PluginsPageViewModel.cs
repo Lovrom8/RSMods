@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -24,8 +25,8 @@ internal sealed partial class PluginsPageViewModel(
     ModUpdateChecker checker, PluginDownloader downloader, ModUpdatesViewModel updatesList)
     : ObservableObject
 {
-    // Every install unpacks into the same staging folder.
-    private bool _installing;
+    // Every install unpacks into the same staging folder, so they take turns.
+    private readonly SemaphoreSlim _installing = new(1, 1);
 
     public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];
 
@@ -109,10 +110,7 @@ internal sealed partial class PluginsPageViewModel(
 
     private async Task TryInstallAsync(Func<Task> install, string title)
     {
-        if (_installing)
-            return;
-
-        _installing = true;
+        await _installing.WaitAsync();
         try
         {
             await install();
@@ -129,7 +127,7 @@ internal sealed partial class PluginsPageViewModel(
         }
         finally
         {
-            _installing = false;
+            _installing.Release();
         }
     }
 

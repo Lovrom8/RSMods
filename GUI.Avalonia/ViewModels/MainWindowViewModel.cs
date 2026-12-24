@@ -42,6 +42,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly AutoSaveService _autoSave;
     private readonly ModCardSource _cards;
     private bool _initialized;
+    // Opened in Explorer before startup had finished.
+    private readonly List<string> _packagesToOpen = [];
     private int _navigationCount; // Bumped on every page change, so a slow page load can't pull the user back
     private bool _profilesBackedUp; // A backup of the current save folder was taken this session
     private bool _backingUpProfiles;
@@ -471,10 +473,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
         SectionsEnabled = true;
         ShowHome();
+        Task openingPlugins = OpenWaitingPluginsAsync();
 
         // Twitch is application-scoped and starts whether or not its page is opened.
         await _twitch.InitializeAsync();
 
+        // Installing may ask something, and only one question should be open at a time.
+        await openingPlugins;
         await _warnings.PresentAsync(result.Warnings);
     }
 
@@ -624,6 +629,28 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private Task ShowPluginsAsync() =>
         // The plugins folder is listed again on every visit.
         ShowPageAsync(_plugins, "Plugins", _plugins.InitializeAsync);
+
+    /// <summary>
+    /// Installs a package the player opened in Explorer, on the Plugins page, where it can be switched on. One opened
+    /// while RSMods is still starting waits until the game folder and the settings are known.
+    /// </summary>
+    public async Task OpenPluginFileAsync(string path)
+    {
+        if (!SectionsEnabled)
+        {
+            _packagesToOpen.Add(path);
+            return;
+        }
+
+        await ShowPluginsAsync();
+        await _plugins.InstallFileAsync(path);
+    }
+
+    private async Task OpenWaitingPluginsAsync()
+    {
+        foreach (string package in _packagesToOpen)
+            await OpenPluginFileAsync(package);
+    }
 
     // On the Plugins page, which asks about unverified builds and says when the update takes effect.
     private async Task InstallPluginUpdateAsync(ModUpdateRow update)
