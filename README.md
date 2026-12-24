@@ -159,6 +159,10 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
   * If you own a Digitech Whammy DT, Whammy 4, Whammy 5 or Bass Whammy and have a device capable of sending MIDI program controls, such as a simple USB-to-MIDI cable or a MIDI output port on an interface, you may find this useful - automatically change the tuning of your guitar to the tuning of the current song without touching the pedal (works even with odd tunings like A443 or similar). Anything else that listens to MIDI can be set up as a Software Pedal.
   * Connect your MIDI cable to the MIDI IN port of the pedal and select the MIDI device in the configurator. Then either let it tune on its own in the tuner, or bind the Tune MIDI Pedal key and press it in the tuner. This assumes your guitar is in E Standard or Drop D when setting the amount of steps the pedal needs to shift, be that pitching up or down; if it isn't, set your tuning offset (also changeable in game). You'll see the lights on the pedal turn on when the mod is activated and it will auto de-activate when on the post song results screen.
 
+  * For multiplayer, enable Player 2 on the MIDI page and select their output, pedal, tuning offset and timing. Player 1 keeps the original settings. Either player can use Auto Tune alone. Set each offset for the physical tuning of that player's instrument.
+  * Two pedals can use separate MIDI outputs. If both players share an output, configure the receiving devices or software to listen on different channels. A single pitch shifter acting on both instruments cannot apply two different shifts.
+  * For example, set Player 1's Software Pedal to Program Change on channel 1 and Player 2's to Control Change on channel 2, controller 15. Give each player a trigger for each shift they use and a value to restore when the song ends. The Software Pedal editor numbers channels from 1 to 16. The INI and the Player 2 hardware channel setting use 0 to 15. If the two setups share a port and channel, RSMods skips Player 2 to protect Player 1's tuning.
+
 * **Extended note detection**
   * Rocksmith ignores anything below C1, so a bass tuned more than four semitones down could never be heard. RSMods lowers that to F#0. Nothing to switch on.
 
@@ -344,6 +348,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `ScreenShotScores` | `off` | on/off | Steam screenshot on song end (Steam screenshot key = F12). |
 | `RRSpeedAboveOneHundred` | `off` | on/off | Allow Riff Repeater speed above 100%. |
 | `AutoTuneForSong` | `off` | on/off | MIDI auto-tune for supported pedals. |
+| `AutoTuneForSongP2` | `off` | on/off | Enable Player 2 MIDI auto-tune in multiplayer. Append `P2` to the corresponding device, timing, pedal, offset, chords and software mapping keys in their usual sections. |
 | `AutoTuneForSongDevice` | _(empty)_ | string | MIDI out device name. |
 | `MidiInDevice` | _(empty)_ | string | MIDI in device name. |
 | `AutoTuneForSongWhen` | `manual` | `manual` / `tuner` | When auto-tune fires. |

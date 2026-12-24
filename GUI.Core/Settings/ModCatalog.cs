@@ -19,6 +19,7 @@ public static class ModCatalog
     {
         "TwitchSettings",
         "MidiCustomEditor",
+        "MidiCustomEditorP2",
         "GuitarSpeakCustomEditor",
     };
 

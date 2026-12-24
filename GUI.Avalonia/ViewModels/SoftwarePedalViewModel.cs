@@ -28,12 +28,15 @@ internal sealed class SoftwarePedalViewModel
 {
     private const string Section = "[Toggle Switches]";
 
-    public SoftwarePedalViewModel()
+    public SoftwarePedalViewModel(bool playerTwo = false)
     {
+        string suffix = playerTwo ? "P2" : string.Empty;
         Semitones = new PedalSectionViewModel(
-            "AutoTuneForSoftwareSemitoneSettings", "AutoTuneForSoftwareSemitoneTriggers", defaultController: 0, isSemitone: true);
+            "AutoTuneForSoftwareSemitoneSettings" + suffix, "AutoTuneForSoftwareSemitoneTriggers" + suffix,
+            defaultController: 0, isSemitone: true);
         TrueTuning = new PedalSectionViewModel(
-            "AutoTuneForSoftwareTrueTuningSettings", "AutoTuneForSoftwareTrueTuningTriggers", defaultController: 1, isSemitone: false);
+            "AutoTuneForSoftwareTrueTuningSettings" + suffix, "AutoTuneForSoftwareTrueTuningTriggers" + suffix,
+            defaultController: 1, isSemitone: false);
         Semitones.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
         TrueTuning.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -126,8 +129,8 @@ internal sealed partial class PedalSectionViewModel : ObservableObject
         _loading = true;
         try
         {
-            _loadedSettings = ini.GetString(section, _settingsKey);
-            _loadedTriggers = ini.GetString(section, _triggersKey);
+            _loadedSettings = ini.TryGetString(section, _settingsKey, out string settings) ? settings : string.Empty;
+            _loadedTriggers = ini.TryGetString(section, _triggersKey, out string triggersText) ? triggersText : string.Empty;
 
             PedalMessage message = PedalMessage.Parse(_loadedSettings, _defaultController);
             SendIndex = (int)message.Type;

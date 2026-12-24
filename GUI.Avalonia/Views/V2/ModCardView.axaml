@@ -222,6 +222,16 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
 
+                                    <ContentControl
+                                        Content="{Binding SoftwarePedal}"
+                                        IsVisible="{Binding SoftwarePedal, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <ContentControl.DataTemplates>
+                                            <DataTemplate DataType="vm:SoftwarePedalViewModel">
+                                                <views:SoftwarePedalControl />
+                                            </DataTemplate>
+                                        </ContentControl.DataTemplates>
+                                    </ContentControl>
+
                                     <!-- Switched on, waiting on an empty key: it does nothing in the game until one is set. -->
                                     <WrapPanel IsVisible="{Binding NeedsKey}" ItemSpacing="8" LineSpacing="6">
                                         <TextBlock Classes="needskey" Text="Needs a key to work." />

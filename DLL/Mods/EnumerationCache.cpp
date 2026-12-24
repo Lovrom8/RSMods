@@ -239,6 +239,13 @@ void EnumerationCache::Load() {
 	std::call_once(loadOnce, LoadOnce);
 }
 
+const EnumerationPackage::Record* EnumerationCache::FindByPath(std::string_view path) {
+	if (cacheFile.empty())
+		return nullptr;
+	const auto found = loaded.find(std::string(path));
+	return found == loaded.end() ? nullptr : &found->second;
+}
+
 const EnumerationPackage::Record* EnumerationCache::Find(const std::string& key, Miss& miss) {
 	if (cacheFile.empty()) {
 		miss = Miss::New;

@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "UplayLoginMod.hpp"
+#include "EnumerationDrain.hpp"
 #include "InputGainMod.hpp"
 #include "../GameState.hpp"
 #include "../SettingEdits.hpp"
@@ -183,6 +184,7 @@ namespace {
 	FlowUpdateFn sourceFlow = nullptr;
 	ProfileLoadedFn sourceLoaded = nullptr;
 	ULONGLONG sourceSignInStarted = 0;
+	ULONGLONG sourceHoldStarted = 0;
 
 	bool SourceSkipEnabled() {
 		return SkipUplay();
@@ -213,6 +215,17 @@ namespace {
 		// Bypass state 18 only inside boot sign-in; other flows require its panel.
 		if (SourceSkipEnabled() && sourceSignInStarted != 0 && Read(self + 0x2C, state) && state == 18
 			&& Read(self + 0x70, shown) && shown == 0) {
+			if (EnumerationDrain::IsBootNonSongInstallPending()) {
+				if (sourceHoldStarted == 0) {
+					sourceHoldStarted = GetTickCount64();
+					LOG_INFO("(UPLAY) Profile load held until boot non-song DLC packages finish installing" << std::endl);
+				}
+				return;
+			}
+			if (sourceHoldStarted != 0) {
+				LOG_INFO("(UPLAY) Profile load released after " << GetTickCount64() - sourceHoldStarted << " ms" << std::endl);
+				sourceHoldStarted = 0;
+			}
 			// State 19 starts native profile loading; state 18 only displays its waiting panel.
 			*reinterpret_cast<uint32_t*>(self + 0x2C) = 19;
 			LOG_INFO("(UPLAY) Source profile load bypassed loading-dialog creation and display timers" << std::endl);

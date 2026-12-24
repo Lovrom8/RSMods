@@ -98,16 +98,29 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
     public ObservableCollection<GuitarSpeakRowViewModel> GuitarSpeakMappings { get; } = [];
 
     // --- MIDI Software Pedal ---
-    public SoftwarePedalViewModel SoftwarePedal { get; } = new();
+    private readonly SoftwarePedalViewModel _softwarePedal = new();
+    private readonly SoftwarePedalViewModel _softwarePedalP2 = new(playerTwo: true);
 
-    /// <summary>The Software Pedal's setup shows under the MIDI settings once it is the picked pedal.</summary>
-    public bool ShowSoftwarePedal =>
-        SelectedMod?.Entry.Key == "AutoTuneForSong"
-        && (Coordinator.Find<BoolSettingFieldViewModel>("AutoTuneForSong")?.Value ?? false)
-        && Coordinator.Find<LabelledIntSettingFieldViewModel>("TuningPedal")?.SelectedChoice?.Value == SoftwarePedalValue;
+    public SoftwarePedalViewModel? SelectedSoftwarePedal => SoftwarePedalFor(SelectedMod?.Entry.Key);
 
     // TuningPedal's stored value for the Software Pedal.
     private const int SoftwarePedalValue = 4;
+
+    public SoftwarePedalViewModel? SoftwarePedalFor(string? entryKey) => entryKey switch
+    {
+        "AutoTuneForSong" => ActiveSoftwarePedal(entryKey, "TuningPedal", _softwarePedal),
+        "AutoTuneForSongP2" => ActiveSoftwarePedal(entryKey, "TuningPedalP2", _softwarePedalP2),
+        _ => null,
+    };
+
+    private SoftwarePedalViewModel? ActiveSoftwarePedal(string entryKey, string pedalKey, SoftwarePedalViewModel editor)
+    {
+        bool enabled = Coordinator.Find<BoolSettingFieldViewModel>(entryKey)?.Value == true;
+        bool selected = Coordinator.Find<LabelledIntSettingFieldViewModel>(pedalKey)?.SelectedChoice?.Value == SoftwarePedalValue;
+        return enabled && selected ? editor : null;
+    }
+
+    public event EventHandler? SoftwarePedalSelectionChanged;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -128,11 +141,8 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
         _saver = autoSave.Create(SaveAsync, ex => StatusMessage = $"Couldn't save: {ex.Message}");
 
         WireCustomEditors();
-        SoftwarePedal.Changed += (_, _) =>
-        {
-            if (!_loading)
-                _saver.Request();
-        };
+        _softwarePedal.Changed += OnSoftwarePedalChanged;
+        _softwarePedalP2.Changed += OnSoftwarePedalChanged;
 
         foreach (ModEntryViewModel entry in Coordinator.Mods)
             _allMods.Add(new ModItemViewModel(entry, []));
@@ -245,10 +255,17 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
         OnPropertyChanged(nameof(SecondaryMonitorEnabled));
         OnPropertyChanged(nameof(SecondaryMonitorPositionText));
         OnPropertyChanged(nameof(GuitarSpeakEnabled));
-        OnPropertyChanged(nameof(ShowSoftwarePedal));
+        OnPropertyChanged(nameof(SelectedSoftwarePedal));
+        SoftwarePedalSelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    partial void OnSelectedModChanged(ModItemViewModel? value) => OnPropertyChanged(nameof(ShowSoftwarePedal));
+    partial void OnSelectedModChanged(ModItemViewModel? value) => OnPropertyChanged(nameof(SelectedSoftwarePedal));
+
+    private void OnSoftwarePedalChanged(object? sender, EventArgs e)
+    {
+        if (!_loading)
+            _saver.Request();
+    }
 
     /// <summary>Loads the editable snapshot from the settings store. Call after settings are loaded.</summary>
     public void Load()
@@ -261,7 +278,10 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
 
             LoadGuitarSpeakRows();
             if (RsModsSettings.Ini is { } pedalIni)
-                SoftwarePedal.Load(pedalIni);
+            {
+                _softwarePedal.Load(pedalIni);
+                _softwarePedalP2.Load(pedalIni);
+            }
 
             if (RsModsSettings.Ini is { } keyIni)
             {
@@ -297,7 +317,10 @@ internal sealed partial class ModSettingsViewModel : ObservableObject, IKeybindO
             foreach (GuitarSpeakRowViewModel row in GuitarSpeakMappings)
                 row.WriteBack();
             if (RsModsSettings.Ini is { } pedalIni)
-                SoftwarePedal.WriteBack(pedalIni);
+            {
+                _softwarePedal.WriteBack(pedalIni);
+                _softwarePedalP2.WriteBack(pedalIni);
+            }
             foreach (KeybindRowViewModel row in _allMods.SelectMany(m => m.Keybinds))
                 row.WriteBack();
         }

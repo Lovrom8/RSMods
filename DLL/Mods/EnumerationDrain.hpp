@@ -25,6 +25,7 @@ namespace EnumerationDrain {
 
 	void Install();
 	bool IsInstalled();
+	bool IsBootNonSongInstallPending();
 	Progress GetProgress();
 
 	// Explicit user requests must bypass sign-in scan suppression.

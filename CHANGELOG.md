@@ -3,6 +3,9 @@ RSMods Version History
 
 2.0:
 
+Added independent MIDI Auto Tune settings for Player 2. Each player
+can use their own pedal, MIDI output and tuning offset in multiplayer.
+
 Added an "Ultrafast Load" option that shortens the time it takes
 to start Rocksmith and scan for songs, especially if you have a
 large song library.  This option is enabled by default.

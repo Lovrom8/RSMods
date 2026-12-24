@@ -55,7 +55,7 @@ public sealed class ModCardCatalogTests : IDisposable
     public void EveryManifestSettingIsOnOneCardOnce()
     {
         // Left out on purpose: values a bespoke editor owns, buttons that only said where to go, support-only values.
-        var skipped = new HashSet<string>(["TwitchSettings", "MidiCustomEditor", "GuitarSpeakCustomEditor"], StringComparer.OrdinalIgnoreCase);
+        var skipped = new HashSet<string>(["TwitchSettings", "MidiCustomEditor", "MidiCustomEditorP2", "GuitarSpeakCustomEditor"], StringComparer.OrdinalIgnoreCase);
         var expected = new ManifestService().AllSettings
             .Where(d => d.Mod is not null && string.IsNullOrEmpty(d.EditedBy) && !skipped.Contains(d.Key) && !ModPresentation.HiddenSettings.Contains(d.Key))
             .Select(d => d.Key)
@@ -123,6 +123,31 @@ public sealed class ModCardCatalogTests : IDisposable
         Assert.False(Card("TwitchMod").HasSwitch);
         Assert.True(Card("LoftMod").ShowsSwitchOnList);
         Assert.False(Card("LoftMod").HasOwnPage);
+    }
+
+    [Fact]
+    public void MidiPlayersHaveIndependentSwitchesAndKeybinds()
+    {
+        _ini.SetString("[Toggle Switches]", "AutoTuneForSong", "on");
+        _coordinator.Load(_ini);
+        var card = Card("MidiMod");
+
+        Assert.Equal(ModPage.Midi, card.Placement.Page);
+        Assert.Equal(["AutoTuneForSong", "AutoTuneForSongP2"], card.Entries.Select(e => e.Key));
+
+        var playerOne = card.Entries[0];
+        var playerTwo = card.Entries[1];
+        Assert.True(playerOne.IsOn);
+        Assert.False(playerTwo.IsOn);
+        Assert.Equal(["TuningOffsetKey", "ManualMidiAutoTuneKey"], playerOne.Keybinds.Select(k => k.Key));
+        Assert.Equal(["TuningOffsetKeyP2", "ManualMidiAutoTuneKeyP2"], playerTwo.Keybinds.Select(k => k.Key));
+
+        playerTwo.IsOn = true;
+        playerTwo.SetKeyValues(["", ""]);
+        Assert.False(playerTwo.NeedsKey);
+        _coordinator.Save(_ini);
+        Assert.Equal("on", _ini.GetString("[Toggle Switches]", "AutoTuneForSongP2"));
+        Assert.Equal("on", _ini.GetString("[Toggle Switches]", "AutoTuneForSong"));
     }
 
     [Fact]

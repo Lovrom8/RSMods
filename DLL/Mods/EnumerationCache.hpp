@@ -149,6 +149,7 @@ namespace EnumerationCache {
 	std::vector<std::vector<unsigned char>> AppIds();
 	size_t LoadedCount();
 	const EnumerationPackage::Record* Find(const std::string& key, Miss& miss);
+	const EnumerationPackage::Record* FindByPath(std::string_view path);
 	void NoteHit(const EnumerationPackage::Record& record, long long ticks);
 	void NoteMiss(const std::string& key, Miss miss);
 	void Remember(EnumerationPackage::Record record, long long ticks);

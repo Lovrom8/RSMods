@@ -710,6 +710,7 @@
     <ClInclude Include="Mods\LoftMod.hpp" />
     <ClInclude Include="Mods\MicrophoneVolumeOverrideMod.hpp" />
     <ClInclude Include="Mods\Midi.hpp" />
+    <ClInclude Include="Mods\MidiRouting.hpp" />
     <ClInclude Include="Mods\MidiMod.hpp" />
     <ClInclude Include="Mods\NonStopPlayTimerMod.hpp" />
     <ClInclude Include="Mods\RainbowNotesMod.hpp" />

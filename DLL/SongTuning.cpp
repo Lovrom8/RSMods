@@ -395,38 +395,64 @@ namespace SongTuning {
 	}
 }
 
+// The multiplayer tuner has no single-player tick. Read the selected arrangement for this seat.
+std::optional<SongTuning::SelectedTuning> SongTuning::GetSelectedTuning(unsigned player) {
+	const auto current = Offsets::func_resolveCurrentTuning.GetValue();
+	if (!current || !MemUtil::MatchesBytes(current, currentPrologue))
+		return std::nullopt;
+
+	GameTuning selected;
+	if (!ReadSelectedOffsets(player, false, &selected))
+		return std::nullopt;
+
+	const double hz = 440.0 * std::exp2(selected.cents / 1200.0);
+	if (!(hz > 20 && hz < 2000))
+		return std::nullopt;
+
+	SelectedTuning tuning{};
+	for (size_t string = 0; string < tuning.strings.size(); ++string)
+		tuning.strings[string] = static_cast<byte>(selected.offsets[string]);
+	tuning.reference = static_cast<int>(hz);
+	return tuning;
+}
+
+std::optional<int> SongTuning::GetArrangementReference(unsigned player, bool multiplayer) {
+	if (!multiplayer) {
+		bool resolved = false;
+		const int reference = GetTrueTuning(&resolved, player);
+		if (resolved)
+			return reference;
+
+		// Preserve the single-player MIDI fallback when the song's pitch read has not settled.
+		return std::nullopt;
+	}
+
+	const auto selected = GetSelectedTuning(player);
+	return selected ? std::optional<int>(selected->reference) : std::nullopt;
+}
+
 namespace {
-	// The multiplayer tuner has no single-player tick. Read the selected arrangement for this seat.
-	bool SelectedTuning(unsigned player, Tuning& tuning, int& reference) {
-		const auto current = Offsets::func_resolveCurrentTuning.GetValue();
-		if (!current || !MemUtil::MatchesBytes(current, SongTuning::currentPrologue)) return false;
+	bool ReadSelectedTuner(unsigned player, Tuning& tuning, int& reference) {
+		const auto selected = SongTuning::GetSelectedTuning(player);
+		if (!selected)
+			return false;
 
-		SongTuning::GameTuning selected;
-		if (!SongTuning::ReadSelectedOffsets(player, false, &selected)) return false;
-
-		const double hz = 440.0 * std::exp2(selected.cents / 1200.0);
-		if (!(hz > 20 && hz < 2000)) return false;
-		reference = static_cast<int>(hz);
-
-		const auto offset = [&](int i) { return static_cast<byte>(selected.offsets[i]); };
-		tuning = Tuning(offset(0), offset(1), offset(2), offset(3), offset(4), offset(5));
+		const auto& strings = selected->strings;
+		tuning = Tuning(strings[0], strings[1], strings[2], strings[3], strings[4], strings[5]);
+		reference = selected->reference;
 		return true;
 	}
 
-	// The song's reference pitch, or nullopt when the game has none to read.
 	std::optional<int> ReadReference(unsigned playerIndex) {
-		if (GameState::IsMultiplayer() || GameState::Menus::IsInMultiplayerTunerMenus()) {
-			Tuning tuning;
-			int reference = 0;
-			return SelectedTuning(playerIndex, tuning, reference) ? std::optional<int>(reference) : std::nullopt;
-		}
-		bool resolved = false;
-		const int reference = SongTuning::GetTrueTuning(&resolved, playerIndex);
-		if (resolved)
+		const bool multiplayer = GameState::IsMultiplayer() || GameState::Menus::IsInMultiplayerTunerMenus();
+		if (const auto reference = SongTuning::GetArrangementReference(playerIndex, multiplayer))
 			return reference;
-		Tuning tuning;
-		int selectedReference = 0;
-		return SelectedTuning(playerIndex, tuning, selectedReference) ? std::optional<int>(selectedReference) : std::nullopt;
+
+		if (multiplayer)
+			return std::nullopt;
+
+		const auto selected = SongTuning::GetSelectedTuning(playerIndex);
+		return selected ? std::optional<int>(selected->reference) : std::nullopt;
 	}
 
 	std::optional<bool> DecideExtendedRange(int lowestTuning, bool dropTuning, std::optional<int> reference) {
@@ -514,7 +540,7 @@ bool SongTuning::IsExtendedRangeTuner(bool* resolved, bool quiet, unsigned playe
 	Tuning tunerSongTuning;
 	if (splitTuner) {
 		int reference = 0;
-		if (!SelectedTuning(playerIndex, tunerSongTuning, reference)) return false;
+		if (!ReadSelectedTuner(playerIndex, tunerSongTuning, reference)) return false;
 	}
 	else tunerSongTuning = GetTuningAtTuner(!reportedTuning);
 

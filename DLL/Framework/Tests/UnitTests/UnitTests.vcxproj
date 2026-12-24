@@ -126,6 +126,7 @@
     <ClCompile Include="Cases\SongFollowerTests.cpp" />
     <ClCompile Include="Cases\SongSessionReadsTests.cpp" />
     <ClCompile Include="Cases\SongTuningReadsTests.cpp" />
+    <ClCompile Include="Cases\MidiRoutingTests.cpp" />
     <ClCompile Include="Cases\StallMonitorTests.cpp" />
     <ClCompile Include="Cases\StateMachineTests.cpp" />
     <ClCompile Include="Cases\ThreadExecutionPolicyTests.cpp" />

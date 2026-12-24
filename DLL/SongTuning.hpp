@@ -12,6 +12,14 @@ namespace SongTuning {
 		double cents = 0.0;
 	};
 
+	struct SelectedTuning {
+		std::array<byte, 6> strings;
+		int reference;
+	};
+
+	std::optional<SelectedTuning> GetSelectedTuning(unsigned player);
+	std::optional<int> GetArrangementReference(unsigned player, bool multiplayer);
+
 	bool ReadTuning(unsigned player, bool previous, GameTuning* out);
 	inline constexpr double kOctaveDownCents = -1200.0;
 	// Returns nullopt until the player has a readable song chart. E Standard is all zeros.

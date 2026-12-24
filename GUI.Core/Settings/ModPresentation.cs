@@ -110,7 +110,7 @@ public static class ModPresentation
     /// <summary>Entries that work without their key; any other switched-on entry whose keys are all empty needs one.</summary>
     public static readonly IReadOnlySet<string> KeyOptionalEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "ExtendedRangeEnabled", "AutoTuneForSong", "MetronomeEnabled",
+        "ExtendedRangeEnabled", "AutoTuneForSong", "AutoTuneForSongP2", "MetronomeEnabled",
     };
 
     /// <summary>Settings the DLL writes for support; never edited on the v2 pages.</summary>
@@ -122,6 +122,7 @@ public static class ModPresentation
     /// <summary>Order of the entries inside a multi-entry card; others follow in manifest order.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> EntryOrder = new Dictionary<string, IReadOnlyList<string>>
     {
+        ["MidiMod"] = ["AutoTuneForSong", "AutoTuneForSongP2"],
         ["RiffRepeaterMod"] = ["AllowRewind", "AllowLooping", "RRSpeedAboveOneHundred", "LinearRiffRepeater"],
     };
 

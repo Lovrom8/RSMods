@@ -1202,9 +1202,8 @@ static void TestMultiplayerTransitions() {
 	EXPECT_TRUE(!IsMultiplayerFlow("LearnASong_PreSongTuner", true));
 	EXPECT_TRUE(DeferSongExit("SelectionListDialog"));
 	EXPECT_TRUE(!DeferSongExit("LearnASong_Songs"));
-	EXPECT_TRUE(AllowSongFallback(false, false));
-	EXPECT_TRUE(!AllowSongFallback(false, true));
-	EXPECT_TRUE(!AllowSongFallback(true, false));
+	EXPECT_TRUE(AllowSongFallback(false));
+	EXPECT_TRUE(!AllowSongFallback(true));
 }
 
 static void TestTunerSelector(uintptr_t& playerType) {
