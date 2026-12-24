@@ -136,6 +136,9 @@ namespace Framework::PluginHost {
 	// or while the song can't be read.
 	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song);
 
+	// MainThread, before the mods tick: the game's main menu has been up. Calling it again changes nothing.
+	void NoteMainMenu();
+
 	// Whether a plugin was given rsmods.game, so the DLL reads the game for it only then. Any thread.
 	bool GameWanted();
 

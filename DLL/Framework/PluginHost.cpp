@@ -178,6 +178,9 @@ namespace Framework::PluginHost {
 		std::vector<RSNoteJudged> g_notes;
 		std::uint32_t g_notesBatch = 0;
 
+		// MainThread. Never cleared: the game reaches its main menu once.
+		bool g_mainMenuReached = false;
+
 		// --- rsmods.features holds ---
 
 		// Every mod hears of it on the next tick, as of any settings change.
@@ -282,6 +285,7 @@ namespace Framework::PluginHost {
 			// here.
 			void OnEnabled(ModContext& ctx) override {
 				const HookScope enabling(g_enabling, this);
+				toldMainMenu_ = false;
 				try {
 					Call(desc_.onEnabled, ctx, "onEnabled", PluginStage::Starting);
 				}
@@ -319,6 +323,8 @@ namespace Framework::PluginHost {
 					throw PluginFailure(id_ + "'s " + *failure);
 
 				DeliverNotes(ctx);
+				if (g_mainMenuReached && !std::exchange(toldMainMenu_, true))
+					Call(desc_.onMainMenu, ctx, "onMainMenu");
 				Call(desc_.onTick, ctx, "onTick");
 			}
 
@@ -357,6 +363,7 @@ namespace Framework::PluginHost {
 			}
 
 			RSModDesc desc_;
+			bool toldMainMenu_ = false;
 			void* self_;
 			std::string id_;
 			std::vector<std::string> claims_;
@@ -451,13 +458,28 @@ namespace Framework::PluginHost {
 
 		// --- rsmods.mods ---
 
-		RSMod RSCALL RegisterMod(const RSModDesc* desc, void* self) {
+		// Where RSModDesc ended in the first v1 headers.
+		constexpr std::size_t kFirstModDescSize = offsetof(RSModDesc, onMainMenu);
+
+		// The fields the plugin's headers had, the rest empty. Nullopt when even the first ones are missing.
+		std::optional<RSModDesc> CompleteDesc(const RSModDesc* given) {
+			if (!given || given->structSize < kFirstModDescSize)
+				return std::nullopt;
+
+			RSModDesc desc{};
+			std::memcpy(&desc, given, std::min<std::size_t>(given->structSize, sizeof(desc)));
+			return desc;
+		}
+
+		RSMod RSCALL RegisterMod(const RSModDesc* given, void* self) {
 			return Guarded<RSMod>("registerMod", nullptr, [&]() -> RSMod {
 				if (!g_loadingPlugin) {
 					LOG_ERROR("[Plugins] registerMod outside RSModsPluginMain is ignored" << std::endl);
 					return nullptr;
 				}
-				if (!desc || desc->structSize < sizeof(RSModDesc) || desc->id.len == 0) {
+
+				const auto desc = CompleteDesc(given);
+				if (!desc || desc->id.len == 0) {
 					LOG_ERROR("[Plugins] " << *g_loadingPlugin << ": registerMod needs a full description with an id" << std::endl);
 					return nullptr;
 				}
@@ -1757,6 +1779,10 @@ namespace Framework::PluginHost {
 	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song) {
 		g_game = std::move(game);
 		g_song = std::move(song);
+	}
+
+	void NoteMainMenu() {
+		g_mainMenuReached = true;
 	}
 
 	bool GameWanted() {

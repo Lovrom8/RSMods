@@ -796,6 +796,17 @@ claims settle that for the few resources both sides claim.
 
 `SettingsStoreTests`, `CommandRouterTests` and `PluginHostTests` cover it, and the probe holds one switch in the game.
 
+### 27. Reaching the main menu: `onMainMenu`
+
+Plugins knew loading, menu and song. The menu phase already starts with a dialog the game may show before its main menu, so a
+plugin that wanted to act once the game is up had to guess.
+
+- **A hook of the mod's, not an interface.** It is the first field `RSModDesc` gained since the headers were frozen, so
+  `registerMod` now reads only what the plugin's `structSize` covers and leaves the rest empty.
+- **Once per activation, not per run.** RSMods takes a mod's patches out when it stops, so a mod switched on again has to
+  apply them again.
+- **No event for the intro movie.** Ultrafast Load, which is on by default, removes it.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

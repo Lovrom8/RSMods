@@ -461,6 +461,27 @@ namespace {
 		mods->registerMod(&desc, nullptr);
 	}
 
+	int g_shortDescCalls = 0;
+
+	RSResult RSCALL CountShortDescCall(void*, RSCtx) {
+		++g_shortDescCalls;
+		return RSOk;
+	}
+
+	// As from a plugin built before onMainMenu: the host mustn't look past the size it gives.
+	void RegisterModsWithShortDescs(const RSHost* host) {
+		const auto* mods = reinterpret_cast<const RSModsV1*>(host->getInterface(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION));
+		RSModDesc desc{};
+		desc.structSize = offsetof(RSModDesc, onMainMenu);
+		desc.id = RS_STR("FirstHeadersMod");
+		desc.onMainMenu = &CountShortDescCall;
+		mods->registerMod(&desc, nullptr);
+
+		desc.structSize = offsetof(RSModDesc, onSongExit);
+		desc.id = RS_STR("TruncatedMod");
+		mods->registerMod(&desc, nullptr);
+	}
+
 	class FailingEnabledMod final : public RSModsSdk::Mod {
 	public:
 		std::string_view Id() const override { return "FailingEnabledMod"; }
@@ -561,6 +582,9 @@ namespace {
 		// Run once, from the next tick.
 		std::function<void(Context&)> onTick;
 		int settingsChanges = 0;
+		int mainMenus = 0;
+		int ticks = 0;
+		int ticksBeforeMainMenu = 0;
 		bool failOnEnabled = false;
 		bool heldBeforeFailing = false;
 	} g_objects;
@@ -572,6 +596,11 @@ namespace {
 		bool IsEnabled(const Context&) const override { return g_objects.enabled; }
 		void OnSettingsChanged(Context&) override { ++g_objects.settingsChanges; }
 
+		void OnMainMenu(Context&) override {
+			++g_objects.mainMenus;
+			g_objects.ticksBeforeMainMenu = g_objects.ticks;
+		}
+
 		void OnEnabled(Context& ctx) override {
 			if (g_objects.failOnEnabled) {
 				g_objects.heldBeforeFailing = ctx.HoldFeature("HostLyrics", true);
@@ -580,6 +609,7 @@ namespace {
 		}
 
 		void OnTick(Context& ctx) override {
+			++g_objects.ticks;
 			if (const auto step = std::exchange(g_objects.onTick, nullptr))
 				step(ctx);
 		}
@@ -679,6 +709,7 @@ namespace {
 			&shift, &patch, &playback, &hook, &saving, &notes, &objects };
 		const bool started = RSModsSdk::Start(host, mods);
 		RegisterModWithNewHeading(host);
+		RegisterModsWithShortDescs(host);
 		return started ? 1 : 0;
 	}
 
@@ -870,7 +901,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 12u) << "a duplicate Id and a core editor are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 13u) << "a duplicate Id, a core editor and a truncated description are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -1641,7 +1672,36 @@ TEST_F(PluginHostIsolated, AFeatureTakenBack) {
 	Registry().Tick(GamePhase::Menu);
 }
 
-// 30. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
+// 30. Main menu: told once per activation, before the tick, and never to a plugin whose headers lacked it.
+TEST_F(PluginHostIsolated, MainMenu) {
+	g_objects.enabled = true;
+	Registry().Tick(GamePhase::Loading);
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_EQ(g_objects.mainMenus, 0) << "a dialog before the main menu is a menu too";
+
+	g_objects.ticks = 0;
+	PluginHost::NoteMainMenu();
+	Registry().Tick(GamePhase::Menu);
+	PluginHost::NoteMainMenu();
+	Registry().Tick(GamePhase::Song);
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_EQ(g_objects.mainMenus, 1) << "once, however often the game goes back to a menu";
+	EXPECT_EQ(g_objects.ticksBeforeMainMenu, 0) << "before the tick it comes with";
+
+	g_objects.enabled = false;
+	Registry().Tick(GamePhase::Song);
+	g_objects.enabled = true;
+	Registry().Tick(GamePhase::Song);
+	EXPECT_EQ(g_objects.mainMenus, 2) << "again after switching it on, since its patches went when it stopped";
+	g_objects.enabled = false;
+	Registry().Tick(GamePhase::Menu);
+
+	EXPECT_EQ(StatusOf("FirstHeadersMod"), ModStatusKind::Active) << "a plugin with the first v1 headers still runs";
+	EXPECT_EQ(g_shortDescCalls, 0) << "what its struct has no room for isn't read";
+	EXPECT_FALSE(StatusListed("TruncatedMod")) << "a struct shorter than those is refused";
+}
+
+// 31. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
 TEST_F(PluginHostIsolated, AFeatureHeldByAModThatFailsToEnable) {
 	g_objects.failOnEnabled = true;
 	g_objects.enabled = true;

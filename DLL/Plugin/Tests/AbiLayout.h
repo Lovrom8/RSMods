@@ -92,7 +92,7 @@ RS_LAYOUT(offsetof(RSHost, getInterface) == 12);
 RS_LAYOUT(offsetof(RSHost, queryInterface) == 16);
 RS_LAYOUT(offsetof(RSHost, getInterfaceSized) == 20);
 
-RS_LAYOUT(sizeof(RSModDesc) == 76);
+RS_LAYOUT(sizeof(RSModDesc) == 80);
 RS_LAYOUT(offsetof(RSModDesc, id) == 4);
 RS_LAYOUT(offsetof(RSModDesc, priority) == 12);
 RS_LAYOUT(offsetof(RSModDesc, claims) == 16);
@@ -109,6 +109,7 @@ RS_LAYOUT(offsetof(RSModDesc, onMenuTick) == 60);
 RS_LAYOUT(offsetof(RSModDesc, onSongEnter) == 64);
 RS_LAYOUT(offsetof(RSModDesc, onSongTick) == 68);
 RS_LAYOUT(offsetof(RSModDesc, onSongExit) == 72);
+RS_LAYOUT(offsetof(RSModDesc, onMainMenu) == 76);
 
 RS_LAYOUT(sizeof(RSModsV1) == 32);
 RS_LAYOUT(offsetof(RSModsV1, registerMod) == 8);

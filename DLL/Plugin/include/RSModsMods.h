@@ -49,6 +49,10 @@ typedef struct {
 	RSHookFn onSongEnter;
 	RSHookFn onSongTick;
 	RSHookFn onSongExit;
+	/* Once each time the mod becomes Active, just before its onTick: the game has reached its main menu. Later than
+	 * the first RSPhaseMenu, which the dialogs before the main menu already have. A mod switched on after that gets it on
+	 * its first tick, whichever screen is up. */
+	RSHookFn onMainMenu;
 } RSModDesc;
 
 typedef struct {

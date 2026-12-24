@@ -556,6 +556,8 @@ namespace RSModsSdk {
 		virtual void OnSongEnter(Context&) {}
 		virtual void OnSongTick(Context&) {}
 		virtual void OnSongExit(Context&) {}
+		// Once each time the mod becomes Active, before OnTick: the game has reached its main menu.
+		virtual void OnMainMenu(Context&) {}
 	};
 
 	// A mod's settings as the host reads them: a JSON array of declarations.
@@ -681,6 +683,7 @@ namespace RSModsSdk {
 			desc.onSongEnter = &CallHook<&Mod::OnSongEnter>;
 			desc.onSongTick = &CallHook<&Mod::OnSongTick>;
 			desc.onSongExit = &CallHook<&Mod::OnSongExit>;
+			desc.onMainMenu = &CallHook<&Mod::OnMainMenu>;
 			return desc;
 		}
 

@@ -538,6 +538,8 @@ unsigned WINAPI MainThread() {
 		if (GameState::GameLoaded) {
 			ModManager::HandlePostGameLoadedMods();
 			PublishGameToPlugins();
+			if (GameState::BootComplete)
+				Framework::PluginHost::NoteMainMenu();
 			NoteJudgedHook::Tick();
 			PublishNotesToPlugins();
 			ReferenceBuilderHook::Tick();

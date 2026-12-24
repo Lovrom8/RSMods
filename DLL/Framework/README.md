@@ -189,6 +189,9 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 - `PluginMods` also runs outside the game, when the manifest is dumped, so it and the mods' constructors touch
   no game memory.
 - A plugin can't be unloaded; it stays until the game exits.
+- **When to act:** `OnInitialize` runs while the game still boots, `OnEnabled` whenever the mod becomes Active, which may be
+  then too, and `OnMainMenu` once the game has reached its main menu. Use that one for a patch or a read that needs the
+  game to be up. It comes once per activation, so a mod the player switches on later gets it as well.
 - Prefix setting keys with the plugin's id. A key another mod already has gets that mod refused in the game,
   and the configurator then leaves out all of the plugin's settings.
 - For a setup program of its own, give a setting `.WithEditor("exe:Setup.exe")` and ship `Setup.exe` in the

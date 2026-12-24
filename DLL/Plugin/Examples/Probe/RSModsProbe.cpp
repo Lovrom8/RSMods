@@ -257,6 +257,10 @@ namespace {
 				g_report.Settle(Check::SettingSave, State::Passed, "run " + std::to_string(savedRuns_));
 		}
 
+		void OnMainMenu(Context&) override {
+			g_report.Settle(Check::MainMenu, true);
+		}
+
 		void OnEnabled(Context& ctx) override {
 			CheckFeatures(ctx);
 			if (ctx.Build() == RSBuildUnknown) {
