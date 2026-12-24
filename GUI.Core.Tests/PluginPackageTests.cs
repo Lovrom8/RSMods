@@ -93,6 +93,64 @@ public sealed class PluginPackageTests
     }
 
     [Fact]
+    public void APackageInsideAZipInstallsWithoutWhatIsBesideIt()
+    {
+        using var game = new TemporaryDirectory();
+        var ini = Ini(game);
+        byte[] package = File.ReadAllBytes(Pack(game, ("Pedal/Pedal.dll", PluginDll), ("Pedal/readme.txt", Text("the plugin's"))));
+
+        Install(game, ini, ("My Pedal 1.0/Pedal.rsmod", package), ("My Pedal 1.0/how to install.txt", Text("the site's")));
+
+        Assert.Equal("Pedal", Assert.Single(PluginCatalog.List(game.Path, ini)).Id);
+        Assert.Equal(["Pedal.dll", "readme.txt"], Directory.EnumerateFiles(PluginFolder(game, "Pedal")).Select(Path.GetFileName).Order());
+        Assert.Equal([PluginFolder(game, "Pedal")], Directory.EnumerateFileSystemEntries(PluginCatalog.PluginsFolder(game.Path)));
+    }
+
+    [Fact]
+    public void APackageInsideAZipIsCheckedLikeAnyOther()
+    {
+        using var game = new TemporaryDirectory();
+        byte[] escaping = File.ReadAllBytes(Pack(game, ("Pedal/Pedal.dll", PluginDll), ("Pedal/../../RSMods.dll", PluginDll)));
+        byte[] wrappedTwice = File.ReadAllBytes(Pack(game, ("Pedal.rsmod", File.ReadAllBytes(Pack(game, ("Pedal/Pedal.dll", PluginDll))))));
+
+        AssertRejected(game, Pack(game, ("Pedal.rsmod", escaping)), "outside its own folder");
+        AssertRejected(game, Pack(game, ("Pedal.rsmod", wrappedTwice)), "one folder");
+        AssertRejected(game, Pack(game, ("Pedal.rsmod", Text("not a zip"))), "isn't an RSMods plugin package");
+    }
+
+    [Fact]
+    public void AZipOfSeveralPackagesIsRejected()
+    {
+        using var game = new TemporaryDirectory();
+        Directory.CreateDirectory(PluginCatalog.PluginsFolder(game.Path));
+        byte[] package = File.ReadAllBytes(Pack(game, ("Pedal/Pedal.dll", PluginDll)));
+
+        AssertRejected(game, Pack(game, ("Pedal.rsmod", package), ("Tuner.rsmod", package)), "holds 2 plugins");
+    }
+
+    [Fact]
+    public void APluginThatShipsAPackageIsInstalledItself()
+    {
+        using var game = new TemporaryDirectory();
+        var ini = Ini(game);
+        byte[] other = File.ReadAllBytes(Pack(game, ("Tuner/Tuner.dll", PluginDll)));
+
+        Install(game, ini, ("Pedal/Pedal.dll", PluginDll), ("Pedal/extras/Tuner.rsmod", other));
+
+        Assert.Equal("Pedal", Assert.Single(PluginCatalog.List(game.Path, ini)).Id);
+        Assert.True(File.Exists(Path.Combine(PluginFolder(game, "Pedal"), "extras", "Tuner.rsmod")));
+    }
+
+    [Theory]
+    [InlineData("Pedal.rsmod", true)]
+    [InlineData("Pedal-12-1-0.ZIP", true)]
+    [InlineData("Pedal.dll", false)]
+    [InlineData("Pedal.7z", false)]
+    [InlineData("Pedal", false)]
+    public void OnlyARsmodOrAZipIsNamedLikeAPackage(string name, bool expected) =>
+        Assert.Equal(expected, PluginPackage.HasPackageName(name));
+
+    [Fact]
     public void OpeningAPackageInstallsNothingUntilAsked()
     {
         using var game = new TemporaryDirectory();

@@ -14,16 +14,20 @@ public sealed class PluginPackageException(string message, Exception? innerExcep
 
 /// <summary>
 /// A plugin as one file to share. A .rsmod is a zip of the plugin's folder: &lt;Id&gt;\&lt;Id&gt;.dll and whatever belongs
-/// beside it. Opening one unpacks it to a staging folder the game never loads from, so the player sees what it is
-/// before <see cref="Install"/> puts it in place.
+/// beside it. A mod site that wants a .zip gets the same file under that name, or the .rsmod inside one. Opening a
+/// package unpacks it to a staging folder the game never loads from, so the player sees what it is before
+/// <see cref="Install"/> puts it in place.
 /// </summary>
 public sealed class PluginPackage : IDisposable
 {
-    public const string FilePattern = "*.rsmod";
+    private const string Extension = ".rsmod";
 
-    // Neither is a plain id, so the game and the Plugins page never take them for a plugin.
+    public static readonly IReadOnlyList<string> FilePatterns = [$"*{Extension}", "*.zip"];
+
+    // None is a plain id, so the game and the Plugins page never take them for a plugin.
     private const string StagingName = ".staging";
     private const string ReplacedName = ".replaced";
+    private const string WrappedName = ".wrapped";
 
     private readonly string _pluginsFolder;
     private readonly string _staging;
@@ -47,6 +51,10 @@ public sealed class PluginPackage : IDisposable
     /// build the player hasn't agreed to.
     /// </summary>
     public bool NeedsConsent => Plugin.Enabled && !Plugin.Verified && Installed?.Sha256 != Plugin.Sha256;
+
+    /// <summary>The file's name could be a package's. Only opening it shows whether it is one.</summary>
+    public static bool HasPackageName(string path) =>
+        FilePatterns.Contains($"*{Path.GetExtension(path)}", StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Unpacks and checks a package without touching the installed plugins.</summary>
     /// <param name="expectedId">The plugin the package has to hold, or null for any.</param>
@@ -119,19 +127,54 @@ public sealed class PluginPackage : IDisposable
         try
         {
             using ZipArchive archive = ZipFile.OpenRead(path);
-            var files = archive.Entries.Where(entry => !IsFolder(entry)).ToList();
-            string id = SingleFolder(files);
+            ZipArchiveEntry? wrapped = WrappedPackage(Files(archive));
+            if (wrapped is null)
+                return UnpackPlugin(archive, staging);
 
-            string root = Path.GetFullPath(Path.Combine(staging, id)) + Path.DirectorySeparatorChar;
-            foreach (ZipArchiveEntry file in files)
-                Extract(file, staging, root);
+            string package = Path.Combine(staging, WrappedName);
+            Directory.CreateDirectory(staging);
+            wrapped.ExtractToFile(package, overwrite: true);
 
-            return id;
+            using ZipArchive inner = ZipFile.OpenRead(package);
+            return UnpackPlugin(inner, staging);
         }
         catch (InvalidDataException ex)
         {
             throw new PluginPackageException("This isn't an RSMods plugin package, or the file is damaged. Try downloading it again.", ex);
         }
+    }
+
+    private static List<ZipArchiveEntry> Files(ZipArchive archive) => archive.Entries.Where(entry => !IsFolder(entry)).ToList();
+
+    // The .rsmod in a zip made to share it, whatever else is beside it, such as a readme. Null when the zip is a plugin itself.
+    private static ZipArchiveEntry? WrappedPackage(IReadOnlyList<ZipArchiveEntry> files)
+    {
+        if (files.Any(IsPluginDll))
+            return null;
+
+        var packages = files.Where(file => file.Name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (packages.Count > 1)
+            throw new PluginPackageException($"This file holds {packages.Count} plugins. Unzip it and install the {Extension} files one at a time.");
+
+        return packages.SingleOrDefault();
+    }
+
+    private static bool IsPluginDll(ZipArchiveEntry file)
+    {
+        string[] parts = RelativePath(file).Split('/');
+        return parts.Length == 2 && string.Equals(parts[1], $"{parts[0]}.dll", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string UnpackPlugin(ZipArchive archive, string staging)
+    {
+        List<ZipArchiveEntry> files = Files(archive);
+        string id = SingleFolder(files);
+
+        string root = Path.GetFullPath(Path.Combine(staging, id)) + Path.DirectorySeparatorChar;
+        foreach (ZipArchiveEntry file in files)
+            Extract(file, staging, root);
+
+        return id;
     }
 
     private static string SingleFolder(IReadOnlyList<ZipArchiveEntry> files)

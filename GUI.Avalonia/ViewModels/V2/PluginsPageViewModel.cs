@@ -15,9 +15,9 @@ using RSMods.Util;
 namespace RSMods.ViewModels;
 
 /// <summary>
-/// The plugins in the game's RSMods\Plugins folder, each with its switch, and where a .rsmod package is installed, from a
-/// file or from the release that updates a plugin. The game loads only the ones switched on, so this page is where the
-/// player consents to running one, seeing first whether the team reviewed it.
+/// The plugins in the game's RSMods\Plugins folder, each with its switch, and where a package is installed, from a file
+/// picked or dropped here or from the release that updates a plugin. The game loads only the ones switched on, so this
+/// page is where the player consents to running one, seeing first whether the team reviewed it.
 /// </summary>
 internal sealed partial class PluginsPageViewModel(
     SettingsService settings, IDialogService dialogs, IManifestService manifest,
@@ -73,15 +73,18 @@ internal sealed partial class PluginsPageViewModel(
             row.Update = found.FirstOrDefault(update => update.PluginId == row.Id && update.Package is not null);
     }
 
-    private bool CanInstall => PluginsFolder.Length > 0;
+    public bool CanInstall => PluginsFolder.Length > 0;
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private async Task InstallAsync()
     {
-        var files = await dialogs.PickFilesAsync("Install a plugin", "RSMods plugin", [PluginPackage.FilePattern], allowMultiple: false);
+        var files = await dialogs.PickFilesAsync("Install a plugin", "RSMods plugin", PluginPackage.FilePatterns, allowMultiple: false);
         if (files.Count > 0)
-            await TryInstallAsync(() => InstallAsync(files[0]), "Install a plugin");
+            await InstallFileAsync(files[0]);
     }
+
+    /// <summary>Installs the package the player picked or dropped on the page.</summary>
+    public Task InstallFileAsync(string path) => TryInstallAsync(() => InstallAsync(path), "Install a plugin");
 
     /// <summary>Downloads the package of a plugin's newer release and installs it over the build the player has.</summary>
     public Task UpdateAsync(ModUpdateRow update) =>

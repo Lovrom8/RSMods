@@ -951,6 +951,19 @@ game before the host saw it. The audio threads aren't in the crash record either
 `PluginSdkTests` covers the SDK, `PluginHostTests` a throw in the guitar and in the music through the whole host, and
 `AudioCrashTests`, Windows only, that a crash still gets through the SDK to the host's guard. Not tried in the game.
 
+### 37. Packages from mod sites
+
+A site such as Nexus Mods hands players a `.zip`, which "Install from file" didn't list.
+
+- **A `.zip` is read like a `.rsmod`,** which is a zip already. One with a `.rsmod` in it installs that and ignores what is
+  beside it, so an author can add a readme. It goes one level deep, and a zip with several plugins is refused.
+- **A plugin's own DLL decides first,** so a plugin may ship a `.rsmod` among its files without it being installed instead.
+- **Dropping the file on the Plugins page** installs it as picking it does, with the same checks and the same question.
+
+Left out: opening a `.rsmod` from Explorer (step 13), and one-click installs from a site.
+
+`PluginPackageTests` covers the packages.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

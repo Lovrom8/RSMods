@@ -4,8 +4,11 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:RSMods.ViewModels"
     xmlns:v2="clr-namespace:RSMods.Views.V2"
-    x:DataType="vm:PluginsPageViewModel">
+    x:DataType="vm:PluginsPageViewModel"
+    Background="Transparent"
+    DragDrop.AllowDrop="True">
 
+    <!-- The background lets a file be dropped anywhere on the page, not just on its text and cards. -->
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <v2:PageColumn ContentMaxWidth="1004">
             <StackPanel Classes="v2page">
@@ -21,7 +24,7 @@
                 <StackPanel Spacing="4" IsVisible="{Binding !HasPlugins}">
                     <TextBlock Classes="muted" Text="No plugins are installed." />
                     <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding PluginsFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                               Text="{Binding PluginsFolder, StringFormat='A plugin comes as a .rsmod file. Each one is installed in its own folder under {0}.'}" />
+                               Text="{Binding PluginsFolder, StringFormat='A plugin comes as a .rsmod or .zip file. Install it from the file, or drop the file on this page. Each one gets its own folder under {0}.'}" />
                 </StackPanel>
 
                 <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
