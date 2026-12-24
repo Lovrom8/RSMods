@@ -341,7 +341,10 @@ TEST_F(AudioInput, PublishActiveNeverWaits) {
 
 	std::atomic<bool> published{ false };
 	std::thread mainThread([&] { chain.PublishActive(AllActive); published = true; });
-	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	// The gate stays shut meanwhile, so a PublishActive that waits never gets there.
+	const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (!published && std::chrono::steady_clock::now() < giveUp)
+		std::this_thread::yield();
 	EXPECT_TRUE(published.load()) << "PublishActive returns while a prepare waits on the audio thread";
 
 	gate.open = true;
