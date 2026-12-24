@@ -30,9 +30,11 @@
 #include "PluginHookWriter.hpp"
 #include "PluginPatchWriter.hpp"
 #include "ReferenceBuilderHook.hpp"
+#include "SongSession.hpp"
 #include "Framework/PluginHost.hpp"
 #include "Framework/GameModes.hpp"
 #include "Framework/SongFollower.hpp"
+#include "GameReads/ChartReads.hpp"
 #include "SettingEdits.hpp"
 
 namespace Setting = Settings::Setting;
@@ -469,6 +471,20 @@ static void PublishGameToPlugins() {
 	Framework::PluginHost::PublishGame(std::move(game), std::move(song));
 }
 
+/// <summary>
+/// Hands each player's arrangement to the plugins, once the game has loaded it and a plugin has asked for one.
+/// </summary>
+static void PublishChartsToPlugins() {
+	if (!Framework::PluginHost::ChartWanted())
+		return;
+
+	static std::array<ChartReads::Follower, 2> followers;
+	for (unsigned player = 0; player < followers.size(); ++player) {
+		const auto chart = static_cast<Framework::GameAddress>(SongSession::GetChart(player));
+		Framework::PluginHost::PublishChart(player, followers[player].Follow(MemUtil::LiveMemory(), chart));
+	}
+}
+
 static RSNoteJudged ToPluginNote(const NoteJudgedReads::NoteJudged& note) {
 	// The game's own mark for a chord, which has no single string or fret.
 	constexpr uint8_t kNone = 0xFF;
@@ -538,6 +554,7 @@ unsigned WINAPI MainThread() {
 		if (GameState::GameLoaded) {
 			ModManager::HandlePostGameLoadedMods();
 			PublishGameToPlugins();
+			PublishChartsToPlugins();
 			if (GameState::BootComplete)
 				Framework::PluginHost::NoteMainMenu();
 			NoteJudgedHook::Tick();

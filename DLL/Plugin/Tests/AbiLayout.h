@@ -23,6 +23,7 @@
 #include "../include/RSModsScreen.h"
 #include "../include/RSModsMemory.h"
 #include "../include/RSModsFeatures.h"
+#include "../include/RSModsChart.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -65,6 +66,13 @@ RS_LAYOUT(offsetof(RSScreenFade, structSize) == 0);
 RS_LAYOUT(offsetof(RSScreenV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSMemoryV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSFeaturesV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSChartV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSChartInfo, structSize) == 0);
+RS_LAYOUT(offsetof(RSChartBeat, structSize) == 0);
+RS_LAYOUT(offsetof(RSChartSection, structSize) == 0);
+RS_LAYOUT(offsetof(RSChartPhrase, structSize) == 0);
+RS_LAYOUT(offsetof(RSChartNote, structSize) == 0);
+RS_LAYOUT(offsetof(RSChartChord, structSize) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -332,6 +340,50 @@ RS_LAYOUT(offsetof(RSMemoryV1, follow) == 16);
 RS_LAYOUT(sizeof(RSFeaturesV1) == 16);
 RS_LAYOUT(offsetof(RSFeaturesV1, hold) == 8);
 RS_LAYOUT(offsetof(RSFeaturesV1, release) == 12);
+
+RS_LAYOUT(sizeof(RSChartInfo) == 12);
+RS_LAYOUT(offsetof(RSChartInfo, number) == 4);
+RS_LAYOUT(offsetof(RSChartInfo, length) == 8);
+
+RS_LAYOUT(sizeof(RSChartBeat) == 16);
+RS_LAYOUT(offsetof(RSChartBeat, time) == 4);
+RS_LAYOUT(offsetof(RSChartBeat, measure) == 8);
+RS_LAYOUT(offsetof(RSChartBeat, beat) == 12);
+
+RS_LAYOUT(sizeof(RSChartSection) == 52);
+RS_LAYOUT(offsetof(RSChartSection, name) == 4);
+RS_LAYOUT(offsetof(RSChartSection, number) == 40);
+RS_LAYOUT(offsetof(RSChartSection, start) == 44);
+RS_LAYOUT(offsetof(RSChartSection, end) == 48);
+
+RS_LAYOUT(sizeof(RSChartPhrase) == 56);
+RS_LAYOUT(offsetof(RSChartPhrase, name) == 4);
+RS_LAYOUT(offsetof(RSChartPhrase, phrase) == 40);
+RS_LAYOUT(offsetof(RSChartPhrase, start) == 44);
+RS_LAYOUT(offsetof(RSChartPhrase, end) == 48);
+RS_LAYOUT(offsetof(RSChartPhrase, maxDifficulty) == 52);
+
+RS_LAYOUT(sizeof(RSChartNote) == 36);
+RS_LAYOUT(offsetof(RSChartNote, time) == 4);
+RS_LAYOUT(offsetof(RSChartNote, sustain) == 8);
+RS_LAYOUT(offsetof(RSChartNote, string) == 12);
+RS_LAYOUT(offsetof(RSChartNote, fret) == 16);
+RS_LAYOUT(offsetof(RSChartNote, chord) == 20);
+RS_LAYOUT(offsetof(RSChartNote, phrase) == 24);
+RS_LAYOUT(offsetof(RSChartNote, techniques) == 28);
+RS_LAYOUT(offsetof(RSChartNote, counted) == 32);
+
+RS_LAYOUT(sizeof(RSChartChord) == 64);
+RS_LAYOUT(offsetof(RSChartChord, name) == 4);
+RS_LAYOUT(offsetof(RSChartChord, frets) == 40);
+
+RS_LAYOUT(sizeof(RSChartV1) == 32);
+RS_LAYOUT(offsetof(RSChartV1, info) == 8);
+RS_LAYOUT(offsetof(RSChartV1, beats) == 12);
+RS_LAYOUT(offsetof(RSChartV1, sections) == 16);
+RS_LAYOUT(offsetof(RSChartV1, phrases) == 20);
+RS_LAYOUT(offsetof(RSChartV1, notes) == 24);
+RS_LAYOUT(offsetof(RSChartV1, chords) == 28);
 
 #endif
 

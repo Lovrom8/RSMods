@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,6 +18,7 @@
 #include "PatchGroups.hpp"
 #include "PluginRun.hpp"
 #include "SettingsSchema.hpp"
+#include "SongChart.hpp"
 
 // The host side of the plugin ABI (DLL/Plugin/include): a plugin's mods become ordinary IMods in the registry, and
 // every interface table is a thin wrapper over ModContext's binders. See Framework/docs/plugin-loader-plan.md.
@@ -135,6 +137,13 @@ namespace Framework::PluginHost {
 	// MainThread, once per tick before the mods tick. No game while it loads; no song outside a song and its tuner,
 	// or while the song can't be read.
 	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song);
+
+	// MainThread, once per tick before the mods tick: the arrangement `player` (0 or 1) is playing, null for none. The same
+	// pointer means the same chart.
+	void PublishChart(std::uint32_t player, std::shared_ptr<const SongChart> chart);
+
+	// Whether a plugin has asked for a chart, so the DLL reads them only then. Any thread.
+	bool ChartWanted();
 
 	// MainThread, before the mods tick: the game's main menu has been up. Calling it again changes nothing.
 	void NoteMainMenu();

@@ -626,6 +626,7 @@
     <ClInclude Include="SongKeyPolicy.hpp" />
     <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
     <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
+    <ClInclude Include="GameReads\ChartReads.hpp" />
     <ClInclude Include="GameReads\NoteJudgedReads.hpp" />
     <ClInclude Include="GameReads\ObjectReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />
@@ -797,6 +798,7 @@
     <ClInclude Include="Framework\PlaybackChain.hpp" />
     <ClInclude Include="Framework\ScreenFades.hpp" />
     <ClInclude Include="Framework\GameModes.hpp" />
+    <ClInclude Include="Framework\SongChart.hpp" />
     <ClInclude Include="Framework\SongFollower.hpp" />
     <ClInclude Include="Framework\SettingJson.hpp" />
     <ClInclude Include="Framework\SettingsSchema.hpp" />

@@ -25,6 +25,7 @@
 #include "../Plugin/include/RSModsAudio.h"
 #include "../Plugin/include/RSModsImGui.h"
 #include "../Plugin/include/RSModsGame.h"
+#include "../Plugin/include/RSModsChart.h"
 #include "../Plugin/include/RSModsDetection.h"
 #include "../Plugin/include/RSModsFeatures.h"
 #include "../Plugin/include/RSModsHooks.h"
@@ -1617,6 +1618,61 @@ namespace Framework::PluginHost {
 			return g_gameBuild;
 		}
 
+		// --- rsmods.chart ---
+
+		// MainThread: PublishChart writes these and the plugins' hooks read them, on the same thread.
+		struct PublishedChart {
+			std::shared_ptr<const SongChart> chart;
+			std::uint32_t number = 0;
+		};
+
+		std::array<PublishedChart, 2> g_charts;
+		std::uint32_t g_chartsPublished = 0;
+		std::atomic<bool> g_chartWanted{ false };
+
+		// Every plugin made with the SDK gets the table, so being asked is what tells that a chart is wanted.
+		const PublishedChart* ChartOf(std::uint32_t player) {
+			g_chartWanted = true;
+			const bool hasChart = player < g_charts.size() && g_charts[player].chart;
+			return hasChart ? &g_charts[player] : nullptr;
+		}
+
+		RSResult RSCALL ChartInfoOf(RSCtx, std::uint32_t player, RSChartInfo* out) {
+			const PublishedChart* const published = ChartOf(player);
+			if (!published)
+				return RSErr;
+
+			return CopyOut(RSChartInfo{ sizeof(RSChartInfo), published->number, published->chart->length }, out);
+		}
+
+		// The plugin's elements may be shorter or longer than ours, so each gets only what fits.
+		template <typename Element>
+		void CopyElements(const std::vector<Element>& from, Element* to, std::uint32_t capacity) {
+			const std::uint32_t stride = to->structSize;
+			const std::size_t size = (std::min)(static_cast<std::size_t>(stride), sizeof(Element));
+			const std::size_t filled = (std::min)(from.size(), static_cast<std::size_t>(capacity));
+			auto* const start = reinterpret_cast<char*>(to);
+			for (std::size_t i = 0; i < filled; ++i) {
+				std::memcpy(start + i * stride, &from[i], size);
+				std::memcpy(start + i * stride, &stride, sizeof(stride));
+			}
+		}
+
+		template <typename Element, std::vector<Element> SongChart::*List>
+		RSResult RSCALL ListOfChart(RSCtx, std::uint32_t player, Element* elements, std::uint32_t capacity, std::uint32_t* count) {
+			const PublishedChart* const published = ChartOf(player);
+			const bool described = capacity == 0 || (elements && elements->structSize >= sizeof(std::uint32_t));
+			if (!published || !count || !described)
+				return RSErr;
+
+			const std::vector<Element>& list = published->chart.get()->*List;
+			if (capacity != 0)
+				CopyElements(list, elements, capacity);
+
+			*count = static_cast<std::uint32_t>(list.size());
+			return RSOk;
+		}
+
 		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, &GameStateOf, &SongOf, &GameBuildOf };
 		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION }, &SetShift, &AuthoredHz };
 		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, &ApplyPatch, &RevertPatch };
@@ -1627,6 +1683,10 @@ namespace Framework::PluginHost {
 		const RSObjectsV1 kObjects{ { sizeof(RSObjectsV1), RS_OBJECTS_VERSION }, &ChangeObjects, &RestoreObjects, &ListObjects };
 		const RSScreenV1 kScreen{ { sizeof(RSScreenV1), RS_SCREEN_VERSION }, &FadeScreen };
 		const RSMemoryV1 kMemory{ { sizeof(RSMemoryV1), RS_MEMORY_VERSION }, &LocateInGame, &ReadGameMemory, &FollowPointers };
+		const RSChartV1 kChart{ { sizeof(RSChartV1), RS_CHART_VERSION }, &ChartInfoOf,
+			&ListOfChart<RSChartBeat, &SongChart::beats>, &ListOfChart<RSChartSection, &SongChart::sections>,
+			&ListOfChart<RSChartPhrase, &SongChart::phrases>, &ListOfChart<RSChartNote, &SongChart::notes>,
+			&ListOfChart<RSChartChord, &SongChart::chords> };
 		const RSFeaturesV1 kFeatures{ { sizeof(RSFeaturesV1), RS_FEATURES_VERSION }, &HoldFeature, &ReleaseFeature };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
@@ -1635,7 +1695,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 16> interfaces = { {
+			const std::array<InterfaceEntry, 17> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1652,6 +1712,7 @@ namespace Framework::PluginHost {
 				{ RS_SCREEN_INTERFACE, RS_SCREEN_VERSION, &kScreen.hdr },
 				{ RS_MEMORY_INTERFACE, RS_MEMORY_VERSION, &kMemory.hdr },
 				{ RS_FEATURES_INTERFACE, RS_FEATURES_VERSION, &kFeatures.hdr },
+				{ RS_CHART_INTERFACE, RS_CHART_VERSION, &kChart.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -1779,6 +1840,17 @@ namespace Framework::PluginHost {
 	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song) {
 		g_game = std::move(game);
 		g_song = std::move(song);
+	}
+
+	void PublishChart(std::uint32_t player, std::shared_ptr<const SongChart> chart) {
+		PublishedChart& published = g_charts.at(player);
+		if (chart && chart != published.chart)
+			published.number = ++g_chartsPublished;
+		published.chart = std::move(chart);
+	}
+
+	bool ChartWanted() {
+		return g_chartWanted;
 	}
 
 	void NoteMainMenu() {

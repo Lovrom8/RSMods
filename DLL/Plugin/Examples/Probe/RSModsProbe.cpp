@@ -299,8 +299,10 @@ namespace {
 
 			const auto state = ctx.State();
 			const bool testable = state && state->mode == RSModeLearnASong && !state->multiplayer;
-			if (testable)
+			if (testable) {
 				CheckPointerChain(ctx);
+				CheckChart(ctx);
+			}
 			if (testable && ctx.IsOn(kSongTests))
 				songTests_.Tick(ctx, state->paused);
 		}
@@ -387,6 +389,25 @@ namespace {
 			const auto seconds = SongClock(ctx.Memory());
 			g_report.Settle(Check::PointerChain, seconds && std::abs(*seconds - *expected) < 1.0f,
 				seconds ? std::to_string(*seconds) + " s" : "it led nowhere");
+		}
+
+		// The detail names what the player can compare with the song on screen.
+		void CheckChart(Context& ctx) {
+			constexpr float kLoadedBy = 3.0f;
+			const bool late = ctx.SongTime().value_or(0.0f) > kLoadedBy;
+			if (!g_report.IsWaiting(Check::Chart) || (!ctx.ChartNumber() && !late))
+				return;
+
+			const auto chart = ctx.ReadChart();
+			if (!chart || chart->notes.empty() || chart->sections.empty()) {
+				g_report.Settle(Check::Chart, State::Failed, chart ? "it has no notes or no sections" : "none was read");
+				return;
+			}
+
+			const bool inSong = chart->notes.front().time >= 0.0f && chart->notes.back().time <= chart->length;
+			g_report.Settle(Check::Chart, inSong && !chart->beats.empty(), std::to_string(chart->beats.size()) + " beats, "
+				+ std::to_string(chart->notes.size()) + " notes and " + std::to_string(chart->chords.size())
+				+ " chords in " + std::to_string(chart->length) + " s; the first section is " + chart->sections.front().name);
 		}
 
 		void ApplyPatch(Context& ctx) {

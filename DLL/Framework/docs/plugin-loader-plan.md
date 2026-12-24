@@ -829,6 +829,24 @@ The probe uses every interface, which makes it a poor first read. `Build/New-Plu
 - **CI creates, builds and packs a new plugin from the package** (`Pack-Sdk.ps1 -VerifyBuild`), so the template can't fall
   behind the SDK.
 
+### 30. What the song holds: `rsmods.chart`
+
+Several requested mods need to know what comes next: a tab view, a note overlay, waiting for the right note. Plugins only
+learned of a note once it was judged.
+
+- **The game keeps the arrangement file's records as they are,** so nothing had to be hooked. The metronome, the missed note
+  dots and the chart speedups already read them; `GameReads/ChartReads.hpp` reads all of it in one place.
+- **A copy, not pointers.** The game frees a chart when the song ends, at a moment no plugin can know.
+- **Read once, after two ticks that saw the same vectors.** The game makes them before it fills them. Every index and time is
+  checked, and a chart that changed while it was read is dropped.
+- **Only once a plugin asks for a chart.** The SDK fetches every interface for every plugin, so having the table says nothing.
+- **Each phrase at its hardest level.** That is the whole song, and the same for every player. Which level the game shows
+  right now is the player's state, not the chart's, and isn't known yet.
+- **The technique bits are RSMods' own,** so plugins don't depend on the file's.
+
+The places of the levels, chords and sections come from the September 2022 build. On Learn & Play they are taken to be the
+same because the vectors around them are; the probe's "chart: read" check in that edition confirms it.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

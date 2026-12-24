@@ -1458,6 +1458,9 @@
     <ClInclude Include="GameReads\ObjectReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
+    <ClInclude Include="GameReads\ChartReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
     <ClInclude Include="GameReads\NoteJudgedReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
@@ -1591,6 +1594,9 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\PluginRun.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\SongChart.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\SongFollower.hpp">

@@ -45,6 +45,7 @@
 #include "RSModsScreen.h"
 #include "RSModsMemory.h"
 #include "RSModsFeatures.h"
+#include "RSModsChart.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -83,6 +84,7 @@ namespace RSModsSdk {
 		const RSScreenV1* screen = nullptr;
 		const RSMemoryV1* memory = nullptr;
 		const RSFeaturesV1* features = nullptr;
+		const RSChartV1* chart = nullptr;
 	};
 
 	namespace Detail {
@@ -111,6 +113,19 @@ namespace RSModsSdk {
 		std::uint32_t colorArgb = 0xFFFFFFFF;
 		// 0 is the shared default font.
 		int fontHeight = 0;
+	};
+
+	// The arrangement being played, from rsmods.chart. RSModsChart.h describes each part.
+	struct Chart {
+		// Another one for every chart. 0 for this empty one.
+		std::uint32_t number = 0;
+		float length = 0.0f;
+		std::vector<RSChartBeat> beats;
+		std::vector<RSChartSection> sections;
+		std::vector<RSChartPhrase> phrases;
+		// Every phrase's at its hardest level, by time.
+		std::vector<RSChartNote> notes;
+		std::vector<RSChartChord> chords;
 	};
 
 	// Which screen is up, from rsmods.game.
@@ -436,6 +451,33 @@ namespace RSModsSdk {
 			return objects;
 		}
 
+		// MainThread, during a song. The number of the chart `player` is playing: 0, or 1 for player 2 in split screen. It costs
+		// little, so ask on every tick and call ReadChart when it changes. Nullopt while there is none.
+		[[nodiscard]] std::optional<std::uint32_t> ChartNumber(std::uint32_t player = 0) const {
+			RSChartInfo info{};
+			info.structSize = sizeof(info);
+			if (!host_.chart || host_.chart->info(ctx_, player, &info) != RSOk)
+				return std::nullopt;
+
+			return info.number;
+		}
+
+		// MainThread, during a song. A copy of everything in the chart.
+		[[nodiscard]] std::optional<Chart> ReadChart(std::uint32_t player = 0) const {
+			RSChartInfo info{};
+			info.structSize = sizeof(info);
+			if (!host_.chart || host_.chart->info(ctx_, player, &info) != RSOk)
+				return std::nullopt;
+
+			Chart chart{ .number = info.number, .length = info.length };
+			const bool whole = ReadList(host_.chart->beats, player, chart.beats)
+				&& ReadList(host_.chart->sections, player, chart.sections)
+				&& ReadList(host_.chart->phrases, player, chart.phrases)
+				&& ReadList(host_.chart->notes, player, chart.notes)
+				&& ReadList(host_.chart->chords, player, chart.chords);
+			return whole ? std::optional(std::move(chart)) : std::nullopt;
+		}
+
 		// MainThread, while the mod is Active. Fades the whole picture to `amount` over `in` seconds, keeps it for `hold`
 		// and fades back over `out`. A saturation uses the first number: 0 is grey. False while an earlier fade of the
 		// same effect still runs, and when the host or the game can't.
@@ -528,6 +570,22 @@ namespace RSModsSdk {
 		[[nodiscard]] const Interfaces& Host() const { return host_; }
 
 	private:
+		template <typename Element>
+		using ChartList = RSResult(RSCALL*)(RSCtx, std::uint32_t, Element*, std::uint32_t, std::uint32_t*);
+
+		template <typename Element>
+		bool ReadList(ChartList<Element> list, std::uint32_t player, std::vector<Element>& elements) const {
+			std::uint32_t count = 0;
+			if (list(ctx_, player, nullptr, 0, &count) != RSOk)
+				return false;
+			if (count == 0)
+				return true;
+
+			elements.resize(count);
+			elements.front().structSize = sizeof(Element);
+			return list(ctx_, player, elements.data(), count, &count) == RSOk;
+		}
+
 		RSCtx ctx_;
 		const Interfaces& host_;
 		RSMod mod_;
@@ -659,6 +717,7 @@ namespace RSModsSdk {
 			interfaces.screen = Fetch<RSScreenV1>(host, RS_SCREEN_INTERFACE, RS_SCREEN_VERSION);
 			interfaces.memory = Fetch<RSMemoryV1>(host, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
 			interfaces.features = Fetch<RSFeaturesV1>(host, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
+			interfaces.chart = Fetch<RSChartV1>(host, RS_CHART_INTERFACE, RS_CHART_VERSION);
 			return interfaces;
 		}
 

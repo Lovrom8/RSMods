@@ -164,7 +164,7 @@ A mod in its own repo can reach players two ways:
 - **Binary** (a plugin): it is a DLL of its own that the official RSMods loads. You and RSMods release
   independently, and a player can run several plugins at once. It gets only the C interfaces: `rsmods.mods`,
   `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `notes`, `objects`, `screen`, `detection`, `patch`, `hooks`,
-  `memory`, `features` and an optional `imgui`.
+  `memory`, `features`, `chart` and an optional `imgui`.
 
 Pick the plugin unless it needs what only the source route has.
 
@@ -264,6 +264,34 @@ void OnSongTick(Context& ctx) override { ctx.RequestFastTick(); }
 - **Skip notes without `counted` in a score.** The game judges some notes that its own totals leave out.
 
 The contract is `Plugin/include/RSModsNotes.h`.
+
+### Reading the chart
+
+`ctx.ReadChart()` copies the arrangement being played: beats, sections, phrases, notes and chords, as the game loaded them.
+Read it when `ctx.ChartNumber()` changes, and look things up in the copy from then on:
+
+```cpp
+void OnSongTick(Context& ctx) override {
+	const auto number = ctx.ChartNumber();
+	if (number && *number != chart_.number)
+		chart_ = ctx.ReadChart().value_or(RSModsSdk::Chart{});
+
+	const float now = ctx.SongTime().value_or(0.0f);
+	const auto next = std::ranges::lower_bound(chart_.notes, now, {}, &RSChartNote::time);
+	if (next != chart_.notes.end() && next->chord >= 0)
+		ctx.SetHud("next", { .text = chart_.chords[next->chord].name });
+}
+```
+
+- **The notes are those of each phrase's hardest level.** A player on a lower level is shown fewer, and the chart doesn't say
+  which level that is.
+- **A chord is one note,** with its frets in `chart.chords`. `chord` is the same number as in `RSNoteJudged`, so what the
+  player hits can be found in the chart.
+- **It is there about a tick after the song has loaded,** and gone when the song ends. Charts are read from the first time a
+  plugin asks, so keep asking for the number rather than once on song enter. `ReadChart(1)` is player 2's in split
+  screen.
+
+The contract is `Plugin/include/RSModsChart.h`.
 
 ### Patching the game's code
 
@@ -453,8 +481,8 @@ a table or struct, never move or retype one, and put anything else in a new majo
 holds that promise: plugins built once, by MSVC and by clang-cl, and committed as binaries.
 The `PluginConformance*Isolated` suites of the framework unit tests run them through the loader on every build.
 - `ConformancePlugin` is a C plugin built against a frozen copy of the v1 headers.
-- `ConformanceGame` is the same for the interfaces that reach into the game, but for `rsmods.memory`
-  and `rsmods.features`, which are newer than it.
+- `ConformanceGame` is the same for the interfaces that reach into the game, but for `rsmods.memory`,
+  `rsmods.features` and `rsmods.chart`, which are newer than it.
 - `ConformanceFuture` was built against invented newer headers. It checks that the host refuses a major it
   doesn't have and accepts larger structs.
 - `ConformanceSdk` is built with the C++ SDK. The SDK compiles into each plugin, so this binary keeps the SDK as

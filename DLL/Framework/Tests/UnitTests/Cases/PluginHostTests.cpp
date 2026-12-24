@@ -814,8 +814,8 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
 		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
 		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1)
-		&& Granted(RS_FEATURES_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 15) << "what the plugin was given is recorded";
+		&& Granted(RS_FEATURES_INTERFACE, 1) && Granted(RS_CHART_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 16) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -1701,7 +1701,91 @@ TEST_F(PluginHostIsolated, MainMenu) {
 	EXPECT_FALSE(StatusListed("TruncatedMod")) << "a struct shorter than those is refused";
 }
 
-// 31. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
+// 31. The chart: a copy of what the DLL published, for each player, with a number that changes with it.
+TEST_F(PluginHostIsolated, Chart) {
+	auto published = std::make_shared<SongChart>();
+	published->length = 90.0f;
+	published->beats = { { sizeof(RSChartBeat), 1.0f, 1, 0 }, { sizeof(RSChartBeat), 1.5f, 1, 1 } };
+	published->notes.resize(3, RSChartNote{ .structSize = sizeof(RSChartNote), .string = 4, .chord = -1 });
+	published->notes[2].time = 2.5f;
+	EXPECT_FALSE(PluginHost::ChartWanted()) << "having the interface isn't using it";
+
+	std::optional<RSModsSdk::Chart> chart;
+	std::optional<std::uint32_t> number;
+	const auto read = [&](std::uint32_t player) {
+		g_objects.onTick = [&, player](Context& ctx) {
+			number = ctx.ChartNumber(player);
+			chart = ctx.ReadChart(player);
+		};
+		Registry().Tick(GamePhase::Song);
+	};
+	g_objects.enabled = true;
+	read(0);
+	EXPECT_TRUE(!chart && !number) << "no song";
+	EXPECT_TRUE(PluginHost::ChartWanted());
+
+	PluginHost::PublishChart(0, published);
+	read(0);
+	ASSERT_TRUE(chart && number);
+	EXPECT_TRUE(chart->number == *number && *number != 0 && chart->length == 90.0f);
+	EXPECT_TRUE(chart->beats.size() == 2 && chart->beats[1].time == 1.5f && chart->beats[1].beat == 1);
+	EXPECT_TRUE(chart->notes.size() == 3 && chart->notes[2].time == 2.5f && chart->notes[2].string == 4);
+	EXPECT_TRUE(chart->sections.empty() && chart->phrases.empty() && chart->chords.empty());
+
+	const std::uint32_t first = *number;
+	PluginHost::PublishChart(0, published);
+	read(0);
+	EXPECT_EQ(number, first) << "the same chart";
+	PluginHost::PublishChart(1, std::make_shared<SongChart>());
+	read(1);
+	EXPECT_TRUE(number && number != first) << "another player's is another chart";
+	PluginHost::PublishChart(0, std::make_shared<SongChart>(*published));
+	read(0);
+	EXPECT_TRUE(number && number != first) << "and so is the next song's";
+	read(2);
+	EXPECT_FALSE(number) << "there is no third player";
+	PluginHost::PublishChart(0, nullptr);
+	PluginHost::PublishChart(1, nullptr);
+	read(0);
+	EXPECT_FALSE(chart) << "the song is over";
+	g_objects.enabled = false;
+	Registry().Tick(GamePhase::Menu);
+}
+
+// 32. A plugin whose elements are longer or shorter than the host's still gets each one where it looks for it.
+TEST_F(PluginHostIsolated, ChartElementSizes) {
+	auto published = std::make_shared<SongChart>();
+	published->beats = { { sizeof(RSChartBeat), 1.0f, 7, 0 }, { sizeof(RSChartBeat), 1.5f, 7, 1 } };
+	PluginHost::PublishChart(0, published);
+	const auto* table = reinterpret_cast<const RSChartV1*>(
+		g_observed.host->getInterface(RS_STR(RS_CHART_INTERFACE), RS_CHART_VERSION));
+
+	struct LongerBeat {
+		RSChartBeat beat;
+		std::int32_t added;
+	};
+	std::array<LongerBeat, 3> longer{};
+	longer.fill({ {}, 99 });
+	longer[0].beat.structSize = sizeof(LongerBeat);
+	std::uint32_t count = 0;
+	EXPECT_EQ(table->beats(nullptr, 0, &longer[0].beat, 3, &count), RSOk);
+	EXPECT_TRUE(count == 2 && longer[1].beat.time == 1.5f && longer[1].beat.structSize == sizeof(LongerBeat));
+	EXPECT_EQ(longer[1].added, 99) << "what this host doesn't know stays as it was";
+
+	struct ShorterBeat {
+		std::uint32_t structSize;
+		float time;
+	};
+	std::array<ShorterBeat, 2> shorter{ { { sizeof(ShorterBeat), 0.0f }, {} } };
+	EXPECT_EQ(table->beats(nullptr, 0, reinterpret_cast<RSChartBeat*>(shorter.data()), 1, &count), RSOk);
+	EXPECT_TRUE(count == 2 && shorter[0].time == 1.0f && shorter[1].time == 0.0f) << "one asked for, one filled";
+
+	EXPECT_EQ(table->beats(nullptr, 0, nullptr, 1, &count), RSErr) << "nowhere to put it";
+	EXPECT_EQ(table->beats(nullptr, 0, &longer[0].beat, 1, nullptr), RSErr);
+	PluginHost::PublishChart(0, nullptr);
+}
+
+// 33. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
 TEST_F(PluginHostIsolated, AFeatureHeldByAModThatFailsToEnable) {
 	g_objects.failOnEnabled = true;
 	g_objects.enabled = true;
