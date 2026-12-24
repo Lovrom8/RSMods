@@ -52,7 +52,7 @@ namespace Framework {
 		if (index == groups_.size())
 			return false;
 
-		RemoveAt(index);
+		removed_.push_back(RemoveAt(index));
 		return true;
 	}
 
@@ -61,21 +61,31 @@ namespace Framework {
 			if (groups_[i - 1].owner == &owner)
 				RemoveAt(i - 1);
 		}
+
+		std::erase_if(removed_, [&](const Group& group) { return group.owner == &owner; });
 	}
 
 	std::optional<std::string> HookGroups::TakeFailure(const IMod& owner) {
-		for (const Group& group : groups_) {
-			if (group.owner != &owner)
+		for (const std::vector<Group>* groups : { &groups_, &removed_ }) {
+			for (const Group& group : *groups) {
+				if (group.owner != &owner)
+					continue;
+				if (auto failure = FailureIn(group))
+					return failure;
+			}
+		}
+
+		return std::nullopt;
+	}
+
+	std::optional<std::string> HookGroups::FailureIn(const Group& group) {
+		for (const Held& held : group.held) {
+			if (!held.binding->failed.exchange(false, std::memory_order_acquire))
 				continue;
 
-			for (const Held& held : group.held) {
-				if (!held.binding->failed.exchange(false, std::memory_order_acquire))
-					continue;
-
-				const std::uint32_t code = held.binding->exceptionCode.load();
-				const std::string how = code ? std::format("crashed (0x{:X})", code) : "reported a failure";
-				return std::format("hook {} at 0x{:X} {}", group.name, held.address, how);
-			}
+			const std::uint32_t code = held.binding->exceptionCode.load();
+			const std::string how = code ? std::format("crashed (0x{:X})", code) : "reported a failure";
+			return std::format("hook {} at 0x{:X} {}", group.name, held.address, how);
 		}
 
 		return std::nullopt;
@@ -203,10 +213,13 @@ namespace Framework {
 		return static_cast<std::size_t>(found - groups_.begin());
 	}
 
-	void HookGroups::RemoveAt(std::size_t index) {
-		for (const Held& held : groups_[index].held)
+	HookGroups::Group HookGroups::RemoveAt(std::size_t index) {
+		Group group = std::move(groups_[index]);
+		groups_.erase(groups_.begin() + static_cast<std::ptrdiff_t>(index));
+
+		for (const Held& held : group.held)
 			held.location->point.binding.store(nullptr);
 
-		groups_.erase(groups_.begin() + static_cast<std::ptrdiff_t>(index));
+		return group;
 	}
 }

@@ -315,3 +315,19 @@ TEST_F(HookGroupsTest, AFailureIsReportedToItsOwnerOnce) {
 	binding.failed = true;
 	EXPECT_EQ(hooks.TakeFailure(owner), "hook guard at 0x400010 crashed (0xC0000005)");
 }
+
+TEST_F(HookGroupsTest, AFailureOutlivesItsGroup) {
+	ASSERT_EQ(PlaceOne(owner, "guard", Site(0x400010)), std::nullopt);
+	HookBinding& binding = *g_game.points[0]->binding.load();
+	binding.failed = true;
+	ASSERT_TRUE(hooks.Remove(owner, "guard"));
+	EXPECT_EQ(hooks.TakeFailure(owner), "hook guard at 0x400010 reported a failure") << "it failed before it was removed";
+	EXPECT_EQ(hooks.TakeFailure(owner), std::nullopt);
+
+	binding.failed = true;
+	EXPECT_EQ(hooks.TakeFailure(owner), "hook guard at 0x400010 reported a failure") << "a call was still running";
+
+	binding.failed = true;
+	hooks.RemoveAll(owner);
+	EXPECT_EQ(hooks.TakeFailure(owner), std::nullopt) << "the mod stopped, and starts afresh";
+}

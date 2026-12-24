@@ -65,7 +65,8 @@ namespace Framework {
 		bool Remove(const IMod& owner, std::string_view name);
 		void RemoveAll(const IMod& owner);
 
-		// Which of the owner's hooks failed and how, once for each failure. Nullopt when none has.
+		// Which of the owner's hooks failed and how, once for each failure. Also tells of one that Remove took away since,
+		// but not of any before RemoveAll. Nullopt when none has.
 		std::optional<std::string> TakeFailure(const IMod& owner);
 
 	private:
@@ -96,6 +97,7 @@ namespace Framework {
 			std::vector<Held> held;
 		};
 
+		static std::optional<std::string> FailureIn(const Group& group);
 		[[nodiscard]] std::optional<std::string> Refusal(const IMod& owner, std::string_view name, std::size_t siteCount) const;
 		std::optional<std::string> Examine(const HookSite& wanted, std::vector<Candidate>& candidates);
 		std::optional<std::string> ResolveExits(const HookSite& wanted, const InstructionPatch::CapturedSite& site,
@@ -106,11 +108,13 @@ namespace Framework {
 		Location* FreeLocation(const InstructionPatch::CapturedSite& site);
 		[[nodiscard]] bool IsHeld(const Location& location) const;
 		std::size_t IndexOf(const IMod& owner, std::string_view name) const;
-		void RemoveAt(std::size_t index);
+		Group RemoveAt(std::size_t index);
 
 		GameSites& gameSites_;
 		WriteHooks write_ = nullptr;
 		std::vector<Group> groups_;
+		// Removed by name. A failure of theirs may be untold, or still to come from a call that was running.
+		std::vector<Group> removed_;
 		// Every jump in the game.
 		std::vector<std::unique_ptr<Location>> locations_;
 		// Points that a thread may have reached though their jumps aren't confirmed to be in the game.
