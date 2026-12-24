@@ -2,6 +2,7 @@
 #include "D3DHooks.hpp"
 #include "../AspectRatio.hpp"
 #include "../Framework/Framework.hpp"
+#include <intrin.h>
 
 namespace DeviceEvent = Framework::DeviceEvent;
 using Framework::DrawContext;
@@ -9,7 +10,27 @@ using Framework::DrawResult;
 using Framework::DrawOutcome;
 using Framework::DrawPath;
 
-void D3DHooks::InitializeCrcProvider() {
+// Through the trampolines, so a draw issued here doesn't walk the interceptors again.
+static long IssueOriginalDraw(IDirect3DDevice9* device, DrawPath path, const Framework::DrawCall& call) {
+	const auto type = static_cast<D3DPRIMITIVETYPE>(call.primitiveType);
+	switch (path) {
+		case DrawPath::Indexed:
+			return oDrawIndexedPrimitive(device, type, call.baseVertexIndex, call.minVertexIndex, call.numVertices,
+				call.startIndex, call.primitiveCount);
+		case DrawPath::Primitive:
+			return oDrawPrimitive(device, type, call.startIndex, call.primitiveCount);
+		case DrawPath::PrimitiveUP:
+			return oDrawPrimitiveUP(device, type, call.primitiveCount, call.vertexData, call.stream0Stride);
+		case DrawPath::IndexedUP:
+			return oDrawIndexedPrimitiveUP(device, type, call.minVertexIndex, call.numVertices, call.primitiveCount,
+				call.indexData, static_cast<D3DFORMAT>(call.indexFormat), call.vertexData, call.stream0Stride);
+		default:
+			return D3DERR_INVALIDCALL;
+	}
+}
+
+void D3DHooks::InitializeDrawContext() {
+	Framework::DrawContext::SetOriginalDraw(&IssueOriginalDraw);
 	Framework::DrawContext::SetDefaultCrcProvider([](IDirect3DDevice9* device, DWORD stage) -> std::optional<DWORD> {
 		if (!device) return std::nullopt;
 		LPDIRECT3DBASETEXTURE9 pBase = nullptr;
@@ -36,6 +57,13 @@ HRESULT APIENTRY D3DHooks::Hook_DP(IDirect3DDevice9* pDevice, D3DPRIMITIVETYPE P
 	Mesh currentMesh(Stride, PrimCount, 0);
 	ThiccMesh currentThicc(Stride, PrimCount, 0, StartIndex, StartRegister, PrimType, decl->Type, VectorCount, NumElements);
 	DrawContext ctx{ pDevice, currentMesh, currentThicc, DrawPath::Primitive, GameState::IsInSong() };
+	ctx.call.primitiveType = PrimType;
+	ctx.call.startIndex = StartIndex;
+	ctx.call.primitiveCount = PrimCount;
+	ctx.call.stream0 = Stream_Data;
+	ctx.call.stream0Offset = Offset;
+	ctx.call.stream0Stride = Stride;
+	ctx.call.returnAddress = _ReturnAddress();
 	auto active = Framework::Draw().ActiveSnapshot(DrawPath::Primitive);
 	for (const auto& e : *active) {
 		DrawResult r = Framework::Draw().Intercept(e, ctx);
@@ -59,6 +87,11 @@ HRESULT APIENTRY D3DHooks::Hook_DrawPrimitiveUP(IDirect3DDevice9* pDevice, D3DPR
 		Mesh currentMesh(VertexStreamZeroStride, PrimCount, 0);
 		ThiccMesh currentThicc(VertexStreamZeroStride, PrimCount, 0, 0, StartRegister, PrimType, decl->Type, VectorCount, NumElements);
 		DrawContext ctx{ pDevice, currentMesh, currentThicc, DrawPath::PrimitiveUP, GameState::IsInSong() };
+		ctx.call.primitiveType = PrimType;
+		ctx.call.primitiveCount = PrimCount;
+		ctx.call.stream0Stride = VertexStreamZeroStride;
+		ctx.call.vertexData = pVertexStreamZeroData;
+		ctx.call.returnAddress = _ReturnAddress();
 		for (const auto& e : *active) {
 			DrawResult r = Framework::Draw().Intercept(e, ctx);
 			switch (r.outcome) {
@@ -82,6 +115,15 @@ HRESULT APIENTRY D3DHooks::Hook_DrawIndexedPrimitiveUP(IDirect3DDevice9* pDevice
 		Mesh currentMesh(VertexStreamZeroStride, PrimCount, NumVertices);
 		ThiccMesh currentThicc(VertexStreamZeroStride, PrimCount, NumVertices, 0, StartRegister, PrimType, decl->Type, VectorCount, NumElements);
 		DrawContext ctx{ pDevice, currentMesh, currentThicc, DrawPath::IndexedUP, GameState::IsInSong() };
+		ctx.call.primitiveType = PrimType;
+		ctx.call.minVertexIndex = MinVertexIndex;
+		ctx.call.numVertices = NumVertices;
+		ctx.call.primitiveCount = PrimCount;
+		ctx.call.stream0Stride = VertexStreamZeroStride;
+		ctx.call.vertexData = pVertexStreamZeroData;
+		ctx.call.indexData = pIndexData;
+		ctx.call.indexFormat = IndexDataFormat;
+		ctx.call.returnAddress = _ReturnAddress();
 		for (const auto& e : *active) {
 			DrawResult r = Framework::Draw().Intercept(e, ctx);
 			switch (r.outcome) {
@@ -358,8 +400,16 @@ HRESULT APIENTRY D3DHooks::Hook_DIP(IDirect3DDevice9* pDevice, D3DPRIMITIVETYPE 
 
 	// Interceptor Registry Walk
 	DrawContext ctx{ pDevice, current, currentThicc, DrawPath::Indexed, GameState::IsInSong() };
-	ctx.baseVertexIndex = BaseVertexIndex;
-	ctx.minVertexIndex = MinVertexIndex;
+	ctx.call.primitiveType = PrimType;
+	ctx.call.baseVertexIndex = BaseVertexIndex;
+	ctx.call.minVertexIndex = MinVertexIndex;
+	ctx.call.numVertices = NumVertices;
+	ctx.call.startIndex = StartIndex;
+	ctx.call.primitiveCount = PrimCount;
+	ctx.call.stream0 = Stream_Data;
+	ctx.call.stream0Offset = Offset;
+	ctx.call.stream0Stride = Stride;
+	ctx.call.returnAddress = _ReturnAddress();
 	auto active = Framework::Draw().ActiveSnapshot(DrawPath::Indexed);
 	for (const auto& e : *active) {
 		DrawResult r = Framework::Draw().Intercept(e, ctx);

@@ -510,6 +510,12 @@ original draw call, and on the `Hide`/`Show` early returns too, so a terminal ou
 interceptor can't leak the state. Only draws that reach the walk are covered: `Hook_DIP` has a few
 early returns above it.
 
+`ctx.call` (`DrawCall`) is the call as the game made it, with `returnAddress`, the place in the game's code it came from. It
+tells apart draws that share a mesh signature. `ctx.DrawOriginal()` issues the draw through the original device method, past
+every interceptor, and `ctx.DrawOriginal(changed)` issues a changed copy, such as a range of its indices. An interceptor that
+uses it returns `Hide`, or the draw happens again. Give it a priority above the texture interceptors, so that what it draws
+has their textures.
+
 `DrawPath::IndexedUP` / `PrimitiveUP` are walked by `Hook_DrawIndexedPrimitiveUP` /
 `Hook_DrawPrimitiveUP` (added with Ultrawide), the same way as `Hook_DP`, with the matching path and
 `VertexStreamZeroStride` as the stride. When nothing is registered for a UP path, the hook skips

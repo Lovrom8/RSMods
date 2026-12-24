@@ -291,6 +291,34 @@ TEST(DrawRegistry, AfterDrawRestores) {
 }
 
 
+// DrawOriginal issues the call through the hooks' issuer, as made or changed.
+TEST(DrawRegistry, DrawOriginal) {
+	static std::vector<Framework::DrawCall> issued;
+	const auto record = [](IDirect3DDevice9*, DrawPath path, const Framework::DrawCall& call) -> long {
+		if (path == DrawPath::Indexed)
+			issued.push_back(call);
+		return 0;
+	};
+	DrawContext ctx(reinterpret_cast<IDirect3DDevice9*>(0x1000), dummyMesh, dummyThicc, DrawPath::Indexed, true);
+	ctx.call.startIndex = 30;
+	ctx.call.primitiveCount = 10;
+	EXPECT_LT(ctx.DrawOriginal(), 0) << "nothing issues draws yet";
+
+	DrawContext::SetOriginalDraw(record);
+	Framework::DrawCall range = ctx.call;
+	range.startIndex = 36;
+	range.primitiveCount = 4;
+	EXPECT_TRUE(ctx.DrawOriginal() == 0 && ctx.DrawOriginal(range) == 0);
+	ASSERT_EQ(issued.size(), 2u);
+	EXPECT_TRUE(issued[0].startIndex == 30 && issued[0].primitiveCount == 10);
+	EXPECT_TRUE(issued[1].startIndex == 36 && issued[1].primitiveCount == 4);
+	EXPECT_EQ(ctx.call.startIndex, 30u) << "the context's own call is unchanged";
+
+	const DrawContext noDevice(nullptr, dummyMesh, dummyThicc);
+	EXPECT_LT(noDevice.DrawOriginal(), 0);
+	DrawContext::SetOriginalDraw(nullptr);
+}
+
 // Frame callbacks follow enabled state; reset callbacks reach every registered mod; RemoveMod drops both.
 TEST(DrawRegistry, FrameAndResetCallbacks) {
 	auto* device = reinterpret_cast<IDirect3DDevice9*>(static_cast<std::uintptr_t>(0x1000));

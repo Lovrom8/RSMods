@@ -16,6 +16,7 @@ using DWORD = unsigned long;
 
 struct IDirect3DDevice9;
 struct IDirect3DTexture9;
+struct IDirect3DVertexBuffer9;
 #ifndef LPDIRECT3DTEXTURE9
 using LPDIRECT3DTEXTURE9 = IDirect3DTexture9*;
 #endif
@@ -54,16 +55,40 @@ namespace Framework {
 		LPDIRECT3DTEXTURE9 texture = nullptr;  // for ReplaceTexture
 	};
 
+	// The draw call as the game made it. The hooks fill it for every draw with plain stores. Its pointers aren't AddRef'd
+	// and are only valid during the draw.
+	struct DrawCall {
+		// D3DPRIMITIVETYPE
+		unsigned primitiveType = 0;
+		// Where the draw's vertices start in stream 0. Indexed
+		int baseVertexIndex = 0;
+		// Indexed and IndexedUP
+		unsigned minVertexIndex = 0;
+		unsigned numVertices = 0;
+		// The first index on Indexed, the first vertex on Primitive
+		unsigned startIndex = 0;
+		unsigned primitiveCount = 0;
+		// Stream 0 as bound for the draw. UP draws have only the stride, which is the call's own.
+		IDirect3DVertexBuffer9* stream0 = nullptr;
+		unsigned stream0Offset = 0;
+		unsigned stream0Stride = 0;
+		// UP draws
+		const void* vertexData = nullptr;
+		// IndexedUP, with its D3DFORMAT
+		const void* indexData = nullptr;
+		unsigned indexFormat = 0;
+		// Where the game's call returns to. One place in the game's code returns to the same address every frame, so it
+		// tells apart draws that share a mesh signature.
+		const void* returnAddress = nullptr;
+	};
+
 	struct DrawContext {
 		IDirect3DDevice9* device = nullptr;
 		const Mesh& mesh;
 		const ThiccMesh& thicc;
 		DrawPath path = DrawPath::Indexed;
 		bool inSong = false;
-
-		// Where the draw's vertices start in stream 0 (DrawIndexedPrimitive only; 0 for other paths).
-		int baseVertexIndex = 0;
-		unsigned int minVertexIndex = 0;
+		DrawCall call;
 
 		using CrcSource = std::function<std::optional<DWORD>(IDirect3DDevice9*, DWORD stage)>;
 
@@ -83,6 +108,15 @@ namespace Framework {
 		// Global default CRC source used when no custom provider is passed to DrawContext.
 		// Set by the host/D3D hook layer during startup.
 		static void SetDefaultCrcProvider(CrcSource provider);
+
+		// Issues the draw through the original device method, past every interceptor: as the game made it, or changed, such as
+		// a range of its indices. An interceptor that uses it returns Hide, or the draw happens again. Returns the HRESULT.
+		long DrawOriginal() const;
+		long DrawOriginal(const DrawCall& changed) const;
+
+		// Set by the hooks at startup: calls the original method for `path`.
+		using OriginalDraw = long (*)(IDirect3DDevice9* device, DrawPath path, const DrawCall& call);
+		static void SetOriginalDraw(OriginalDraw issue);
 
 		// Undo a device-state change once this draw is over, whether it was drawn, shown early or hidden.
 		// Runs newest-first when the hook's DrawContext goes out of scope, i.e. after the original draw.

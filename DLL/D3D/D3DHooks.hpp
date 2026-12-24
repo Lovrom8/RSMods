@@ -57,7 +57,7 @@ namespace D3DHooks {
 	inline bool startLogging = false; // Should we log what's happening in Hook_DIP? Logs to log.txt in your RS2014 directory
 
 	void CheckRecreateTextures(IDirect3DDevice9* pDevice);
-	void InitializeCrcProvider();
+	void InitializeDrawContext();
 
 	inline HWND cachedGameHwnd = nullptr;
 	inline HWND GetGameWindow() {

@@ -224,7 +224,7 @@ namespace ModManager {
 		InstallD3DHook("DrawPrimitiveUP", (PBYTE)vTable[D3DInfo::DrawPrimitiveUP_Index], (PBYTE)D3DHooks::Hook_DrawPrimitiveUP, oDrawPrimitiveUP);
 		InstallD3DHook("DrawIndexedPrimitiveUP", (PBYTE)vTable[D3DInfo::DrawIndexedPrimitiveUP_Index], (PBYTE)D3DHooks::Hook_DrawIndexedPrimitiveUP, oDrawIndexedPrimitiveUP);
 
-		D3DHooks::InitializeCrcProvider();
+		D3DHooks::InitializeDrawContext();
 	}
 
 	/// <summary>

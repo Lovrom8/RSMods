@@ -10,6 +10,7 @@
 
 namespace Framework {
 	static DrawContext::CrcSource s_defaultCrcProvider = nullptr;
+	static DrawContext::OriginalDraw s_originalDraw = nullptr;
 
 	void DrawContext::SetDefaultCrcProvider(CrcSource provider) {
 		s_defaultCrcProvider = std::move(provider);
@@ -41,6 +42,23 @@ namespace Framework {
 
 		crcCache.emplace_back(stage, computed);
 		return computed;
+	}
+
+	void DrawContext::SetOriginalDraw(OriginalDraw issue) {
+		s_originalDraw = issue;
+	}
+
+	long DrawContext::DrawOriginal() const {
+		return DrawOriginal(call);
+	}
+
+	long DrawContext::DrawOriginal(const DrawCall& changed) const {
+		// D3DERR_INVALIDCALL. This file doesn't include d3d9.h.
+		constexpr long invalidCall = static_cast<std::int32_t>(0x8876086Cu);
+		if (!s_originalDraw || !device)
+			return invalidCall;
+
+		return s_originalDraw(device, path, changed);
 	}
 
 	void DrawContext::AfterDraw(std::function<void()> restore) {

@@ -170,7 +170,7 @@ const char* MissedNoteDotsMod::MeasureDraw(DrawContext& ctx, int part) {
 	if (FAILED(ctx.device->GetStreamSource(0, &buffer, &streamOffset, &stride)) || !buffer)
 		return "the draw has no vertex buffer";
 
-	const UINT first = static_cast<UINT>(ctx.baseVertexIndex) + ctx.minVertexIndex;
+	const UINT first = static_cast<UINT>(ctx.call.baseVertexIndex) + ctx.call.minVertexIndex;
 	const UINT count = (std::min)(ctx.mesh.NumVertices, 4096u);
 	const UINT lockOffset = streamOffset + first * stride;
 	const UINT lockSize = count * stride;
