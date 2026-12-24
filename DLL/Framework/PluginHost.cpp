@@ -68,7 +68,8 @@ namespace Framework::PluginHost {
 		const IMod* g_initializing = nullptr;
 		// The plugin mod inside OnEnabled, which may already patch though it isn't Active yet.
 		const IMod* g_enabling = nullptr;
-		// The plugin mod inside OnDisabled or OnShutdown, which may no longer patch: its patches are out by then.
+		// The plugin mod inside OnDisabled or OnShutdown. The host has taken back what it held by then, so it may take nothing
+		// more.
 		const IMod* g_leaving = nullptr;
 		ImGuiAccess g_imgui;
 		SettingsAccess g_settings;
@@ -85,6 +86,16 @@ namespace Framework::PluginHost {
 
 		RSCtx ToCtx(const ModContext& ctx) {
 			return reinterpret_cast<RSCtx>(const_cast<ModContext*>(&ctx));
+		}
+
+		// Whether `mod` may take something the host takes back when it stops being Active.
+		bool IsRunning(const IMod* mod) {
+			return mod != g_leaving && Registry().IsOwnerAvailable(mod);
+		}
+
+		// The same for what a mod may already take in its OnEnabled.
+		bool MayChangeGame(const IMod* mod) {
+			return mod && (mod == g_enabling || IsRunning(mod));
 		}
 
 		// RSErr from a plugin becomes the throw the registry and its sub-registries already fault a mod for.
@@ -943,7 +954,7 @@ namespace Framework::PluginHost {
 		const char* TapRefusal(const PluginMod& mod, std::uint32_t input) {
 			if (!mod.Claims(kInputTapClaim))
 				return "it doesn't claim audio-input-tap";
-			if (!Registry().IsOwnerAvailable(&mod))
+			if (!IsRunning(&mod))
 				return "it isn't Active";
 
 			const IMod* holder = g_tapHolders[input].mod.load();
@@ -1030,7 +1041,7 @@ namespace Framework::PluginHost {
 			const std::vector<std::string_view> claims = mod->ClaimsExclusive();
 			if (std::ranges::find(claims, kTuningClaim) == claims.end())
 				return "it doesn't claim tuning-controller";
-			if (!Registry().IsOwnerAvailable(mod))
+			if (!IsRunning(mod))
 				return "it isn't Active";
 			if (cents != 0 && !HookBuilder())
 				return "this game build's reference builder doesn't match";
@@ -1100,13 +1111,6 @@ namespace Framework::PluginHost {
 		}
 
 		// --- rsmods.patch and rsmods.hooks ---
-
-		bool MayChangeGame(const IMod* mod) {
-			if (!mod || mod == g_leaving)
-				return false;
-
-			return mod == g_enabling || Registry().IsOwnerAvailable(mod);
-		}
 
 		// The array and count a plugin passed as a span. Nullopt when there are too many or none where it promised some.
 		template <typename Item>
@@ -1294,11 +1298,14 @@ namespace Framework::PluginHost {
 
 		RSResult RSCALL PauseSong(RSCtx ctx, int32_t paused) {
 			return Guarded("playback.pauseSong", RSErr, [&] {
+				const IMod* mod = FromCtx(ctx).currentMod;
 				const bool inSong = FromCtx(ctx).phase == GamePhase::Song;
-				if (!inSong || !g_playback.pauseSong || !g_playback.pauseSong(paused != 0))
+				// The host resumes the song when the mod stops, so only one that hasn't yet may pause it.
+				const bool allowed = !paused || MayChangeGame(mod);
+				if (!inSong || !allowed || !g_playback.pauseSong || !g_playback.pauseSong(paused != 0))
 					return RSErr;
 
-				g_songPauser = paused ? FromCtx(ctx).currentMod : nullptr;
+				g_songPauser = paused ? mod : nullptr;
 				return RSOk;
 			});
 		}

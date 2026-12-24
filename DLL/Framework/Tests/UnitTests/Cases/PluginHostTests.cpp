@@ -2233,6 +2233,30 @@ TEST_F(PluginHostIsolated, ProcessorsWithoutASelf) {
 	Pass(GamePhase::Menu);
 }
 
+// The host has already taken back what a mod holds when its OnDisabled runs, so nothing new may be taken there.
+TEST_F(PluginHostIsolated, NothingIsTakenWhileLeaving) {
+	bool paused = true;
+	bool shifted = true;
+	bool tapped = true;
+	g_script = { .enabled = true };
+	g_script.onDisabled = [&](Context& ctx) {
+		paused = ctx.PauseSong(true);
+		shifted = ctx.ShiftDetection(0, 50);
+		tapped = ctx.Tap().Prepare(0, { 0, 48000, 1, 64 }).has_value();
+	};
+	Pass(GamePhase::Song);
+	ASSERT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Active);
+
+	g_script.enabled = false;
+	Pass(GamePhase::Song);
+	EXPECT_TRUE(!paused && !g_observed.songPaused) << "a song would stay paused";
+	EXPECT_TRUE(!shifted && Detection().Shift(0) == 0) << "detection would stay shifted";
+	EXPECT_TRUE(!tapped && !AudioInput().TapLive(0)) << "the input would stay taken";
+
+	g_script = {};
+	Pass(GamePhase::Menu);
+}
+
 // 33. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
 TEST_F(PluginHostIsolated, AFeatureHeldByAModThatFailsToEnable) {
 	g_objects.failOnEnabled = true;
