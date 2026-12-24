@@ -980,6 +980,19 @@ Left out: one-click installs from a site.
 
 `PluginFileTypeTests`, Windows only, covers the registration.
 
+### 39. Showing a plugin's settings
+
+The configurator reads the plugins' settings once, when it starts, so a plugin that was just switched on had none to change
+until the player closed and reopened RSMods.
+
+- **A button that restarts RSMods** is on the Plugins page while the settings shown elsewhere are out of date. It asks
+  what closing the window asks, so unsaved changes and running jobs are safe.
+- **Only when something changed.** The settings read at startup are compared with what a new start would read. Switching a
+  plugin on and off again, or one without settings, asks for nothing.
+- **Not a reload in place.** Every settings page is built from that one list, so each would have to be rebuilt.
+
+`PluginManifestTests` covers the comparison.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

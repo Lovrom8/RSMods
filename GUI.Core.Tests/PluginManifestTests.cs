@@ -62,6 +62,55 @@ public sealed class PluginManifestTests
     }
 
     [Fact]
+    public void SwitchingAPluginOnOrOffChangesTheSettingsUntilItIsSwitchedBack()
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "DropPedal", Setting("DropPedalEnabled", """, "choices": ["a", "b"]"""));
+        AddPlugin(game, "Tuner", Setting("TunerEnabled"));
+        SwitchOn(game, "DropPedal");
+        var manifest = new ManifestService(Core, game.Path);
+        Assert.False(manifest.PluginSettingsChanged(game.Path));
+
+        SwitchOn(game, "DropPedal", "Tuner");
+        Assert.True(manifest.PluginSettingsChanged(game.Path));
+
+        SwitchOn(game);
+        Assert.True(manifest.PluginSettingsChanged(game.Path));
+
+        SwitchOn(game, "DropPedal");
+        Assert.False(manifest.PluginSettingsChanged(game.Path));
+    }
+
+    [Fact]
+    public void AnUpdateChangesTheSettingsOnlyWhenItDeclaresOthers()
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "DropPedal", Setting("DropPedalEnabled"));
+        SwitchOn(game, "DropPedal");
+        var manifest = new ManifestService(Core, game.Path);
+
+        AddPlugin(game, "DropPedal", Setting("DropPedalEnabled"));
+        Assert.False(manifest.PluginSettingsChanged(game.Path));
+
+        AddPlugin(game, "DropPedal", Setting("DropPedalEnabled"), Setting("DropPedalVolume"));
+        Assert.True(manifest.PluginSettingsChanged(game.Path));
+    }
+
+    [Fact]
+    public void APluginWithoutSettingsChangesNothingButOneThatCannotShowItsOwnDoes()
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "Quiet");
+        var manifest = new ManifestService(Core, game.Path);
+
+        SwitchOn(game, "Quiet");
+        Assert.False(manifest.PluginSettingsChanged(game.Path));
+
+        File.Delete(Path.Combine(game.Path, "RSMods", "Plugins", "Quiet", "Quiet.manifest.json"));
+        Assert.True(manifest.PluginSettingsChanged(game.Path));
+    }
+
+    [Fact]
     public void AFolderWhoseNameIsNotAnIdIsIgnored()
     {
         using var game = new TemporaryDirectory();

@@ -199,6 +199,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _twitch = twitch;
         _plugins = plugins;
         _status.Updates.InstallPlugin = InstallPluginUpdateAsync;
+        _plugins.ConfirmClose = ConfirmCloseAsync;
         _navigation = navigation;
         _dialogs = dialogs;
         _autoSave = autoSave;

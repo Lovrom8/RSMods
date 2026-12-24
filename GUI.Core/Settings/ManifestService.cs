@@ -16,6 +16,11 @@ public interface IManifestService
 
     /// <summary>Why a switched-on plugin's settings were left out, one line each.</summary>
     IReadOnlyList<string> PluginProblems => [];
+
+    /// <summary>
+    /// The switched-on plugins declare other settings now than the ones in <see cref="AllSettings"/>, which are read once.
+    /// </summary>
+    bool PluginSettingsChanged(string gameFolder) => false;
 }
 
 public sealed class ManifestService : IManifestService
@@ -58,6 +63,18 @@ public sealed class ManifestService : IManifestService
             .GroupBy(d => d.Key, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
     }
+
+    public bool PluginSettingsChanged(string gameFolder)
+    {
+        var now = PluginManifests.Load(gameFolder, _descriptors.Where(d => d.PluginId is null));
+        var read = _descriptors.Where(d => d.PluginId is not null);
+
+        return !Comparable(now.Settings).SequenceEqual(Comparable(read)) || !now.Problems.SequenceEqual(PluginProblems);
+    }
+
+    // As text, since a descriptor's lists would compare by reference.
+    private static IEnumerable<(string? PluginId, string Json)> Comparable(IEnumerable<SettingDescriptor> settings) =>
+        settings.Select(d => (d.PluginId, JsonSerializer.Serialize(d, JsonOptions)));
 
     public SettingDescriptor? Find(string key) => _byKey.TryGetValue(key, out var desc) ? desc : null;
 

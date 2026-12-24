@@ -21,7 +21,7 @@ namespace RSMods.ViewModels;
 /// page is where the player consents to running one, seeing first whether the team reviewed it.
 /// </summary>
 internal sealed partial class PluginsPageViewModel(
-    SettingsService settings, IDialogService dialogs, IManifestService manifest,
+    SettingsService settings, IDialogService dialogs, IManifestService manifest, IAppEnvironment environment,
     ModUpdateChecker checker, PluginDownloader downloader, ModUpdatesViewModel updatesList)
     : ObservableObject
 {
@@ -34,8 +34,15 @@ internal sealed partial class PluginsPageViewModel(
 
     public bool HasProblems => Problems.Count > 0;
 
+    /// <summary>What closing RSMods asks before it may close; false keeps it open. Set by the main window.</summary>
+    public Func<Task<bool>>? ConfirmClose { get; set; }
+
     [ObservableProperty]
     private bool _hasPlugins;
+
+    /// <summary>The other pages still show the plugins' settings from when RSMods started.</summary>
+    [ObservableProperty]
+    private bool _needsRestart;
 
     /// <summary>Empty until the Rocksmith folder is known; nothing can be installed before that.</summary>
     [ObservableProperty]
@@ -62,9 +69,32 @@ internal sealed partial class PluginsPageViewModel(
         foreach (var plugin in installed)
             Plugins.Add(new PluginRowViewModel(plugin, SwitchAsync, RetryAsync, RemoveAsync, UpdateAsync));
         HasPlugins = Plugins.Count > 0;
+        await CheckRestartAsync();
 
         // Not awaited: the page shows without waiting for GitHub.
         _ = OfferUpdatesAsync(gameFolder, [.. Plugins]);
+    }
+
+    private async Task CheckRestartAsync()
+    {
+        string gameFolder = GenUtil.GetRSDirectory();
+        NeedsRestart = await Task.Run(() => manifest.PluginSettingsChanged(gameFolder));
+    }
+
+    [RelayCommand]
+    private async Task RestartAsync()
+    {
+        // A restart doesn't wait for anything, so an install has to be finished first.
+        await _installing.WaitAsync();
+        try
+        {
+            if (ConfirmClose is null || await ConfirmClose())
+                environment.RequestRestart();
+        }
+        finally
+        {
+            _installing.Release();
+        }
     }
 
     private async Task OfferUpdatesAsync(string gameFolder, IReadOnlyList<PluginRowViewModel> rows)
@@ -219,12 +249,14 @@ internal sealed partial class PluginsPageViewModel(
             return false;
         }
 
+        await CheckRestartAsync();
+
         // Switching it on again is asking for another try.
         if (on && row.HasCrashed && !await ForgetCrashAsync(row))
             return true;
 
         StatusMessage = on
-            ? $"{row.Id} loads the next time Rocksmith starts. Its settings show after RSMods restarts."
+            ? $"{row.Id} loads the next time Rocksmith starts."
             : $"{row.Id} stays out of Rocksmith from its next start.";
         return true;
     }

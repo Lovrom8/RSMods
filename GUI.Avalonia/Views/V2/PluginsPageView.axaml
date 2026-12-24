@@ -30,6 +30,12 @@
                 <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                            Text="{Binding StatusMessage}" />
 
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsVisible="{Binding NeedsRestart}">
+                    <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Text="The settings on the Mods page don't match your plugins yet. Restart RSMods to update them." />
+                    <Button Grid.Column="1" Classes="link" VerticalAlignment="Center" Content="Restart RSMods" Command="{Binding RestartCommand}" />
+                </Grid>
+
                 <ItemsControl ItemsSource="{Binding Plugins}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
