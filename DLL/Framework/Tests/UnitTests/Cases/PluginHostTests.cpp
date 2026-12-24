@@ -1292,6 +1292,16 @@ TEST_F(PluginHostIsolated, Game) {
 	EXPECT_TRUE(olderRead && older.mode == RSModeLearnASong && older.paused == 7
 		&& older.structSize == offsetof(RSGameState, paused)) << "an older struct gets only what fits";
 
+	struct NewerState {
+		RSGameState known;
+		std::int32_t added;
+	};
+	NewerState newer{ {}, 99 };
+	newer.known.structSize = sizeof(newer);
+	const bool newerRead = game->state(nullptr, &newer.known) == RSOk;
+	EXPECT_TRUE(newerRead && newer.known.paused == 1 && newer.known.structSize == sizeof(newer));
+	EXPECT_EQ(newer.added, 0) << "a field this host doesn't know reads as zero";
+
 	PluginHost::PublishGame(PluginHost::GameReading{}, std::nullopt);
 	EXPECT_EQ(game->song(nullptr, &song), RSErr) << "the song goes with it";
 }
@@ -1761,6 +1771,20 @@ TEST_F(PluginHostIsolated, GameObjects) {
 	EXPECT_EQ(object.has, 1u << RSObjectSize | 1u << RSObjectPosition);
 	EXPECT_TRUE(object.structSize == sizeof(object) && object.size == 6.0f && object.position[2] == 8.0f);
 
+	struct NewerObject {
+		RSObject known;
+		std::int32_t added;
+	};
+	NewerObject newer{ {}, 99 };
+	newer.known.structSize = sizeof(newer);
+	std::uint32_t count = 0;
+	g_objects.onTick = [&](Context& ctx) {
+		ctx.Host().objects->list(ctx.Raw(), RS_STR("Number*"), &newer.known, 1, &count);
+	};
+	Registry().Tick(GamePhase::Song);
+	EXPECT_TRUE(count == 1 && newer.known.size == 6.0f && newer.known.structSize == sizeof(newer));
+	EXPECT_EQ(newer.added, 0) << "a field this host doesn't know reads as zero";
+
 	g_objects.enabled = false;
 	Registry().Tick(GamePhase::Song);
 	game.Frame();
@@ -2099,7 +2123,8 @@ TEST_F(PluginHostIsolated, ChartElementSizes) {
 	std::uint32_t count = 0;
 	EXPECT_EQ(table->beats(nullptr, 0, &longer[0].beat, 3, &count), RSOk);
 	EXPECT_TRUE(count == 2 && longer[1].beat.time == 1.5f && longer[1].beat.structSize == sizeof(LongerBeat));
-	EXPECT_EQ(longer[1].added, 99) << "what this host doesn't know stays as it was";
+	EXPECT_EQ(longer[1].added, 0) << "a field this host doesn't know reads as zero";
+	EXPECT_EQ(longer[2].added, 99) << "an element that isn't filled stays as it was";
 
 	struct ShorterBeat {
 		std::uint32_t structSize;

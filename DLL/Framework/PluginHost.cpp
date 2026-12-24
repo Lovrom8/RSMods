@@ -113,15 +113,40 @@ namespace Framework::PluginHost {
 			return failed;
 		}
 
-		// Fills only the part of the plugin's struct its structSize covers, keeping that size.
+		// Fills a plugin's struct of `size` bytes, keeping that size. It may be shorter than ours, which leaves out our last
+		// fields, or longer, and then the fields only the plugin knows become zero, as RSModsPlugin.h promises.
+		template <typename Struct>
+		void FillSized(const Struct& filled, std::uint32_t size, void* out) {
+			const std::size_t known = (std::min)(static_cast<std::size_t>(size), sizeof(Struct));
+			std::memcpy(out, &filled, known);
+			std::memset(static_cast<char*>(out) + known, 0, size - known);
+			std::memcpy(out, &size, sizeof(size));
+		}
+
 		template <typename Struct>
 		RSResult CopyOut(const Struct& filled, Struct* out) {
 			if (!out || out->structSize < sizeof(std::uint32_t))
 				return RSErr;
 
-			const std::uint32_t size = out->structSize;
-			std::memcpy(out, &filled, size < sizeof(Struct) ? size : sizeof(Struct));
-			out->structSize = size;
+			FillSized(filled, out->structSize, out);
+			return RSOk;
+		}
+
+		// Fills up to `capacity` elements, which are as far apart as the first one's structSize says, and sets `count` to how
+		// many there are.
+		template <typename Element>
+		RSResult CopyList(const std::vector<Element>& list, Element* elements, std::uint32_t capacity, std::uint32_t* count) {
+			const bool described = capacity == 0 || (elements && elements->structSize >= sizeof(std::uint32_t));
+			if (!count || !described)
+				return RSErr;
+
+			const std::uint32_t stride = capacity != 0 ? elements->structSize : 0;
+			const std::size_t filled = (std::min)(list.size(), static_cast<std::size_t>(capacity));
+			auto* const start = reinterpret_cast<char*>(elements);
+			for (std::size_t i = 0; i < filled; ++i)
+				FillSized(list[i], stride, start + i * stride);
+
+			*count = static_cast<std::uint32_t>(list.size());
 			return RSOk;
 		}
 
@@ -1386,7 +1411,8 @@ namespace Framework::PluginHost {
 			});
 		}
 
-		void Fill(RSObject& out, const ObjectReading& reading) {
+		RSObject Described(const ObjectReading& reading) {
+			RSObject out{};
 			const auto copy = [&](ObjectSetting setting, std::span<float> numbers) {
 				const auto& value = reading.values[static_cast<std::size_t>(setting)];
 				if (!value)
@@ -1396,9 +1422,6 @@ namespace Framework::PluginHost {
 				out.has |= 1u << static_cast<std::uint32_t>(setting);
 			};
 
-			const std::uint32_t structSize = out.structSize;
-			out = {};
-			out.structSize = structSize;
 			reading.kind.copy(out.kind, sizeof(out.kind) - 1);
 			copy(ObjectSetting::Size, { &out.size, 1 });
 			copy(ObjectSetting::Position, out.position);
@@ -1407,13 +1430,13 @@ namespace Framework::PluginHost {
 			copy(ObjectSetting::Rotation, out.rotation);
 			copy(ObjectSetting::SurfaceColor, out.surfaceColor);
 			copy(ObjectSetting::FieldOfView, { &out.fieldOfView, 1 });
+			return out;
 		}
 
 		RSResult RSCALL ListObjects(RSCtx ctx, RSStr kind, RSObject* objects, std::uint32_t capacity, std::uint32_t* count) {
 			return Guarded("objects.list", RSErr, [&] {
 				const ModContext& context = FromCtx(ctx);
-				const bool described = capacity == 0 || (objects && objects->structSize >= sizeof(RSObject));
-				const bool asked = context.currentMod && count && !View(kind).empty() && described;
+				const bool asked = context.currentMod && !View(kind).empty();
 				if (!asked || context.phase != GamePhase::Song || !ObjectsReachable())
 					return RSErr;
 
@@ -1421,18 +1444,11 @@ namespace Framework::PluginHost {
 				if (!readings)
 					return RSErr;
 
-				// The plugin's elements may be longer than ours.
-				const std::size_t stride = capacity != 0 ? objects->structSize : 0;
-				auto* const start = reinterpret_cast<char*>(objects);
-				const std::size_t filled = (std::min)(readings->size(), static_cast<std::size_t>(capacity));
-				for (std::size_t i = 0; i < filled; ++i) {
-					auto& out = *reinterpret_cast<RSObject*>(start + i * stride);
-					out.structSize = static_cast<std::uint32_t>(stride);
-					Fill(out, (*readings)[i]);
-				}
+				std::vector<RSObject> listed;
+				for (const ObjectReading& reading : *readings)
+					listed.push_back(Described(reading));
 
-				*count = static_cast<std::uint32_t>(readings->size());
-				return RSOk;
+				return CopyList(listed, objects, capacity, count);
 			});
 		}
 
@@ -1753,32 +1769,6 @@ namespace Framework::PluginHost {
 				return RSErr;
 
 			return CopyOut(RSChartInfo{ sizeof(RSChartInfo), published->number, published->chart->length, published->shownNumber }, out);
-		}
-
-		// The plugin's elements may be shorter or longer than ours, so each gets only what fits.
-		template <typename Element>
-		void CopyElements(const std::vector<Element>& from, Element* to, std::uint32_t capacity) {
-			const std::uint32_t stride = to->structSize;
-			const std::size_t size = (std::min)(static_cast<std::size_t>(stride), sizeof(Element));
-			const std::size_t filled = (std::min)(from.size(), static_cast<std::size_t>(capacity));
-			auto* const start = reinterpret_cast<char*>(to);
-			for (std::size_t i = 0; i < filled; ++i) {
-				std::memcpy(start + i * stride, &from[i], size);
-				std::memcpy(start + i * stride, &stride, sizeof(stride));
-			}
-		}
-
-		template <typename Element>
-		RSResult CopyList(const std::vector<Element>& list, Element* elements, std::uint32_t capacity, std::uint32_t* count) {
-			const bool described = capacity == 0 || (elements && elements->structSize >= sizeof(std::uint32_t));
-			if (!count || !described)
-				return RSErr;
-
-			if (capacity != 0)
-				CopyElements(list, elements, capacity);
-
-			*count = static_cast<std::uint32_t>(list.size());
-			return RSOk;
 		}
 
 		template <typename Element, std::vector<Element> SongChart::*List>
