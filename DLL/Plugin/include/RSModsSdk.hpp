@@ -421,8 +421,9 @@ namespace RSModsSdk {
 		bool BindKey(std::string_view keySetting, std::function<void(Context&, const RSKeyEvent&)> action,
 			KeyOptions options = {}) const;
 
-		// MainThread. Shows or updates the line `id`; it is cleared when the mod stops being Active.
-		void SetHud(std::string_view id, const HudText& text) const;
+		// MainThread. Shows or updates the line `id`; it is cleared when the mod stops being Active. False when the host
+		// can't, as for an anchor newer than the host.
+		bool SetHud(std::string_view id, const HudText& text) const;
 
 		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it.
 		bool AddProcessor(InputProcessor& processor, int order = 0) const;
@@ -1010,9 +1011,9 @@ namespace RSModsSdk {
 		return host_.commands->bindSetting(ctx_, &binding) == RSOk;
 	}
 
-	inline void Context::SetHud(std::string_view id, const HudText& text) const {
+	inline bool Context::SetHud(std::string_view id, const HudText& text) const {
 		if (!host_.hud)
-			return;
+			return false;
 
 		RSHudText snapshot{};
 		snapshot.structSize = sizeof(snapshot);
@@ -1022,7 +1023,7 @@ namespace RSModsSdk {
 		snapshot.text = Str(text.text);
 		snapshot.colorArgb = text.colorArgb;
 		snapshot.fontHeight = text.fontHeight;
-		host_.hud->set(ctx_, Str(id), &snapshot);
+		return host_.hud->set(ctx_, Str(id), &snapshot) == RSOk;
 	}
 
 	inline std::optional<GameState> Context::State() const {

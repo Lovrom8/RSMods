@@ -847,13 +847,13 @@ namespace Framework::PluginHost {
 			HudAnchor::HighwayLeft, HudAnchor::MenuBanner, HudAnchor::BottomRight
 		};
 
-		void RSCALL SetHud(RSCtx ctx, RSStr id, const RSHudText* snapshot) {
-			Guarded("hud.set", 0, [&] {
+		RSResult RSCALL SetHud(RSCtx ctx, RSStr id, const RSHudText* snapshot) {
+			return Guarded("hud.set", RSErr, [&] {
 				const bool complete = snapshot && snapshot->structSize >= sizeof(RSHudText);
 				const bool knownAnchor = complete && static_cast<std::size_t>(snapshot->anchor) < kAnchors.size();
 				if (!knownAnchor) {
 					LOG_ERROR("[Plugins] hud.set needs a full snapshot with a known anchor" << std::endl);
-					return 0;
+					return RSErr;
 				}
 
 				HudText text;
@@ -864,7 +864,7 @@ namespace Framework::PluginHost {
 
 				const HudPlacement placement{ kAnchors[static_cast<std::size_t>(snapshot->anchor)], snapshot->order };
 				FromCtx(ctx).Hud().Set(std::string(View(id)), placement, std::move(text));
-				return 0;
+				return RSOk;
 			});
 		}
 

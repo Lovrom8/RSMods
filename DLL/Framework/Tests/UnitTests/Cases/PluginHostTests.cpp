@@ -48,6 +48,8 @@ namespace {
 		int songEntered = 0;
 		int presses = 0;
 		int prepared = 0;
+		bool lineShown = false;
+		bool badLineShown = true;
 		bool bindFromInitialize = false;
 		bool boundTwice = true;
 		bool bindFromTick = true;
@@ -142,8 +144,8 @@ namespace {
 				throw std::runtime_error("tick failed");
 
 			++g_observed.ticks;
-			ctx.SetHud("line", { .anchor = RSHudTopLeft, .text = "plugin hosted" });
-			ctx.SetHud("bad", { .anchor = static_cast<RSHudAnchor>(99), .text = "plugin hosted" });
+			g_observed.lineShown = ctx.SetHud("line", { .anchor = RSHudTopLeft, .text = "plugin hosted" });
+			g_observed.badLineShown = ctx.SetHud("bad", { .anchor = static_cast<RSHudAnchor>(99), .text = "plugin hosted" });
 			g_observed.bindFromTick = ctx.BindKey("PluginHostedKey", &CountPress);
 
 			g_observed.untapped = ctx.Tap();
@@ -1080,6 +1082,7 @@ TEST_F(PluginHostIsolated, Menu) {
 	EXPECT_TRUE(line && line->snapshot.text == "plugin hosted" && line->anchor == HudAnchor::TopLeft)
 		<< "its HUD line shows";
 	EXPECT_EQ(HudElementNamed(hud, "bad"), nullptr) << "an unknown anchor is refused";
+	EXPECT_TRUE(g_observed.lineShown && !g_observed.badLineShown) << "and the plugin hears of it";
 	EXPECT_EQ(g_observed.presses, 1) << "its key fires";
 	EXPECT_FALSE(g_observed.bindFromTick) << "a key can't bind outside onInitialize";
 }

@@ -204,7 +204,7 @@ typedef struct {
 
 typedef struct {
 	RSInterfaceHeader hdr;
-	void (RSCALL *set)(RSCtx ctx, RSStr id, const RSHudText* snapshot); // MainThread; cleared on deactivation
+	RSResult (RSCALL *set)(RSCtx ctx, RSStr id, const RSHudText* snapshot); // MainThread; cleared on deactivation
 } RSHudV1;
 ```
 

@@ -53,6 +53,7 @@ namespace {
 		RSHudText lastHud{};
 		std::string lastHudId;
 		std::string lastHudText;
+		RSResult hudResult = RSOk;
 		const RSInputProcessor* processorTable = nullptr;
 		void* processor = nullptr;
 		bool offerGame = true;
@@ -129,10 +130,11 @@ namespace {
 		return g_host.saveResult;
 	}
 
-	void RSCALL SetHud(RSCtx, RSStr id, const RSHudText* text) {
+	RSResult RSCALL SetHud(RSCtx, RSStr id, const RSHudText* text) {
 		g_host.lastHud = *text;
 		g_host.lastHudId = std::string(View(id));
 		g_host.lastHudText = std::string(View(text->text));
+		return g_host.hudResult;
 	}
 
 	RSResult RSCALL BindSetting(RSCtx, const RSKeyBinding* binding) {
@@ -559,12 +561,14 @@ TEST(PluginSdk, WrappersHandTheHostPlainC) {
 	EXPECT_TRUE(eventBound && eventBinding.action(eventBinding.user, FakeContext(), &controlEvent) == RSOk && withControl)
 		<< "an action can ask how the key was pressed";
 
-	ctx.SetHud("line", { .anchor = RSHudTopRight, .text = "hello", .order = 2, .visible = false, .colorArgb = 0xFF00FF00 });
+	EXPECT_TRUE(ctx.SetHud("line", { .anchor = RSHudTopRight, .text = "hello", .order = 2, .visible = false, .colorArgb = 0xFF00FF00 }));
 	const RSHudText& hud = g_host.lastHud;
 	const bool fields = hud.structSize == sizeof(RSHudText) && hud.anchor == RSHudTopRight && hud.order == 2
 		&& hud.visible == 0 && hud.colorArgb == 0xFF00FF00;
 	EXPECT_TRUE(fields && g_host.lastHudId == "line" && g_host.lastHudText == "hello")
 		<< "a HUD line reaches the host field by field";
+	g_host.hudResult = RSErr;
+	EXPECT_FALSE(ctx.SetHud("line", { .text = "hello" })) << "a refused HUD line says so";
 
 	struct Doubler final : RSModsSdk::InputProcessor {
 		bool failPrepare = false;
