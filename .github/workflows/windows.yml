@@ -81,7 +81,7 @@ jobs:
         timeout-minutes: 5
         run: ./DLL/Framework/Tests/BuildAndRun.ps1 -VerifyManifest
 
-      # Builds the example plugin from the package, so a header the SDK needs can't be left out of it.
+      # Builds the example and a new plugin from the package, so a file the SDK needs can't be left out of it.
       - name: Pack the plugin SDK
         run: ./Build/Pack-Sdk.ps1 -VerifyBuild
 
@@ -122,6 +122,12 @@ jobs:
           name: rsmods-build
           path: build
 
+      # Plugins' own workflows download it from the release they build against.
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-sdk
+          path: sdk
+
       # Before the installer, so a released installer always has its symbols.
       - name: Publish symbols
         shell: pwsh
@@ -135,7 +141,7 @@ jobs:
             echo "$tag already exists; not releasing."
           else
             gh release create "$tag" build/Build/Artifacts/installer-publish/win-x64/RS2014-Mod-Installer.exe \
-              --prerelease --target "$GITHUB_SHA" --title "$tag" --notes ""
+              "sdk/RSModsSdk-${VERSION}.zip" --prerelease --target "$GITHUB_SHA" --title "$tag" --notes ""
           fi
 
       # One pre-release that every develop push replaces, so its download link always gets the newest build.

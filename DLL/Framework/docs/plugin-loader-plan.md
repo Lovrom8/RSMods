@@ -817,6 +817,18 @@ the list and the Plugins page now show a button that downloads and installs it.
 - **The package has to hold the same plugin,** so a release can't bring in another one.
 - **Nothing updates by itself.** A plugin runs code in the game, so each new build stays the player's decision.
 
+### 29. A starting point for plugin authors
+
+The probe uses every interface, which makes it a poor first read. `Build/New-Plugin.ps1` creates a plugin from
+`DLL/Plugin/Template/`: one small mod, its version info, and a GitHub workflow that builds it and publishes a release per tag.
+
+- **The SDK package carries RSMods' own DLL.** Packing a plugin runs its `DumpPluginManifest`, so with it one download is all
+  a plugin's workflow needs. `windows.yml` attaches the package to each new version's release.
+- **The workflow refuses a tag that doesn't match the DLL's version,** since players would then be offered the same update
+  forever, or none.
+- **CI creates, builds and packs a new plugin from the package** (`Pack-Sdk.ps1 -VerifyBuild`), so the template can't fall
+  behind the SDK.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

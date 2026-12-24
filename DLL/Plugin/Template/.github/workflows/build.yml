@@ -1,0 +1,74 @@
+# Builds the plugin and packs the .rsmod players install. A tag such as v1.1.0 also publishes it as a release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # The RSMods release whose SDK it builds against. Players need that version or a newer one.
+  RSMODS_VERSION: 0.0.0.0
+
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Get the RSMods SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "RSModsInstaller-v${env:RSMODS_VERSION}_OnCommit" --repo Lovrom8/RSMods --pattern "RSModsSdk-${env:RSMODS_VERSION}.zip" --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw "RSMods $env:RSMODS_VERSION has no SDK to download." }
+          Expand-Archive "$env:RUNNER_TEMP/RSModsSdk-${env:RSMODS_VERSION}.zip" RSModsSdk
+
+      - name: Build
+        run: msbuild StarterPlugin.vcxproj /p:Configuration=Release /p:Platform=Win32 /v:minimal /nologo
+
+      # A release whose DLL has another version would be offered as an update forever, or never.
+      - name: Check the version against the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $version = (Get-Item bin/Release/StarterPlugin/StarterPlugin.dll).VersionInfo.ProductVersion
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME, but StarterPlugin.rc says $version." }
+
+      # RSMods' DLL reads the plugin's settings for the package. It imports d3dx9_43.dll, which hosted runners lack.
+      - name: Install the DirectX 9 runtime
+        run: choco install directx -y --no-progress
+
+      - name: Pack
+        timeout-minutes: 5
+        run: ./RSModsSdk/Build/Pack-Plugin.ps1 -Dll bin/Release/StarterPlugin/StarterPlugin.dll -RSMods RSModsSdk/RSMods/xinput1_3.dll
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarterPlugin
+          path: bin/Release/StarterPlugin.rsmod
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: StarterPlugin
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" StarterPlugin.rsmod --title "StarterPlugin $GITHUB_REF_NAME" --generate-notes

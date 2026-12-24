@@ -163,17 +163,27 @@ A mod in its own repo can reach players two ways:
   breaks its build rather than a player's game. But you ship a full copy of RSMods, and players get our releases only when you rebuild.
 - **Binary** (a plugin): it is a DLL of its own that the official RSMods loads. You and RSMods release
   independently, and a player can run several plugins at once. It gets only the C interfaces: `rsmods.mods`,
-  `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `notes`, `objects`, `screen`, `detection`, `patch`, `hooks` and an optional `imgui`.
+  `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `notes`, `objects`, `screen`, `detection`, `patch`, `hooks`,
+  `memory`, `features` and an optional `imgui`.
 
 Pick the plugin unless it needs what only the source route has.
 
 ### Writing one
 
-Build against an RSMods checkout, or against the zip that `Build/Pack-Sdk.ps1` makes of the same folders, and include
-`DLL/Plugin/include/RSModsSdk.hpp`. `DLL/Plugin/Examples/Probe` is a complete plugin with a project file to copy. A mod derives from `RSModsSdk::Mod`, which mirrors `IMod`
-and runs under the same rules, on `MainThread`. Declare settings with the framework's builders, and list every
-mod in `RSModsSdk::PluginMods`. `RSModsSdkMain.hpp` writes the plugin's one export around it; include it in exactly
-one source file:
+Unpack the SDK, `RSModsSdk-<version>.zip` from an RSMods release or from `Build/Pack-Sdk.ps1`, and let it create the
+plugin:
+
+```
+powershell Build/New-Plugin.ps1 -Name DropPedal -Repo someone/DropPedal -Path C:\src\DropPedal
+```
+
+That folder builds as it is and is ready to be a repo of its own. It holds a small working mod, its project and version
+info, and a GitHub workflow that publishes `DropPedal.rsmod` for every version tag you push. `DLL/Plugin/Examples/Probe`
+is the example that uses every interface.
+
+A mod derives from `RSModsSdk::Mod`, which mirrors `IMod` and runs under the same rules, on `MainThread`. Declare
+settings with the framework's builders, and list every mod in `RSModsSdk::PluginMods`. `RSModsSdkMain.hpp` writes the
+plugin's one export around it; include it in exactly one source file:
 
 ```cpp
 #include "RSModsSdkMain.hpp"

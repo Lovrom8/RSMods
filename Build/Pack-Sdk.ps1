@@ -3,16 +3,22 @@
     Packs what a plugin author builds against into Build/Artifacts/RSModsSdk-<version>.zip.
 
 .DESCRIPTION
-    Copies the plugin headers, the SDK with the files it includes, ImGui, the probe example and Pack-Plugin.ps1, in
-    the repository's own folders, so the example builds from the package as it does from the repository.
+    Copies the plugin headers, the SDK with the files it includes, ImGui, the probe example, the template for a new
+    plugin and the scripts that create and pack one, in the repository's own folders, so the example builds from the
+    package as it does from the repository. RSMods' DLL goes with them as RSMods/xinput1_3.dll: packing a plugin needs it.
+
+.PARAMETER RSMods
+    The built DLL, Installer/Resources/xinput1_3.dll by default.
 
 .PARAMETER VerifyBuild
-    Also unpacks the zip beside it and builds the example from there, which fails when a file is missing.
+    Also unpacks the zip beside it and, from there, builds the example, then creates, builds and packs a new plugin.
+    That fails when a file is missing.
 
 .EXAMPLE
     powershell Build/Pack-Sdk.ps1 -VerifyBuild
 #>
 param (
+    [string]$RSMods = (Join-Path (Split-Path $PSScriptRoot -Parent) 'Installer/Resources/xinput1_3.dll'),
     [switch]$VerifyBuild
 )
 
@@ -20,12 +26,16 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path $PSScriptRoot -Parent
 $artifacts = Join-Path $PSScriptRoot 'Artifacts'
+if (-not (Test-Path $RSMods)) { throw "$RSMods doesn't exist. Build DLL/DLL.vcxproj first." }
 
 $files = @(
+    'Build/New-Plugin.ps1'
     'Build/Pack-Plugin.ps1'
     'DLL/Plugin/README.md'
     'DLL/Plugin/include/*.h'
     'DLL/Plugin/include/*.hpp'
+    'DLL/Plugin/Template/*'
+    'DLL/Plugin/Template/.github/workflows/*'
     'DLL/Plugin/Examples/Probe/README.md'
     'DLL/Plugin/Examples/Probe/*.?pp'
     'DLL/Plugin/Examples/Probe/*.vcxproj'
@@ -64,6 +74,7 @@ try {
             [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $name)
         }
     }
+    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Resolve-Path $RSMods).Path, 'RSMods/xinput1_3.dll')
 }
 finally {
     $zip.Dispose()
@@ -78,9 +89,20 @@ if (-not $msbuild) { throw 'No Visual Studio install with MSBuild and the C++ to
 
 # Emptied first, so a file an earlier package held can't hide one this package lacks.
 $unpacked = Join-Path $artifacts 'sdk-verify'
-if (Test-Path $unpacked) { Remove-Item $unpacked -Recurse -Force }
+$plugin = Join-Path $artifacts 'sdk-verify-plugin'
+foreach ($folder in $unpacked, $plugin) {
+    if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
+}
 [System.IO.Compression.ZipFile]::ExtractToDirectory($package, $unpacked)
 
 & $msbuild (Join-Path $unpacked 'DLL/Plugin/Examples/Probe/RSModsProbe.vcxproj') /m /nologo /v:minimal /p:Configuration=Release /p:Platform=Win32
 if ($LASTEXITCODE -ne 0) { throw 'The example does not build from the package.' }
 Write-Host 'The example builds from the package.'
+
+& (Join-Path $unpacked 'Build/New-Plugin.ps1') -Name SdkVerify -Repo someone/SdkVerify -Path $plugin
+& $msbuild (Join-Path $plugin 'SdkVerify.vcxproj') /m /nologo /v:minimal /p:Configuration=Release /p:Platform=Win32
+if ($LASTEXITCODE -ne 0) { throw 'A new plugin does not build from the package.' }
+
+& (Join-Path $plugin 'RSModsSdk/Build/Pack-Plugin.ps1') -Dll (Join-Path $plugin 'bin/Release/SdkVerify/SdkVerify.dll') `
+    -RSMods (Join-Path $plugin 'RSModsSdk/RSMods/xinput1_3.dll')
+Write-Host 'A new plugin builds and packs from the package.'

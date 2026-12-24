@@ -1,0 +1,46 @@
+// The version and author the Plugins page shows.
+#include <winver.h>
+
+// Raise the version for every release and tag it v<major>.<minor>.<patch>, or players aren't offered the update.
+#define PLUGIN_MAJOR 1
+#define PLUGIN_MINOR 0
+#define PLUGIN_PATCH 0
+
+#define PLUGIN_AUTHOR "PluginAuthor"
+
+// The GitHub repo that publishes the releases.
+#define PLUGIN_REPO "PluginAuthor/StarterPlugin"
+
+#define AS_TEXT(number) #number
+#define DOTTED(major, minor, patch) AS_TEXT(major) "." AS_TEXT(minor) "." AS_TEXT(patch)
+#define PLUGIN_VERSION DOTTED(PLUGIN_MAJOR, PLUGIN_MINOR, PLUGIN_PATCH)
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION PLUGIN_MAJOR,PLUGIN_MINOR,PLUGIN_PATCH,0
+ PRODUCTVERSION PLUGIN_MAJOR,PLUGIN_MINOR,PLUGIN_PATCH,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS VS_FF_PRIVATEBUILD
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", PLUGIN_AUTHOR "\0"
+            VALUE "FileDescription", "StarterPlugin for RSMods\0"
+            VALUE "FileVersion", PLUGIN_VERSION "\0"
+            VALUE "InternalName", "StarterPlugin\0"
+            VALUE "OriginalFilename", "StarterPlugin.dll\0"
+            VALUE "ProductName", "StarterPlugin\0"
+            VALUE "ProductVersion", PLUGIN_VERSION "\0"
+            // The configurator checks this repo for a newer release.
+            VALUE "PrivateBuild", "Releases: " PLUGIN_REPO " " PLUGIN_VERSION "\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

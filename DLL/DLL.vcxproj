@@ -1203,7 +1203,7 @@ IF EXIST "C:\Program Files (x86)\Steam\steamapps\common\Rocksmith2014" copy /Y "
        wildcard lives inside a target on purpose: VS rewrites wildcard items, but leaves targets alone. -->
   <Target Name="CheckAllSourcesListed" BeforeTargets="ClCompile">
     <ItemGroup>
-      <_SourceOnDisk Include="**\*.cpp" Exclude="Lib\**;Framework\Tests\**;Plugin\Examples\**;$(IntDir)**;$(ExternalModsExclude)" />
+      <_SourceOnDisk Include="**\*.cpp" Exclude="Lib\**;Framework\Tests\**;Plugin\Examples\**;Plugin\Template\**;$(IntDir)**;$(ExternalModsExclude)" />
       <!-- Full paths, because the project spells some paths with forward slashes. -->
       <_UnlistedSource Include="@(_SourceOnDisk->'%(FullPath)')" />
       <_UnlistedSource Remove="@(ClCompile->'%(FullPath)')" />
