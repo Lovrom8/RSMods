@@ -1,5 +1,29 @@
 [
   {
+    "key": "TunerPitchFixEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "TunerPitchFixEnabled"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Fix Sharp Tuner Reading",
+    "hint": "The game's pitch detector reads up to one step too sharp: about 4 cents on the low strings and up to about 12 on the high ones. This corrects it, so the tuner shows the pitch the string has.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "TunerPitchFixMod",
+    "entry": "TunerPitchFixEnabled",
+    "heading": "Tuning",
+    "entryTitle": "Fix Sharp Tuner Reading"
+  },
+  {
     "key": "TuningSortFollowsFile",
     "ini": {
       "section": "Toggle Switches",

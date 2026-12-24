@@ -380,6 +380,9 @@
     <ClCompile Include="Mods\TuningSortMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\TunerPitchFixMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -633,6 +636,12 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="NonStopPlayLengthPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="DetectionAccuracyPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="DetectionSitePatch.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="TuningPromptPolicy.hpp">
@@ -1169,6 +1178,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\TuningSortMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\TunerPitchFixMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp">

@@ -219,4 +219,7 @@ namespace LnpSites {
 	inline constexpr Span kSwitchToLasFlagCall = { 0x293BF0, "A1 @F614CC 85 C0 74 11 8B 40 14 85 C0 74 0A 6A 00 6A 00 50 E8 E6 7F D8 FF" };
 	inline constexpr Span kSwitchToLasCall = { 0x293C14, "51 8B 0D @F6062C 8B C4 C7 00 00 00 00 00 8B 41 28 8D 54 24 38 52 50 8D 44 24 28 E8 6B A7 0D 00" };
 	inline constexpr Span kLasToScoreAttackCall = { 0x24565B, "51 8B 0D @F6062C 8B C4 66 89 9F 68 04 00 00 89 18 8B 41 28 8D 55 CC 52 50 8D 45 E4 E8 23 8D 12 00" };
+
+	// The same CalcPeakFrequency interval search as the SeptSites span of this name.
+	inline constexpr Span kPeakSecondInterval = { 0xE21BD, "8B 87 B0 05 00 00 D9 44 B0 FC D9 44 24 30 DC 0D @E25CC8 DE E9 D9 5C 24 2C D9 5C 24 20 EB 02 DD D8 42 89 54 24 30 3B D3 0F 8C 71 FF FF FF" };
 }

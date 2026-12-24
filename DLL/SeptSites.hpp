@@ -50,4 +50,9 @@ namespace SeptSites {
 	inline constexpr Span kSwitchToLasFlagCall = { 0x00692F80, "A1 @013604CC 85 C0 74 11 8B 40 14 85 C0 74 0A 6A 00 6A 00 50 E8 46 8A D8 FF" };
 	inline constexpr Span kSwitchToLasCall = { 0x00692FA4, "51 8B 0D @0135F62C 8B C4 C7 00 00 00 00 00 8B 41 28 8D 54 24 38 52 50 8D 44 24 28 E8 CB AD 0D 00" };
 	inline constexpr Span kLasToScoreAttackCall = { 0x0064495B, "51 8B 0D @0135F62C 8B C4 66 89 9F 68 04 00 00 89 18 8B 41 28 8D 55 CC 52 50 8D 45 E4 E8 13 94 12 00" };
+
+	// NoteDetection::DSP::CalcPeakFrequency, the search of the interval from the strongest lag L to L+1, from its load of
+	// the note table through the loop's branch back. The table index operand (offset 9) is [L-1]; the interval's own lower
+	// lag is [L], so the pitch it reports is one lag step sharp. The interval before L reads [L-1] correctly.
+	inline constexpr Span kPeakSecondInterval = { 0x004E152D, "8B 87 B0 05 00 00 D9 44 B0 FC D9 44 24 30 DC 0D @01224430 DE E9 D9 5C 24 2C D9 5C 24 20 EB 02 DD D8 42 89 54 24 30 3B D3 0F 8C 71 FF FF FF" };
 }

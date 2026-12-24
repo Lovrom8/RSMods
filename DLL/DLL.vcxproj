@@ -456,6 +456,9 @@
     <ClCompile Include="Mods\TuningSortMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\TunerPitchFixMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -734,6 +737,7 @@
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
     <ClInclude Include="Mods\NonStopPlayLengthMod.hpp" />
     <ClInclude Include="Mods\TuningSortMod.hpp" />
+    <ClInclude Include="Mods\TunerPitchFixMod.hpp" />
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
     <ClInclude Include="Mods\OfficialSongs.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
@@ -906,6 +910,8 @@
     <ClInclude Include="GameJson.hpp" />
     <ClInclude Include="TuningLabelPolicy.hpp" />
     <ClInclude Include="NonStopPlayLengthPolicy.hpp" />
+    <ClInclude Include="DetectionAccuracyPolicy.hpp" />
+    <ClInclude Include="DetectionSitePatch.hpp" />
     <ClInclude Include="TuningPromptPolicy.hpp" />
     <ClInclude Include="MemUtil.hpp" />
     <ClInclude Include="FrameProfiler.hpp" />
