@@ -556,6 +556,7 @@ unsigned WINAPI MainThread() {
 		nextModTick = std::chrono::steady_clock::now() + maintenanceInterval;
 	}
 
+	PluginLoader::EndRuns();
 	CrowdControl::StopServer();
 	Framework::Registry().Shutdown();
 	if (const HANDLE done = ModsShutDownEvent())

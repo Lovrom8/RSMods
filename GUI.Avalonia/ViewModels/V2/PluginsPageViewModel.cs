@@ -53,7 +53,7 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
 
         Plugins.Clear();
         foreach (var plugin in installed)
-            Plugins.Add(new PluginRowViewModel(plugin, SwitchAsync, RemoveAsync));
+            Plugins.Add(new PluginRowViewModel(plugin, SwitchAsync, RetryAsync, RemoveAsync));
         HasPlugins = Plugins.Count > 0;
     }
 
@@ -96,6 +96,28 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
         StatusMessage = plugin.Enabled
             ? $"{installed} and loads the next time Rocksmith starts."
             : $"{installed}. Switch it on to use it.";
+    }
+
+    private async Task RetryAsync(PluginRowViewModel row)
+    {
+        if (await ForgetCrashAsync(row))
+            StatusMessage = $"{row.Id} loads the next time Rocksmith starts.";
+    }
+
+    private async Task<bool> ForgetCrashAsync(PluginRowViewModel row)
+    {
+        try
+        {
+            PluginRunRecord.Forget(GenUtil.GetRSDirectory(), row.Id);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = $"{row.Id} is still left out: {ex.Message}";
+            return false;
+        }
+
+        await InitializeAsync();
+        return true;
     }
 
     private async Task RemoveAsync(PluginRowViewModel row)
@@ -143,6 +165,10 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
             return false;
         }
 
+        // Switching it on again is asking for another try.
+        if (on && row.HasCrashed && !await ForgetCrashAsync(row))
+            return true;
+
         StatusMessage = on
             ? $"{row.Id} loads the next time Rocksmith starts. Its settings show after RSMods restarts."
             : $"{row.Id} stays out of Rocksmith from its next start.";
@@ -159,14 +185,16 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
 internal sealed partial class PluginRowViewModel : ObservableObject
 {
     private readonly Func<PluginRowViewModel, bool, Task<bool>> _switch;
+    private readonly Func<PluginRowViewModel, Task> _retry;
     private readonly Func<PluginRowViewModel, Task> _remove;
     private bool _reverting;
 
     public PluginRowViewModel(InstalledPlugin plugin, Func<PluginRowViewModel, bool, Task<bool>> switchAsync,
-        Func<PluginRowViewModel, Task> removeAsync)
+        Func<PluginRowViewModel, Task> retryAsync, Func<PluginRowViewModel, Task> removeAsync)
     {
         Plugin = plugin;
         _switch = switchAsync;
+        _retry = retryAsync;
         _remove = removeAsync;
         _enabled = plugin.Enabled;
     }
@@ -189,11 +217,22 @@ internal sealed partial class PluginRowViewModel : ObservableObject
 
     public string NeedsNewerText => $"Needs a newer RSMods: this one doesn't have {string.Join(", ", Plugin.MissingInterfaces)}.";
 
+    public bool HasCrashed => Plugin.StoppedWhile != PluginStage.None;
+
+    public string CrashText => $"Rocksmith stopped while this plugin was {PluginRunRecord.Describe(Plugin.StoppedWhile)}"
+        + (Enabled ? ", so it is left out until you try it again or install another build." : ". Switch it on to try it again.");
+
+    // Switched off, the switch itself is the way to try it again.
+    public bool CanRetry => HasCrashed && Enabled;
+
     // The game won't load it, so it can only be switched off.
     public bool CanSwitch => !NeedsNewerRsMods || Enabled;
 
     // The start of the hash is enough to tell two builds apart when reporting a problem.
     public string HashText => $"SHA-256 {Plugin.Sha256[..16]}…";
+
+    [RelayCommand]
+    private Task RetryAsync() => _retry(this);
 
     [RelayCommand]
     private Task RemoveAsync() => _remove(this);
@@ -204,6 +243,8 @@ internal sealed partial class PluginRowViewModel : ObservableObject
     partial void OnEnabledChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSwitch));
+        OnPropertyChanged(nameof(CanRetry));
+        OnPropertyChanged(nameof(CrashText));
         if (!_reverting)
             _ = ApplyAsync(value);
     }

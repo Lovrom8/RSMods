@@ -52,6 +52,10 @@
                                             <Ellipse Classes="readymark warn" VerticalAlignment="Center" />
                                             <TextBlock Classes="needskey" TextWrapping="Wrap" Text="{Binding NeedsNewerText}" />
                                         </StackPanel>
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasCrashed}">
+                                            <Ellipse Classes="readymark warn" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Classes="needskey" TextWrapping="Wrap" Text="{Binding CrashText}" />
+                                        </Grid>
                                         <TextBlock Classes="muted" FontSize="12" Text="{Binding HashText}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="10">
@@ -61,6 +65,13 @@
                                             AutomationProperties.Name="{Binding Id}"
                                             IsEnabled="{Binding CanSwitch}"
                                             IsChecked="{Binding Enabled}" />
+                                        <Button
+                                            Classes="link"
+                                            HorizontalAlignment="Right"
+                                            AutomationProperties.Name="{Binding Id, StringFormat='Try {0} again'}"
+                                            Content="Try again"
+                                            IsVisible="{Binding CanRetry}"
+                                            Command="{Binding RetryCommand}" />
                                         <Button
                                             Classes="link"
                                             HorizontalAlignment="Right"

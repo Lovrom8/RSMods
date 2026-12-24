@@ -729,6 +729,29 @@ With those hooks and a guitar connected, everything passed on both editions exce
 before they were moved to the colour filter (step 22). If that leads to another header change, refresh
 `PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
 
+### 24. A plugin that crashes the game
+
+A plugin that crashed while loading did so on every start, until the player found out which one it was and switched it off.
+Now the next start leaves it out.
+
+- **A record of what the plugin is doing.** `RSMods\Plugins\<Id>.run` is mapped into memory (`Framework/PluginRun.hpp`). The
+  host marks each call into the plugin there and clears the mark after it. Windows saves a mapped file when its process
+  dies, however it dies, so a mark that is still there means the game stopped inside the plugin.
+- **Not an exception handler.** One would miss `abort`, a full stack and a hang the player ends, and the game may install
+  its own.
+- **By build.** The record holds the DLL's SHA-256, so a fixed build loads without the player doing anything.
+- **The switch stays as the player set it.** The Plugins page says what happened and offers "Try again", which deletes the
+  record. The page can tell a crash from a plugin that is running, since the game keeps the file open.
+- **A close isn't a crash.** Once the game is closing, nothing more is held against a plugin.
+- **It can blame the wrong one.** If the game crashes by itself while a plugin happens to run, the plugin is left out. Calls
+  are short, so that is rare. The audio threads are left out of the record because there it wouldn't be.
+- **Not covered:** crashes on the audio threads or a plugin's own threads, and those that a plugin's writes cause later. A
+  hook of `rsmods.hooks` and the processors of `rsmods.playback` are caught as they crash; a processor of `rsmods.audio`
+  is not.
+
+`PluginRunTests` and `PluginRunRecordTests` cover the record and `PluginCrashIsolated`, Windows only, a process that ends
+inside a plugin.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

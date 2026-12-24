@@ -11,12 +11,14 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "Log.hpp"
 #include "Lib/Ini/SimpleIni.h"
 #include "Lib/Json/json.hpp"
 #include "Framework/PluginHost.hpp"
+#include "Framework/PluginRun.hpp"
 #include "Framework/SettingsSchema.hpp"
 #include "Plugin/include/RSModsPlugin.h"
 
@@ -157,6 +159,62 @@ namespace PluginLoader {
 				<< (verified ? ", verified" : ", NOT verified") << std::endl);
 		}
 
+		// --- What the last run left behind ---
+
+		// <Id>.run beside the plugin's folder, mapped so that Windows still saves it when the game crashes. Open, it can't
+		// be written by anyone else, which tells the configurator that the plugin is running.
+		class RunFile {
+		public:
+			explicit RunFile(const std::filesystem::path& path) {
+				file_ = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
+					FILE_ATTRIBUTE_NORMAL, nullptr);
+				if (file_ == INVALID_HANDLE_VALUE)
+					return;
+
+				const HANDLE mapping = CreateFileMappingW(file_, nullptr, PAGE_READWRITE, 0, sizeof(Framework::PluginRun), nullptr);
+				if (!mapping)
+					return;
+
+				run_ = static_cast<Framework::PluginRun*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(Framework::PluginRun)));
+				CloseHandle(mapping);
+			}
+
+			~RunFile() {
+				if (run_)
+					UnmapViewOfFile(run_);
+				if (file_ != INVALID_HANDLE_VALUE)
+					CloseHandle(file_);
+			}
+
+			RunFile(const RunFile&) = delete;
+			RunFile& operator=(const RunFile&) = delete;
+
+			// Null when the file can't be opened.
+			Framework::PluginRun* Run() const { return run_; }
+
+			// Leaves the file open and mapped until the process ends.
+			Framework::PluginRun* Keep() {
+				file_ = INVALID_HANDLE_VALUE;
+				return std::exchange(run_, nullptr);
+			}
+
+		private:
+			HANDLE file_ = INVALID_HANDLE_VALUE;
+			Framework::PluginRun* run_ = nullptr;
+		};
+
+		// The runs of the plugins loaded so far. MainThread only.
+		std::vector<Framework::PluginRun*> g_runs;
+
+		const char* Described(Framework::PluginStage stage) {
+			switch (stage) {
+				case Framework::PluginStage::Loading:  return "loading";
+				case Framework::PluginStage::Starting: return "starting up";
+				case Framework::PluginStage::Drawing:  return "drawing its windows";
+				default:                               return "running";
+			}
+		}
+
 		std::string Utf8(const std::filesystem::path& path) {
 			const std::u8string text = path.u8string();
 			return std::string(text.begin(), text.end());
@@ -251,6 +309,30 @@ namespace PluginLoader {
 				joined += (joined.empty() ? "" : ", ") + item;
 			return joined;
 		}
+
+		bool LoadUnlessItCrashed(const std::filesystem::path& pluginsFolder, const std::string& id, std::string_view hostVersion) {
+			const std::filesystem::path dll = pluginsFolder / id / (id + ".dll");
+			const std::optional<std::array<unsigned char, 32>> digest = Sha256(dll);
+			if (!digest)
+				return LoadPluginFile(dll, id, hostVersion);
+
+			RunFile file(pluginsFolder / (id + ".run"));
+			if (!file.Run()) {
+				LOG_WARNING("[Plugins] " << id << ": " << id << ".run can't be opened, so a crash in it would go unnoticed" << std::endl);
+				return LoadPluginFile(dll, id, hostVersion);
+			}
+
+			const std::string sha256 = Hex(*digest);
+			if (const auto stage = Framework::StageOfCrash(*file.Run(), sha256)) {
+				LOG_WARNING("[Plugins] " << id << " is left out: Rocksmith stopped last time while it was " << Described(*stage)
+					<< ". Try it again from the configurator's Plugins page, or install another build" << std::endl);
+				return false;
+			}
+
+			Framework::StartRun(*file.Run(), sha256);
+			g_runs.push_back(file.Keep());
+			return LoadPluginFile(dll, id, hostVersion, g_runs.back());
+		}
 	}
 
 	std::string RequiresJson(const std::vector<Framework::PluginHost::InterfaceVersion>& granted) {
@@ -266,7 +348,10 @@ namespace PluginLoader {
 		return required.dump(2);
 	}
 
-	bool LoadPluginFile(const std::filesystem::path& dll, const std::string& id, std::string_view hostVersion) {
+	bool LoadPluginFile(const std::filesystem::path& dll, const std::string& id, std::string_view hostVersion,
+		Framework::PluginRun* run) {
+		const Framework::PluginRunScope loading(run, Framework::PluginStage::Loading);
+
 		// The plugin's own dependencies resolve from its folder, then the system's.
 		const HMODULE module = LoadLibraryExW(dll.c_str(), nullptr,
 			LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
@@ -284,7 +369,12 @@ namespace PluginLoader {
 			return false;
 		}
 
-		return Framework::PluginHost::RunPluginMain(pluginMain, id, hostVersion, Utf8(dll.parent_path()));
+		return Framework::PluginHost::RunPluginMain(pluginMain, id, hostVersion, Utf8(dll.parent_path()), run);
+	}
+
+	void EndRuns() {
+		for (Framework::PluginRun* run : g_runs)
+			run->closed.store(1);
 	}
 
 	int LoadEnabled(const std::filesystem::path& pluginsFolder, const std::filesystem::path& iniPath,
@@ -313,7 +403,7 @@ namespace PluginLoader {
 			}
 
 			const std::size_t knownEntries = ManifestEntries().size();
-			if (!LoadPluginFile(folder / (id + ".dll"), id, hostVersion))
+			if (!LoadUnlessItCrashed(pluginsFolder, id, hostVersion))
 				continue;
 
 			++loaded;

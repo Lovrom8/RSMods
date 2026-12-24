@@ -40,7 +40,8 @@ The shape is chosen for room to change later:
 - **Callbacks are `fn + void* user`** in place of `std::function`.
 - **Errors are return codes.** A plugin callback returns `RSErr` where in-tree code would throw, and the host
   maps it to `Faulted`, which keeps fault isolation. The SDK's C++ wrapper does the `catch (...)`. An access
-  violation inside a plugin still takes the game down, exactly like an in-tree mod today.
+  violation inside a plugin still takes the game down, exactly like an in-tree mod today. The next start then leaves the
+  plugin out (step 24 of the plan).
 - **Every function states its thread.** Moving a call to another thread is a break even when the signature
   doesn't change, so it needs a new major (and the conformance plugin checks it).
 - **A plugin imports nothing from the host and touches no game memory before `onInitialize`.** That keeps a

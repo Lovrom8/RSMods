@@ -142,6 +142,41 @@ TEST(PluginLoader, RequiresJsonNamesASizeOnlyWhenOneWasAskedFor) {
 	EXPECT_EQ(nlohmann::json::parse(text), expected);
 }
 
+// Ends a process while the loader runs a plugin in it, and starts again: the record of the run has to outlive the first
+// process, and keep the plugin out of the second until it is gone.
+TEST(PluginCrashIsolated, APluginTheGameStoppedUnderIsLeftOut) {
+	// The process that dies is a second copy of this one, which finds the folder through the environment.
+	constexpr char kFolderVariable[] = "RSMODS_TEST_CRASH_FOLDER";
+	char inherited[MAX_PATH]{};
+	const bool isCopy = GetEnvironmentVariableA(kFolderVariable, inherited, MAX_PATH) != 0;
+	const fs::path scratch = isCopy ? fs::path(inherited)
+		: fs::temp_directory_path() / ("RSModsPluginCrash" + std::to_string(TestHelpers::ProcessId()));
+	const fs::path plugins = scratch / "Plugins";
+	const fs::path ini = scratch / "RSMods.ini";
+	if (!isCopy) {
+		Place(BuiltPlugins(), plugins, "LoaderTestPlugin", L"LoaderTestPlugin.dll", L"LoaderTestPlugin.dll");
+		Place(BuiltPlugins(), plugins, "LoaderTestPlugin", L"LoaderTestHelper.dll", L"LoaderTestHelper.dll");
+		std::ofstream(ini) << "[Plugins]\nLoaderTestPlugin = on\n";
+		SetEnvironmentVariableA(kFolderVariable, scratch.string().c_str());
+	}
+
+	EXPECT_EXIT({
+		SetEnvironmentVariableA("RSMODS_TEST_DIE", "1");
+		PluginLoader::LoadEnabled(plugins, ini, "RSMods test host");
+	}, testing::ExitedWithCode(3), "") << "the plugin ends the process while it loads";
+
+	EXPECT_EQ(PluginLoader::LoadEnabled(plugins, ini, "RSMods test host"), 0) << "the next start leaves it out";
+	EXPECT_EQ(PluginLoader::LoadEnabled(plugins, ini, "RSMods test host"), 0) << "and so does the one after";
+	EXPECT_EQ(GetModuleHandleW(L"LoaderTestPlugin.dll"), nullptr) << "without loading any of it";
+
+	const fs::path record = plugins / "LoaderTestPlugin.run";
+	EXPECT_TRUE(fs::remove(record)) << "the record isn't held open for a plugin left out";
+	EXPECT_EQ(PluginLoader::LoadEnabled(plugins, ini, "RSMods test host"), 1) << "without the record it gets another try";
+
+	std::ofstream asTheConfigurator(record, std::ios::in | std::ios::out | std::ios::binary);
+	EXPECT_FALSE(asTheConfigurator.is_open()) << "while it is loaded nobody else can write the record";
+}
+
 // 3. Startup goes on, and the plugin's mod is driven like any other.
 TEST_F(PluginLoaderIsolated, Startup) {
 	SettingValues().LoadDefaults();

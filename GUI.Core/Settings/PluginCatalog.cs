@@ -18,6 +18,9 @@ public sealed record InstalledPlugin(string Id, string? Version, string? Author,
 {
     /// <summary>Interfaces the plugin needs that this release's DLL lacks, so the game won't load it.</summary>
     public IReadOnlyList<MissingInterface> MissingInterfaces { get; init; } = [];
+
+    /// <summary>What this build was doing when Rocksmith stopped under it, so the game leaves it out; None otherwise.</summary>
+    public PluginStage StoppedWhile { get; init; }
 }
 
 /// <summary>A reviewed plugin build, by the SHA-256 of its DLL.</summary>
@@ -63,7 +66,10 @@ public static partial class PluginCatalog
         string version = plugin.Version is null ? string.Empty : $" {plugin.Version}";
         string author = plugin.Author is null ? string.Empty : $" by {plugin.Author}";
         string verified = plugin.Verified ? "verified" : "not verified";
-        return $"{plugin.Id}{version}{author}, {verified}, SHA-256 {plugin.Sha256[..16]}";
+        string stopped = plugin.StoppedWhile == PluginStage.None
+            ? string.Empty
+            : $", left out because Rocksmith stopped while it was {PluginRunRecord.Describe(plugin.StoppedWhile)}";
+        return $"{plugin.Id}{version}{author}, {verified}, SHA-256 {plugin.Sha256[..16]}{stopped}";
     }
 
     internal static IReadOnlyList<InstalledPlugin> List(string gameFolder, IniManager ini, IReadOnlyList<ReviewedBuild> reviewed)
@@ -91,6 +97,7 @@ public static partial class PluginCatalog
         return new InstalledPlugin(id, Version(info), Blank(info.CompanyName), sha256, verified, IsEnabled(ini, id))
         {
             MissingInterfaces = PluginInterfaces.Missing(Path.Combine(pluginsFolder, id), id),
+            StoppedWhile = PluginRunRecord.StageOfCrash(pluginsFolder, id, sha256),
         };
     }
 
@@ -103,6 +110,7 @@ public static partial class PluginCatalog
         string pluginsFolder = PluginsFolder(gameFolder);
         File.Delete(DllPath(pluginsFolder, id));
         Directory.Delete(Path.Combine(pluginsFolder, id), recursive: true);
+        PluginRunRecord.Forget(gameFolder, id);
     }
 
     internal static IEnumerable<string> Ids(string pluginsFolder) =>

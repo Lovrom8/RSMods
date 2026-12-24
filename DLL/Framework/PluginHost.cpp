@@ -51,6 +51,7 @@ namespace Framework::PluginHost {
 		// The plugin whose RSModsPluginMain is running, the only time registerMod is allowed. MainThread only.
 		std::optional<std::string> g_loadingPlugin;
 		std::string g_loadingFolder;
+		PluginRun* g_loadingRun = nullptr;
 		// The plugin mod inside OnInitialize, the only hook that may bind keys, processors, menus and fonts.
 		const IMod* g_initializing = nullptr;
 		// The plugin mod inside OnEnabled, which may already patch though it isn't Active yet.
@@ -202,8 +203,9 @@ namespace Framework::PluginHost {
 		// One mod a plugin registered, driven by the registry like any in-tree mod.
 		class PluginMod final : public IMod {
 		public:
-			PluginMod(const RSModDesc& desc, void* self, SettingDefs settings, std::string folder)
-				: desc_(desc), self_(self), id_(View(desc.id)), settings_(std::move(settings)), folder_(std::move(folder)) {
+			PluginMod(const RSModDesc& desc, void* self, SettingDefs settings, std::string folder, PluginRun* run)
+				: desc_(desc), self_(self), id_(View(desc.id)), settings_(std::move(settings)), folder_(std::move(folder)),
+				run_(run) {
 				for (std::uint32_t i = 0; i < desc.claimCount; ++i)
 					claims_.emplace_back(View(desc.claims[i]));
 
@@ -218,6 +220,7 @@ namespace Framework::PluginHost {
 			SettingDefs Settings() const override { return settings_; }
 			int Priority() const override { return desc_.priority; }
 			const std::string& Folder() const { return folder_; }
+			PluginRun* Run() const { return run_; }
 
 			std::vector<std::string_view> ClaimsExclusive() const override {
 				return std::vector<std::string_view>(claims_.begin(), claims_.end());
@@ -237,6 +240,7 @@ namespace Framework::PluginHost {
 				if (!desc_.isEnabled)
 					return true;
 
+				const PluginRunScope running(run_, PluginStage::Running);
 				const std::int32_t enabled = desc_.isEnabled(self_, ToCtx(ctx));
 				if (enabled < 0)
 					throw PluginFailure(id_ + "::isEnabled failed");
@@ -248,7 +252,7 @@ namespace Framework::PluginHost {
 				const HookScope initializing(g_initializing, this);
 				// A retried mod adds its listeners again.
 				std::erase_if(g_noteListeners, [this](const NoteListener& entry) { return entry.mod == this; });
-				Call(desc_.onInitialize, ctx, "onInitialize");
+				Call(desc_.onInitialize, ctx, "onInitialize", PluginStage::Starting);
 			}
 
 			void OnShutdown(ModContext& ctx) override {
@@ -263,7 +267,7 @@ namespace Framework::PluginHost {
 			void OnEnabled(ModContext& ctx) override {
 				const HookScope enabling(g_enabling, this);
 				try {
-					Call(desc_.onEnabled, ctx, "onEnabled");
+					Call(desc_.onEnabled, ctx, "onEnabled", PluginStage::Starting);
 				}
 				catch (...) {
 					g_hooks.RemoveAll(*this);
@@ -310,10 +314,11 @@ namespace Framework::PluginHost {
 			}
 
 		private:
-			void Call(RSHookFn hook, ModContext& ctx, const char* name) const {
+			void Call(RSHookFn hook, ModContext& ctx, const char* name, PluginStage stage = PluginStage::Running) const {
 				if (!hook)
 					return;
 
+				const PluginRunScope running(run_, stage);
 				ThrowIfFailed(hook(self_, ToCtx(ctx)), id_ + "::" + name);
 			}
 
@@ -323,6 +328,7 @@ namespace Framework::PluginHost {
 
 				// Marked first, so a listener that fails isn't given the same notes again.
 				deliveredNotes_ = g_notesBatch;
+				const PluginRunScope running(run_, PluginStage::Running);
 				for (const RSNoteJudged& note : g_notes) {
 					for (const NoteListener& entry : g_noteListeners) {
 						if (entry.mod == this)
@@ -337,6 +343,7 @@ namespace Framework::PluginHost {
 			std::vector<std::string> claims_;
 			SettingDefs settings_;
 			std::string folder_;
+			PluginRun* run_;
 			std::uint32_t deliveredNotes_ = 0;
 		};
 
@@ -441,7 +448,8 @@ namespace Framework::PluginHost {
 				if (!settings)
 					return nullptr;
 
-				auto mod = std::make_unique<PluginMod>(*desc, self, std::move(*settings), g_loadingFolder);
+				auto mod = std::make_unique<PluginMod>(*desc, self, std::move(*settings), g_loadingFolder,
+					g_loadingRun);
 				PluginMod* handle = mod.get();
 				if (!Registry().Register(std::move(mod)))
 					return nullptr;
@@ -602,6 +610,11 @@ namespace Framework::PluginHost {
 			return initializing;
 		}
 
+		// The run of the plugin that is binding, from its onInitialize.
+		PluginRun* InitializingRun() {
+			return static_cast<const PluginMod*>(g_initializing)->Run();
+		}
+
 		bool KnownAvailability(RSAvailability availability) {
 			return availability == RSAvailActive || availability == RSAvailInitialized;
 		}
@@ -635,8 +648,9 @@ namespace Framework::PluginHost {
 		}
 
 		KeyAction ActionFor(const RSKeyBinding& binding) {
-			return [action = binding.action, user = binding.user](ModContext& ctx, const KeyEvent& event) {
+			return [action = binding.action, user = binding.user, run = InitializingRun()](ModContext& ctx, const KeyEvent& event) {
 				const RSKeyEvent converted = ToEvent(event);
+				const PluginRunScope running(run, PluginStage::Running);
 				ThrowIfFailed(action(user, ToCtx(ctx), &converted), "A key action");
 			};
 		}
@@ -645,8 +659,10 @@ namespace Framework::PluginHost {
 			if (!binding.predicate)
 				return {};
 
-			return [predicate = binding.predicate, user = binding.user](const ModContext& ctx, const KeyEvent& event) {
+			return [predicate = binding.predicate, user = binding.user, run = InitializingRun()](const ModContext& ctx,
+				const KeyEvent& event) {
 				const RSKeyEvent converted = ToEvent(event);
+				const PluginRunScope running(run, PluginStage::Running);
 				return predicate(user, ToCtx(ctx), &converted) != 0;
 			};
 		}
@@ -1318,7 +1334,8 @@ namespace Framework::PluginHost {
 		}
 
 		MenuDrawFn DrawFor(const RSMenuDesc& menu) {
-			return [draw = menu.draw, user = menu.user] {
+			return [draw = menu.draw, user = menu.user, run = InitializingRun()] {
+				const PluginRunScope drawing(run, PluginStage::Drawing);
 				ThrowIfFailed(draw(user), "A menu draw");
 			};
 		}
@@ -1351,7 +1368,8 @@ namespace Framework::PluginHost {
 				if (!addFonts || !InInitialize(ctx, "imgui.registerFonts"))
 					return RSErr;
 
-				FromCtx(ctx).Menu().RegisterFonts([addFonts, user] {
+				FromCtx(ctx).Menu().RegisterFonts([addFonts, user, run = InitializingRun()] {
+					const PluginRunScope drawing(run, PluginStage::Drawing);
 					ThrowIfFailed(addFonts(user), "A font load");
 				});
 				return RSOk;
@@ -1578,17 +1596,19 @@ namespace Framework::PluginHost {
 	}
 
 	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,
-		std::string_view folder) {
+		std::string_view folder, PluginRun* run) {
 		g_hostVersion = std::string(hostVersion);
 		g_host.hostVersion = RSStr{ g_hostVersion.data(), static_cast<std::uint32_t>(g_hostVersion.size()) };
 
 		g_loadingPlugin = std::string(pluginName);
 		g_loadingFolder = std::string(folder);
+		g_loadingRun = run;
 		g_granted.clear();
 		g_recordingThread.store(std::this_thread::get_id());
 		const std::int32_t accepted = main(&g_host);
 		g_recordingThread.store(std::thread::id{});
 		g_loadingPlugin.reset();
+		g_loadingRun = nullptr;
 
 		if (!accepted)
 			LOG_WARNING("[Plugins] " << pluginName << " refused to load; any mods it registered first stay registered" << std::endl);
