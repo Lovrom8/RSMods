@@ -103,6 +103,7 @@
     <ClCompile Include="Cases\PluginHookTests.cpp" />
     <ClCompile Include="Cases\PluginHostTests.cpp" />
     <ClCompile Include="Cases\PluginLoaderTests.cpp" />
+    <ClCompile Include="Cases\PluginMemoryTests.cpp" />
     <ClCompile Include="Cases\PluginRunTests.cpp" />
     <ClCompile Include="Cases\PluginSdkTests.cpp" />
     <ClCompile Include="Cases\ProfilePatchPolicyTests.cpp" />

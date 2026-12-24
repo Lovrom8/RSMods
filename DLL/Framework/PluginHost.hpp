@@ -57,16 +57,17 @@ namespace Framework::PluginHost {
 	// MainThread, before any plugin runs. Until then, as when a plugin's settings are dumped, the build is unknown.
 	void ProvideGameBuild(GameVersion::Build build);
 
-	// The DLL's side of rsmods.patch and rsmods.hooks, which write to the running game.
+	// The DLL's side of rsmods.patch and rsmods.hooks, which write to the running game, and of rsmods.memory, which reads it.
 	struct PatchAccess {
 		GameImage image;
+		// Any thread, a hook's callback included, so it must not allocate, lock or log.
 		ReadGame read = nullptr;
 		OpenPatch open = nullptr;
 		WriteHooks hook = nullptr;
 	};
 
 	// MainThread, before any plugin runs. Until it is provided, as when a plugin's settings are dumped, every patch and
-	// hook is refused.
+	// hook is refused and every read fails.
 	void ProvidePatching(const PatchAccess& access);
 
 	// The DLL's side of rsmods.playback, all on MainThread. Until it is provided, every call is refused.

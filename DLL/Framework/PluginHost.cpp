@@ -27,6 +27,7 @@
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsDetection.h"
 #include "../Plugin/include/RSModsHooks.h"
+#include "../Plugin/include/RSModsMemory.h"
 #include "../Plugin/include/RSModsNotes.h"
 #include "../Plugin/include/RSModsObjects.h"
 #include "../Plugin/include/RSModsPatch.h"
@@ -36,6 +37,7 @@
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
 #include "DetectionReference.hpp"
+#include "GameMemory.hpp"
 #include "InputCapture.hpp"
 #include "KeyNames.hpp"
 #include "ModContext.hpp"
@@ -1318,6 +1320,53 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.memory ---
+
+		// The running game, through the DLL's checked read. Set before any plugin runs.
+		class RunningGame final : public GameMemory {
+		public:
+			ReadGame read = nullptr;
+
+			bool ReadBytes(GameAddress address, void* out, std::size_t size) const override {
+				return read && read(address, out, size);
+			}
+		};
+
+		RunningGame g_gameMemory;
+
+		// None of these is Guarded: hook callbacks call them, so they can't log, and nothing here throws.
+
+		RSResult RSCALL LocateInGame(uint32_t september2022, uint32_t learnAndPlayDec2024, uint32_t* out) {
+			const bool learnAndPlay = g_gameSites.Build() == GameVersion::Build::LearnAndPlayDec2024;
+			const std::uint32_t written = learnAndPlay ? learnAndPlayDec2024 : september2022;
+			if (!out || written == 0)
+				return RSErr;
+
+			const std::uintptr_t address = g_gameSites.Locate(written);
+			if (!g_gameSites.Contains(address, 1))
+				return RSErr;
+
+			*out = static_cast<uint32_t>(address);
+			return RSOk;
+		}
+
+		RSResult RSCALL ReadGameMemory(uint32_t address, void* out, uint32_t size) {
+			return out && g_gameMemory.ReadBytes(address, out, size) ? RSOk : RSErr;
+		}
+
+		RSResult RSCALL FollowPointers(uint32_t base, const uint32_t* offsets, uint32_t offsetCount, uint32_t* out) {
+			const bool described = out && (offsets || offsetCount == 0);
+			if (!described)
+				return RSErr;
+
+			const auto address = g_gameMemory.FollowChain(base, { offsets, offsetCount });
+			if (!address)
+				return RSErr;
+
+			*out = *address;
+			return RSOk;
+		}
+
 		// --- rsmods.imgui ---
 
 		constexpr std::uint32_t kKnownMenuFlags = RSMenuStandalone | RSMenuPlayerFacing;
@@ -1470,6 +1519,7 @@ namespace Framework::PluginHost {
 		const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
 		const RSObjectsV1 kObjects{ { sizeof(RSObjectsV1), RS_OBJECTS_VERSION }, &ChangeObjects, &RestoreObjects, &ListObjects };
 		const RSScreenV1 kScreen{ { sizeof(RSScreenV1), RS_SCREEN_VERSION }, &FadeScreen };
+		const RSMemoryV1 kMemory{ { sizeof(RSMemoryV1), RS_MEMORY_VERSION }, &LocateInGame, &ReadGameMemory, &FollowPointers };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1477,7 +1527,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 14> interfaces = { {
+			const std::array<InterfaceEntry, 15> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1492,6 +1542,7 @@ namespace Framework::PluginHost {
 				{ RS_NOTES_INTERFACE, RS_NOTES_VERSION, &kNotes.hdr },
 				{ RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION, &kObjects.hdr },
 				{ RS_SCREEN_INTERFACE, RS_SCREEN_VERSION, &kScreen.hdr },
+				{ RS_MEMORY_INTERFACE, RS_MEMORY_VERSION, &kMemory.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -1570,6 +1621,7 @@ namespace Framework::PluginHost {
 
 	void ProvidePatching(const PatchAccess& access) {
 		g_gameSites.Provide(access.image, access.read);
+		g_gameMemory.read = access.read;
 		g_patches.Provide(access.open);
 		g_hooks.Provide(access.hook);
 	}

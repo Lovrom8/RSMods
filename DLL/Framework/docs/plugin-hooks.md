@@ -116,8 +116,7 @@ written to the game's memory stays written.
   A pointer to the saved state can be appended to `RSHookRegisters` when a plugin needs it.
 - **`original` takes the arguments the way the function does.** One that wants them in unusual registers still needs a
   stub in the plugin. The game must not throw a C++ exception through a callback.
-- **No checked memory read.** A callback that follows a bad pointer is caught, but costs the mod its hooks. Safe reads and
-  pointer chains would be a small interface of their own.
+- **A callback that follows a bad pointer** is caught, but costs the mod its hooks. Reads through `rsmods.memory` fail instead.
 - **Compiled plugins only.** A script can't be a callback: its engine would have to lock, or allocate, on a game thread.
 - **Every call has a cost.** `PluginHookIsolated.CostOfACall` prints it. On an x86 PC, over three runs, a call took 88 to 96 ns
   against 1 ns for the bare function, and 72 to 120 ns with the hook's mod off, since the registers are saved either way.

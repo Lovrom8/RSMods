@@ -24,7 +24,8 @@ namespace Framework {
 	bool Overlaps(const InstructionPatch::CapturedSite& a, const InstructionPatch::CapturedSite& b);
 
 	// The places in the game's code that mods outside the DLL hold, to replace their bytes or to hook them, and the checks
-	// a place passes first. Refusals are worded to follow "the site at 0x1234". MainThread only.
+	// a place passes first. Refusals are worded to follow "the site at 0x1234". MainThread only, but for
+	// Build, Locate and Contains: they read only what Provide set, which is before any plugin runs.
 	class GameSites {
 	public:
 		// Until then the game is unknown.

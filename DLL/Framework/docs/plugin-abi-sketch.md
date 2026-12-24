@@ -362,6 +362,7 @@ visible, reviewed change.
 | Notes hit and missed | `rsmods.notes` | Built in step 19 of the plan. The host's one hook on the game's scoring serves every plugin. |
 | Size, place and colour of the game's objects | `rsmods.objects` | Built in step 21 of the plan. The host holds every change and puts the game's values back. |
 | Fades of the whole picture | `rsmods.screen` | Built in step 22 of the plan. The game runs each fade to its end. |
+| Checked reads and pointer chains, `MemUtil::LiveMemory()` | `rsmods.memory` | Built in step 25 of the plan. Any thread, and reads only. |
 | A mod's own game-function hooks | Not in the ABI | A plugin can install Detours itself, same as in-tree mods (README "Hooking game functions"). The loader can't see or stop that, which is the trust point in `plugin-distribution.md` #3. |
 
 ## Later, when a consumer asks

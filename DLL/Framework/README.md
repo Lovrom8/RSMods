@@ -315,12 +315,40 @@ void OnEnabled(Context& ctx) override {
   `RSHookReturn` in the function's caller, with `regs.eax` as the result, or `RSHookExit` at one of the site's `exits`.
 - **It runs on the game's threads, several at once if they get there.** It must not allocate, lock, log or block, and it gets
   no `Context`. Leave results in atomics and act on them in `OnTick`.
-- **A function that crashes or throws switches the mod off as faulted.** The game goes on as if it weren't hooked.
+- **A function that crashes or throws switches the mod off as faulted.** The game goes on as if it weren't hooked. Follow a
+  pointer that may be bad through a `MemoryReader` (next section), whose reads fail instead.
 - **RSMods stops calling it when the mod stops being Active,** before its `OnDisabled`. The jump stays in the game and leads
   back to the replaced instructions, so switching the mod on again writes nothing.
 
 The contract is `Plugin/include/RSModsHooks.h`; how it works is in [`docs/plugin-hooks.md`](docs/plugin-hooks.md). Prefer an
 interface that already covers what you need, such as `rsmods.playback`: a hook has to be found again for each game build.
+
+### Reading the game's memory
+
+`ctx.Memory()` returns a reader whose reads fail when the memory isn't there, where a plain pointer would crash the game. It
+also follows pointer chains as Cheat Engine lists them, without a check at every step. This is the clock of the song that is
+playing:
+
+```cpp
+std::optional<float> SongClock(const RSModsSdk::MemoryReader& memory) {
+	const auto service = memory.Locate(0x0135F54C, 0x00F6054C);
+	const auto clock = service ? memory.Follow(*service, { 0x10, 0x50, 0x3B4 }) : std::nullopt;
+	return clock ? memory.Read<float>(*clock) : std::nullopt;
+}
+```
+
+- **`Locate` takes the place on both builds,** as a patch does: the virtual address on the September 2022 Steam build, then the
+  offset from the start of the image on Learn & Play. Write 0 for a build you don't know it on, and it has no value there.
+- **`Follow` returns the address after the last offset,** still to be read. It has no value when a pointer on the way is
+  missing, which is normal: outside a song there is no song clock.
+- **`Read<T>` copies one value,** `ReadBytes` a run of bytes.
+- **Keep the reader and use it from any thread,** a game hook's function included. It doesn't allocate, lock or log.
+- **A read that works isn't proof of what was read.** The game keeps running, and memory it frees and reuses still reads. Check
+  a vtable or a range before you rely on an object.
+- **It only reads.** To change the game's code, use a patch.
+
+Prefer `ctx.State()`, `ctx.Song()` and `ctx.SongTime()` where they cover it: those addresses are RSMods' to keep right. The
+contract is `Plugin/include/RSModsMemory.h`.
 
 ### Shipping one
 
@@ -377,7 +405,7 @@ a table or struct, never move or retype one, and put anything else in a new majo
 holds that promise: plugins built once, by MSVC and by clang-cl, and committed as binaries.
 The `PluginConformance*Isolated` suites of the framework unit tests run them through the loader on every build.
 - `ConformancePlugin` is a C plugin built against a frozen copy of the v1 headers.
-- `ConformanceGame` is the same for the interfaces that reach into the game.
+- `ConformanceGame` is the same for the interfaces that reach into the game, but for `rsmods.memory`, which is newer than it.
 - `ConformanceFuture` was built against invented newer headers. It checks that the host refuses a major it
   doesn't have and accepts larger structs.
 - `ConformanceSdk` is built with the C++ SDK. The SDK compiles into each plugin, so this binary keeps the SDK as

@@ -2,16 +2,14 @@
 // plugin ABI. It is also the SDK's example. README.md beside it says how to build and run it.
 #include "../../include/RSModsSdkMain.hpp"
 
-#include <Windows.h>
-
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,6 +22,7 @@ namespace {
 	using Probe::Check;
 	using Probe::State;
 	using RSModsSdk::Context;
+	using RSModsSdk::MemoryReader;
 	using RSModsSdk::SettingDef;
 
 	constexpr std::string_view kSection = "Plugin.RSModsProbe";
@@ -51,17 +50,20 @@ namespace {
 	constexpr std::uint32_t kHookLearnAndPlay = 0x0082F990;
 	constexpr std::string_view kHookBytes = "8B 49 08 8B 01";
 
-	const std::uint8_t* PatchAddress(RSGameBuild build) {
-		if (build == RSBuildSeptember2022)
-			return reinterpret_cast<const std::uint8_t*>(static_cast<std::uintptr_t>(kPatchSeptember2022));
-		if (build == RSBuildLearnAndPlayDec2024)
-			return reinterpret_cast<const std::uint8_t*>(GetModuleHandleW(nullptr)) + kPatchLearnAndPlay;
-
-		return nullptr;
+	bool PatchSiteHolds(const MemoryReader& memory, const std::array<std::uint8_t, 4>& bytes) {
+		const auto address = memory.Locate(kPatchSeptember2022, kPatchLearnAndPlay);
+		return address && memory.Read<std::array<std::uint8_t, 4>>(*address) == bytes;
 	}
 
-	bool Holds(const std::uint8_t* address, const std::array<std::uint8_t, 4>& bytes) {
-		return std::memcmp(address, bytes.data(), bytes.size()) == 0;
+	// The global that points at the game's session service.
+	constexpr std::uint32_t kSessionSeptember2022 = 0x0135F54C;
+	constexpr std::uint32_t kSessionLearnAndPlay = 0x00F6054C;
+
+	// From the service to the session, the song that is playing in it, and its clock. Nullopt outside a song.
+	std::optional<float> SongClock(const MemoryReader& memory) {
+		const auto service = memory.Locate(kSessionSeptember2022, kSessionLearnAndPlay);
+		const auto clock = service ? memory.Follow(*service, { 0x10, 0x50, 0x3B4 }) : std::nullopt;
+		return clock ? memory.Read<float>(*clock) : std::nullopt;
 	}
 
 	// --- Sound ---
@@ -257,9 +259,11 @@ namespace {
 			if (ctx.Build() == RSBuildUnknown) {
 				g_report.Settle(Check::Patch, State::Skipped, "an unknown game build");
 				g_report.Settle(Check::Hook, State::Skipped, "an unknown game build");
+				g_report.Settle(Check::Memory, State::Skipped, "an unknown game build");
 				return;
 			}
 
+			CheckMemory(ctx);
 			ApplyPatch(ctx);
 			PlaceHook(ctx);
 		}
@@ -288,6 +292,8 @@ namespace {
 
 			const auto state = ctx.State();
 			const bool testable = state && state->mode == RSModeLearnASong && !state->multiplayer;
+			if (testable)
+				CheckPointerChain(ctx);
 			if (testable && ctx.IsOn(kSongTests))
 				songTests_.Tick(ctx, state->paused);
 		}
@@ -347,10 +353,31 @@ namespace {
 				g_report.Settle(Check::SettingSave, State::Failed, "refused");
 		}
 
+		void CheckMemory(Context& ctx) {
+			// Windows never puts anything in the first 64 KB.
+			constexpr std::uint32_t kNothingThere = 0x1000;
+			const auto hooked = ctx.Memory().Locate(kHookSeptember2022, kHookLearnAndPlay);
+			const bool readable = hooked && ctx.Memory().Read<std::uint32_t>(*hooked);
+			const bool refused = !ctx.Memory().Read<std::uint32_t>(kNothingThere);
+			g_report.Settle(Check::Memory, readable && refused, std::string(readable ? "" : "the game can't be read, ")
+				+ (refused ? "a bad address fails" : "a bad address was read"));
+		}
+
+		// rsmods.playback reads the same clock.
+		void CheckPointerChain(Context& ctx) {
+			const auto expected = ctx.SongTime();
+			if (!expected || *expected <= 0.0f)
+				return;
+
+			const auto seconds = SongClock(ctx.Memory());
+			g_report.Settle(Check::PointerChain, seconds && std::abs(*seconds - *expected) < 1.0f,
+				seconds ? std::to_string(*seconds) + " s" : "it led nowhere");
+		}
+
 		void ApplyPatch(Context& ctx) {
 			if (!g_report.IsWaiting(Check::Patch))
 				return;
-			if (!Holds(PatchAddress(ctx.Build()), kPatchOriginal)) {
+			if (!PatchSiteHolds(ctx.Memory(), kPatchOriginal)) {
 				g_report.Settle(Check::Patch, State::Skipped, "RSMods' own two-cable bypass is on");
 				return;
 			}
@@ -367,10 +394,8 @@ namespace {
 
 		void RevertPatch(Context& ctx) {
 			patched_ = false;
-			const std::uint8_t* address = PatchAddress(ctx.Build());
-
-			const bool applied = Holds(address, kPatchReplacement);
-			const bool reverted = ctx.RevertPatch("probe") && Holds(address, kPatchOriginal);
+			const bool applied = PatchSiteHolds(ctx.Memory(), kPatchReplacement);
+			const bool reverted = ctx.RevertPatch("probe") && PatchSiteHolds(ctx.Memory(), kPatchOriginal);
 			g_report.Settle(Check::Patch, applied && reverted, std::string(applied ? "" : "not applied, ")
 				+ (reverted ? "reverted" : "not reverted"));
 		}

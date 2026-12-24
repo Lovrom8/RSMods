@@ -236,12 +236,16 @@ namespace {
 		return g_observed.hookAvailable;
 	}
 
-	// The game rsmods.patch and rsmods.hooks write to: every byte is an int3 until a patch lands.
+	// The game rsmods.patch and rsmods.hooks write to and rsmods.memory reads: every byte is an int3 until a patch lands.
 	constexpr std::uint32_t kImageBase = 0x00400000;
 	constexpr std::uint8_t kFiller = 0xCC;
 	std::array<std::uint8_t, 0x100> g_image;
 
 	bool ReadImage(std::uintptr_t address, void* destination, std::size_t size) {
+		const bool inside = address >= kImageBase && size <= g_image.size() && address - kImageBase <= g_image.size() - size;
+		if (!inside)
+			return false;
+
 		std::memcpy(destination, g_image.data() + (address - kImageBase), size);
 		return true;
 	}
@@ -767,8 +771,8 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
 		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
 		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
-		&& Granted(RS_SCREEN_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 13) << "what the plugin was given is recorded";
+		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 14) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -1492,4 +1496,68 @@ TEST_F(PluginHostIsolated, OverlayInput) {
 	Input().BeginOverlays();
 	Input().EndOverlays();
 	EXPECT_FALSE(Input().OverlayWantsInput());
+}
+
+namespace {
+	const RSMemoryV1* MemoryTable() {
+		return reinterpret_cast<const RSMemoryV1*>(Interface(RS_MEMORY_INTERFACE, RS_MEMORY_VERSION));
+	}
+
+	template <typename T>
+	void PutInImage(std::uint32_t offset, const T& value) {
+		std::memcpy(g_image.data() + offset, &value, sizeof(value));
+	}
+}
+
+// 26. Memory: a place in the executable is found on the build it is listed for only.
+TEST_F(PluginHostIsolated, LocatedMemory) {
+	ASSERT_NE(MemoryTable(), nullptr) << "rsmods.memory is offered";
+	const RSModsSdk::MemoryReader memory(MemoryTable());
+
+	ProvideImage(GameVersion::Build::September2022);
+	EXPECT_EQ(memory.Locate(kImageBase + 0xC0, 0x20), kImageBase + 0xC0) << "a virtual address stays as it is";
+	EXPECT_FALSE(memory.Locate(0, 0x20)) << "a place that isn't known on this build";
+	EXPECT_TRUE(memory.Locate(kImageBase + 0xFF, 0) && !memory.Locate(kImageBase + 0x100, 0) && !memory.Locate(0xC0, 0))
+		<< "only inside the executable";
+
+	ProvideImage(GameVersion::Build::LearnAndPlayDec2024);
+	EXPECT_EQ(memory.Locate(kImageBase + 0xC0, 0x20), kImageBase + 0x20) << "an offset counts from the image";
+	EXPECT_FALSE(memory.Locate(kImageBase + 0xC0, 0));
+
+	ProvideImage(GameVersion::Build::Unknown);
+	EXPECT_FALSE(memory.Locate(kImageBase + 0xC0, 0x20)) << "nothing is known about another executable";
+	ProvideImage(GameVersion::Build::September2022);
+}
+
+// 27. Memory: reads and pointer chains end in a value or in nothing, wherever they lead.
+TEST_F(PluginHostIsolated, ReadMemory) {
+	const RSModsSdk::MemoryReader memory(MemoryTable());
+	constexpr std::uint32_t kGlobal = kImageBase + 0xC0;
+	constexpr std::uint32_t kGlobalWithoutObject = kImageBase + 0xC4;
+	PutInImage(0xC0, kImageBase + 0xC8);
+	PutInImage(0xC4, std::uint32_t{ 0 });
+	PutInImage(0xCC, kImageBase + 0xD0);
+	PutInImage(0xD8, 12.5f);
+
+	const auto seconds = memory.Follow(kGlobal, { 0x4, 0x8 });
+	EXPECT_EQ(seconds, kImageBase + 0xD8) << "each offset is added to the pointer read before it";
+	EXPECT_EQ(memory.Read<float>(seconds.value_or(0)), 12.5f);
+	EXPECT_EQ(memory.Follow(kGlobal, {}), kGlobal) << "without offsets there is nothing to follow";
+	EXPECT_FALSE(memory.Follow(kGlobalWithoutObject, { 0x4 })) << "a null pointer";
+	EXPECT_FALSE(memory.Follow(kGlobal, { 0x1000, 0x8 })) << "a link outside what can be read";
+	EXPECT_FALSE(memory.Follow(kGlobal, { 0xFFFFFFFF })) << "an offset past the last address";
+
+	EXPECT_FALSE(memory.Read<int>(0));
+	EXPECT_FALSE(memory.Read<std::uint32_t>(kImageBase + 0xFE)) << "a value that is only partly there";
+
+	std::uint32_t out = 0;
+	EXPECT_EQ(MemoryTable()->read(kGlobal, nullptr, 4), RSErr);
+	EXPECT_EQ(MemoryTable()->follow(kGlobal, nullptr, 1, &out), RSErr);
+	EXPECT_TRUE(MemoryTable()->follow(kGlobal, nullptr, 0, nullptr) == RSErr
+		&& MemoryTable()->locate(kGlobal, 0, nullptr) == RSErr) << "a call without somewhere to answer is refused";
+
+	PluginHost::ProvidePatching({});
+	EXPECT_TRUE(!memory.Read<float>(kImageBase + 0xD8) && !memory.Follow(kGlobal, { 0x4 }) && !memory.Locate(kGlobal, 0xC0))
+		<< "outside the game, as when a plugin's settings are dumped";
+	ProvideImage(GameVersion::Build::September2022);
 }

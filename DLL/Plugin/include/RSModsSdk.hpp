@@ -21,9 +21,11 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "RSModsPlugin.h"
@@ -41,6 +43,7 @@
 #include "RSModsNotes.h"
 #include "RSModsObjects.h"
 #include "RSModsScreen.h"
+#include "RSModsMemory.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -77,6 +80,7 @@ namespace RSModsSdk {
 		const RSNotesV1* notes = nullptr;
 		const RSObjectsV1* objects = nullptr;
 		const RSScreenV1* screen = nullptr;
+		const RSMemoryV1* memory = nullptr;
 	};
 
 	namespace Detail {
@@ -259,6 +263,57 @@ namespace RSModsSdk {
 		RSMod mod_ = nullptr;
 	};
 
+	// Reads the game's memory. A read fails instead of crashing the game when the memory isn't there, and always on a host
+	// without rsmods.memory. Unlike Context it carries no hook context, so copy it out of a hook and use it from any
+	// thread, a game hook's function included: nothing here allocates, locks or logs. The game keeps running meanwhile,
+	// so an object it frees and reuses still reads: check what you find.
+	class MemoryReader {
+	public:
+		MemoryReader() = default;
+		explicit MemoryReader(const RSMemoryV1* memory) : memory_(memory) {}
+
+		// Where a place in the game's executable, such as a global, is in this run: its virtual address on the September
+		// 2022 Steam build, and its offset from the start of the image on Learn & Play, as in PatchSite. 0 for a build
+		// you don't know it on. Nullopt there, on a game build RSMods doesn't know, and outside the executable.
+		[[nodiscard]] std::optional<std::uint32_t> Locate(std::uint32_t september2022, std::uint32_t learnAndPlayDec2024) const noexcept {
+			std::uint32_t address = 0;
+			if (!memory_ || memory_->locate(september2022, learnAndPlayDec2024, &address) != RSOk)
+				return std::nullopt;
+
+			return address;
+		}
+
+		// False when any of the bytes can't be read, with some of `out` possibly written.
+		bool ReadBytes(std::uint32_t address, void* out, std::uint32_t size) const noexcept {
+			return memory_ && memory_->read(address, out, size) == RSOk;
+		}
+
+		template <typename T>
+			requires std::is_trivially_copyable_v<T>
+		[[nodiscard]] std::optional<T> Read(std::uint32_t address) const noexcept {
+			T value{};
+			if (!ReadBytes(address, &value, sizeof(value)))
+				return std::nullopt;
+
+			return value;
+		}
+
+		// Follows a pointer chain the way Cheat Engine lists one: reads the pointer at `base` and adds the first offset,
+		// reads the pointer there and adds the next, and so on. The address after the last offset, still to be read.
+		// Nullopt when a pointer on the way is missing, which is normal while the game has no such object.
+		[[nodiscard]] std::optional<std::uint32_t> Follow(std::uint32_t base, std::initializer_list<std::uint32_t> offsets) const noexcept {
+			std::uint32_t address = 0;
+			const auto count = static_cast<std::uint32_t>(offsets.size());
+			if (!memory_ || memory_->follow(base, offsets.begin(), count, &address) != RSOk)
+				return std::nullopt;
+
+			return address;
+		}
+
+	private:
+		const RSMemoryV1* memory_ = nullptr;
+	};
+
 	// What a hook gets. Valid only during the hook: the host's context dies when it returns.
 	class Context {
 	public:
@@ -398,6 +453,9 @@ namespace RSModsSdk {
 
 		// This mod's tap, to keep and use outside the hook.
 		[[nodiscard]] InputTap Tap() const { return InputTap(host_.audio, mod_); }
+
+		// Reads the game's memory, to keep and use outside the hook.
+		[[nodiscard]] MemoryReader Memory() const { return MemoryReader(host_.memory); }
 
 		// The game executable, the same for the whole run. RSBuildUnknown for one RSMods doesn't know, outside the
 		// game, or on a host without rsmods.game.
@@ -582,6 +640,7 @@ namespace RSModsSdk {
 			interfaces.notes = Fetch<RSNotesV1>(host, RS_NOTES_INTERFACE, RS_NOTES_VERSION);
 			interfaces.objects = Fetch<RSObjectsV1>(host, RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION);
 			interfaces.screen = Fetch<RSScreenV1>(host, RS_SCREEN_INTERFACE, RS_SCREEN_VERSION);
+			interfaces.memory = Fetch<RSMemoryV1>(host, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
 			return interfaces;
 		}
 

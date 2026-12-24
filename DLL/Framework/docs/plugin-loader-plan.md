@@ -752,6 +752,26 @@ Now the next start leaves it out.
 `PluginRunTests` and `PluginRunRecordTests` cover the record and `PluginCrashIsolated`, Windows only, a process that ends
 inside a plugin.
 
+### 25. Reads that can't crash the game: `rsmods.memory`
+
+A plugin could always read the game through plain pointers, and a pointer the game had freed took the game down. Following a
+chain safely took a check at every step, which each author had to write.
+
+- **Three functions:** `locate` finds a place in the executable, `follow` walks a pointer chain and `read` copies bytes. They
+  are the reads RSMods' own mods use, `MemUtil::TryReadBytes` and `GameMemory::FollowChain`.
+- **Both builds' addresses in one call.** Learn & Play is relocated, and an address of one build means nothing on the other.
+  `locate` takes both, as patch and hook groups list both, so a plugin can't use the wrong one.
+- **Any thread, without an `RSCtx`.** The place that needs it most is a hook's callback, which has neither a context nor the
+  right to allocate, lock or log. So a failed read isn't logged either: the plugin gets RSErr and decides.
+- **No writes.** A write to the game's data can break it long after, where nothing points back to the plugin, and nothing
+  would undo it when the mod stops, as the host does for patches and objects. It would be an interface of its own, if a plugin
+  needs one.
+- **What it can't catch:** an object that was freed and used again still reads. The plugin has to know what it looks at.
+
+`PluginHostTests` covers the rules on a fake game and `PluginMemoryIsolated`, Windows only, the DLL's own read on memory that
+is freed meanwhile. The probe checks the song clock, reached through a chain, against `rsmods.playback`. `ConformanceGame`
+doesn't cover the interface: add it when the conformance plugins are next rebuilt.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
@@ -777,7 +797,7 @@ in `DLL/Mods`, by what their own source files use (2026-12-23):
 |---|---|---|
 | 17 | patch or hook game code | `rsmods.patch` for byte patches (step 15); `rsmods.hooks` for hooks (step 17) |
 | 13 | replace the game's draw calls | none, on purpose: `Draw()` stays in-tree |
-| 5 | read game memory directly | `rsmods.game` as it grows |
+| 5 | read game memory directly | `rsmods.game` as it grows; `rsmods.memory` for the rest (step 25) |
 | 16 | none of these | mostly what v1 has; some use in-tree helpers that do |
 
 The first community mod offered since the loader was built, a volume normalizer, found the largest gap: v1 gave a plugin

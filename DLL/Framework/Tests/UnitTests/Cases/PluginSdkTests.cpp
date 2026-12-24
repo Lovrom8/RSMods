@@ -10,6 +10,7 @@
 #include "Framework/IMod.hpp"
 #include "Framework/SettingsSchema.hpp"
 
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -69,6 +70,8 @@ namespace {
 		bool offerNotes = true;
 		RSNoteJudgedFn noteListener = nullptr;
 		void* noteListenerUser = nullptr;
+		bool offerMemory = true;
+		std::vector<std::uint32_t> lastOffsets;
 	};
 
 	FakeHost g_host;
@@ -212,6 +215,31 @@ namespace {
 
 	const RSNotesV1 kNotes{ { sizeof(RSNotesV1), RS_NOTES_VERSION }, &AddNoteListener };
 
+	// One readable place: a float at 0x5000, which every chain leads to.
+	constexpr std::uint32_t kReadable = 0x5000;
+
+	RSResult RSCALL Locate(uint32_t september2022, uint32_t, uint32_t* out) {
+		*out = september2022;
+		return september2022 ? RSOk : RSErr;
+	}
+
+	RSResult RSCALL ReadMemory(uint32_t address, void* out, uint32_t size) {
+		constexpr float kValue = 12.5f;
+		if (address != kReadable || size != sizeof(kValue))
+			return RSErr;
+
+		std::memcpy(out, &kValue, sizeof(kValue));
+		return RSOk;
+	}
+
+	RSResult RSCALL FollowPointers(uint32_t base, const uint32_t* offsets, uint32_t offsetCount, uint32_t* out) {
+		g_host.lastOffsets.assign(offsets, offsets + offsetCount);
+		*out = kReadable;
+		return base ? RSOk : RSErr;
+	}
+
+	const RSMemoryV1 kMemory{ { sizeof(RSMemoryV1), RS_MEMORY_VERSION }, &Locate, &ReadMemory, &FollowPointers };
+
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
 		const bool wantsMods = interfaceName == RS_MODS_INTERFACE && version == RS_MODS_VERSION;
@@ -223,6 +251,7 @@ namespace {
 		const bool wantsPatch = interfaceName == RS_PATCH_INTERFACE && version == RS_PATCH_VERSION;
 		const bool wantsHooks = interfaceName == RS_HOOKS_INTERFACE && version == RS_HOOKS_VERSION;
 		const bool wantsNotes = interfaceName == RS_NOTES_INTERFACE && version == RS_NOTES_VERSION;
+		const bool wantsMemory = interfaceName == RS_MEMORY_INTERFACE && version == RS_MEMORY_VERSION;
 
 		if (wantsMods && g_host.offerMods) {
 			g_mods.hdr.structSize = g_host.modsStructSize;
@@ -244,6 +273,8 @@ namespace {
 			return &kHooks.hdr;
 		if (wantsNotes && g_host.offerNotes)
 			return &kNotes.hdr;
+		if (wantsMemory && g_host.offerMemory)
+			return &kMemory.hdr;
 		if (wantsHud) {
 			g_hud.hdr.structSize = g_host.hudStructSize;
 			return &g_hud.hdr;
@@ -749,4 +780,25 @@ TEST(PluginSdk, LevelsAndSavesNeedAHostThatHasThem) {
 	g_host.modsStructSize = sizeof(RSModsV1);
 	g_host.settingsStructSize = sizeof(RSSettingsV1);
 	RSModsSdk::Detail::FetchInterfaces(kHost);
+}
+
+// The reader outlives the hook it came from, and a failed call leaves no value.
+TEST(PluginSdk, AMemoryReaderReturnsWhatTheHostReads) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::MemoryReader memory = RSModsSdk::Context(FakeContext(), interfaces, nullptr).Memory();
+
+	EXPECT_EQ(memory.Locate(0x401000, 0x1000), 0x401000u);
+	EXPECT_FALSE(memory.Locate(0, 0x1000));
+	EXPECT_EQ(memory.Follow(0x401000, { 0x10, 0x50 }), kReadable);
+	EXPECT_EQ(g_host.lastOffsets, (std::vector<std::uint32_t>{ 0x10, 0x50 })) << "the host gets the offsets in order";
+	EXPECT_FALSE(memory.Follow(0, { 0x10 }));
+	EXPECT_EQ(memory.Read<float>(kReadable), 12.5f);
+	EXPECT_FALSE(memory.Read<float>(kReadable + 4));
+
+	g_host.offerMemory = false;
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::MemoryReader missing = RSModsSdk::Context(FakeContext(), older, nullptr).Memory();
+	EXPECT_TRUE(!missing.Locate(0x401000, 0x1000) && !missing.Follow(0x401000, { 0x10 }) && !missing.Read<float>(kReadable))
+		<< "an older host reads nothing";
+	g_host.offerMemory = true;
 }
