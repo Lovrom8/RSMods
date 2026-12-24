@@ -86,6 +86,12 @@ namespace HeardNoteReads {
 		return guitars ? memory.ReadPointer(*guitars, kGuitars + 4 * player) : std::nullopt;
 	}
 
+	// The object that detects `player`'s notes. Nullopt while there is none.
+	inline std::optional<GameAddress> DetectorOf(const GameMemory& memory, GameAddress manager, unsigned player) {
+		const auto guitar = GuitarOf(memory, manager, player);
+		return guitar ? memory.ReadPointer(*guitar, kDetector) : std::nullopt;
+	}
+
 	// What a player is heard with.
 	struct Ears {
 		GameAddress detector = 0;
@@ -128,8 +134,7 @@ namespace HeardNoteReads {
 	// The note in the newest reading, however unsure the detector is of it; -1 for none. Nullopt while there is no
 	// detector.
 	inline std::optional<int> ReadLatestNote(const GameMemory& memory, GameAddress manager, unsigned player) {
-		const auto guitar = GuitarOf(memory, manager, player);
-		const auto detector = guitar ? memory.ReadPointer(*guitar, kDetector) : std::nullopt;
+		const auto detector = DetectorOf(memory, manager, player);
 		const auto place = detector ? NotePlace(memory, *detector) : std::nullopt;
 		return place ? memory.Read<std::int32_t>(*detector + kLatestReading + *place) : std::nullopt;
 	}

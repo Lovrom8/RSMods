@@ -96,6 +96,20 @@ TEST_F(HeardNoteReadsTest, ReadsTheNoteAndWhenItWasPicked) {
 	EXPECT_DOUBLE_EQ(hearing->pickedAt.value_or(0.0), 99.96);
 }
 
+TEST_F(HeardNoteReadsTest, FindsEachPlayersDetectorWhileThereIsOne) {
+	constexpr GameAddress kOtherDetector = 0x38000;
+	EXPECT_EQ(DetectorOf(memory, kManager, 0), kDetectorObject);
+	EXPECT_FALSE(DetectorOf(memory, kManager, 1)) << "nobody plays as player 2";
+
+	memory.PutPointer(kGuitarList + 0x14, kPlayerTwo);
+	memory.PutPointer(kPlayerTwo + 0x4, kOtherDetector);
+	EXPECT_EQ(DetectorOf(memory, kManager, 1), kOtherDetector);
+
+	memory.PutPointer(kPlayerTwo + 0x4, 0);
+	EXPECT_FALSE(DetectorOf(memory, kManager, 1)) << "the song ended";
+	EXPECT_FALSE(DetectorOf(memory, kManager, 2)) << "there is no third player";
+}
+
 TEST_F(HeardNoteReadsTest, ReadsABassesNoteFromItsOwnPlace) {
 	memory.Put(kDetectorObject + 0x11EC, 2);
 	EXPECT_EQ(NoteNow(), kA2 - 12);

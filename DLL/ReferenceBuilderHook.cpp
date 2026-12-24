@@ -2,6 +2,7 @@
 #include "ReferenceBuilderHook.hpp"
 
 #include "Framework/DetectionReference.hpp"
+#include "GameReads/HeardNoteReads.hpp"
 #include "LnpSiteCheck.hpp"
 #include "SongTuning.hpp"
 
@@ -90,6 +91,14 @@ namespace {
 		return false;
 	}
 
+	// Player 2's detection object, or 0 when it is gone: the game frees it with its song and may reuse the memory.
+	std::uintptr_t LivePlayerTwo() {
+		const auto manager = Offsets::GameAddressOf(Offsets::ptr_trueTuning);
+		const auto detector = HeardNoteReads::DetectorOf(MemUtil::LiveMemory(), manager, 1);
+		const std::uintptr_t playerTwo = Framework::Detection().PlayerTwo();
+		return detector && *detector == playerTwo ? playerTwo : 0;
+	}
+
 	// Moves `player`'s stamped reference to its target, if the object still holds a plausible reference.
 	void KeepStamp(std::uint32_t player, std::uintptr_t detection) {
 		if (!detection)
@@ -130,7 +139,7 @@ void ReferenceBuilderHook::Tick() {
 		return;
 
 	KeepStamp(0, playerOne);
-	KeepStamp(1, Framework::Detection().PlayerTwo());
+	KeepStamp(1, LivePlayerTwo());
 }
 
 std::int32_t __cdecl ReferenceBuilderHook::Detail::OnBuilt(std::uintptr_t detection, std::int32_t cents) noexcept {
