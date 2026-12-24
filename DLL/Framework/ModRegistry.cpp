@@ -559,9 +559,9 @@ namespace Framework {
 
 	void ModRegistry::InstantiatePending() {
 		for (PendingRegistration* pending = g_modPendingHead; pending; pending = pending->next) {
-			if (pending->factory) {
-				Register(pending->factory());
-			}
+			// SdkModRegistrar's registers the mod itself and returns none.
+			if (std::unique_ptr<IMod> mod = pending->factory ? pending->factory() : nullptr)
+				Register(std::move(mod));
 		}
 	}
 

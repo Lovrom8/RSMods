@@ -63,6 +63,7 @@ namespace Framework::PluginHost {
 		std::optional<std::string> g_loadingPlugin;
 		std::string g_loadingFolder;
 		PluginRun* g_loadingRun = nullptr;
+		bool g_loadingBuiltIn = false;
 		// The plugin mod inside OnInitialize, the only hook that may bind keys, processors, menus and fonts.
 		const IMod* g_initializing = nullptr;
 		// The plugin mod inside OnEnabled, which may already patch though it isn't Active yet.
@@ -283,9 +284,10 @@ namespace Framework::PluginHost {
 		// One mod a plugin registered, driven by the registry like any in-tree mod.
 		class PluginMod final : public IMod {
 		public:
-			PluginMod(const RSModDesc& desc, void* self, SettingDefs settings, std::string folder, PluginRun* run)
+			PluginMod(const RSModDesc& desc, void* self, SettingDefs settings, std::string folder, PluginRun* run,
+				bool builtIn)
 				: desc_(desc), self_(self), id_(View(desc.id)), settings_(std::move(settings)), folder_(std::move(folder)),
-				run_(run) {
+				run_(run), builtIn_(builtIn) {
 				for (std::uint32_t i = 0; i < desc.claimCount; ++i)
 					claims_.emplace_back(View(desc.claims[i]));
 
@@ -301,6 +303,8 @@ namespace Framework::PluginHost {
 			int Priority() const override { return desc_.priority; }
 			const std::string& Folder() const { return folder_; }
 			PluginRun* Run() const { return run_; }
+			// Whether it is one of RSMods' own.
+			bool IsBuiltIn() const { return builtIn_; }
 
 			std::vector<std::string_view> ClaimsExclusive() const override {
 				return std::vector<std::string_view>(claims_.begin(), claims_.end());
@@ -431,6 +435,7 @@ namespace Framework::PluginHost {
 			SettingDefs settings_;
 			std::string folder_;
 			PluginRun* run_;
+			bool builtIn_;
 			std::uint32_t deliveredNotes_ = 0;
 		};
 
@@ -487,7 +492,7 @@ namespace Framework::PluginHost {
 				LOG_WARNING("[Plugins] " << id << ": ignoring the heading '" << heading << "' of setting " << setting.key
 					<< ", which this RSMods doesn't know" << std::endl);
 
-			if (setting.ini.section != ownSection)
+			if (setting.ini.section != ownSection && !g_loadingBuiltIn)
 				LOG_WARNING("[Plugins] " << id << ": setting " << setting.key << " is in [" << setting.ini.section
 					<< "]; keep plugin settings in [" << ownSection << "]" << std::endl);
 
@@ -551,7 +556,7 @@ namespace Framework::PluginHost {
 					return nullptr;
 
 				auto mod = std::make_unique<PluginMod>(*desc, self, std::move(*settings), g_loadingFolder,
-					g_loadingRun);
+					g_loadingRun, g_loadingBuiltIn);
 				PluginMod* handle = mod.get();
 				if (!Registry().Register(std::move(mod)))
 					return nullptr;
@@ -1431,7 +1436,8 @@ namespace Framework::PluginHost {
 		// --- rsmods.features ---
 
 		bool IsOfPlugin(const IMod* mod) {
-			return dynamic_cast<const PluginMod*>(mod) != nullptr;
+			const auto* hosted = dynamic_cast<const PluginMod*>(mod);
+			return hosted && !hosted->IsBuiltIn();
 		}
 
 		// Holds the setting, or returns why it can't.
@@ -1900,25 +1906,39 @@ namespace Framework::PluginHost {
 		++g_notesBatch;
 	}
 
-	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,
-		std::string_view folder, PluginRun* run) {
-		g_hostVersion = std::string(hostVersion);
-		g_host.hostVersion = RSStr{ g_hostVersion.data(), static_cast<std::uint32_t>(g_hostVersion.size()) };
-
-		g_loadingPlugin = std::string(pluginName);
-		g_loadingFolder = std::string(folder);
-		g_loadingRun = run;
+	// Returns whether it accepted the host.
+	static bool RunMain(RSPluginMainFn main, std::string_view name) {
+		g_loadingPlugin = std::string(name);
 		g_granted.clear();
 		g_mainThread.store(std::this_thread::get_id());
 		g_recordingThread.store(std::this_thread::get_id());
 		const std::int32_t accepted = main(&g_host);
 		g_recordingThread.store(std::thread::id{});
 		g_loadingPlugin.reset();
-		g_loadingRun = nullptr;
 
 		if (!accepted)
-			LOG_WARNING("[Plugins] " << pluginName << " refused to load; any mods it registered first stay registered" << std::endl);
+			LOG_WARNING("[Plugins] " << name << " refused to load; any mods it registered first stay registered" << std::endl);
 		return accepted != 0;
+	}
+
+	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,
+		std::string_view folder, PluginRun* run) {
+		g_hostVersion = std::string(hostVersion);
+		g_host.hostVersion = RSStr{ g_hostVersion.data(), static_cast<std::uint32_t>(g_hostVersion.size()) };
+
+		g_loadingFolder = std::string(folder);
+		g_loadingRun = run;
+		const bool accepted = RunMain(main, pluginName);
+		g_loadingFolder.clear();
+		g_loadingRun = nullptr;
+		return accepted;
+	}
+
+	bool RunBuiltInMain(RSPluginMainFn main) {
+		g_loadingBuiltIn = true;
+		const bool accepted = RunMain(main, "RSMods");
+		g_loadingBuiltIn = false;
+		return accepted;
 	}
 
 	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song) {

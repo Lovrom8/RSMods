@@ -1536,6 +1536,9 @@
     <ClInclude Include="Framework\SettingsSchema.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\SdkModRegistrar.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\SettingsStore.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>

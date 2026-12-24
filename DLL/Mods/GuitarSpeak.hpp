@@ -19,7 +19,6 @@ namespace GuitarSpeak {
 	}
 
 	byte GetCurrentNote();
-	std::string GetCurrentNoteName();
 	void RunGuitarSpeak(std::stop_token stop); // Blocks until stopped or the game closes; run it on its own thread.
 	void FillKeyList();
 
@@ -49,9 +48,5 @@ namespace GuitarSpeak {
 		{"TILDEA", VK_OEM_3},	// Tilde/a
 		{"FORSLASH", VK_OEM_2}, // Forward Slash
 		{"ALT", VK_MENU},        // Alt
-	};
-
-	inline std::vector<std::string> noteLetters = {
-		"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"
 	};
 };

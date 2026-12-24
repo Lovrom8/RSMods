@@ -727,10 +727,10 @@ With those hooks and a guitar connected, everything passed on both editions exce
 
 **The probe with RSMods reading the guitar (2026-12-24).** Nothing failed on either edition, and the fades show on Learn & Play
 too. The guitar went quiet when the probe muted it; which edition that was isn't recorded. The heard note and the refused call
-ran on September 2022 only.
+passed on both.
 
-**To do before the release:** the heard note on Learn & Play (step 32). If that leads to another header change, refresh
-`PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
+**To do before the release:** if the headers change again, refresh `PluginConformance/v1/` and rebuild the conformance plugins
+with both compilers.
 
 ### 24. A plugin that crashes the game
 
@@ -883,7 +883,7 @@ to judge. RSMods read the note for Guitar Speak and Show Current Note, but a plu
 
 **Done (2026-12-24).** `HeardNoteReadsTests` covers the reader. A trial plugin that stopped a song at each note until it was
 played read the same memory by itself, and that worked on September 2022. So do `heard`, in the probe, and Show Current Note
-through the shared reader. Not tried on Learn & Play.
+through the shared reader. On Learn & Play the probe heard notes too.
 
 ### 33. Calls from the wrong thread
 
@@ -900,8 +900,23 @@ like RSMods' own.
   `rsmods.imgui` that belong to the render thread.
 
 **Done (2026-12-24).** `PluginHostTests` calls every such function from another thread, and `RefusedCallsTests` covers the
-slots. The probe makes one such call and says so in the log first. On September 2022 it was refused, and the log named the
+slots. The probe makes one such call and says so in the log first. On both editions it was refused, and the log named the
 probe and the function.
+
+### 34. Show Current Note on the SDK
+
+None of RSMods' own mods used the interfaces it offers, so a gap in them showed only once a plugin's author ran into it.
+
+- **The mod is an `RSModsSdk::Mod`** and includes nothing of RSMods' but the SDK. `SdkModRegistrar` registers it through
+  `rsmods.mods`, where `ModRegistrar` would have, so the manifest keeps its order.
+- **It stays one of RSMods' own.** The host marks it as built in: its settings remain in RSMods' sections, and plugins can hold
+  it like any other feature.
+- **It shows what `heard` gives.** Before, it showed the detector's newest guess, however unsure. Now a note has to be loud and
+  certain enough, and the same in two readings in a row.
+
+**Done (2026-12-24).** `ShowCurrentNoteTests` runs it through the host and compares its settings with `mods.manifest.json`. In the
+game it came up by itself where it had been switched on before, and it showed the notes: in the menus and a song on Learn & Play,
+in the menus on September 2022.
 
 ## Platforms, scripting and RSMods' own mods
 
@@ -934,8 +949,8 @@ in `DLL/Mods`, by what their own source files use (2026-12-23):
 The first community mod offered since the loader was built, a volume normalizer, found the largest gap: v1 gave a plugin
 neither the music nor the final mix. Step 16 adds both.
 
-Moving one or two in-tree mods onto the SDK is a better check of v1 than another conformance plugin. `rsmods.patch` has
-had that check, with a trial that isn't shipped (step 15).
+Moving one or two in-tree mods onto the SDK is a better check of v1 than another conformance plugin. Show Current Note is the
+first (step 34). `rsmods.patch` has had that check, with a trial that isn't shipped (step 15).
 
 ## Risks
 

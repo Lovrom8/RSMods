@@ -385,7 +385,7 @@
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="Mods\ShowCurrentNoteMod.cpp">
-      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Mods\ShowSongTimerMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
@@ -812,6 +812,7 @@
     <ClInclude Include="Framework\GameModes.hpp" />
     <ClInclude Include="Framework\SongChart.hpp" />
     <ClInclude Include="Framework\SongFollower.hpp" />
+    <ClInclude Include="Framework\SdkModRegistrar.hpp" />
     <ClInclude Include="Framework\SettingJson.hpp" />
     <ClInclude Include="Framework\SettingsSchema.hpp" />
     <ClInclude Include="Framework\SettingsStore.hpp" />

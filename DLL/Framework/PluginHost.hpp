@@ -181,6 +181,10 @@ namespace Framework::PluginHost {
 	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,
 		std::string_view folder = {}, PluginRun* run = nullptr);
 
+	// The same for a mod of RSMods' own that is written against the plugin SDK; SdkModRegistrar calls it during
+	// InstantiatePending(). Its settings may be in any section, and plugins can hold them like the rest of RSMods'.
+	bool RunBuiltInMain(RSPluginMainFn main);
+
 	// MainThread. What the last RunPluginMain handed its plugin, each once, in the order first asked for. Only calls
 	// on the thread running RSModsPluginMain count, so a thread the plugin started doesn't add to it.
 	const std::vector<InterfaceVersion>& LastGranted();

@@ -113,7 +113,6 @@ namespace Settings {
 		// On-Screen Display / Overlay
 		inline constexpr char OnScreenFont[]            = "OnScreenFont";
 		inline constexpr char OnScreenFontSize[]        = "OnScreenFontSize";
-		inline constexpr char ShowCurrentNoteOnScreen[] = "ShowCurrentNoteOnScreen";
 		inline constexpr char DisplayCurrentAccuracy[]  = "DisplayCurrentAccuracy";
 		inline constexpr char LoopingLeadUp[]           = "LoopingLeadUp";
 

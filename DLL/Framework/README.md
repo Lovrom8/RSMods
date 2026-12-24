@@ -58,6 +58,10 @@ instead of `ModManager` doing it, and adding a mod is adding one `.cpp` rather t
 That's the whole list. A mod doesn't edit `Settings.hpp`/`.cpp`, `ModManager`, `dllmain.cpp`,
 `D3DHooks` or the GUI.
 
+A mod that needs only what plugins get can be written against the plugin SDK instead: derive from `RSModsSdk::Mod` and
+register it with `SdkModRegistrar`, as `Mods/ShowCurrentNoteMod` does. It has no Windows code in it, so its tests run on every
+platform, and RSMods uses the interfaces it offers to others.
+
 A mod kept in its own repo goes in `DLL/ExternalMods/<repo>/` instead and needs no project entries; see
 [`../ExternalMods/README.md`](../ExternalMods/README.md). Or it ships as a plugin, its own DLL; see below.
 

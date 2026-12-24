@@ -21,22 +21,6 @@ byte GuitarSpeak::GetCurrentNote() {
 }
 
 /// <summary>
-/// Convert MIDI Note to NoteOctave format (ex: 40 -> E2)
-/// </summary>
-/// <returns>NoteOctave (ex: E2)</returns>
-std::string GuitarSpeak::GetCurrentNoteName() {
-	byte currentNote = GetCurrentNote();
-
-	if (currentNote == noNote || currentNote == endOfNote || currentNote >= 96)
-		return "";
-
-	int octave = (currentNote / 12) - 1; // The game starts reading at -1 instead of 0 so we need to offset by -1.
-	int note = currentNote % 12;
-
-	return noteLetters.at(note) + std::to_string(octave);
-}
-
-/// <summary>
 /// Listen to all notes being played and press keys when specific notes are being played.
 /// Idles in songs, lessons, calibration and (unless allowed) tuning menus, and listens again once they're left.
 /// </summary>
