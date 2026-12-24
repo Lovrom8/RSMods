@@ -57,6 +57,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="ProbeReport.hpp" />
+    <ClInclude Include="ProbeSong.hpp" />
     <ClInclude Include="ProbeWindow.hpp" />
   </ItemGroup>
   <ItemGroup>

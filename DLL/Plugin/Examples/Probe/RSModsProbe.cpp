@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "ProbeReport.hpp"
+#include "ProbeSong.hpp"
 #include "ProbeWindow.hpp"
 
 namespace {
@@ -40,6 +41,10 @@ namespace {
 	int g_wantedCents = 0;
 	// Read on the audio thread.
 	std::atomic<bool> g_quietGuitar{ false };
+	// Between ProbeMod, which counts on, and CrashMod.
+	std::atomic<bool> g_crashNow{ false };
+	std::atomic<std::uint32_t> g_crashes{ 0 };
+	bool g_crashModWentOff = false;
 
 	// --- The game's code ---
 
@@ -256,7 +261,7 @@ namespace {
 			window_.Register(ctx);
 			if (!ctx.BindKey(kKey, [this](Context&) { OnKey(); }))
 				g_report.Settle(Check::Key, State::Failed, "the binding was refused");
-			if (!ctx.OnNoteJudged([](Context&, const RSNoteJudged& note) { OnNote(note); }))
+			if (!ctx.OnNoteJudged([this](Context&, const RSNoteJudged& note) { OnNote(note); }))
 				g_report.Settle(Check::Notes, State::Failed, "the listener was refused");
 
 			if (!ctx.AddProcessor(static_cast<RSModsSdk::PlaybackProcessor&>(listener_))) {
@@ -297,6 +302,7 @@ namespace {
 				RevertPatch(ctx);
 
 			CheckCounters();
+			CheckAudioCrash(ctx);
 			CheckGame(ctx);
 			CheckThreads(ctx);
 			CheckHeardNote(ctx);
@@ -308,6 +314,8 @@ namespace {
 		void OnSongEnter(Context&) override {
 			window_.SetOpen(false);
 			songTests_.Restart();
+			shownCheck_.Restart();
+			chordCheck_.Restart();
 		}
 
 		void OnSongTick(Context& ctx) override {
@@ -319,6 +327,8 @@ namespace {
 			if (testable) {
 				CheckPointerChain(ctx);
 				CheckChart(ctx);
+				shownCheck_.Tick(ctx);
+				chordCheck_.Tick(ctx, shownCheck_.Notes(), g_report);
 			}
 			if (testable && ctx.IsOn(kSongTests))
 				songTests_.Tick(ctx, state->paused);
@@ -334,6 +344,9 @@ namespace {
 		Probe::Window window_{ g_report };
 		Listener listener_;
 		SongTests songTests_;
+		Probe::ShownCheck shownCheck_;
+		Probe::ChordCheck chordCheck_;
+		std::uint32_t mixBlocksAtCrash_ = 0;
 		std::atomic<std::uint32_t> hookCalls_{ 0 };
 		std::filesystem::path reportFile_;
 		std::size_t written_ = 0;
@@ -347,9 +360,13 @@ namespace {
 			window_.Toggle();
 		}
 
-		static void OnNote(const RSNoteJudged& note) {
+		void OnNote(const RSNoteJudged& note) {
 			const std::string judged = note.hit ? "a hit at " : "a miss at ";
 			g_report.Settle(Check::Notes, State::Passed, judged + std::to_string(note.noteTime) + " s");
+			if (note.player == 0) {
+				shownCheck_.OnNote(note, g_report);
+				chordCheck_.OnNote(note);
+			}
 		}
 
 		// Any game thread.
@@ -476,6 +493,27 @@ namespace {
 				g_report.Settle(Check::GuitarInput, State::Passed);
 		}
 
+		// CrashMod crashes once on the audio device's thread. The probe's own processor has to go on hearing the mix.
+		void CheckAudioCrash(Context& ctx) {
+			constexpr std::uint32_t kGoesOn = 100;
+			const std::uint32_t mixBlocks = listener_.mixBlocks;
+			if (!g_report.IsWaiting(Check::AudioCrash) || mixBlocks < kGoesOn)
+				return;
+
+			if (!g_crashNow) {
+				ctx.Log("The next errors, about RSModsProbeCrash, are a test; nothing is wrong", RSLogWarning);
+				mixBlocksAtCrash_ = mixBlocks;
+				g_crashNow = true;
+				return;
+			}
+			if (mixBlocks - mixBlocksAtCrash_ < kGoesOn)
+				return;
+
+			const std::uint32_t crashes = g_crashes;
+			g_report.Settle(Check::AudioCrash, crashes == 1 && g_crashModWentOff, "it crashed " + std::to_string(crashes)
+				+ " time(s) and was " + (g_crashModWentOff ? "" : "not ") + "switched off");
+		}
+
 		void CheckGame(Context& ctx) {
 			const bool known = ctx.Build() != RSBuildUnknown;
 			if (ctx.State())
@@ -536,6 +574,27 @@ namespace {
 		}
 	};
 
+	// Crashes on an audio thread when told to, once a run, and is switched off for it.
+	class CrashMod final : public RSModsSdk::Mod, public RSModsSdk::PlaybackProcessor {
+	public:
+		std::string_view Id() const override { return "RSModsProbeCrash"; }
+		bool IsEnabled(const Context& ctx) const override { return ctx.IsOn(kEnabled); }
+		void OnInitialize(Context& ctx) override { (void)ctx.AddProcessor(static_cast<RSModsSdk::PlaybackProcessor&>(*this)); }
+		void OnDisabled(Context&) override { g_crashModWentOff = g_crashes > 0; }
+
+		bool ProcessMusic(const RSPlaybackBlock&, float* const*) noexcept override { return false; }
+
+		bool ProcessMix(const RSPlaybackBlock&, float* const*) noexcept override {
+			if (!g_crashNow)
+				return false;
+
+			++g_crashes;
+			volatile int* const nothingThere = nullptr;
+			*nothingThere = 1;
+			return true;
+		}
+	};
+
 	// Only this mod is switched off when another one, such as MIDI auto-tuning, controls the tuning.
 	class DetectionMod final : public RSModsSdk::Mod {
 	public:
@@ -573,5 +632,6 @@ namespace {
 std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 	static ProbeMod probe;
 	static DetectionMod detection;
-	return { &probe, &detection };
+	static CrashMod crash;
+	return { &probe, &detection, &crash };
 }

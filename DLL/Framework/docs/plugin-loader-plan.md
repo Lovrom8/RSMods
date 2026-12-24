@@ -930,6 +930,14 @@ in the menus on September 2022.
 
 Both places were found by reading the code of the two editions, where it is the same.
 
+**Done (2026-12-24).** The probe checked all three on both editions, in the same song:
+- **Audio crash:** the mod that crashed on purpose was switched off, and the probe's own processor went on hearing the mix.
+- **Shown notes:** all 40 notes the game judged were among the shown ones, and no shown note went unjudged. On Learn & Play the
+  song was only partly levelled up, 499 of its 546 notes, and the levels moved three times meanwhile. On September 2022 it was at
+  its full level, where the shown notes are the whole chart.
+- **Chords:** every chord the game counted as hit was heard, 10 on September 2022 and 11 on Learn & Play, and none of them also
+  a semitone up.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
