@@ -456,6 +456,40 @@ void OnEnabled(Context& ctx) override {
 The contract is `Plugin/include/RSModsFeatures.h`. For a resource two mods can't share, such as the tuning, use
 `ClaimsExclusive()`.
 
+### When something you need is missing
+
+Go down this list and stop at the first step that does the job:
+
+1. **Look for it.** The sections above cover the common cases, `Plugin/include/RSMods*.h` lists every function, and the
+   probe (`Plugin/Examples/Probe`) uses each interface once.
+2. **Read it from the game** with `ctx.Memory()`, if reading is enough.
+3. **Change the game's code** with `rsmods.patch` or `rsmods.hooks`. RSMods checks the bytes first, and the change stops when
+   the mod does.
+4. **Ask for it.** Open an [issue](https://github.com/Lovrom8/RSMods/issues) named "Plugin API - XYZ", even if you got by with
+   step 2 or 3 and think others will need it too.
+
+With steps 2 and 3, leave the feature off on a game build you have no addresses for. Neither of them changes the game's data
+or calls its functions. If no interface does that for you, as `rsmods.objects` does for the things on the stage, ask.
+
+Don't go around RSMods: no writes to the game's code of your own, no hooking library, no calls into RSMods' own functions.
+RSMods can't check those or undo them, two plugins that do it at the same place break each other, and the next RSMods release
+may move what you relied on.
+
+In the issue, say:
+
+- what the plugin should do for the player, not only which function you want
+- which game builds you have, and any addresses you found on them
+- how often you need it and from which thread
+- what you do meanwhile
+
+What gets added first is what several plugins can use, what two of them would fight over, and what is risky to do alone.
+What only one plugin needs usually stays in that plugin, as a memory read or a hook. A pull request is welcome too;
+"Changing the interfaces" below has the rules.
+
+Once it is there, build against the new SDK. On an older RSMods a function added to an interface you already use returns false
+or empty, and `RSModsSdk::Has` tells whether it exists. A whole new interface is different: the SDK asks for it when the
+plugin loads, so that build needs the newer RSMods, and the Plugins page says so.
+
 ### Shipping one
 
 Players install a plugin from one `.rsmod` file, with "Install from file" on the configurator's Plugins page. Pack it

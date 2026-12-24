@@ -390,9 +390,9 @@ Not in it:
 - **True Tuning.** It still patches inside the builder on its own. If it is ever wired up again it becomes a
   caller: forcing A440 is a shift of minus the authored cents, except for the -1200 bass case.
 
-**Done (2026-12-17), not yet tried in the game.** The DLL builds with MSVC. The Steam byte runs come from True Tuning's
-site and the Learn & Play layout, so the first Steam boot's `RSMods_debug.txt` has to show "Hooked the reference
-builder", and a Learn & Play boot that the tuner still reads its reference.
+**Done (2026-12-17).** The Steam byte runs come from True Tuning's site and the Learn & Play layout. On both editions the
+reference builder was hooked and the probe's shift was accepted, with the song's reference read (2026-12-24). Whether the
+shifted notes are judged right wasn't checked.
 
 The pre-song tuner reads the stamp once, as it opens, so a shift set after it opens moves detection but not the
 tuner's targets until it reopens. The contract says to set the shift before the tuner opens, which is what Drop
@@ -686,8 +686,8 @@ fade, and the game runs it to the end.
 
 **Tried in the September 2022 game (2026-12-23):** the filter changes the stage behind the highway, not the notes, the
 fretboard or the text. Measured on screen, it adds its colour to the picture and multiplies the brightness, so the 1 that
-means "as usual" in a fade is an added 0. Grey, tints both ways and the return to the usual picture all work. Not tried
-on Learn & Play.
+means "as usual" in a fade is an added 0. Grey, tints both ways and the return to the usual picture all work. On Learn & Play
+the probe's fade to grey and back works (2026-12-24).
 `ScreenFadesTests` and `PluginHostTests` cover the rest.
 
 ### 23. Last changes before v1
@@ -725,8 +725,11 @@ builds, so nothing depends on being in place before the game registers its codec
 
 With those hooks and a guitar connected, everything passed on both editions except the guitar input.
 
-**To do before the release:** the guitar input (step 31), the heard note (step 32), and the fades on Learn & Play: the
-probe ran before they were moved to the colour filter (step 22). If that leads to another header change, refresh
+**The probe with RSMods reading the guitar (2026-12-24).** Nothing failed on either edition, and the fades show on Learn & Play
+too. The guitar went quiet when the probe muted it; which edition that was isn't recorded. The heard note and the refused call
+ran on September 2022 only.
+
+**To do before the release:** the heard note on Learn & Play (step 32). If that leads to another header change, refresh
 `PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
 
 ### 24. A plugin that crashes the game
@@ -845,7 +848,7 @@ learned of a note once it was judged.
 - **The technique bits are RSMods' own,** so plugins don't depend on the file's.
 
 The places of the levels, chords and sections come from the September 2022 build. On Learn & Play they are taken to be the
-same because the vectors around them are; the probe's "chart: read" check in that edition confirms it.
+same because the vectors around them are, and the probe read a plausible chart there (2026-12-24).
 
 ### 31. The guitar without a tap of one's own
 
@@ -859,8 +862,9 @@ packet passed there.
 - **The tap side of `rsmods.audio` stays** for a plugin that reads the guitar another way. Its claim beats RSMods'.
 - **The probe checks it:** it counts packets, then mutes the guitar for three seconds in a song and asks whether it did.
 
-**Done (2026-12-24), not yet tried in the game.** `GuitarFeedTests` covers the streams and whose input is whose, and
-`GuitarFeedCrashTests`, Windows only, a processor that crashes. RS_ASIO and two players need a session of their own.
+**Done (2026-12-24).** `GuitarFeedTests` covers the streams and whose input is whose, and `GuitarFeedCrashTests`, Windows
+only, a processor that crashes. In the game the guitar sounds normal on both editions, and it goes quiet when the probe mutes
+it, so a plugin's changes are heard. RS_ASIO and two players need a session of their own.
 
 ### 32. The note being played: `heard` in `rsmods.detection`
 
@@ -878,8 +882,8 @@ to judge. RSMods read the note for Guitar Speak and Show Current Note, but a plu
   own note check, is the same in both editions.
 
 **Done (2026-12-24).** `HeardNoteReadsTests` covers the reader. A trial plugin that stopped a song at each note until it was
-played read the same memory by itself, and that worked on September 2022. The function has not been tried in the game yet;
-the probe checks it.
+played read the same memory by itself, and that worked on September 2022. So do `heard`, in the probe, and Show Current Note
+through the shared reader. Not tried on Learn & Play.
 
 ### 33. Calls from the wrong thread
 
@@ -895,8 +899,9 @@ like RSMods' own.
 - **Not covered:** a context kept and used later on `MainThread`, `releaseTap` on its own audio thread, and the functions of
   `rsmods.imgui` that belong to the render thread.
 
-**Done (2026-12-24), not yet tried in the game.** `PluginHostTests` calls every such function from another thread, and
-`RefusedCallsTests` covers the slots. The probe makes one such call and says so in the log first.
+**Done (2026-12-24).** `PluginHostTests` calls every such function from another thread, and `RefusedCallsTests` covers the
+slots. The probe makes one such call and says so in the log first. On September 2022 it was refused, and the log named the
+probe and the function.
 
 ## Platforms, scripting and RSMods' own mods
 
