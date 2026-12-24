@@ -225,10 +225,11 @@ RS_LAYOUT(offsetof(RSHeardNote, note) == 4);
 RS_LAYOUT(offsetof(RSHeardNote, pick) == 8);
 RS_LAYOUT(offsetof(RSHeardNote, pickedAgo) == 12);
 
-RS_LAYOUT(sizeof(RSDetectionV1) == 20);
+RS_LAYOUT(sizeof(RSDetectionV1) == 24);
 RS_LAYOUT(offsetof(RSDetectionV1, setShift) == 8);
 RS_LAYOUT(offsetof(RSDetectionV1, authoredHz) == 12);
 RS_LAYOUT(offsetof(RSDetectionV1, heard) == 16);
+RS_LAYOUT(offsetof(RSDetectionV1, chordPlayed) == 20);
 
 RS_LAYOUT(sizeof(RSPatchSite) == 20);
 RS_LAYOUT(offsetof(RSPatchSite, address) == 0);

@@ -34,6 +34,7 @@
 #include "Framework/GameModes.hpp"
 #include "Framework/SongFollower.hpp"
 #include "GameReads/ChartReads.hpp"
+#include "GameReads/HeardChordReads.hpp"
 #include "GameReads/HeardNoteReads.hpp"
 #include "SettingEdits.hpp"
 
@@ -373,13 +374,20 @@ static std::optional<RSHeardNote> HeardForPlugins(std::uint32_t player) {
 }
 
 /// <summary>
+/// Whether the player just played a chord, when a plugin asks.
+/// </summary>
+static std::optional<bool> ChordPlayedForPlugins(std::uint32_t player, std::span<const std::int32_t> notes) {
+	return HeardChordReads::WasPlayed(MemUtil::LiveMemory(), Offsets::GameAddressOf(Offsets::ptr_guitarSpeak), player, notes);
+}
+
+/// <summary>
 /// Lets the plugins the player switched on register their mods, before InitializeMods reads the settings so theirs
 /// load with every other mod's.
 /// </summary>
 static void LoadPlugins() {
 	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators, &OverlayDevice });
 	Framework::PluginHost::ProvideSettings({ &SaveSettingForPlugin });
-	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install, &HeardForPlugins });
+	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install, &HeardForPlugins, &ChordPlayedForPlugins });
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());
 	Framework::PluginHost::ProvidePatching(PatchingForPlugins());
 	Framework::PluginHost::ProvidePlayback({ &GamePlayback::Install, &GamePlayback::PauseSong, &GamePlayback::RestartSong,

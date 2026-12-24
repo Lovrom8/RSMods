@@ -86,6 +86,31 @@ namespace HeardNoteReads {
 		return guitars ? memory.ReadPointer(*guitars, kGuitars + 4 * player) : std::nullopt;
 	}
 
+	// What a player is heard with.
+	struct Ears {
+		GameAddress detector = 0;
+		History history;
+		// The detector's own clock, in seconds.
+		double now = 0.0;
+	};
+
+	// Nullopt while the game isn't listening to `player`, 0 or 1.
+	inline std::optional<Ears> EarsOf(const GameMemory& memory, GameAddress manager, unsigned player) {
+		const auto guitar = GuitarOf(memory, manager, player);
+		const auto detector = guitar ? memory.ReadPointer(*guitar, kDetector) : std::nullopt;
+		const auto listener = guitar ? memory.ReadPointer(*guitar, kListener) : std::nullopt;
+		const auto clock = listener ? memory.ReadPointer(*listener, 0) : std::nullopt;
+		if (!detector || !clock)
+			return std::nullopt;
+
+		const auto now = memory.Read<double>(*clock + kClockSeconds);
+		const auto history = memory.Read<History>(*detector + kHistory);
+		if (!now || !std::isfinite(*now) || !history || !history->IsPlausible())
+			return std::nullopt;
+
+		return Ears{ *detector, *history, *now };
+	}
+
 	// Where a reading has its note, which depends on the instrument the detector listens for.
 	inline std::optional<GameAddress> NotePlace(const GameMemory& memory, GameAddress detector) {
 		constexpr std::int32_t kGuitar = 1;
@@ -144,19 +169,12 @@ namespace HeardNoteReads {
 
 	// Nullopt while the game isn't listening to `player`, 0 or 1.
 	inline std::optional<Hearing> Read(const GameMemory& memory, GameAddress manager, unsigned player) {
-		const auto guitar = GuitarOf(memory, manager, player);
-		const auto detector = guitar ? memory.ReadPointer(*guitar, kDetector) : std::nullopt;
-		const auto listener = guitar ? memory.ReadPointer(*guitar, kListener) : std::nullopt;
-		const auto clock = listener ? memory.ReadPointer(*listener, 0) : std::nullopt;
-		if (!detector || !clock)
+		const auto ears = EarsOf(memory, manager, player);
+		if (!ears)
 			return std::nullopt;
 
-		const auto now = memory.Read<double>(*clock + kClockSeconds);
-		const auto history = memory.Read<History>(*detector + kHistory);
-		if (!now || !std::isfinite(*now) || !history || !history->IsPlausible())
-			return std::nullopt;
-
-		return Hearing{ ReadSureNote(memory, *detector, *history), *now, ReadLastPick(memory, *history, *now) };
+		return Hearing{ ReadSureNote(memory, ears->detector, ears->history), ears->now,
+			ReadLastPick(memory, ears->history, ears->now) };
 	}
 
 	struct HeardNote {

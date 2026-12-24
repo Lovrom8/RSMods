@@ -241,6 +241,12 @@ namespace {
 		return player == 0 ? g_observed.playerOnePlays : std::nullopt;
 	}
 
+	// Player 1 has just played an E5.
+	std::optional<bool> FakeChordPlayed(std::uint32_t player, std::span<const std::int32_t> notes) {
+		constexpr std::array<std::int32_t, 2> kE5{ 40, 47 };
+		return player == 0 ? std::optional(std::ranges::equal(notes, kE5)) : std::nullopt;
+	}
+
 	// The game rsmods.patch and rsmods.hooks write to and rsmods.memory reads: every byte is an int3 until a patch lands.
 	constexpr std::uint32_t kImageBase = 0x00400000;
 	constexpr std::uint8_t kFiller = 0xCC;
@@ -917,7 +923,7 @@ TEST_F(PluginHostIsolated, Interfaces) {
 
 // 3. Startup: the DLL provides its side, the settings load, then every mod initializes.
 TEST_F(PluginHostIsolated, Startup) {
-	PluginHost::ProvideDetection({ &FakeInstall, &FakeHeard });
+	PluginHost::ProvideDetection({ &FakeInstall, &FakeHeard, &FakeChordPlayed });
 	g_image.fill(kFiller);
 	ProvideImage(GameVersion::Build::September2022);
 	PluginHost::ProvidePlayback({ &FakePlaybackInstall, &FakePauseSong, &FakeRestartSong, &FakeSongTime, &FakeSeekSong });
@@ -1054,6 +1060,48 @@ TEST_F(PluginHostIsolated, HeardNote) {
 	EXPECT_TRUE(older.pick == 3 && older.pickedAgo == 9.0f) << "a shorter struct is filled only as far as it goes";
 }
 
+TEST_F(PluginHostIsolated, ChordPlayed) {
+	const auto* detection = TableOf<RSDetectionV1>(RS_DETECTION_INTERFACE);
+	const auto ask = [&](std::uint32_t player, const std::vector<std::int32_t>& notes) -> std::optional<bool> {
+		std::int32_t played = 9;
+		const auto count = static_cast<std::uint32_t>(notes.size());
+		if (detection->chordPlayed(nullptr, player, notes.data(), count, &played) != RSOk)
+			return std::nullopt;
+
+		return played == 1;
+	};
+
+	EXPECT_EQ(ask(0, { 40, 47 }), true);
+	EXPECT_EQ(ask(0, { 40, 48 }), false);
+	EXPECT_FALSE(ask(1, { 40, 47 })) << "nobody plays as player 2";
+	EXPECT_FALSE(ask(RS_DETECTION_PLAYERS, { 40, 47 }));
+	EXPECT_FALSE(ask(0, { 40 })) << "a single note is no chord";
+	EXPECT_FALSE(ask(0, { 40, 41, 42, 43, 44, 45, 46 }));
+	EXPECT_FALSE(ask(0, { 40, 40 }));
+	EXPECT_FALSE(ask(0, { 40, 128 }));
+
+	const std::array<std::int32_t, 2> notes{ 40, 47 };
+	EXPECT_EQ(detection->chordPlayed(nullptr, 0, notes.data(), 2, nullptr), RSErr);
+	std::int32_t played = 0;
+	EXPECT_EQ(detection->chordPlayed(nullptr, 0, nullptr, 2, &played), RSErr);
+}
+
+TEST(PluginSdkChords, NotesFollowTheTuning) {
+	const RSChartChord dMajor{ .structSize = sizeof(RSChartChord), .frets = { -1, -1, 0, 2, 3, 2 } };
+	RSModsSdk::SongInfo song;
+	EXPECT_EQ(RSModsSdk::ChordNotes(dMajor, song), (std::vector<std::int32_t>{ 50, 57, 62, 66 }));
+
+	song.tuning = { -2, 0, 0, 0, 0, 0 };
+	const RSChartChord power{ .structSize = sizeof(RSChartChord), .frets = { 0, 0, 0, -1, -1, -1 } };
+	EXPECT_EQ(RSModsSdk::ChordNotes(power, song), (std::vector<std::int32_t>{ 38, 45, 50 }));
+	song.path = RSPathBass;
+	EXPECT_EQ(RSModsSdk::ChordNotes(power, song), (std::vector<std::int32_t>{ 26, 33, 38 }));
+
+	const RSChartChord unison{ .structSize = sizeof(RSChartChord), .frets = { -1, 5, 0, -1, -1, -1 } };
+	song = {};
+	EXPECT_EQ(RSModsSdk::ChordNotes(unison, song), (std::vector<std::int32_t>{ 50 })) << "the same note on two strings is one";
+}
+
 TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 	const auto* mods = TableOf<RSModsV1>(RS_MODS_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(mods->registerMod) && RefusesOtherThreads(mods->phase)
@@ -1073,7 +1121,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 	EXPECT_TRUE(RefusesOtherThreads(game->state) && RefusesOtherThreads(game->song));
 	const auto* detection = TableOf<RSDetectionV1>(RS_DETECTION_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(detection->setShift) && RefusesOtherThreads(detection->authoredHz)
-		&& RefusesOtherThreads(detection->heard));
+		&& RefusesOtherThreads(detection->heard) && RefusesOtherThreads(detection->chordPlayed));
 	const auto* patch = TableOf<RSPatchV1>(RS_PATCH_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(patch->apply) && RefusesOtherThreads(patch->revert));
 	const auto* hooks = TableOf<RSHooksV1>(RS_HOOKS_INTERFACE);
@@ -1101,7 +1149,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 	for (const char* function : { "mods.registerMod", "mods.phase", "mods.requestFastTick", "settings.isOn", "settings.getInt",
 			"settings.getString", "commands.bindSetting", "commands.bindKey", "hud.set", "audio.addProcessor", "audio.prepareTap",
 			"imgui.registerMenu", "imgui.registerOverlay", "imgui.registerFonts", "game.state", "game.song", "detection.setShift",
-			"detection.authoredHz", "detection.heard", "patch.apply", "patch.revert", "hooks.place", "hooks.remove",
+			"detection.authoredHz", "detection.heard", "detection.chordPlayed", "patch.apply", "patch.revert", "hooks.place", "hooks.remove",
 			"playback.addProcessor", "playback.pauseSong", "playback.restartSong", "playback.songTime", "playback.seekSong",
 			"notes.addListener", "objects.change", "objects.restore", "objects.list", "screen.fade", "chart.info", "chart.beats",
 			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "chart.levels", "chart.shownNotes", "features.hold", "features.release" })

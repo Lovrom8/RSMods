@@ -54,6 +54,8 @@ namespace Framework::PluginHost {
 		bool (*install)() = nullptr;
 		// MainThread. What `player`, 0 or 1, plays now. Nullopt while the game isn't listening to them.
 		std::optional<RSHeardNote> (*heard)(std::uint32_t player) = nullptr;
+		// MainThread. Whether `player` just played the chord of these 2 to 6 different MIDI notes. Nullopt as in `heard`.
+		std::optional<bool> (*chordPlayed)(std::uint32_t player, std::span<const std::int32_t> notes) = nullptr;
 	};
 
 	// MainThread, before any plugin runs.

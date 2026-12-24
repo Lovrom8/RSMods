@@ -302,6 +302,19 @@ void OnTick(Context& ctx) override {
 - **It is made for single notes.** A chord may give any of its notes, or none.
 - **It is empty while the game isn't listening,** as in Disconnected mode. `ctx.Heard(1)` is player 2.
 
+For a chord, `ctx.ChordPlayed()` says whether one you name was just played. `ChordNotes` turns a chord of the chart into the
+MIDI notes it takes:
+
+```cpp
+const auto notes = RSModsSdk::ChordNotes(chart_.chords[next->chord], *ctx.Song());
+if (ctx.ChordPlayed(notes).value_or(false))
+	++chordsPlayed_;
+```
+
+- **It asks about one chord, and doesn't name the one being played.** Two to six different notes, in any order.
+- **It stays true for a fifth of a second after the pick.** Ask on every tick, with fast ticks, or a chord can go by unseen.
+- **It forgives as the game does.** Extra notes don't matter in a small chord, and a chord of five or more notes may lack one.
+
 The contract is `Plugin/include/RSModsDetection.h`.
 
 ### Reading the chart

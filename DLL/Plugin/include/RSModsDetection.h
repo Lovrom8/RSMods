@@ -16,11 +16,15 @@ extern "C" {
 /* Player 1 and player 2. */
 #define RS_DETECTION_PLAYERS 2
 
+#define RS_CHORD_MIN_NOTES 2
+#define RS_CHORD_MAX_NOTES 6
+
 typedef struct {
 	uint32_t structSize; /* Set by the plugin; the host fills only what fits */
 	/* The MIDI note that sounds: 40 is the low E of a guitar in E Standard, 28 that of a bass. In a song it is the open
 	 * string plus its tuning plus the fret, whatever the song's referenceHz. -1 while nothing sounds or detection isn't
-	 * sure, as it may be for a moment after a pick. It follows single notes: a chord may give any of its notes, or none. */
+	 * sure, as it may be for a moment after a pick. It follows single notes: a chord may give any of its notes, or none, so
+	 * ask chordPlayed about those. */
 	int32_t note;
 	/* Another number every time a string is picked, which tells the same note played twice from one that rings on. 0 before
 	 * the first. */
@@ -46,6 +50,11 @@ typedef struct {
 	 * request fast ticks: of several picks between two calls it counts the last. RSErr for an unknown player and while the
 	 * game isn't listening to that one, as in Disconnected mode. */
 	RSResult (RSCALL *heard)(RSCtx ctx, uint32_t player, RSHeardNote* out);
+	/* MainThread, in a song or outside one. Sets `played` to 1 when `player` picked within the last fifth of a second and
+	 * these notes sounded since, else to 0: `count` MIDI notes, 2 to 6 different ones, numbered as in RSHeardNote. The song
+	 * doesn't need to have the chord. It is the rule of the game's own arcade games, which forgives one missing note in a
+	 * chord of five or six. Ask on every tick, with fast ticks. RSErr for other counts or notes, and as in `heard`. */
+	RSResult (RSCALL *chordPlayed)(RSCtx ctx, uint32_t player, const int32_t* notes, uint32_t count, int32_t* played);
 } RSDetectionV1;
 
 #ifdef __cplusplus

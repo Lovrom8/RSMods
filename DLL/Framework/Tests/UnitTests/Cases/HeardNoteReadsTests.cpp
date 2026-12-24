@@ -1,9 +1,13 @@
 // What note detection hears, read from a detector laid out like the game's.
+#include "GameReads/HeardChordReads.hpp"
 #include "GameReads/HeardNoteReads.hpp"
 #include "Framework/Tests/UnitTests/FakeGameMemory.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <vector>
 
 using namespace HeardNoteReads;
 
@@ -245,4 +249,122 @@ TEST_F(HeardNoteReadsTest, KeepsCountingWhenTheClockStartsAgain) {
 	const auto picked = listener.Listen(memory, kManager, 0);
 	EXPECT_EQ(picked->pick, 2u);
 	EXPECT_NEAR(picked->pickedAgo, 0.03f, 1e-4f);
+}
+
+namespace {
+	using HeardChordReads::Pitch;
+	using HeardChordReads::Pitches;
+
+	const std::vector<std::int32_t> kPowerChord{ 40, 47 };
+	const std::vector<std::int32_t> kTriad{ 48, 52, 55 };
+	const std::vector<std::int32_t> kOpenE{ 40, 47, 52, 56, 59, 64 };
+
+	bool MakeUp(const std::vector<Pitch>& pitches, const std::vector<std::int32_t>& chord) {
+		return HeardChordReads::MakeUp(HeardChordReads::Merged(pitches), chord);
+	}
+
+	// All sixteen readings loud and certain, none with a pitch.
+	class HeardChordReadsTest : public HeardNoteReadsTest {
+	protected:
+		void SetUp() override {
+			HeardNoteReadsTest::SetUp();
+			for (int back = 0; back < kCapacity; ++back) {
+				PutPitches(back, {});
+				memory.Put(ReadingAt(back) + 0x700, -20.0f);
+				memory.Put(ReadingAt(back) + 0x750, 90.0f);
+			}
+		}
+
+		void PutPitches(int back, const std::vector<Pitch>& pitches) {
+			Pitches listed{ .count = static_cast<std::int32_t>(pitches.size()) };
+			std::ranges::copy(pitches, listed.heard.begin());
+			memory.Put(ReadingAt(back) + 0x1C, listed);
+		}
+
+		std::optional<bool> Played(const std::vector<std::int32_t>& chord, unsigned player = 0) const {
+			return HeardChordReads::WasPlayed(memory, kManager, player, chord);
+		}
+	};
+}
+
+TEST(HeardChord, NeedsEveryNoteOfASmallChord) {
+	EXPECT_TRUE(MakeUp({ { 40, 90.0f }, { 47, 60.0f } }, kPowerChord));
+	EXPECT_FALSE(MakeUp({ { 40, 90.0f } }, kPowerChord)) << "only the root";
+	EXPECT_FALSE(MakeUp({ { 40, 90.0f }, { 48, 60.0f } }, kPowerChord)) << "a fret off";
+	EXPECT_FALSE(MakeUp({ { 40, 90.0f }, { 47, 2.0f } }, kPowerChord)) << "the fifth hardly sounds";
+	EXPECT_TRUE(MakeUp({ { 48, 50.0f }, { 52, 40.0f }, { 55, 30.0f }, { 60, 80.0f } }, kTriad)) << "an extra note is fine";
+	EXPECT_FALSE(MakeUp({ { 48, 50.0f }, { 52, 40.0f } }, kTriad));
+	EXPECT_FALSE(MakeUp({}, kTriad)) << "silence";
+}
+
+TEST(HeardChord, AsksMoreOfAHighNoteInASmallChord) {
+	const std::vector<std::int32_t> high{ 62, 84 };
+	EXPECT_FALSE(MakeUp({ { 62, 100.0f }, { 84, 15.0f } }, high));
+	EXPECT_TRUE(MakeUp({ { 62, 100.0f }, { 84, 25.0f } }, high));
+}
+
+TEST(HeardChord, KnowsANoteHeardAsALowerOne) {
+	EXPECT_TRUE(MakeUp({ { 48, 50.0f }, { 33, 40.0f }, { 55, 30.0f } }, kTriad)) << "52 is the third harmonic of 33";
+	EXPECT_FALSE(MakeUp({ { 29, 50.0f }, { 52, 40.0f }, { 55, 30.0f } }, kTriad)) << "but the lowest note has to be itself";
+	EXPECT_FALSE(HeardChordReads::IsHarmonicOf(42, 23)) << "lower than anything it takes a note for";
+}
+
+TEST(HeardChord, ForgivesOneMissingNoteInALargeChord) {
+	const std::vector<Pitch> withoutTheThird{ { 40, 60.0f }, { 47, 50.0f }, { 52, 40.0f }, { 59, 30.0f }, { 64, 20.0f } };
+	EXPECT_TRUE(MakeUp(withoutTheThird, kOpenE));
+
+	std::vector<Pitch> withAWrongNote = withoutTheThird;
+	withAWrongNote.push_back({ 55, 45.0f });
+	EXPECT_FALSE(MakeUp(withAWrongNote, kOpenE)) << "a minor chord isn't the major one";
+
+	const std::vector<Pitch> withoutTwo(withoutTheThird.begin(), withoutTheThird.end() - 1);
+	EXPECT_FALSE(MakeUp(withoutTwo, kOpenE));
+}
+
+TEST_F(HeardChordReadsTest, CountsForAFifthOfASecondAfterThePick) {
+	PutPitches(3, { { 40, 90.0f }, { 47, 60.0f } });
+	EXPECT_EQ(Played(kPowerChord), false) << "it rings, but nobody picked it";
+
+	PutPick(5);
+	EXPECT_EQ(Played(kPowerChord), true);
+	EXPECT_EQ(Played({ 41, 48 }), false);
+
+	PutTime(110.0);
+	PutPick(5);
+	memory.Put(kClock + 0x30, 110.2);
+	EXPECT_EQ(Played(kPowerChord), false) << "that pick is over";
+}
+
+TEST_F(HeardChordReadsTest, TakesOnlyReadingsThatCouldBeTheChord) {
+	PutPick(5);
+	PutPitches(3, { { 48, 50.0f }, { 52, 40.0f }, { 55, 30.0f } });
+	EXPECT_EQ(Played(kTriad), true);
+
+	memory.Put(ReadingAt(3) + 0x700, -60.0f);
+	EXPECT_EQ(Played(kTriad), false) << "too quiet";
+	memory.Put(ReadingAt(3) + 0x700, -20.0f);
+
+	const std::vector<Pitch> twoClearNotes{ { 48, 50.0f }, { 52, 40.0f }, { 55, 10.0f } };
+	PutPitches(3, twoClearNotes);
+	EXPECT_EQ(Played(kTriad), false) << "two clear notes are another chord";
+	memory.Put(ReadingAt(3) + 0x750, 40.0f);
+	EXPECT_EQ(Played(kTriad), true) << "unless detection isn't sure of its count";
+}
+
+TEST_F(HeardChordReadsTest, IsUnknownWhileNobodyListens) {
+	EXPECT_FALSE(Played(kPowerChord, 1));
+	EXPECT_FALSE(Played(kPowerChord, 2));
+	memory.PutPointer(kPlayerOne + 0x4, 0);
+	EXPECT_FALSE(Played(kPowerChord));
+}
+
+TEST_F(HeardChordReadsTest, SurvivesGarbage) {
+	PutPick(5);
+	Pitches garbage{ .count = 1000 };
+	garbage.heard.fill({ -5, std::numeric_limits<float>::quiet_NaN() });
+	memory.Put(ReadingAt(3) + 0x1C, garbage);
+	EXPECT_EQ(Played(kPowerChord), false);
+
+	PutHistory(2, 0);
+	EXPECT_EQ(Played(kPowerChord), false) << "no readings yet";
 }

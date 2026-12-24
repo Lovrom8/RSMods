@@ -1036,6 +1036,28 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		bool IsChord(std::span<const std::int32_t> notes) {
+			const bool sized = notes.size() >= RS_CHORD_MIN_NOTES && notes.size() <= RS_CHORD_MAX_NOTES;
+			const bool playable = std::ranges::all_of(notes, [](std::int32_t note) { return note >= 0 && note < 128; });
+			const bool different = std::ranges::all_of(notes, [&](std::int32_t note) { return std::ranges::count(notes, note) == 1; });
+			return sized && playable && different;
+		}
+
+		RSResult RSCALL ChordPlayed(RSCtx, uint32_t player, const int32_t* notes, uint32_t count, int32_t* played) {
+			return Guarded("detection.chordPlayed", RSErr, [&] {
+				const bool askable = player < kDetectionPlayers && g_detection.chordPlayed && notes && played;
+				if (!askable || !IsChord({ notes, count }))
+					return RSErr;
+
+				const std::optional<bool> answer = g_detection.chordPlayed(player, { notes, count });
+				if (!answer)
+					return RSErr;
+
+				*played = *answer ? 1 : 0;
+				return RSOk;
+			});
+		}
+
 		// --- rsmods.patch and rsmods.hooks ---
 
 		bool MayChangeGame(const IMod* mod) {
@@ -1778,7 +1800,7 @@ namespace Framework::PluginHost {
 			OnMainThread<"game.song", &SongOf>, &GameBuildOf };
 		const RSDetectionV1 kDetection{ { sizeof(RSDetectionV1), RS_DETECTION_VERSION },
 			OnMainThread<"detection.setShift", &SetShift>, OnMainThread<"detection.authoredHz", &AuthoredHz>,
-			OnMainThread<"detection.heard", &Heard> };
+			OnMainThread<"detection.heard", &Heard>, OnMainThread<"detection.chordPlayed", &ChordPlayed> };
 		const RSPatchV1 kPatch{ { sizeof(RSPatchV1), RS_PATCH_VERSION }, OnMainThread<"patch.apply", &ApplyPatch>,
 			OnMainThread<"patch.revert", &RevertPatch> };
 		const RSHooksV1 kHooks{ { sizeof(RSHooksV1), RS_HOOKS_VERSION }, OnMainThread<"hooks.place", &PlaceHookGroup>,

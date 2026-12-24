@@ -924,6 +924,11 @@ in the menus on September 2022.
 - **What the player is shown:** `levels` and `shownNotes` in `rsmods.chart`. The game keeps the level of each phrase beside the
   chart, in the player's own object, and picks the notes to show by it. A number that changes with the levels tells a
   plugin when to read again.
+- **"Was this chord just played?":** `chordPlayed` in `rsmods.detection`. The game's own function for it allocates memory of the
+  game's, so RSMods reads the same detector readings and applies the same rules. It can't name an unknown chord,
+  because the game's detection only ever checks for one it is told.
+
+Both places were found by reading the code of the two editions, where it is the same.
 
 ## Platforms, scripting and RSMods' own mods
 

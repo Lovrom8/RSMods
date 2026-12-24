@@ -157,6 +157,23 @@ namespace RSModsSdk {
 		float referenceHz = 0.0f;
 	};
 
+	// The MIDI notes a chord of the chart sounds as in this song, each once, low string first. For Context::ChordPlayed.
+	inline std::vector<std::int32_t> ChordNotes(const RSChartChord& chord, const SongInfo& song) {
+		constexpr std::array<std::int32_t, 6> kOpenGuitar{ 40, 45, 50, 55, 59, 64 };
+		const std::int32_t bassIsLower = song.path == RSPathBass ? 12 : 0;
+
+		std::vector<std::int32_t> notes;
+		for (std::size_t string = 0; string < kOpenGuitar.size(); ++string) {
+			if (chord.frets[string] < 0)
+				continue;
+
+			const std::int32_t note = kOpenGuitar[string] - bassIsLower + song.tuning[string] + chord.frets[string];
+			if (std::ranges::find(notes, note) == notes.end())
+				notes.push_back(note);
+		}
+		return notes;
+	}
+
 	// What note detection hears from a player. RSModsDetection.h has the details.
 	struct HeardNote {
 		// The MIDI note that sounds, or -1.
@@ -575,6 +592,16 @@ namespace RSModsSdk {
 		// may be missed. Nullopt while the game isn't listening to them, as in Disconnected mode, and on a host that can't
 		// say.
 		[[nodiscard]] std::optional<HeardNote> Heard(std::uint32_t player = 0) const;
+
+		// MainThread, in a song or outside one. Whether `player` just played the chord of these 2 to 6 different MIDI notes,
+		// such as ChordNotes gives. It stays true for a fifth of a second after the pick. Nullopt as in Heard, and when the
+		// notes are no such chord.
+		[[nodiscard]] std::optional<bool> ChordPlayed(const std::vector<std::int32_t>& notes, std::uint32_t player = 0) const {
+			std::int32_t played = 0;
+			const bool answered = host_.detection
+				&& host_.detection->chordPlayed(ctx_, player, notes.data(), static_cast<std::uint32_t>(notes.size()), &played) == RSOk;
+			return answered ? std::optional(played != 0) : std::nullopt;
+		}
 
 		// MainThread, for a mod that claims "tuning-controller". Detection expects `player`'s notes `cents` higher
 		// than the chart, until set again; 0 when the mod stops being Active. Set it before the pre-song tuner
