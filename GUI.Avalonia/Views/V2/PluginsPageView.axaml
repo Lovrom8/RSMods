@@ -66,6 +66,13 @@
                                             IsEnabled="{Binding CanSwitch}"
                                             IsChecked="{Binding Enabled}" />
                                         <Button
+                                            Classes="accent"
+                                            HorizontalAlignment="Right"
+                                            AutomationProperties.Name="{Binding Id, StringFormat='Update {0}'}"
+                                            Content="{Binding UpdateText}"
+                                            IsVisible="{Binding HasUpdate}"
+                                            Command="{Binding InstallUpdateCommand}" />
+                                        <Button
                                             Classes="link"
                                             HorizontalAlignment="Right"
                                             AutomationProperties.Name="{Binding Id, StringFormat='Try {0} again'}"

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
@@ -43,6 +44,9 @@ namespace RSMods.Core.Update
             new(version.Major, version.Minor, Math.Max(version.Build, 0), Math.Max(version.Revision, 0));
     }
 
+    /// <summary>A file attached to a release.</summary>
+    public sealed record ReleaseAsset(string Name, string DownloadUrl);
+
     /// <summary>The latest published release as shown on the Home tab.</summary>
     public sealed class ReleaseInfo
     {
@@ -54,6 +58,7 @@ namespace RSMods.Core.Update
         public string Notes { get; set; } = string.Empty;
         /// <summary>Human-facing release page (not the API URL).</summary>
         public string HtmlUrl { get; set; } = string.Empty;
+        public IReadOnlyList<ReleaseAsset> Assets { get; set; } = [];
     }
 
     public interface IGitHubReleaseService
@@ -97,7 +102,11 @@ namespace RSMods.Core.Update
                 Notes = (string)body["body"] ?? string.Empty,
                 HtmlUrl = (string)body["html_url"] ?? string.Empty,
                 PublishedAt = (DateTimeOffset?)body["published_at"],
+                Assets = (body["assets"] as JArray ?? []).Select(ReadAsset).ToList(),
             };
         }
+
+        private static ReleaseAsset ReadAsset(JToken asset) =>
+            new((string)asset["name"] ?? string.Empty, (string)asset["browser_download_url"] ?? string.Empty);
     }
 }

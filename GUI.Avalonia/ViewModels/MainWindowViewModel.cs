@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
 using RSMods.Core.Settings;
+using RSMods.Core.Update;
 using RSMods.Core.Util;
 using RSMods.Services;
 
@@ -195,6 +196,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         _setAndForget = setAndForget;
         _twitch = twitch;
         _plugins = plugins;
+        _status.Updates.InstallPlugin = InstallPluginUpdateAsync;
         _navigation = navigation;
         _dialogs = dialogs;
         _autoSave = autoSave;
@@ -622,4 +624,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private Task ShowPluginsAsync() =>
         // The plugins folder is listed again on every visit.
         ShowPageAsync(_plugins, "Plugins", _plugins.InitializeAsync);
+
+    // On the Plugins page, which asks about unverified builds and says when the update takes effect.
+    private async Task InstallPluginUpdateAsync(ModUpdateRow update)
+    {
+        await ShowPluginsAsync();
+        await _plugins.UpdateAsync(update);
+    }
 }

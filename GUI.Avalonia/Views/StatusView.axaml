@@ -81,9 +81,11 @@
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                             <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding LatestText}" />
                                             <Border VerticalAlignment="Center" Background="{DynamicResource AccentBrush}" CornerRadius="6" Padding="8,2"
-                                                    IsVisible="{Binding UpdateAvailable}">
+                                                    IsVisible="{Binding ShowsBadge}">
                                                 <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="White" Text="Update available" />
                                             </Border>
+                                            <Button Classes="accent" Command="{Binding InstallCommand}" Content="Update"
+                                                    IsVisible="{Binding CanInstall}" AutomationProperties.Name="{Binding Name, StringFormat='Update {0}'}" />
                                         </StackPanel>
                                         <Button Grid.Column="3" Width="110" Command="{Binding OpenReleaseCommand}" Content="Release page"
                                                 IsVisible="{Binding HasReleasePage}" AutomationProperties.Name="{Binding Name, StringFormat='Open the {0} release page'}" />

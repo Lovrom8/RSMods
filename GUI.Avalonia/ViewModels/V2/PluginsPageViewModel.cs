@@ -8,19 +8,25 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
 using RSMods.Core.Settings;
+using RSMods.Core.Update;
 using RSMods.Services;
 using RSMods.Util;
 
 namespace RSMods.ViewModels;
 
 /// <summary>
-/// The plugins in the game's RSMods\Plugins folder, each with its switch, and where a .rsmod package is installed. The
-/// game loads only the ones switched on, so this page is where the player consents to running one, seeing first
-/// whether the team reviewed it.
+/// The plugins in the game's RSMods\Plugins folder, each with its switch, and where a .rsmod package is installed, from a
+/// file or from the release that updates a plugin. The game loads only the ones switched on, so this page is where the
+/// player consents to running one, seeing first whether the team reviewed it.
 /// </summary>
-internal sealed partial class PluginsPageViewModel(SettingsService settings, IDialogService dialogs, IManifestService manifest)
+internal sealed partial class PluginsPageViewModel(
+    SettingsService settings, IDialogService dialogs, IManifestService manifest,
+    ModUpdateChecker checker, PluginDownloader downloader, ModUpdatesViewModel updatesList)
     : ObservableObject
 {
+    // Every install unpacks into the same staging folder.
+    private bool _installing;
+
     public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];
 
     public IReadOnlyList<string> Problems => manifest.PluginProblems;
@@ -53,8 +59,18 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
 
         Plugins.Clear();
         foreach (var plugin in installed)
-            Plugins.Add(new PluginRowViewModel(plugin, SwitchAsync, RetryAsync, RemoveAsync));
+            Plugins.Add(new PluginRowViewModel(plugin, SwitchAsync, RetryAsync, RemoveAsync, UpdateAsync));
         HasPlugins = Plugins.Count > 0;
+
+        // Not awaited: the page shows without waiting for GitHub.
+        _ = OfferUpdatesAsync(gameFolder, [.. Plugins]);
+    }
+
+    private async Task OfferUpdatesAsync(string gameFolder, IReadOnlyList<PluginRowViewModel> rows)
+    {
+        IReadOnlyList<ModUpdateRow> found = await Task.Run(() => checker.CheckPluginsAsync(gameFolder));
+        foreach (PluginRowViewModel row in rows)
+            row.Update = found.FirstOrDefault(update => update.PluginId == row.Id && update.Package is not null);
     }
 
     private bool CanInstall => PluginsFolder.Length > 0;
@@ -63,27 +79,61 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
     private async Task InstallAsync()
     {
         var files = await dialogs.PickFilesAsync("Install a plugin", "RSMods plugin", [PluginPackage.FilePattern], allowMultiple: false);
-        if (files.Count == 0)
-            return;
+        if (files.Count > 0)
+            await TryInstallAsync(() => InstallAsync(files[0]), "Install a plugin");
+    }
 
+    /// <summary>Downloads the package of a plugin's newer release and installs it over the build the player has.</summary>
+    public Task UpdateAsync(ModUpdateRow update) =>
+        TryInstallAsync(() => DownloadAndInstallAsync(update), "Update plugin");
+
+    private async Task DownloadAndInstallAsync(ModUpdateRow update)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.rsmod");
         try
         {
-            await InstallAsync(files[0]);
+            StatusMessage = $"Downloading {update.PluginId} {ReleaseVersioning.Format(update.LatestVersion!)}…";
+            await downloader.DownloadAsync(update.Package!, path);
+            StatusMessage = null;
+
+            await InstallAsync(path, update.PluginId);
         }
-        catch (PluginPackageException ex)
+        finally
         {
-            await dialogs.ShowErrorAsync(ex.Message, "Install a plugin");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            await dialogs.ShowErrorAsync($"The plugin couldn't be installed. If Rocksmith is running, close it and try again.\n\n{ex.Message}", "Install a plugin");
+            File.Delete(path);
         }
     }
 
-    private async Task InstallAsync(string path)
+    private async Task TryInstallAsync(Func<Task> install, string title)
+    {
+        if (_installing)
+            return;
+
+        _installing = true;
+        try
+        {
+            await install();
+        }
+        catch (PluginPackageException ex)
+        {
+            StatusMessage = null;
+            await dialogs.ShowErrorAsync(ex.Message, title);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = null;
+            await dialogs.ShowErrorAsync($"The plugin couldn't be installed. If Rocksmith is running, close it and try again.\n\n{ex.Message}", title);
+        }
+        finally
+        {
+            _installing = false;
+        }
+    }
+
+    private async Task InstallAsync(string path, string? expectedId = null)
     {
         string gameFolder = GenUtil.GetRSDirectory();
-        using var package = await Task.Run(() => PluginPackage.Open(path, gameFolder, RsModsSettings.Ini));
+        using var package = await Task.Run(() => PluginPackage.Open(path, gameFolder, RsModsSettings.Ini, expectedId));
 
         InstalledPlugin plugin = package.Plugin;
         if (package.NeedsConsent && !await ConfirmUnverifiedAsync(plugin.Id, $"{plugin.Id} is switched on, so Rocksmith loads this build from its next start. Install it?"))
@@ -96,6 +146,9 @@ internal sealed partial class PluginsPageViewModel(SettingsService settings, IDi
         StatusMessage = plugin.Enabled
             ? $"{installed} and loads the next time Rocksmith starts."
             : $"{installed}. Switch it on to use it.";
+
+        // The updates list and the sidebar still show the build it replaced. The releases themselves aren't asked for again.
+        await updatesList.CheckAsync(gameFolder, AppVersion.Numeric);
     }
 
     private async Task RetryAsync(PluginRowViewModel row)
@@ -187,15 +240,17 @@ internal sealed partial class PluginRowViewModel : ObservableObject
     private readonly Func<PluginRowViewModel, bool, Task<bool>> _switch;
     private readonly Func<PluginRowViewModel, Task> _retry;
     private readonly Func<PluginRowViewModel, Task> _remove;
+    private readonly Func<ModUpdateRow, Task> _install;
     private bool _reverting;
 
     public PluginRowViewModel(InstalledPlugin plugin, Func<PluginRowViewModel, bool, Task<bool>> switchAsync,
-        Func<PluginRowViewModel, Task> retryAsync, Func<PluginRowViewModel, Task> removeAsync)
+        Func<PluginRowViewModel, Task> retryAsync, Func<PluginRowViewModel, Task> removeAsync, Func<ModUpdateRow, Task> updateAsync)
     {
         Plugin = plugin;
         _switch = switchAsync;
         _retry = retryAsync;
         _remove = removeAsync;
+        _install = updateAsync;
         _enabled = plugin.Enabled;
     }
 
@@ -230,6 +285,18 @@ internal sealed partial class PluginRowViewModel : ObservableObject
 
     // The start of the hash is enough to tell two builds apart when reporting a problem.
     public string HashText => $"SHA-256 {Plugin.Sha256[..16]}…";
+
+    /// <summary>The newer release, once GitHub has answered; null without one that has a package to install.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdate), nameof(UpdateText))]
+    private ModUpdateRow? _update;
+
+    public bool HasUpdate => Update is not null;
+
+    public string UpdateText => Update?.LatestVersion is { } version ? $"Update to {ReleaseVersioning.Format(version)}" : string.Empty;
+
+    [RelayCommand]
+    private Task InstallUpdateAsync() => Update is null ? Task.CompletedTask : _install(Update);
 
     [RelayCommand]
     private Task RetryAsync() => _retry(this);

@@ -49,11 +49,13 @@ public sealed class PluginPackage : IDisposable
     public bool NeedsConsent => Plugin.Enabled && !Plugin.Verified && Installed?.Sha256 != Plugin.Sha256;
 
     /// <summary>Unpacks and checks a package without touching the installed plugins.</summary>
+    /// <param name="expectedId">The plugin the package has to hold, or null for any.</param>
     /// <exception cref="PluginPackageException">The file isn't a plugin this RSMods can load.</exception>
-    public static PluginPackage Open(string path, string gameFolder, IniManager ini) =>
-        Open(path, gameFolder, ini, PluginCatalog.ReviewedBuilds);
+    public static PluginPackage Open(string path, string gameFolder, IniManager ini, string? expectedId = null) =>
+        Open(path, gameFolder, ini, PluginCatalog.ReviewedBuilds, expectedId);
 
-    internal static PluginPackage Open(string path, string gameFolder, IniManager ini, IReadOnlyList<ReviewedBuild> reviewed)
+    internal static PluginPackage Open(
+        string path, string gameFolder, IniManager ini, IReadOnlyList<ReviewedBuild> reviewed, string? expectedId = null)
     {
         string pluginsFolder = PluginCatalog.PluginsFolder(gameFolder);
         string staging = Path.Combine(pluginsFolder, StagingName);
@@ -62,6 +64,8 @@ public sealed class PluginPackage : IDisposable
         try
         {
             string id = Unpack(path, staging);
+            if (expectedId is not null && expectedId != id)
+                throw new PluginPackageException($"The update for {expectedId} holds another plugin, {id}, so it wasn't installed.");
             CheckDll(PluginCatalog.DllPath(staging, id), id);
 
             InstalledPlugin plugin = PluginCatalog.Read(staging, id, ini, reviewed)

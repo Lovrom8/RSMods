@@ -85,6 +85,7 @@ public sealed class App : Application
             services.AddSingleton<RocksmithEffectServer>();
             services.AddSingleton<TwitchService>();
             services.AddSingleton<ModUpdateChecker>();
+            services.AddSingleton<PluginDownloader>();
             services.AddSingleton<ModUpdatesViewModel>();
             services.AddSingleton<StatusViewModel>();
             // One Mod Settings list owns the key bind rows and saves; the v2 pages share it through ModCardSource.

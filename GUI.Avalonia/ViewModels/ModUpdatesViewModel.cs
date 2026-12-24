@@ -15,15 +15,24 @@ internal sealed class ModUpdateRowViewModel
 {
     private readonly ModUpdateRow _row;
 
-    public ModUpdateRowViewModel(ModUpdateRow row)
+    public ModUpdateRowViewModel(ModUpdateRow row, Func<ModUpdateRow, Task>? installPlugin)
     {
         _row = row;
+        CanInstall = row.Package is not null && installPlugin is not null;
+        InstallCommand = new AsyncRelayCommand(() => installPlugin!(row), () => CanInstall);
         OpenReleaseCommand = new RelayCommand(OpenRelease, () => HasReleasePage);
     }
 
     public string Name => _row.Name;
 
     public bool UpdateAvailable => _row.UpdateAvailable;
+
+    /// <summary>A plugin's update RSMods installs itself, so a button takes the badge's place.</summary>
+    public bool CanInstall { get; }
+
+    public bool ShowsBadge => UpdateAvailable && !CanInstall;
+
+    public IAsyncRelayCommand InstallCommand { get; }
 
     public string InstalledText => _row.Installed switch
     {
@@ -64,6 +73,9 @@ internal sealed partial class ModUpdatesViewModel : ObservableObject
     /// <summary>Asks GitHub again; the page that owns the check sets it.</summary>
     public IRelayCommand? RetryCommand { get; set; }
 
+    /// <summary>Installs a plugin's update; the main window sets it, since the Plugins page does that.</summary>
+    public Func<ModUpdateRow, Task>? InstallPlugin { get; set; }
+
     public ObservableCollection<ModUpdateRowViewModel> Rows { get; } = [];
 
     /// <summary>"RSMods 1.2.9" for each tracked item with a newer release; empty hides the plaque.</summary>
@@ -101,7 +113,7 @@ internal sealed partial class ModUpdatesViewModel : ObservableObject
     {
         Rows.Clear();
         foreach (ModUpdateRow row in rows)
-            Rows.Add(new ModUpdateRowViewModel(row));
+            Rows.Add(new ModUpdateRowViewModel(row, InstallPlugin));
 
         PlaqueLines.Clear();
         foreach (ModUpdateRow row in ModUpdateChecker.Newer(rows))

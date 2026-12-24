@@ -15,6 +15,7 @@ public class ModUpdatesTests
     private sealed class FakeReleases : IGitHubReleaseService
     {
         public Dictionary<string, string> Tags { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, ReleaseAsset[]> Assets { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Failing { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<string> Requests { get; } = [];
 
@@ -24,7 +25,7 @@ public class ModUpdatesTests
                 Requests.Add(repo);
             if (Failing.Contains(repo) || !Tags.TryGetValue(repo, out string? tag))
                 throw new HttpRequestExceptionLike();
-            return Task.FromResult(new ReleaseInfo { TagName = tag, Title = tag, HtmlUrl = $"https://github.com/{repo}/releases/tag/{tag}" });
+            return Task.FromResult(new ReleaseInfo { TagName = tag, Title = tag, HtmlUrl = $"https://github.com/{repo}/releases/tag/{tag}", Assets = Assets.GetValueOrDefault(repo, []) });
         }
     }
 
@@ -216,8 +217,35 @@ public class ModUpdatesTests
             game.Path, dll => privateBuilds[Path.GetFileNameWithoutExtension(dll)]);
 
         var row = Assert.Single(releases);
-        Assert.Equal("DropPedal (plugin)", row.Name);
+        Assert.Equal("DropPedal", row.Id);
         Assert.Equal(new ReleaseSource("Cheesewizard/DropPedal", new Version(1, 2, 0)), row.Release);
+    }
+
+    [Theory]
+    [InlineData("v1.3.0", "DropPedal.rsmod", true)]
+    [InlineData("v1.3.0", "droppedal.RSMOD", true)]
+    [InlineData("v1.3.0", "Source.zip", false)]
+    [InlineData("v1.2.0", "DropPedal.rsmod", false)]
+    public async Task APluginsPackageIsOfferedOnlyFromANewerRelease(string tag, string file, bool offered)
+    {
+        using var game = new TemporaryDirectory();
+        string folder = Path.Combine(game.Path, "RSMods", "Plugins", "DropPedal");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "DropPedal.dll"), "x");
+        var releases = new FakeReleases();
+        releases.Tags["someone/DropPedal"] = tag;
+        releases.Assets["someone/DropPedal"] = [new("notes.txt", "https://example.invalid/notes"), new(file, "https://example.invalid/package")];
+        var checker = new ModUpdateChecker(releases) { PrivateBuildOf = _ => "Releases: someone/DropPedal 1.2.0" };
+
+        ModUpdateRow plugin = Assert.Single(await checker.CheckPluginsAsync(game.Path));
+        IReadOnlyList<ModUpdateRow> all = await checker.CheckAsync(game.Path, Running);
+
+        Assert.Equal("DropPedal (plugin)", plugin.Name);
+        Assert.Equal("DropPedal", plugin.PluginId);
+        Assert.Equal(offered ? "https://example.invalid/package" : null, plugin.Package?.DownloadUrl);
+        Assert.Equal(plugin, all[^1]);
+        Assert.All(all.SkipLast(1), row => Assert.Null(row.PluginId));
+        Assert.Single(releases.Requests, "someone/DropPedal");
     }
 
     [Fact]

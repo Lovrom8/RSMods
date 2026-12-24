@@ -431,6 +431,11 @@ To appear in the configurator's updates list, put `Releases: owner/repo 1.2.3` i
 `PrivateBuild`, as `RSModsRelease.props` does for a source build, and tag each release with that version. The
 in-game notice covers only RSMods and RS_ASIO.
 
+Attach the package to the release as `<Id>.rsmod`, and players can update from the configurator: the updates list and the
+Plugins page show a button that downloads it and installs it as "Install from file" does. It has to hold the same plugin,
+and RSMods still asks first when a build it hasn't reviewed would replace one that is switched on. Raise the version in
+`PrivateBuild` with every release, or the same update keeps being offered.
+
 ### Changing the interfaces
 
 A player's plugins were built against the headers of their day, so a v1 interface only grows: append fields to

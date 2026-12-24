@@ -40,6 +40,14 @@ namespace RSMods.Core.Update
         /// <summary>The release is strictly newer than a known installed version; anything unknown stays quiet.</summary>
         public bool UpdateAvailable =>
             InstalledVersion is { } installed && LatestVersion is { } latest && ReleaseVersioning.IsNewer(latest, installed);
+
+        /// <summary>Set on a plugin's row.</summary>
+        public string? PluginId { get; init; }
+
+        /// <summary>The newer release's &lt;Id&gt;.rsmod, which the Plugins page can install; null without an update or such a file.</summary>
+        public ReleaseAsset? Package => PluginId is null || !UpdateAvailable
+            ? null
+            : Latest!.Assets.FirstOrDefault(asset => string.Equals(asset.Name, $"{PluginId}.rsmod", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Builds the updates list from the installed files and the latest releases, through one cached fetch per repo.</summary>
@@ -67,6 +75,9 @@ namespace RSMods.Core.Update
 
         public ModUpdateChecker(IGitHubReleaseService releases) =>
             _releases = releases ?? throw new ArgumentNullException(nameof(releases));
+
+        /// <summary>Reads a DLL's PrivateBuild; the tests' DLLs have no version resource.</summary>
+        internal Func<string, string?> PrivateBuildOf { get; init; } = ReadPrivateBuild;
 
         /// <summary>The latest release of a repo; asked once, so the page and the list share one request. A failure is not kept.</summary>
         public Task<ReleaseInfo> GetReleaseAsync(string repo)
@@ -115,11 +126,19 @@ namespace RSMods.Core.Update
                 lines.Add((peer.Name, peer.Repo, kind, version));
             }
 
-            foreach ((string name, ReleaseSource release) in PluginReleases(rocksmithFolder, PrivateBuildOf))
-                lines.Add((name, release.Repo, InstalledKind.Version, release.Version));
+            Task<IReadOnlyList<ModUpdateRow>> plugins = CheckPluginsAsync(rocksmithFolder);
+            ModUpdateRow[] rows = await Task.WhenAll(lines.Select(l => RowAsync(l.Name, l.Repo, l.Kind, l.Version))).ConfigureAwait(false);
+            return [.. rows, .. await plugins.ConfigureAwait(false)];
+        }
 
-            Task<ModUpdateRow>[] rows = lines.Select(l => RowAsync(l.Name, l.Repo, l.Kind, l.Version)).ToArray();
-            return await Task.WhenAll(rows).ConfigureAwait(false);
+        /// <summary>The rows of the installed plugins that declare their releases.</summary>
+        public async Task<IReadOnlyList<ModUpdateRow>> CheckPluginsAsync(string? rocksmithFolder) =>
+            await Task.WhenAll(PluginReleases(rocksmithFolder, PrivateBuildOf).Select(p => PluginRowAsync(p.Id, p.Release))).ConfigureAwait(false);
+
+        private async Task<ModUpdateRow> PluginRowAsync(string id, ReleaseSource release)
+        {
+            ModUpdateRow row = await RowAsync($"{id} (plugin)", release.Repo, InstalledKind.Version, release.Version).ConfigureAwait(false);
+            return row with { PluginId = id };
         }
 
         private async Task<ModUpdateRow> RowAsync(string name, string? repo, InstalledKind kind, Version? version)
@@ -143,7 +162,7 @@ namespace RSMods.Core.Update
         /// The plugins whose DLL declares its releases as a custom RSMods build does: "Releases: owner/repo 1.2.3" in
         /// its version resource's PrivateBuild. A plugin that declares none gets no row, since nothing could be checked.
         /// </summary>
-        internal static IReadOnlyList<(string Name, ReleaseSource Release)> PluginReleases(
+        internal static IReadOnlyList<(string Id, ReleaseSource Release)> PluginReleases(
             string? rocksmithFolder, Func<string, string?> privateBuildOf)
         {
             if (string.IsNullOrEmpty(rocksmithFolder))
@@ -159,13 +178,13 @@ namespace RSMods.Core.Update
                 string dll = PluginCatalog.DllPath(pluginsFolder, id);
                 ReleaseSource? release = File.Exists(dll) ? InstalledBuild.DeclaredRelease(privateBuildOf(dll)) : null;
                 if (release is not null)
-                    releases.Add(($"{id} (plugin)", release));
+                    releases.Add((id, release));
             }
 
             return releases;
         }
 
-        private static string? PrivateBuildOf(string path)
+        private static string? ReadPrivateBuild(string path)
         {
             try
             {

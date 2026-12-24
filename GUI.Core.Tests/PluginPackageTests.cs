@@ -241,6 +241,20 @@ public sealed class PluginPackageTests
     }
 
     [Fact]
+    public void AnUpdateHoldingAnotherPluginIsRejected()
+    {
+        using var game = new TemporaryDirectory();
+        var ini = Ini(game);
+        Install(game, ini, ("Pedal/Pedal.dll", PluginDll));
+        string update = Pack(game, ("Tuner/Tuner.dll", OtherBuild()));
+
+        var rejected = Assert.Throws<PluginPackageException>(() => PluginPackage.Open(update, game.Path, ini, "Pedal"));
+
+        Assert.Contains("Tuner", rejected.Message);
+        Assert.Equal([PluginFolder(game, "Pedal")], Directory.EnumerateFileSystemEntries(PluginCatalog.PluginsFolder(game.Path)));
+    }
+
+    [Fact]
     public void RemovingAPluginDeletesItsFolderAndNoOther()
     {
         using var game = new TemporaryDirectory();

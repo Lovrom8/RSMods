@@ -807,6 +807,16 @@ plugin that wanted to act once the game is up had to guess.
   apply them again.
 - **No event for the intro movie.** Ultrafast Load, which is on by default, removes it.
 
+### 28. Updating a plugin from the configurator
+
+The updates list knew when a plugin had a newer release, but only opened its page. When that release carries `<Id>.rsmod`,
+the list and the Plugins page now show a button that downloads and installs it.
+
+- **It goes through the same install as a file.** The package is checked, what the plugin saved is kept, and an unreviewed
+  build that would replace one that is switched on is asked about first.
+- **The package has to hold the same plugin,** so a release can't bring in another one.
+- **Nothing updates by itself.** A plugin runs code in the game, so each new build stays the player's decision.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
