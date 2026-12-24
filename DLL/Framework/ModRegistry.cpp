@@ -253,7 +253,7 @@ namespace Framework {
 			}
 		}
 
-		// The audio thread already aborted the processor; fault its owner like a render fault.
+		// The audio thread already stopped calling the processor; fault its owner like a render fault.
 		void HandleAudioFaults() {
 			for (const AudioFault& fault : AudioInput().TakeFaults()) {
 				LOG_ERROR("[Framework] " << (fault.owner ? fault.owner->Id() : "host") << " on audio input " << fault.input
@@ -262,6 +262,15 @@ namespace Framework {
 				Record* record = fault.owner ? FindByMod(fault.owner) : nullptr;
 				if (record && (record->state == ModState::Inactive || record->state == ModState::Active))
 					FaultSettled(*record, "faulted on the audio thread");
+			}
+
+			for (const IMod* owner : Playback().TakeCrashed()) {
+				LOG_ERROR("[Framework] " << (owner ? owner->Id() : "host") << " crashed while it processed what the game plays"
+					<< std::endl);
+
+				Record* record = owner ? FindByMod(owner) : nullptr;
+				if (record && (record->state == ModState::Inactive || record->state == ModState::Active))
+					FaultSettled(*record, "crashed on an audio thread");
 			}
 		}
 

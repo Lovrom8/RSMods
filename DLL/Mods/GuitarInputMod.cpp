@@ -30,8 +30,6 @@ namespace {
 	CaptureCallback originalCaptureCallback = nullptr;
 	Framework::GameAddress inputModes = 0;
 
-	std::atomic<bool> faulted = false;
-
 	// The last input whose packets passed unprocessed because of what it is, for MainThread to report.
 	std::atomic<Framework::GameAddress> inputLeftAlone = 0;
 
@@ -59,27 +57,12 @@ namespace {
 		return Feed().Process(guitar->player, guitar->sampleRate, packet, edited);
 	}
 
-	// A plugin that crashes here must not take down the audio thread. The guitar is left alone from then on.
-	bool RunChainUnlessFaulted(const void* input, unsigned long frameCount, const void* userData,
-		std::span<float, GuitarFeed::kMaxFrames> edited) {
-		if (faulted.load())
-			return false;
-
-		__try {
-			return RunChain(input, frameCount, userData, edited);
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {
-			faulted.store(true);
-			return false;
-		}
-	}
-
 	// The input's capture thread: no locks, allocations or logging. The game gets a changed packet as a copy, since the
 	// packet itself may lie in the audio driver's memory.
 	int __cdecl CaptureCallbackHook(const void* input, void* output, unsigned long frameCount,
 		const void* timeInfo, unsigned long statusFlags, void* userData) {
 		std::array<float, GuitarFeed::kMaxFrames> edited;
-		const bool changed = RunChainUnlessFaulted(input, frameCount, userData, edited);
+		const bool changed = RunChain(input, frameCount, userData, edited);
 
 		return originalCaptureCallback(changed ? edited.data() : input, output, frameCount, timeInfo, statusFlags, userData);
 	}
@@ -127,13 +110,6 @@ namespace {
 			<< (*modes)[record->id] << ", " << format.Format.nChannels << " channel(s), " << format.Format.wBitsPerSample
 			<< " bits, type " << format.SubFormat.Data1 << ", " << format.Format.nSamplesPerSec << " Hz" << std::endl);
 	}
-
-	void ReportFault() {
-		static bool reported = false;
-		if (!reported)
-			LOG_ERROR("(GUITAR INPUT) A plugin crashed while it processed the guitar; no plugin gets it any more" << std::endl);
-		reported = true;
-	}
 }
 
 bool GuitarInputMod::IsEnabled(const ModContext&) const {
@@ -146,17 +122,10 @@ void GuitarInputMod::OnEnabled(ModContext&) {
 }
 
 void GuitarInputMod::OnDisabled(ModContext&) {
-	// After a crash the chain still counts the packet it was in, and closing an input would wait for that forever.
-	if (!faulted.load())
-		Feed().Stop();
+	Feed().Stop();
 }
 
 void GuitarInputMod::OnTick(ModContext&) {
-	if (faulted.load()) {
-		ReportFault();
-		return;
-	}
-
 	Feed().Tick(GuitarFeed::Clock::now());
 	ReportInputLeftAlone();
 }

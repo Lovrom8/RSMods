@@ -5,6 +5,7 @@
 #include <mmreg.h>
 #include <string>
 
+#include "Framework/CrashGuard.hpp"
 #include "GameState.hpp"
 #include "LnpSites.hpp"
 #include "MemUtil.hpp"
@@ -57,8 +58,7 @@ namespace {
 
 	enum StatusFlag : int {
 		kOutputFormatUnsupported = 1 << 0,
-		kPluginsFaulted = 1 << 1,
-		kListenerFaulted = 1 << 2,
+		kListenerFaulted = 1 << 1,
 	};
 
 	DecoderOutputFunction originalDecoderOutput = nullptr;
@@ -70,25 +70,19 @@ namespace {
 	std::atomic<uintptr_t> outputRing = 0;
 	bool installed = false;
 
-	std::atomic<bool> pluginsFaulted = false;
 	std::atomic<bool> listenerFaulted = false;
 	std::atomic<bool> unsupportedFormatReported = false;
 	std::atomic<int> pendingStatus = 0;
 
-	// A fault here must not take down an audio thread: the game would wait for audio forever. Whoever faulted is left
-	// out from then on instead.
+	// A fault in the listener must not take down an audio thread: the game would wait for audio forever. It is left out
+	// from then on instead. The plugins' processors are guarded one by one, in Framework::PlaybackChain.
 	template <typename Body>
-	void RunUnlessFaulted(std::atomic<bool>& faulted, StatusFlag flag, const Body& body) {
-		if (faulted.load())
+	void RunListenerUnlessFaulted(const Body& body) {
+		if (listenerFaulted.load() || Framework::RanWithoutCrash(body))
 			return;
 
-		__try {
-			body();
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {
-			faulted.store(true);
-			pendingStatus.fetch_or(flag);
-		}
+		listenerFaulted.store(true);
+		pendingStatus.fetch_or(kListenerFaulted);
 	}
 
 	bool IsStereoMusicBlock(const DecoderOutput* output) {
@@ -130,8 +124,8 @@ namespace {
 		if (!IsStereoMusicBlock(output))
 			return;
 
-		RunUnlessFaulted(pluginsFaulted, kPluginsFaulted, [&] { RunPluginsOnMusic(decoder, *output); });
-		RunUnlessFaulted(listenerFaulted, kListenerFaulted, [&] { TellListenerDecoded(*output); });
+		RunPluginsOnMusic(decoder, *output);
+		RunListenerUnlessFaulted([&] { TellListenerDecoded(*output); });
 	}
 
 	std::optional<SampleFormat> SampleFormatOf(const WAVEFORMATEXTENSIBLE& format) {
@@ -188,10 +182,8 @@ namespace {
 		if (output == nullptr || !slotKnown)
 			return result;
 
-		RunUnlessFaulted(pluginsFaulted, kPluginsFaulted, [&] {
-			RunPluginsOnMix(DescribeOutput(ring, output, frameCount, playedSlot));
-		});
-		RunUnlessFaulted(listenerFaulted, kListenerFaulted, [&] {
+		RunPluginsOnMix(DescribeOutput(ring, output, frameCount, playedSlot));
+		RunListenerUnlessFaulted([&] {
 			if (const GamePlayback::Listener* current = listener.load())
 				current->output(DescribeOutput(ring, output, frameCount, playedSlot));
 		});
@@ -293,6 +285,5 @@ void GamePlayback::LogStatus() {
 	if (status == 0) return;
 
 	if (status & kOutputFormatUnsupported) LOG_ERROR("(Playback) The game's output format isn't supported; the metronome is silent and plugins can't process the mix" << std::endl);
-	if (status & kPluginsFaulted) LOG_ERROR("(Playback) A plugin's audio processing crashed, so all plugins' was switched off; the game's audio is unaffected" << std::endl);
 	if (status & kListenerFaulted) LOG_ERROR("(Playback) Mixing the metronome's clicks failed and was switched off; the game's audio is unaffected" << std::endl);
 }

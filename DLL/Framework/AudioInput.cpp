@@ -8,11 +8,13 @@
 #include <cmath>
 #include <exception>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 #include "../Log.hpp"
+#include "CrashGuard.hpp"
 #include "IMod.hpp"
 
 namespace Framework {
@@ -29,7 +31,18 @@ namespace Framework {
 			Bypassed, // A delay of its input latency runs instead.
 		};
 
-		enum AudioError : std::uint8_t { NoError, InvalidOutput, Overload };
+		enum AudioError : std::uint8_t { NoError, InvalidOutput, Overload, Crashed };
+
+		const char* Describe(std::uint8_t error) {
+			switch (error) {
+			case InvalidOutput:
+				return "audio input processor produced NaN or infinity";
+			case Overload:
+				return "audio input processor overloaded the audio thread";
+			default:
+				return "audio input processor crashed";
+			}
+		}
 
 		struct DelayLine {
 			std::vector<float> buffer; // channels rings of `length` frames
@@ -77,6 +90,7 @@ namespace Framework {
 			IInputProcessor* processor = nullptr;
 			int order = 0;
 			std::atomic<bool> active{ false };
+			std::atomic<bool> crashed{ false }; // On any input: its state can't be trusted on the others either.
 			bool removed = false; // Under the chain mutex.
 			std::array<ProcessorStream, kMaxAudioInputs> streams;
 		};
@@ -117,6 +131,26 @@ namespace Framework {
 			stream.aborted.store(true, std::memory_order_relaxed);
 			stream.error.store(error, std::memory_order_release);
 		}
+
+		// The processor's latency once it is prepared, or nothing when it failed.
+		std::optional<std::uint32_t> Prepare(const Entry& entry, std::uint32_t input, const CaptureFormat& format) {
+			if (entry.crashed.load(std::memory_order_relaxed))
+				return std::nullopt;
+
+			try {
+				entry.processor->Prepare(input, format);
+				return entry.processor->GetLatencyFrames(input);
+			}
+			catch (const std::exception& e) {
+				LOG_ERROR("[Framework] " << OwnerName(entry.owner) << " audio input processor failed to prepare input "
+					<< input << ": " << e.what() << std::endl);
+			}
+			catch (...) {
+				LOG_ERROR("[Framework] " << OwnerName(entry.owner) << " audio input processor failed to prepare input "
+					<< input << std::endl);
+			}
+			return std::nullopt;
+		}
 	}
 
 	struct AudioInputChain::Impl {
@@ -148,18 +182,26 @@ namespace Framework {
 
 				if (stream.state == ProcessorState::Excluded) continue;
 
-				if (stream.state == ProcessorState::Bypassed || stream.aborted.load(std::memory_order_relaxed)) {
+				const bool bypassed = stream.state == ProcessorState::Bypassed
+					|| stream.aborted.load(std::memory_order_relaxed)
+					|| entry->crashed.load(std::memory_order_relaxed);
+				if (bypassed) {
 					changed |= stream.bypassDelay.Process(channels, frames);
 					continue;
 				}
 
 				const auto start = Clock::now();
-				changed |= entry->processor->Process(input, channels, channelCount, frames,
-					entry->active.load(std::memory_order_relaxed));
+				const bool ran = RanWithoutCrash([&] {
+					changed |= entry->processor->Process(input, channels, channelCount, frames,
+						entry->active.load(std::memory_order_relaxed));
+				});
 				const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
 
-				if (!SanitizeOutput(channels, channelCount, frames)) {
-					Abort(stream, InvalidOutput);
+				const bool valid = SanitizeOutput(channels, channelCount, frames);
+				if (!ran || !valid) {
+					if (!ran)
+						entry->crashed.store(true, std::memory_order_relaxed);
+					Abort(stream, ran ? InvalidOutput : Crashed);
 					changed = true;
 					continue;
 				}
@@ -187,6 +229,7 @@ namespace Framework {
 		for (auto& entry : impl->entries) {
 			if (entry->owner == owner && entry->processor == &processor) {
 				entry->removed = false;
+				entry->crashed.store(false, std::memory_order_relaxed);
 				if (!impl->fixed.load()) entry->order = order;
 
 				return;
@@ -261,33 +304,17 @@ namespace Framework {
 			stream.overloadsInARow = 0;
 			stream.overloadHistory = 0;
 
-			bool prepared = false;
-			std::uint32_t latency = 0;
-			try {
-				entry->processor->Prepare(input, format);
-				// Latency first: a processor whose latency throws would otherwise run with its delay uncounted.
-				latency = entry->processor->GetLatencyFrames(input);
-				prepared = true;
-			}
-			catch (const std::exception& e) {
-				LOG_ERROR("[Framework] " << OwnerName(entry->owner) << " audio input processor failed to prepare input "
-					<< input << ": " << e.what() << std::endl);
-			}
-			catch (...) {
-				LOG_ERROR("[Framework] " << OwnerName(entry->owner) << " audio input processor failed to prepare input "
-					<< input << std::endl);
-			}
-
+			const std::optional<std::uint32_t> latency = Prepare(*entry, input, format);
 			if (!state.open) {
-				stream.inputLatency = prepared ? latency : 0;
-				stream.state = prepared ? ProcessorState::Running : ProcessorState::Excluded;
+				stream.inputLatency = latency.value_or(0);
+				stream.state = latency ? ProcessorState::Running : ProcessorState::Excluded;
 			}
-			else if (prepared && latency == stream.inputLatency) {
+			else if (latency == stream.inputLatency) {
 				stream.state = ProcessorState::Running;
 			}
 			else {
-				if (prepared) {
-					LOG_ERROR("[Framework] " << OwnerName(entry->owner) << " audio input processor reports " << latency
+				if (latency) {
+					LOG_ERROR("[Framework] " << OwnerName(entry->owner) << " audio input processor reports " << *latency
 						<< " frames on input " << input << " instead of " << stream.inputLatency
 						<< "; bypassed until the stream reopens" << std::endl);
 				}
@@ -350,9 +377,7 @@ namespace Framework {
 				const auto error = entry->streams[input].error.exchange(NoError, std::memory_order_acquire);
 				if (error == NoError) continue;
 
-				faults.push_back({ entry->owner, input, error == InvalidOutput
-					? "audio input processor produced NaN or infinity"
-					: "audio input processor overloaded the audio thread" });
+				faults.push_back({ entry->owner, input, Describe(error) });
 			}
 		}
 

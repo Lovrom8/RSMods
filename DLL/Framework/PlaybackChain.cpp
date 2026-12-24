@@ -1,4 +1,5 @@
 #include "PlaybackChain.hpp"
+#include "CrashGuard.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -66,8 +67,11 @@ namespace Framework {
 	bool PlaybackChain::Add(const IMod* owner, IPlaybackProcessor& processor) {
 		const std::uint32_t count = count_.load(std::memory_order_relaxed);
 		for (std::uint32_t i = 0; i < count; ++i) {
-			if (slots_[i].processor == &processor)
-				return true;
+			if (slots_[i].processor != &processor)
+				continue;
+
+			slots_[i].crashed.store(false, std::memory_order_release);
+			return true;
 		}
 		if (count == kMaxProcessors)
 			return false;
@@ -82,6 +86,16 @@ namespace Framework {
 		const std::uint32_t count = count_.load(std::memory_order_relaxed);
 		for (std::uint32_t i = 0; i < count; ++i)
 			slots_[i].active.store(isActive(slots_[i].owner), std::memory_order_release);
+	}
+
+	std::vector<const IMod*> PlaybackChain::TakeCrashed() {
+		std::vector<const IMod*> owners;
+		const std::uint32_t count = count_.load(std::memory_order_relaxed);
+		for (std::uint32_t i = 0; i < count; ++i) {
+			if (slots_[i].crashUnreported.exchange(false, std::memory_order_acquire))
+				owners.push_back(slots_[i].owner);
+		}
+		return owners;
 	}
 
 	void PlaybackChain::ProcessMusic(void* samples, SampleFormat format, const PlaybackBlock& buffer) noexcept {
@@ -103,8 +117,18 @@ namespace Framework {
 		bool changed = false;
 		const std::uint32_t count = count_.load(std::memory_order_acquire);
 		for (std::uint32_t i = 0; i < count; ++i) {
-			if (slots_[i].active.load(std::memory_order_acquire))
-				changed |= (slots_[i].processor->*step)(block, channels);
+			Slot& slot = slots_[i];
+			if (!slot.active.load(std::memory_order_acquire) || slot.crashed.load(std::memory_order_acquire))
+				continue;
+
+			const bool ran = RanWithoutCrash([&] { changed |= (slot.processor->*step)(block, channels); });
+			if (!ran) {
+				slot.crashed.store(true, std::memory_order_release);
+				slot.crashUnreported.store(true, std::memory_order_release);
+
+				// The block may be half edited, so the game plays its own.
+				return false;
+			}
 		}
 		return changed;
 	}

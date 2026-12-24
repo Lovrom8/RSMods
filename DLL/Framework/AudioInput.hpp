@@ -25,7 +25,7 @@ namespace Framework {
 	};
 
 	// Edits the guitar input before the game's pitch detection sees it. Process runs on the audio thread, so it must
-	// not allocate, lock, log, block or throw (noexcept makes a throw terminate instead of unwinding into the driver).
+	// not allocate, lock, log, block or throw. One that throws or crashes isn't called again.
 	// Every call carries the input index; keep state per input, since one input can be prepared while another runs.
 	class IInputProcessor {
 	public:
@@ -38,14 +38,14 @@ namespace Framework {
 		// Planar float in [-1, 1], edited in place. `active` is false while the owner isn't Active: pass the audio
 		// through with the same delay. Returns whether any sample changed.
 		virtual bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
-			bool active) noexcept = 0;
+			bool active) = 0;
 
 		// Constant delay in frames for this input, active or not. Rocksmith calibrates input latency when a stream
 		// opens, so it must not change while the stream is open.
 		virtual std::uint32_t GetLatencyFrames(std::uint32_t input) const = 0;
 	};
 
-	// A processor the audio thread aborted (invalid output or overload); MainThread faults its owner.
+	// A processor the audio thread aborted (invalid output, overload or a crash); MainThread faults its owner.
 	struct AudioFault {
 		const IMod* owner = nullptr;
 		std::uint32_t input = 0;
@@ -63,7 +63,7 @@ namespace Framework {
 		AudioInputChain& operator=(const AudioInputChain&) = delete;
 
 		// MainThread. Lower `order` runs first; ties go by owner Id. Once the tap has prepared, a new processor is
-		// logged and ignored; adding one that's already in (a retried mod re-running OnInitialize) is fine.
+		// logged and ignored. Adding one that's already in, as a retried mod does, gives it another chance after a crash.
 		void Add(const IMod* owner, IInputProcessor& processor, int order);
 
 		// Fault or shutdown. Before the tap prepares the owner's processors are dropped; after, they stay in the
@@ -87,7 +87,8 @@ namespace Framework {
 		// Tap side: closes the input's stream.
 		void ReleaseTap(std::uint32_t input);
 
-		// MainThread: processors aborted since the last call. They stay bypassed until their input's next PrepareTap.
+		// MainThread: processors aborted since the last call. They stay bypassed until their input's next PrepareTap, and
+		// one that crashed until its owner adds it again.
 		[[nodiscard]] std::vector<AudioFault> TakeFaults();
 
 		[[nodiscard]] bool TapLive() const; // Any input.

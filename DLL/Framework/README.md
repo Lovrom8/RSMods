@@ -531,8 +531,11 @@ Upgrading RSMods keeps the `Plugins` folder.
 When Rocksmith stops while a plugin's code runs, RSMods leaves that build out from the next start on. The Plugins page
 says what the plugin was doing and offers to try it again; installing another build does so too. The record is
 `RSMods\Plugins\<Id>.run`: delete it to try again while you develop. It covers loading and every call on `MainThread`
-and the render thread. A crash on an audio thread or on a thread of the plugin's own isn't noticed, and neither is one
-that the plugin's writes cause later in the game's code.
+and the render thread. A crash on a thread of the plugin's own isn't noticed, and neither is one that the plugin's writes
+cause later in the game's code.
+
+A processor that crashes on an audio thread doesn't stop the game: RSMods switches off the mod it belongs to, and the other
+plugins' processing goes on. An exception that leaves one does stop it, since those functions are `noexcept`.
 
 A plugin's mods are listed under "Community plugins" on the Mods page, each naming its plugin, and never among RSMods'
 own. A plugin whose mod uses the id of a mod that is already there gets none of its settings shown, as the game

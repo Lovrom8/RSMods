@@ -833,11 +833,26 @@ namespace Framework::PluginHost {
 
 		// --- rsmods.audio ---
 
+		// The processor `owner` added with `self`, made on the first call. A retried mod adds its own again. Never
+		// freed: the audio threads may still run it while the game exits.
+		template <typename Processor, typename Table>
+		Processor& ProcessorFor(const IMod* owner, const Table& vt, void* self) {
+			static auto& processors = *new std::vector<Processor*>();
+			for (Processor* processor : processors) {
+				if (processor->Is(owner, self))
+					return *processor;
+			}
+
+			return *processors.emplace_back(new Processor(owner, vt, self));
+		}
+
 		// A plugin's processor in the input chain.
 		class PluginInputProcessor final : public IInputProcessor {
 		public:
-			PluginInputProcessor(const RSInputProcessor& vt, void* self)
-				: vt_(vt), self_(self) {}
+			PluginInputProcessor(const IMod* owner, const RSInputProcessor& vt, void* self)
+				: owner_(owner), vt_(vt), self_(self) {}
+
+			bool Is(const IMod* owner, const void* self) const { return owner_ == owner && self_ == self; }
 
 			void Prepare(std::uint32_t input, const CaptureFormat& format) override {
 				const RSCaptureFormat converted{ sizeof(RSCaptureFormat), format.sampleRate, format.channelCount, format.maxFrames };
@@ -845,7 +860,7 @@ namespace Framework::PluginHost {
 			}
 
 			bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
-				bool active) noexcept override {
+				bool active) override {
 				return vt_.process(self_, input, channels, channelCount, frames, active ? 1 : 0) != 0;
 			}
 
@@ -854,6 +869,7 @@ namespace Framework::PluginHost {
 			}
 
 		private:
+			const IMod* owner_;
 			RSInputProcessor vt_;
 			void* self_;
 		};
@@ -869,9 +885,8 @@ namespace Framework::PluginHost {
 				if (!InInitialize(ctx, "audio.addProcessor"))
 					return RSErr;
 
-				// Never freed: the audio threads may still run it while the game exits.
-				auto* processor = new PluginInputProcessor(*vt, self);
-				FromCtx(ctx).Audio().AddInputProcessor(*processor, order);
+				auto& processor = ProcessorFor<PluginInputProcessor>(g_initializing, *vt, self);
+				FromCtx(ctx).Audio().AddInputProcessor(processor, order);
 				return RSOk;
 			});
 		}
@@ -1163,18 +1178,18 @@ namespace Framework::PluginHost {
 
 			bool Is(const IMod* owner, const void* self) const { return owner_ == owner && self_ == self; }
 
-			bool ProcessMusic(const PlaybackBlock& block, float* const* channels) noexcept override {
+			bool ProcessMusic(const PlaybackBlock& block, float* const* channels) override {
 				return Run(vt_.music, block, channels);
 			}
 
-			bool ProcessMix(const PlaybackBlock& block, float* const* channels) noexcept override {
+			bool ProcessMix(const PlaybackBlock& block, float* const* channels) override {
 				return Run(vt_.mix, block, channels);
 			}
 
 		private:
 			using ProcessFn = decltype(RSPlaybackProcessor::music);
 
-			bool Run(ProcessFn process, const PlaybackBlock& block, float* const* channels) const noexcept {
+			bool Run(ProcessFn process, const PlaybackBlock& block, float* const* channels) const {
 				if (!process)
 					return false;
 
@@ -1187,18 +1202,6 @@ namespace Framework::PluginHost {
 			RSPlaybackProcessor vt_;
 			void* self_;
 		};
-
-		// The processor `owner` added with `self`, made on the first call. A retried mod adds its own again. Never
-		// freed: the audio threads may still run it while the game exits.
-		PluginPlaybackProcessor& PlaybackProcessorFor(const IMod* owner, const RSPlaybackProcessor& vt, void* self) {
-			static auto& processors = *new std::vector<PluginPlaybackProcessor*>();
-			for (PluginPlaybackProcessor* processor : processors) {
-				if (processor->Is(owner, self))
-					return *processor;
-			}
-
-			return *processors.emplace_back(new PluginPlaybackProcessor(owner, vt, self));
-		}
 
 		RSResult RSCALL AddPlaybackProcessor(RSCtx ctx, const RSPlaybackProcessor* vt, void* self) {
 			return Guarded("playback.addProcessor", RSErr, [&] {
@@ -1215,7 +1218,7 @@ namespace Framework::PluginHost {
 					return RSErr;
 				}
 
-				if (!Playback().Add(g_initializing, PlaybackProcessorFor(g_initializing, *vt, self))) {
+				if (!Playback().Add(g_initializing, ProcessorFor<PluginPlaybackProcessor>(g_initializing, *vt, self))) {
 					LOG_ERROR("[Plugins] " << g_initializing->Id() << " can't process playback: too many processors" << std::endl);
 					return RSErr;
 				}

@@ -37,8 +37,7 @@ it once, before anything else in the game sees it, whichever audio system delive
 - **Nothing is hooked until a processor is added,** so a game without such a mod runs as it always did.
 - **`Framework::GuitarFeed` opens and closes the streams.** MainThread prepares an input once packets arrive, so up to a
   quarter of a second passes unprocessed. It closes the input when none came for two seconds.
-- **A processor that crashes costs the guitar processing, not the game.** From then on every packet passes untouched, until
-  the game restarts.
+- **A processor that crashes costs its own mod, not the game or the other processors.** See below.
 
 The input trim of Measured Input Calibration comes later, in Wwise's source, so it measures the changed signal.
 
@@ -88,8 +87,11 @@ a reconnected device is close then open; a buffer size change on a running strea
 A processor whose output has NaN or infinity (zeroed on the spot), or that overloads the audio thread (more
 than half the buffer's duration, three buffers in a row or 8 of the last 64), is aborted on that input and
 bypassed by a delay of its latency. MainThread faults its owner from `TakeFaults`, like a render-thread
-fault. It runs again from its input's next `PrepareTap`. A processor that hangs or crashes still takes the
-audio thread with it.
+fault. It runs again from its input's next `PrepareTap`.
+
+A processor that crashes is caught as it does. What it had written to that one buffer stays in it, and the processor
+isn't called again, on any input, until its mod adds it again. A processor that hangs still takes the audio thread
+with it, and so does an exception out of a `noexcept` function, which is what the SDK's processing functions are.
 
 ## Threads
 

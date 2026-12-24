@@ -553,8 +553,8 @@ How the host does it:
 - **`Framework::PlaybackChain`** splits a buffer into planar float blocks of at most 1024 frames, runs the processors
   whose mod is Active, and writes back only what changed. Nothing in it allocates or locks. 16-bit samples survive an
   unchanged round trip exactly.
-- **A fault mutes the plugins, not the game.** Each side runs under SEH of its own: a crashing processor switches off the
-  plugins' processing and leaves the metronome running, and the other way round.
+- **A fault costs one mod, not the game.** Each processor runs under SEH of its own: one that crashes is switched off with its
+  mod, and the other plugins and the metronome go on (step 35).
 - **A pause belongs to a mod.** The host resumes the song when the mod that paused it stops being Active, as it clears a
   mod's HUD lines, so a faulting plugin can't leave the game silent.
 - **No preview event.** The song key changes when a preview starts, and a mod that asks for fast ticks sees that within
@@ -748,9 +748,8 @@ Now the next start leaves it out.
 - **A close isn't a crash.** Once the game is closing, nothing more is held against a plugin.
 - **It can blame the wrong one.** If the game crashes by itself while a plugin happens to run, the plugin is left out. Calls
   are short, so that is rare. The audio threads are left out of the record because there it wouldn't be.
-- **Not covered:** crashes on the audio threads or a plugin's own threads, and those that a plugin's writes cause later. A
-  hook of `rsmods.hooks` and the processors of `rsmods.playback` are caught as they crash; a processor of `rsmods.audio`
-  is not.
+- **Not covered:** crashes on a plugin's own threads, and those that a plugin's writes cause later. A hook of `rsmods.hooks`
+  and the audio processors are caught as they crash, so they need no record.
 
 `PluginRunTests` and `PluginRunRecordTests` cover the record and `PluginCrashIsolated`, Windows only, a process that ends
 inside a plugin.
@@ -862,7 +861,7 @@ packet passed there.
 - **The tap side of `rsmods.audio` stays** for a plugin that reads the guitar another way. Its claim beats RSMods'.
 - **The probe checks it:** it counts packets, then mutes the guitar for three seconds in a song and asks whether it did.
 
-**Done (2026-12-24).** `GuitarFeedTests` covers the streams and whose input is whose, and `GuitarFeedCrashTests`, Windows
+**Done (2026-12-24).** `GuitarFeedTests` covers the streams and whose input is whose, and `AudioCrashTests`, Windows
 only, a processor that crashes. In the game the guitar sounds normal on both editions, and it goes quiet when the probe mutes
 it, so a plugin's changes are heard. RS_ASIO and two players need a session of their own.
 
@@ -917,6 +916,11 @@ None of RSMods' own mods used the interfaces it offers, so a gap in them showed 
 **Done (2026-12-24).** `ShowCurrentNoteTests` runs it through the host and compares its settings with `mods.manifest.json`. In the
 game it came up by itself where it had been switched on before, and it showed the notes: in the menus and a song on Learn & Play,
 in the menus on September 2022.
+
+### 35. Three limits taken out before v1
+
+- **A crash in an audio processor costs one mod.** Until now it switched off that kind of processing for every plugin. The
+  guard is around each processor instead of around all of them, and the crash faults its mod as any other fault does.
 
 ## Platforms, scripting and RSMods' own mods
 
