@@ -26,6 +26,7 @@
 #include "../Plugin/include/RSModsImGui.h"
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsDetection.h"
+#include "../Plugin/include/RSModsFeatures.h"
 #include "../Plugin/include/RSModsHooks.h"
 #include "../Plugin/include/RSModsMemory.h"
 #include "../Plugin/include/RSModsNotes.h"
@@ -47,6 +48,7 @@
 #include "PlaybackChain.hpp"
 #include "ScreenFades.hpp"
 #include "SettingJson.hpp"
+#include "SettingsStore.hpp"
 
 namespace Framework::PluginHost {
 	namespace {
@@ -176,6 +178,18 @@ namespace Framework::PluginHost {
 		std::vector<RSNoteJudged> g_notes;
 		std::uint32_t g_notesBatch = 0;
 
+		// --- rsmods.features holds ---
+
+		// Every mod hears of it on the next tick, as of any settings change.
+		void AnnounceSettingsChange() {
+			Registry().EnqueueSettingsUpdate([] {});
+		}
+
+		void ReleaseHoldsOf(const IMod& mod) {
+			if (SettingValues().ReleaseAll(mod.Id()))
+				AnnounceSettingsChange();
+		}
+
 		// --- rsmods.patch and rsmods.hooks groups ---
 
 		GameSites g_gameSites;
@@ -274,17 +288,20 @@ namespace Framework::PluginHost {
 				catch (...) {
 					g_hooks.RemoveAll(*this);
 					g_patches.RevertAll(*this);
+					ReleaseHoldsOf(*this);
 					throw;
 				}
 			}
 
-			// A tap, a shift, a pause, hooks and patches stop with their mod, as its HUD lines do, before the plugin's own
-			// hook runs. A patch that can't be taken out faults the mod, and so does a hook that failed since the last tick.
+			// A tap, a shift, a pause, held features, hooks and patches stop with their mod, as its HUD lines do, before the
+			// plugin's own hook runs. A patch that can't be taken out faults the mod, and so does a hook that failed since the
+			// last tick.
 			void OnDisabled(ModContext& ctx) override {
 				const HookScope leaving(g_leaving, this);
 				ReleaseTapsHeldBy(this);
 				ResetShiftsOf(this);
 				ResumeSongPausedBy(this);
+				ReleaseHoldsOf(*this);
 				const auto hookFailure = g_hooks.TakeFailure(*this);
 				g_hooks.RemoveAll(*this);
 				const bool patchesReverted = g_patches.RevertAll(*this);
@@ -1320,6 +1337,74 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.features ---
+
+		bool IsOfPlugin(const IMod* mod) {
+			return dynamic_cast<const PluginMod*>(mod) != nullptr;
+		}
+
+		// Holds the setting, or returns why it can't.
+		std::optional<std::string> HoldSetting(const IMod& mod, std::string_view key, bool on) {
+			const SettingDef* setting = SettingsSchema().Find(key);
+			const bool ofRsMods = setting && !IsOfPlugin(SettingsSchema().OwnerOf(key));
+			if (!ofRsMods || setting->type != SettingType::Bool)
+				return "it isn't an on/off setting of RSMods' own";
+			if (setting->holdable == Holdable::Never)
+				return "it is read only as the game starts, or left to the player";
+			if (setting->holdable == Holdable::OffOnly && on)
+				return "turning it on takes a restart";
+
+			switch (SettingValues().Hold(key, on, mod.Id())) {
+			case HoldAnswer::Held:
+				AnnounceSettingsChange();
+				return std::nullopt;
+			case HoldAnswer::AlreadyHeld:
+				return std::nullopt;
+			case HoldAnswer::TakenBack:
+				return "the player took it back";
+			case HoldAnswer::HeldTheOtherWay:
+				break;
+			}
+
+			const auto hold = SettingValues().HeldAs(key);
+			return (hold ? hold->holders.front() : "another mod") + " holds it " + (on ? "off" : "on");
+		}
+
+		// Once each: a mod may well ask on every tick.
+		void LogRefusedHold(const IMod* mod, std::string_view key, const std::string& refusal) {
+			static std::set<std::string> logged;
+			const std::string line = std::string(mod ? mod->Id() : "a mod") + " can't hold " + std::string(key) + ": " + refusal;
+			if (logged.insert(line).second)
+				LOG_WARNING("[Plugins] " << line << std::endl);
+		}
+
+		RSResult RSCALL HoldFeature(RSCtx ctx, RSStr key, int32_t on) {
+			return Guarded("features.hold", RSErr, [&] {
+				const IMod* mod = FromCtx(ctx).currentMod;
+				std::optional<std::string> refusal = "the mod isn't Active";
+				if (MayChangeGame(mod))
+					refusal = HoldSetting(*mod, View(key), on != 0);
+
+				if (refusal) {
+					LogRefusedHold(mod, View(key), *refusal);
+					return RSErr;
+				}
+
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL ReleaseFeature(RSCtx ctx, RSStr key) {
+			return Guarded("features.release", RSErr, [&] {
+				const IMod* mod = FromCtx(ctx).currentMod;
+				if (!mod || !SettingValues().Release(View(key), mod->Id()))
+					return RSErr;
+
+				AnnounceSettingsChange();
+				return RSOk;
+			});
+		}
+
 		// --- rsmods.memory ---
 
 		// The running game, through the DLL's checked read. Set before any plugin runs.
@@ -1520,6 +1605,7 @@ namespace Framework::PluginHost {
 		const RSObjectsV1 kObjects{ { sizeof(RSObjectsV1), RS_OBJECTS_VERSION }, &ChangeObjects, &RestoreObjects, &ListObjects };
 		const RSScreenV1 kScreen{ { sizeof(RSScreenV1), RS_SCREEN_VERSION }, &FadeScreen };
 		const RSMemoryV1 kMemory{ { sizeof(RSMemoryV1), RS_MEMORY_VERSION }, &LocateInGame, &ReadGameMemory, &FollowPointers };
+		const RSFeaturesV1 kFeatures{ { sizeof(RSFeaturesV1), RS_FEATURES_VERSION }, &HoldFeature, &ReleaseFeature };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1527,7 +1613,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 15> interfaces = { {
+			const std::array<InterfaceEntry, 16> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1543,6 +1629,7 @@ namespace Framework::PluginHost {
 				{ RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION, &kObjects.hdr },
 				{ RS_SCREEN_INTERFACE, RS_SCREEN_VERSION, &kScreen.hdr },
 				{ RS_MEMORY_INTERFACE, RS_MEMORY_VERSION, &kMemory.hdr },
+				{ RS_FEATURES_INTERFACE, RS_FEATURES_VERSION, &kFeatures.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {

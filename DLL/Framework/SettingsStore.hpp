@@ -2,10 +2,13 @@
 
 #include <functional>
 #include <map>
+#include <optional>
+#include <set>
 #include <shared_mutex>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "SettingsSchema.hpp"
 
@@ -21,6 +24,32 @@ namespace Settings {
 }
 
 namespace Framework {
+	// What plugins hold an on/off setting at, over the player's own value.
+	struct SettingHold {
+		bool on = false;
+		std::vector<std::string> holders; // Mod ids
+	};
+
+	enum class HoldAnswer {
+		Held,            // Reads return the new value from here on
+		AlreadyHeld,     // It was held so before, by this mod or another
+		HeldTheOtherWay, // By another mod, so nothing changes
+		TakenBack        // By the player, so nothing changes
+	};
+
+	// While one lives, its thread reads the player's own values, not what plugins hold.
+	class PlayersValues {
+	public:
+		PlayersValues();
+		~PlayersValues();
+
+		PlayersValues(const PlayersValues&) = delete;
+		PlayersValues& operator=(const PlayersValues&) = delete;
+
+	private:
+		bool before_;
+	};
+
 	// The current value of every setting, read from any thread (the render thread, CrowdControl). Int settings keep
 	// ints, the rest strings. Reads never insert, so a miss can't mutate the maps under another reader.
 	class SettingsStore {
@@ -63,9 +92,24 @@ namespace Framework {
 		[[nodiscard]] Settings::StringColorMode ColorMode() const;
 		[[nodiscard]] Settings::NoteColorMode NoteColorMode() const;
 
+		// The player's changes. One to an on/off setting ends its hold; see TakeBack.
 		void SetValue(std::string_view key, std::string_view value);
 		void SetInt(std::string_view key, int value);
 		void FlipToggle(std::string_view key);
+
+		// Holds an on/off setting for `holder`, a mod's id: every read returns `on`, and the player's own value, which is
+		// what RSMods.ini has, waits underneath. Mods that want the same share the hold until the last one releases it.
+		HoldAnswer Hold(std::string_view key, bool on, std::string_view holder);
+		// Each returns whether `holder` held anything.
+		bool Release(std::string_view key, std::string_view holder);
+		bool ReleaseAll(std::string_view holder);
+
+		// The player wants a say: ends the hold, and nothing holds the setting again in this run. A reload that finds the
+		// setting changed does the same. Returns whether it was held.
+		bool TakeBack(std::string_view key);
+
+		[[nodiscard]] std::optional<SettingHold> HeldAs(std::string_view key) const;
+		[[nodiscard]] bool AnyHeld() const;
 
 	private:
 		struct Values {
@@ -74,9 +118,12 @@ namespace Framework {
 		};
 
 		void Publish(Values next);
+		bool TakeBackLocked(std::string_view key);
 
 		mutable std::shared_mutex mutex;
 		Values values;
+		std::map<std::string, SettingHold, std::less<>> holds;
+		std::set<std::string, std::less<>> takenBack;
 	};
 
 	SettingsStore& SettingValues();

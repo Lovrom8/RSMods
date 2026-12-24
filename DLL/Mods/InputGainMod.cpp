@@ -33,6 +33,7 @@ namespace {
 Framework::SettingDefs InputGainMod::Settings() const {
 	return {
 		Framework::SettingDef::Toggle(iniName, iniName, "Fix Clamped Input Gain", iniSection, iniSection, "off")
+			.HoldableAs(Framework::Holdable::Never)
 			.Hint("Restore the default input gain at startup if calibration stored the maximum.\n"
 				"Keeps the gain you chose with the in-game input gain override.")
 			.Heading(Framework::SettingHeading::Audio),

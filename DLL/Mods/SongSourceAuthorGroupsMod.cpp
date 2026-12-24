@@ -513,6 +513,7 @@ namespace {
 SettingDefs SongSourceAuthorGroupsMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, "Group Custom Songs by Author in SOURCE")
+			.HoldableAs(Framework::Holdable::OffOnly)
 			.Default("on")
 			.Hint("Groups custom songs by their package author inside the SOURCE sort, with a heading per author.\n"
 				"The name comes from each custom package's toolkit.version; official songs are grouped by "

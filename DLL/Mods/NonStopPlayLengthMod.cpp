@@ -296,6 +296,7 @@ namespace {
 SettingDefs NonStopPlayLengthMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, "Custom Nonstop Play Limits")
+			.HoldableAs(Framework::Holdable::Never)
 			.Default("off")
 			.Hint("Replaces the choices on Nonstop Play's PLAY TIME slider with your own list, so you can pick "
 				"longer sessions, or no limit, in the game. Changes take effect the next time the game starts.")

@@ -51,6 +51,8 @@ namespace SettingsMenu {
 		std::string CurrentValue(const SettingDef& def) {
 			if (auto it = g_dragging.find(def.key); it != g_dragging.end())
 				return it->second;
+			if (const auto hold = Framework::SettingValues().HeldAs(def.key))
+				return hold->on ? "on" : "off";
 			if (auto pending = SettingEdits::PendingValue(def.key))
 				return *pending;
 			return def.type == SettingType::Int
@@ -69,6 +71,8 @@ namespace SettingsMenu {
 		}
 
 		void Apply(const SettingDef& def, std::string value) {
+			// Now rather than with the edit on MainThread, so the box doesn't jump back until then.
+			Framework::SettingValues().TakeBack(def.key);
 			SettingEdits::Apply({ def.key, def.ini.section, def.ini.name, std::move(value), def.label, def.type == SettingType::Int });
 		}
 
@@ -199,6 +203,17 @@ namespace SettingsMenu {
 			}
 		}
 
+		void DrawHold(const SettingDef& def) {
+			const auto hold = Framework::SettingValues().HeldAs(def.key);
+			if (!hold)
+				return;
+
+			ImGui::SameLine();
+			ImGui::TextDisabled("(held %s by %s)", hold->on ? "on" : "off", hold->holders.front().c_str());
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("A plugin holds this while it runs. Your own setting hasn't changed.\nClick the box to take it back.");
+		}
+
 		void DrawSetting(const SettingDef& def) {
 			const std::string value = CurrentValue(def);
 
@@ -219,6 +234,7 @@ namespace SettingsMenu {
 
 			if (!def.hint.empty() && ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s", def.hint.c_str());
+			DrawHold(def);
 			ImGui::PopID();
 		}
 

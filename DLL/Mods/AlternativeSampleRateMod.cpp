@@ -23,6 +23,7 @@ static int RsAsioGameSampleRate() {
 SettingDefs AlternativeSampleRateMod::Settings() const {
 	return {
 		SettingDef::Toggle(Setting::AltOutputSampleRate, "AltOutputSampleRate", "Alternative Output Sample Rate")
+			.HoldableAs(Framework::Holdable::Never)
 			.Hint("Force Rocksmith to output audio at an alternative sample rate.")
 			.Heading(Framework::SettingHeading::Audio),
 		SettingDef::Enum(Setting::AlternativeOutputSampleRate, "Output Sample Rate")

@@ -13,7 +13,11 @@
 
 #include "../Log.hpp"
 #include "CommandCollisionDiagnostics.hpp"
+#include "IMod.hpp"
+#include "MainThreadInbox.hpp"
 #include "ModContext.hpp"
+#include "SettingsSchema.hpp"
+#include "SettingsStore.hpp"
 #include "StallMonitor.hpp"
 
 namespace Framework {
@@ -154,8 +158,60 @@ namespace Framework {
 			}
 		}
 
+		// A plugin that replaces a feature may use its key.
+		bool HolderUsesKey(const SettingHold& hold, const KeyEvent& event, const RoutingSnapshot& routing) const {
+			return std::ranges::any_of(routing.bindings, [&](const Binding& binding) {
+				const bool ofHolder = binding.mod && std::ranges::find(hold.holders, binding.mod->Id()) != hold.holders.end();
+				return ofHolder && binding.ResolveKey(routing.resolver) == event.virtualKey;
+			});
+		}
+
+		// With the player's own settings, among them the feature's. Without a predicate a key always acts.
+		bool WouldActUnheld(const Binding& binding, const std::string& feature, ModContext& context, const KeyEvent& event) const {
+			const PlayersValues own;
+			if (!SettingValues().IsOn(feature))
+				return false;
+
+			context.currentMod = binding.mod;
+			try {
+				return !binding.predicate || binding.predicate(context, event);
+			}
+			catch (...) {
+				return false;
+			}
+		}
+
+		// The key does nothing while a plugin holds its feature off. A player who has the feature on and presses it wants
+		// it back.
+		void TakeBackFeatureOf(const Binding& binding, ModContext& context, const KeyEvent& event,
+			const RoutingSnapshot& routing) const {
+			const std::string feature = SettingsSchema().FeatureOfKey(binding.keySetting);
+			const auto hold = SettingValues().HeldAs(feature);
+			if (!hold || hold->on || HolderUsesKey(*hold, event, routing))
+				return;
+
+			if (!WouldActUnheld(binding, feature, context, event))
+				return;
+
+			SettingValues().TakeBack(feature);
+			LOG_INFO("[Framework] the player took " << feature << " back from " << hold->holders.front() << " with its key" << std::endl);
+			// Every mod hears of it on the next tick, as of any settings change.
+			Inbox().PostSettingsUpdate([] {});
+		}
+
+		void TakeBackFeatures(ModContext& context, const KeyEvent& event, const RoutingSnapshot& routing) const {
+			if (!SettingValues().AnyHeld())
+				return;
+
+			for (const Binding& binding : routing.bindings) {
+				if (binding.Matches(event, BindingKind::Setting, routing.resolver))
+					TakeBackFeatureOf(binding, context, event, routing);
+			}
+		}
+
 		void DispatchEvent(ModContext& context, const KeyEvent& event, const RoutingSnapshot& routing,
 			const OwnerAvailabilityFn& ownerAvailable) {
+			TakeBackFeatures(context, event, routing);
 			for (BindingKind kind : DispatchOrder) {
 				const Binding* binding = FindBinding(routing, event, kind, ownerAvailable);
 				if (binding) InvokeBinding(*binding, context, event);

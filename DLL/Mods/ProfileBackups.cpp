@@ -388,6 +388,7 @@ using Framework::SettingDefs;
 SettingDefs ProfileBackupsMod::Settings() const {
 	return {
 		SettingDef::Toggle(Settings::Setting::BackupProfile, "BackupProfile", "Backup Profile", "GUI Settings", "Toggle Switches", "on")
+			.HoldableAs(Framework::Holdable::Never)
 			.Hint("Every time you play Rocksmith there is an extremely small chance your save can get corrupted.\n"
 				"When your save gets corrupted, most of the time you can't recover and need to start anew.\n"
 				"This mod will create a backup of your save every time you open this GUI,\n"
@@ -397,6 +398,7 @@ SettingDefs ProfileBackupsMod::Settings() const {
 			.Heading(Framework::SettingHeading::SongsAndProfiles),
 		SettingDef::Toggle(Settings::Setting::FastProfileLoadAndSave, "FastProfileLoadAndSave", "Fast Profile Load/Save",
 			"Toggle Switches", "Toggle Switches", "on")
+			.HoldableAs(Framework::Holdable::Never)
 			.Hint("Big profiles can freeze Rocksmith for minutes when it loads them, and crash it when it saves them.\n"
 				"This mod saves and loads the profile in pieces instead, so the game keeps running and doesn't run out of memory.\n"
 				"Because it changes how your profile is saved, it needs Backup Profile on, and only runs once your profiles have been backed up.\n"

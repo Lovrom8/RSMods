@@ -193,6 +193,7 @@ SettingDefs RiffRepeaterMod::Settings() const {
 			.Hint("Allow you to play a song faster than 100% speed in Riff Repeater.")
 			.Heading(Framework::SettingHeading::Practice),
 		Toggle(kScoreAttackSpeedIntegrity, "ScoreAttackSpeedIntegrity", "Score Attack Speed Integrity")
+			.HoldableAs(Framework::Holdable::Never)
 			.Default("on")
 			.Hint("Score Attack runs where you changed the song speed don't save a high score or post to the leaderboard. Learn a Song mastery is not saved after a speed change. Badges and some stats may still update.")
 			.Heading(Framework::SettingHeading::Practice)

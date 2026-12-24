@@ -353,3 +353,24 @@ TEST(SettingsSchema, FactoryHelpersAndGetIntDefault) {
 	EXPECT_TRUE(freeString.choicesSource == "microphones") << "freeString choicesSource";
 	EXPECT_TRUE(freeString.editor == "CustomEditor") << "freeString editor";
 }
+
+TEST(SettingsSchema, AKeyWorksForItsFeature) {
+	SettingsSchemaRegistry schema;
+	const IMod* mod = TestHelpers::FakeOwner(0x5000, 1);
+	const IMod* other = TestHelpers::FakeOwner(0x5000, 2);
+	ASSERT_TRUE(schema.Register(mod, {
+		Framework::Numeric("Interval", "Interval"),
+		Framework::Toggle("Rewind", "Rewind"),
+		Framework::Toggle("Looping", "Looping"),
+		Framework::KeyBind("LoopKey", "Start loop", "Y").ListedUnder("Looping"),
+		Framework::KeyBind("GatedKey", "Gated", "G").WithVisibleWhen("Looping"),
+		Framework::KeyBind("LooseKey", "Loose", "L"),
+	}));
+	ASSERT_TRUE(schema.Register(other, { Framework::KeyBind("LonelyKey", "Lonely", "F") }));
+
+	EXPECT_EQ(schema.FeatureOfKey("LoopKey"), "Looping") << "the one it is listed under";
+	EXPECT_EQ(schema.FeatureOfKey("GatedKey"), "Looping") << "the one it is gated on";
+	EXPECT_EQ(schema.FeatureOfKey("LooseKey"), "Rewind") << "else its mod's first switch";
+	EXPECT_EQ(schema.FeatureOfKey("LonelyKey"), "") << "its mod has none";
+	EXPECT_EQ(schema.FeatureOfKey("NoSuchKey"), "");
+}

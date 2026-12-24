@@ -235,3 +235,88 @@ TEST_F(SettingsStoreSteps, Migration) {
 	checkValues(neither, "Migration defaults: ", true, 7, "song", "default", "ffffff", "T");
 }
 
+
+// Holds, on a store of their own.
+namespace {
+	using Framework::HoldAnswer;
+
+	class SettingHolds : public testing::Test {
+	protected:
+		void SetUp() override {
+			Framework::SettingsSchema().Clear();
+			Framework::SettingsSchema().Register(Owner(1), { SettingDef::Toggle("Looping", "Looping"), SettingDef::Toggle("Lyrics", "Lyrics") });
+			ini.entries["Toggle Switches|Looping"] = "on";
+			store.Load(ini);
+		}
+
+		void TearDown() override { Framework::SettingsSchema().Clear(); }
+
+		bool PlayerHasOn(std::string_view key) const {
+			const Framework::PlayersValues own;
+			return store.IsOn(key);
+		}
+
+		FakeIni ini;
+		Framework::SettingsStore store;
+	};
+}
+
+TEST_F(SettingHolds, AHoldCoversThePlayersValue) {
+	EXPECT_FALSE(store.AnyHeld());
+	EXPECT_EQ(store.Hold("Looping", false, "PluginA"), HoldAnswer::Held);
+	EXPECT_TRUE(store.IsOff("Looping") && store.AnyHeld());
+	EXPECT_TRUE(PlayerHasOn("Looping")) << "theirs waits underneath";
+	EXPECT_TRUE(store.IsOff("Looping")) << "and only that scope reads it";
+
+	EXPECT_EQ(store.Hold("Looping", false, "PluginA"), HoldAnswer::AlreadyHeld);
+	EXPECT_EQ(store.Hold("Looping", true, "PluginA"), HoldAnswer::Held) << "its only holder may change its mind";
+	EXPECT_TRUE(store.Release("Looping", "PluginA"));
+	EXPECT_FALSE(store.Release("Looping", "PluginA")) << "once";
+	EXPECT_TRUE(store.IsOn("Looping") && !store.AnyHeld());
+}
+
+TEST_F(SettingHolds, TwoModsShareAHoldOrTheFirstWins) {
+	store.Hold("Looping", false, "PluginA");
+	EXPECT_EQ(store.Hold("Looping", true, "PluginB"), HoldAnswer::HeldTheOtherWay);
+	EXPECT_EQ(store.Hold("Looping", false, "PluginB"), HoldAnswer::AlreadyHeld);
+	EXPECT_EQ(store.Hold("Looping", true, "PluginA"), HoldAnswer::HeldTheOtherWay) << "the other one still wants it off";
+	store.Hold("Lyrics", true, "PluginA");
+
+	EXPECT_TRUE(store.ReleaseAll("PluginA"));
+	EXPECT_TRUE(store.IsOff("Looping")) << "the other one keeps it";
+	EXPECT_FALSE(store.IsOn("Lyrics"));
+	const auto hold = store.HeldAs("Looping");
+	EXPECT_TRUE(hold && hold->holders == std::vector<std::string>{ "PluginB" });
+	EXPECT_TRUE(!store.ReleaseAll("PluginA") && store.ReleaseAll("PluginB") && store.IsOn("Looping"));
+}
+
+TEST_F(SettingHolds, ThePlayerTakesItBackForTheRun) {
+	EXPECT_FALSE(store.TakeBack("Looping")) << "nothing holds it";
+	store.Hold("Looping", false, "PluginA");
+	EXPECT_TRUE(store.TakeBack("Looping") && store.IsOn("Looping"));
+	EXPECT_EQ(store.Hold("Looping", false, "PluginA"), HoldAnswer::TakenBack);
+	EXPECT_EQ(store.Hold("Looping", false, "PluginB"), HoldAnswer::TakenBack) << "nor may another";
+	EXPECT_EQ(store.Hold("Lyrics", true, "PluginA"), HoldAnswer::Held) << "only that setting";
+}
+
+TEST_F(SettingHolds, AChangeToTheSettingTakesItBack) {
+	store.Hold("Looping", false, "PluginA");
+	store.SetValue("Looping", "on");
+	EXPECT_TRUE(store.IsOn("Looping") && !store.AnyHeld());
+
+	store.Hold("Lyrics", true, "PluginA");
+	store.FlipToggle("Lyrics");
+	EXPECT_TRUE(store.IsOff("Lyrics") && !store.AnyHeld()) << "a flip is from what the player saw";
+}
+
+// The configurator has the game reread the whole file whenever anything in it changes.
+TEST_F(SettingHolds, AReloadKeepsAHoldUnlessItsSettingChanged) {
+	store.Hold("Looping", false, "PluginA");
+	ini.entries["Toggle Switches|Lyrics"] = "on";
+	store.Load(ini);
+	EXPECT_TRUE(store.IsOff("Looping") && store.IsOn("Lyrics"));
+
+	ini.entries["Toggle Switches|Looping"] = "off";
+	store.Load(ini);
+	EXPECT_EQ(store.Hold("Looping", true, "PluginA"), HoldAnswer::TakenBack) << "the player switched it off";
+}

@@ -30,6 +30,8 @@ namespace {
 	constexpr std::string_view kKey = "RSModsProbeKey";
 	constexpr std::string_view kRuns = "RSModsProbeRuns";
 	constexpr std::string_view kSongTests = "RSModsProbeSongTests";
+	// One of RSMods' own that shows nothing in the moment it is held.
+	constexpr std::string_view kHeldFeature = "FpsCounterUptime";
 
 	// Shared with DetectionMod, which is a mod of its own because of the claim it needs. MainThread only.
 	Probe::Report g_report;
@@ -256,6 +258,7 @@ namespace {
 		}
 
 		void OnEnabled(Context& ctx) override {
+			CheckFeatures(ctx);
 			if (ctx.Build() == RSBuildUnknown) {
 				g_report.Settle(Check::Patch, State::Skipped, "an unknown game build");
 				g_report.Settle(Check::Hook, State::Skipped, "an unknown game build");
@@ -351,6 +354,14 @@ namespace {
 			savedRuns_ = ctx.Int(kRuns) + 1;
 			if (!ctx.Saver().Save(kRuns, std::to_string(savedRuns_)))
 				g_report.Settle(Check::SettingSave, State::Failed, "refused");
+		}
+
+		void CheckFeatures(Context& ctx) {
+			const bool before = ctx.IsOn(kHeldFeature);
+			const bool held = ctx.HoldFeature(kHeldFeature, !before) && ctx.IsOn(kHeldFeature) != before;
+			const bool released = ctx.ReleaseFeature(kHeldFeature) && ctx.IsOn(kHeldFeature) == before;
+			g_report.Settle(Check::Features, held && released, std::string(held ? "" : "not held, ")
+				+ (released ? "released" : "not released"));
 		}
 
 		void CheckMemory(Context& ctx) {

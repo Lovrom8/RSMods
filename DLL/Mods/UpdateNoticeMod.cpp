@@ -134,6 +134,7 @@ namespace {
 SettingDefs UpdateNoticeMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, "Update Notice")
+			.HoldableAs(Framework::Holdable::Never)
 			.Default("on")
 			.Heading(Framework::SettingHeading::GameAndWindow)
 			.Hint("Shows a notice in the main menu if a newer RSMods or RS_ASIO release is on GitHub.\n"

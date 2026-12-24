@@ -105,6 +105,9 @@ Things worth knowing:
 - **Hooks:** `OnTick` runs every active tick in every phase, including `Loading` (guard game memory
   there), before `OnMenuTick`/`OnSongTick`. A mod that must undo its patch when switched off keeps the
   toggle check inside its ticks and reverts in `OnDisabled`; an apply-only mod can gate on `IsEnabled()`.
+- **A plugin may hold an on/off setting** either way while it runs (`rsmods.features`), and `c.IsOn` then returns what it
+  holds. Mark a setting `.HoldableAs(Holdable::OffOnly)` when turning it on takes a restart, and `Holdable::Never` when it
+  is read only as the game starts or protects the player, such as their backups.
 - **HUD elements** are cleared automatically when the mod deactivates. A mod that owns one must be
   `Active` whenever it can show, so gate the element's visibility, not the mod.
 - **Game addresses** can be a `VersioningStruct` in the mod's own `.cpp`; shared ones live in
@@ -350,6 +353,33 @@ std::optional<float> SongClock(const RSModsSdk::MemoryReader& memory) {
 Prefer `ctx.State()`, `ctx.Song()` and `ctx.SongTime()` where they cover it: those addresses are RSMods' to keep right. The
 contract is `Plugin/include/RSModsMemory.h`.
 
+### Switching RSMods' own features
+
+When a plugin gets in the way of a feature RSMods has, or replaces it, it can hold that feature off, or on, while it runs:
+
+```cpp
+void OnEnabled(Context& ctx) override {
+	ctx.HoldFeature("AllowLooping", false);   // this plugin brings its own loops
+}
+```
+
+- **It takes the setting's key,** the `key` of a `Bool` setting in `mods.manifest.json`, the same as `ctx.IsOn`.
+- **The player's setting doesn't change,** in `RSMods.ini` either. RSMods releases every hold when the mod stops being Active,
+  before its `OnDisabled`. `ctx.ReleaseFeature("AllowLooping")` lets go sooner.
+- **It takes effect like a change in the settings window:** reads return it at once, and every mod gets `OnSettingsChanged` on
+  the next tick.
+- **The first plugin wins.** Two may hold a feature the same way, and it stays held until both have let go. One that wants the
+  opposite gets false, and the log names the holder.
+- **The player can take it back:** by clicking it in the in-game settings window, which says who holds it, by changing it in
+  the configurator, or by pressing the feature's key when that would have done something. No plugin can hold it again until
+  the game restarts, so handle false. A key your mod binds too is yours and takes nothing back.
+- **Some can't be held.** What RSMods reads only as the game starts is refused, and so is what is there for the player: the
+  settings window, update notices, profile backups and score integrity. The metronome, release dates and author groups can
+  only be held off, since turning them on takes a restart.
+
+The contract is `Plugin/include/RSModsFeatures.h`. For a resource two mods can't share, such as the tuning, use
+`ClaimsExclusive()`.
+
 ### Shipping one
 
 Players install a plugin from one `.rsmod` file, with "Install from file" on the configurator's Plugins page. Pack it
@@ -405,7 +435,8 @@ a table or struct, never move or retype one, and put anything else in a new majo
 holds that promise: plugins built once, by MSVC and by clang-cl, and committed as binaries.
 The `PluginConformance*Isolated` suites of the framework unit tests run them through the loader on every build.
 - `ConformancePlugin` is a C plugin built against a frozen copy of the v1 headers.
-- `ConformanceGame` is the same for the interfaces that reach into the game, but for `rsmods.memory`, which is newer than it.
+- `ConformanceGame` is the same for the interfaces that reach into the game, but for `rsmods.memory`
+  and `rsmods.features`, which are newer than it.
 - `ConformanceFuture` was built against invented newer headers. It checks that the host refuses a major it
   doesn't have and accepts larger structs.
 - `ConformanceSdk` is built with the C++ SDK. The SDK compiles into each plugin, so this binary keeps the SDK as

@@ -81,6 +81,7 @@ SettingDefs MidiMod::Settings() const {
 			.ValueLabels(TuningOffsetLabels())
 			.WithVisibleWhen(Setting::AutoTuneForSong),
 		Toggle(Setting::ChordsMode, "ChordsMode", "Chords Mode")
+			.HoldableAs(Framework::Holdable::Never)
 			.Hint("Only for the Whammy 5 and the Whammy Bass: are you using the pedal in Chords Mode or Classic Mode?\nClassic Mode = unchecked, Chords Mode = checked.")
 			.WithVisibleWhen(Setting::AutoTuneForSong),
 		String(Setting::AutoTuneForSoftwareSemitoneSettings, "Software Semitone Settings")

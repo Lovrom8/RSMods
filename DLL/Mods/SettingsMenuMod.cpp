@@ -16,6 +16,7 @@ SettingDefs SettingsMenuMod::Settings() const {
 			"Toggle Switches", "Toggle Switches", "on",
 			"Press the key below in game to change mod settings without leaving Rocksmith.\n"
 			"Changes made there apply right away and are saved like changes made here.")
+			.HoldableAs(Framework::Holdable::Never)
 			.Heading(Framework::SettingHeading::GameAndWindow),
 		Framework::String(Setting::DetectedHost, "Detected Host")
 			.Ini("Platform", "DetectedHost")

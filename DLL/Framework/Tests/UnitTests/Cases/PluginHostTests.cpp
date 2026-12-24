@@ -560,6 +560,9 @@ namespace {
 		bool available = false;
 		// Run once, from the next tick.
 		std::function<void(Context&)> onTick;
+		int settingsChanges = 0;
+		bool failOnEnabled = false;
+		bool heldBeforeFailing = false;
 	} g_objects;
 
 	// Changes the game's objects.
@@ -567,6 +570,14 @@ namespace {
 	public:
 		std::string_view Id() const override { return "ObjectsMod"; }
 		bool IsEnabled(const Context&) const override { return g_objects.enabled; }
+		void OnSettingsChanged(Context&) override { ++g_objects.settingsChanges; }
+
+		void OnEnabled(Context& ctx) override {
+			if (g_objects.failOnEnabled) {
+				g_objects.heldBeforeFailing = ctx.HoldFeature("HostLyrics", true);
+				throw std::runtime_error("enabling failed");
+			}
+		}
 
 		void OnTick(Context& ctx) override {
 			if (const auto step = std::exchange(g_objects.onTick, nullptr))
@@ -771,8 +782,9 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
 		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
 		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
-		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 14) << "what the plugin was given is recorded";
+		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1)
+		&& Granted(RS_FEATURES_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 15) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -1560,4 +1572,81 @@ TEST_F(PluginHostIsolated, ReadMemory) {
 	EXPECT_TRUE(!memory.Read<float>(kImageBase + 0xD8) && !memory.Follow(kGlobal, { 0x4 }) && !memory.Locate(kGlobal, 0xC0))
 		<< "outside the game, as when a plugin's settings are dumped";
 	ProvideImage(GameVersion::Build::September2022);
+}
+
+// 28. Features: a mod holds RSMods' own switches, and the player's settings are back when it stops.
+TEST_F(PluginHostIsolated, HeldFeatures) {
+	SettingsSchema().Register(nullptr, {
+		Framework::Toggle("HostLooping", "Looping"),
+		Framework::Toggle("HostLyrics", "Lyrics"),
+		Framework::Toggle("HostMetronome", "Metronome").HoldableAs(Holdable::OffOnly),
+		Framework::Toggle("HostFastLoad", "Fast load").HoldableAs(Holdable::Never),
+		Framework::Numeric("HostVolume", "Volume"),
+	});
+	SettingValues().SetValue("HostLooping", "on");
+	SettingValues().Hold("HostLyrics", true, "OtherMod");
+
+	bool held = false;
+	bool readsOn = true;
+	bool refused = false;
+	g_objects.enabled = true;
+	g_objects.onTick = [&](Context& ctx) {
+		held = ctx.HoldFeature("HostLooping", false) && ctx.HoldFeature("HostMetronome", false);
+		readsOn = ctx.IsOn("HostLooping");
+		refused = !ctx.HoldFeature("HostMetronome", true) && !ctx.HoldFeature("HostFastLoad", false)
+			&& !ctx.HoldFeature("HostVolume", true) && !ctx.HoldFeature("HostLyrics", false)
+			&& !ctx.HoldFeature("PluginHostedEnabled", false) && !ctx.HoldFeature("NoSuchSetting", false);
+	};
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_TRUE(held && !readsOn) << "it reads as held at once";
+	EXPECT_TRUE(refused) << "a restart, the player's, no switch, held the other way, a plugin's and unknown";
+	{
+		const PlayersValues own;
+		EXPECT_TRUE(SettingValues().IsOn("HostLooping")) << "the player's setting hasn't changed";
+	}
+
+	g_objects.settingsChanges = 0;
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_EQ(g_objects.settingsChanges, 1) << "every mod hears of it";
+	g_objects.onTick = [&](Context& ctx) { held = ctx.HoldFeature("HostLooping", false); };
+	Registry().Tick(GamePhase::Menu);
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_TRUE(held && g_objects.settingsChanges == 1) << "but not when nothing changes, or a mod could keep itself busy";
+
+	bool released = false;
+	g_objects.onTick = [&](Context& ctx) { released = ctx.ReleaseFeature("HostMetronome") && !ctx.ReleaseFeature("HostMetronome"); };
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_TRUE(released && !SettingValues().HeldAs("HostMetronome"));
+
+	g_objects.enabled = false;
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_TRUE(SettingValues().IsOn("HostLooping")) << "it goes back when the mod stops";
+	SettingValues().ReleaseAll("OtherMod");
+}
+
+// 29. A feature the player took back stays theirs.
+TEST_F(PluginHostIsolated, AFeatureTakenBack) {
+	bool held = false;
+	const auto hold = [&](Context& ctx) { held = ctx.HoldFeature("HostLooping", false); };
+	g_objects.enabled = true;
+	g_objects.onTick = hold;
+	Registry().Tick(GamePhase::Menu);
+	ASSERT_TRUE(held);
+
+	SettingValues().TakeBack("HostLooping");
+	g_objects.onTick = hold;
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_TRUE(!held && SettingValues().IsOn("HostLooping"));
+	g_objects.enabled = false;
+	Registry().Tick(GamePhase::Menu);
+}
+
+// 30. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
+TEST_F(PluginHostIsolated, AFeatureHeldByAModThatFailsToEnable) {
+	g_objects.failOnEnabled = true;
+	g_objects.enabled = true;
+	Registry().Tick(GamePhase::Menu);
+	EXPECT_TRUE(g_objects.heldBeforeFailing);
+	EXPECT_EQ(StatusOf("ObjectsMod"), ModStatusKind::Faulted);
+	EXPECT_FALSE(SettingValues().HeldAs("HostLyrics"));
 }

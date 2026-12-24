@@ -202,6 +202,8 @@ First-cut fields:
 }
 ```
 
+`HoldableAs` isn't exported: which switches a plugin may hold (`rsmods.features`) is the game's business alone.
+
 Two fields appear only when declared: `migratesFrom` (`{ "section", "name" }`, the legacy INI location) and
 `valueLabels`, an Int's named values in display order (`[{ "value": 1, "label": "Digitech Whammy DT" }]`,
 from `.ValueLabels()`). The INI still stores the number; a GUI shows a picker of the labels instead of a

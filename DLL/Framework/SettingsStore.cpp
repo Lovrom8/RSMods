@@ -1,9 +1,12 @@
 #include "SettingsStore.hpp"
 
+#include <algorithm>
 #include <mutex>
 
 namespace Framework {
 	namespace {
+		thread_local bool g_readPlayersValues = false;
+
 		Settings::When ParseWhen(std::string_view value) {
 			using Settings::When;
 			
@@ -28,14 +31,32 @@ namespace Framework {
 		Publish(std::move(next));
 	}
 
+	PlayersValues::PlayersValues() : before_(std::exchange(g_readPlayersValues, true)) {}
+	PlayersValues::~PlayersValues() { g_readPlayersValues = before_; }
+
 	void SettingsStore::Publish(Values next) {
 		std::unique_lock lock(mutex);
 
+		std::vector<std::string> changed;
+		for (const auto& [key, hold] : holds) {
+			const auto before = values.strings.find(key);
+			const auto after = next.strings.find(key);
+			const bool known = before != values.strings.end() && after != next.strings.end();
+			if (known && before->second != after->second)
+				changed.push_back(key);
+		}
+
 		values = std::move(next);
+		for (const std::string& key : changed)
+			TakeBackLocked(key);
 	}
 
 	std::string SettingsStore::Value(std::string_view key) const {
 		std::shared_lock lock(mutex);
+
+		const auto held = holds.find(key);
+		if (held != holds.end() && !g_readPlayersValues)
+			return held->second.on ? "on" : "off";
 
 		auto it = values.strings.find(key);
 		return it != values.strings.end() ? it->second : std::string();
@@ -75,6 +96,7 @@ namespace Framework {
 		std::unique_lock lock(mutex);
 
 		values.strings.insert_or_assign(std::string(key), std::string(value));
+		TakeBackLocked(key);
 	}
 
 	void SettingsStore::SetInt(std::string_view key, int value) {
@@ -87,7 +109,85 @@ namespace Framework {
 		std::unique_lock lock(mutex);
 
 		std::string& value = values.strings[std::string(key)];
-		value = value == "on" ? "off" : "on";
+		const auto held = holds.find(key);
+		const bool on = held != holds.end() ? held->second.on : value == "on";
+		value = on ? "off" : "on";
+		TakeBackLocked(key);
+	}
+
+	HoldAnswer SettingsStore::Hold(std::string_view key, bool on, std::string_view holder) {
+		std::unique_lock lock(mutex);
+
+		if (takenBack.contains(key))
+			return HoldAnswer::TakenBack;
+
+		const auto held = holds.find(key);
+		if (held == holds.end()) {
+			holds.emplace(key, SettingHold{ on, { std::string(holder) } });
+			return HoldAnswer::Held;
+		}
+
+		auto& [heldOn, holders] = held->second;
+		const bool holdsIt = std::ranges::find(holders, holder) != holders.end();
+		const bool alone = holdsIt && holders.size() == 1;
+		if (heldOn != on && !alone)
+			return HoldAnswer::HeldTheOtherWay;
+
+		if (!holdsIt)
+			holders.emplace_back(holder);
+		return std::exchange(heldOn, on) == on ? HoldAnswer::AlreadyHeld : HoldAnswer::Held;
+	}
+
+	bool SettingsStore::Release(std::string_view key, std::string_view holder) {
+		std::unique_lock lock(mutex);
+
+		const auto held = holds.find(key);
+		if (held == holds.end() || std::erase(held->second.holders, holder) == 0)
+			return false;
+
+		if (held->second.holders.empty())
+			holds.erase(held);
+		return true;
+	}
+
+	bool SettingsStore::ReleaseAll(std::string_view holder) {
+		std::unique_lock lock(mutex);
+
+		bool released = false;
+		for (auto& [key, hold] : holds)
+			released |= std::erase(hold.holders, holder) != 0;
+
+		std::erase_if(holds, [](const auto& entry) { return entry.second.holders.empty(); });
+		return released;
+	}
+
+	bool SettingsStore::TakeBack(std::string_view key) {
+		std::unique_lock lock(mutex);
+
+		return TakeBackLocked(key);
+	}
+
+	bool SettingsStore::TakeBackLocked(std::string_view key) {
+		const auto held = holds.find(key);
+		if (held == holds.end())
+			return false;
+
+		takenBack.insert(held->first);
+		holds.erase(held);
+		return true;
+	}
+
+	std::optional<SettingHold> SettingsStore::HeldAs(std::string_view key) const {
+		std::shared_lock lock(mutex);
+
+		const auto held = holds.find(key);
+		return held != holds.end() ? std::optional(held->second) : std::nullopt;
+	}
+
+	bool SettingsStore::AnyHeld() const {
+		std::shared_lock lock(mutex);
+
+		return !holds.empty();
 	}
 
 	SettingsStore& SettingValues() {

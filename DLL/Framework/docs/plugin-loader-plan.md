@@ -772,6 +772,30 @@ chain safely took a check at every step, which each author had to write.
 is freed meanwhile. The probe checks the song clock, reached through a chain, against `rsmods.playback`. `ConformanceGame`
 doesn't cover the interface: add it when the conformance plugins are next rebuilt.
 
+### 26. Switching RSMods' own features: `rsmods.features`
+
+A plugin that got in the way of a feature of RSMods', or replaced it, could only ask the player to switch it off. Exclusive
+claims settle that for the few resources both sides claim.
+
+- **A hold, not a save.** The plugin's value lies over the player's in `SettingsStore`, which every mod already reads, so no
+  mod had to change. `RSMods.ini` keeps the player's. If a plugin could save, removing it would leave settings behind that
+  nobody remembers changing.
+- **The two places that need the player's own value ask for it.** `SettingEdits::ReapplyPending` compares memory with the file
+  under `PlayersValues`, or a hold could be written to it.
+- **On/off settings only.** Most mods decide with one switch whether they run. Colours, numbers and keys stay the player's.
+- **Each switch says whether it can be held,** in its declaration. One read only at startup would report success and do
+  nothing.
+- **First come, first served,** and a hold is shared by plugins that want the same. Priorities would let a later plugin change
+  what an earlier one relies on.
+- **The player has the last word.** Changing the setting anywhere ends the hold, for the rest of the run, or a plugin that asks
+  on every tick would win it back.
+- **The feature's key counts as asking for it back,** but only where it would have done something with the player's own
+  settings, so typing in the song search ends nothing. It doesn't count when the plugin binds the same key, as one that
+  replaces the feature will.
+- **The configurator doesn't show a hold.** It knows `RSMods.ini`, not the running game.
+
+`SettingsStoreTests`, `CommandRouterTests` and `PluginHostTests` cover it, and the probe holds one switch in the game.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

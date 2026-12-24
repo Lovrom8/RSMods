@@ -11,6 +11,7 @@ bool LaunchOnExternalMonitorMod::IsEnabled(const ModContext& c) const {
 Framework::SettingDefs LaunchOnExternalMonitorMod::Settings() const {
 	return {
 		Framework::SettingDef::Toggle(Setting::SecondaryMonitor, "SecondaryMonitor", "Launch on Secondary Monitor")
+			.HoldableAs(Framework::Holdable::Never)
 			.Hint("Check this if you want Rocksmith to run on your second monitor.\nThis only works in WINDOWED MODE inside Rocksmith.\nSet Rocksmith to the full resolution of the monitor but keep it in windowed mode.\nYou will still need to set the location below.")
 			.Heading(Framework::SettingHeading::GameAndWindow),
 		Framework::SettingDef::Numeric(Setting::SecondaryMonitorXPosition, "Secondary Monitor X Position")

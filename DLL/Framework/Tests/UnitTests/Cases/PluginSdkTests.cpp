@@ -72,6 +72,8 @@ namespace {
 		void* noteListenerUser = nullptr;
 		bool offerMemory = true;
 		std::vector<std::uint32_t> lastOffsets;
+		bool offerFeatures = true;
+		std::string lastFeature;
 	};
 
 	FakeHost g_host;
@@ -240,6 +242,18 @@ namespace {
 
 	const RSMemoryV1 kMemory{ { sizeof(RSMemoryV1), RS_MEMORY_VERSION }, &Locate, &ReadMemory, &FollowPointers };
 
+	RSResult RSCALL HoldFeature(RSCtx, RSStr key, int32_t on) {
+		g_host.lastFeature = std::string(View(key)) + (on ? "=on" : "=off");
+		return RSOk;
+	}
+
+	RSResult RSCALL ReleaseFeature(RSCtx, RSStr key) {
+		g_host.lastFeature = std::string(View(key)) + " released";
+		return RSOk;
+	}
+
+	const RSFeaturesV1 kFeatures{ { sizeof(RSFeaturesV1), RS_FEATURES_VERSION }, &HoldFeature, &ReleaseFeature };
+
 	const RSInterfaceHeader* RSCALL GetInterface(RSStr name, uint32_t version) {
 		const std::string_view interfaceName = View(name);
 		const bool wantsMods = interfaceName == RS_MODS_INTERFACE && version == RS_MODS_VERSION;
@@ -252,6 +266,7 @@ namespace {
 		const bool wantsHooks = interfaceName == RS_HOOKS_INTERFACE && version == RS_HOOKS_VERSION;
 		const bool wantsNotes = interfaceName == RS_NOTES_INTERFACE && version == RS_NOTES_VERSION;
 		const bool wantsMemory = interfaceName == RS_MEMORY_INTERFACE && version == RS_MEMORY_VERSION;
+		const bool wantsFeatures = interfaceName == RS_FEATURES_INTERFACE && version == RS_FEATURES_VERSION;
 
 		if (wantsMods && g_host.offerMods) {
 			g_mods.hdr.structSize = g_host.modsStructSize;
@@ -275,6 +290,8 @@ namespace {
 			return &kNotes.hdr;
 		if (wantsMemory && g_host.offerMemory)
 			return &kMemory.hdr;
+		if (wantsFeatures && g_host.offerFeatures)
+			return &kFeatures.hdr;
 		if (wantsHud) {
 			g_hud.hdr.structSize = g_host.hudStructSize;
 			return &g_hud.hdr;
@@ -801,4 +818,18 @@ TEST(PluginSdk, AMemoryReaderReturnsWhatTheHostReads) {
 	EXPECT_TRUE(!missing.Locate(0x401000, 0x1000) && !missing.Follow(0x401000, { 0x10 }) && !missing.Read<float>(kReadable))
 		<< "an older host reads nothing";
 	g_host.offerMemory = true;
+}
+
+TEST(PluginSdk, FeaturesAreHeldThroughTheHost) {
+	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
+	EXPECT_TRUE(ctx.HoldFeature("AllowLooping", false) && g_host.lastFeature == "AllowLooping=off");
+	EXPECT_TRUE(ctx.HoldFeature("AllowLooping", true) && g_host.lastFeature == "AllowLooping=on");
+	EXPECT_TRUE(ctx.ReleaseFeature("AllowLooping") && g_host.lastFeature == "AllowLooping released");
+
+	g_host.offerFeatures = false;
+	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
+	EXPECT_TRUE(!olderCtx.HoldFeature("AllowLooping", false) && !olderCtx.ReleaseFeature("AllowLooping"));
+	g_host.offerFeatures = true;
 }

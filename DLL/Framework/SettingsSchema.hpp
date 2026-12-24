@@ -57,6 +57,13 @@ namespace Framework {
 		return "Other";
 	}
 
+	// Which way a plugin may hold an on/off setting while it runs; see SettingsStore::Hold.
+	enum class Holdable {
+		BothWays,
+		OffOnly, // Turning it on takes a restart
+		Never    // Read only as the game starts, or there for the player's sake
+	};
+
 	// Declarative specification of a mod setting.
 	struct SettingDef {
 		std::string key;                                                 // in-code key; matches a Settings::Setting constant
@@ -109,6 +116,7 @@ namespace Framework {
 			std::string name;
 		};
 		std::optional<IniLocation> migratesFrom = std::nullopt;
+		Holdable holdable = Holdable::BothWays;                          // Bool only; not in the manifest
 
 		// --- Fluent Builders (paired && and const & overloads for temporary safety) ---
 
@@ -304,6 +312,16 @@ namespace Framework {
 			return copy;
 		}
 
+		SettingDef HoldableAs(Holdable h) && {
+			holdable = h;
+			return std::move(*this);
+		}
+		SettingDef HoldableAs(Holdable h) const & {
+			SettingDef copy = *this;
+			copy.holdable = h;
+			return copy;
+		}
+
 		// Helper to safely parse an integer default
 		int GetIntDefault(int fallback = 0) const {
 			if (def.empty()) return fallback;
@@ -486,6 +504,9 @@ namespace Framework {
 		const SettingDef* Find(std::string_view key) const;
 		bool Has(std::string_view key) const;
 		const IMod* OwnerOf(std::string_view key) const; // nullptr if undeclared
+		// The on/off setting a key bind works for: the one it is listed under or gated on, else its mod's first. Empty when
+		// there is none.
+		std::string FeatureOfKey(std::string_view keySetting) const;
 		size_t Size() const { return entries.size(); }
 
 		// Returns all registered setting declarations in registration order

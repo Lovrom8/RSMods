@@ -298,6 +298,7 @@ namespace {
 SettingDefs SongDatesMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, "Release Dates for Songs")
+			.HoldableAs(Framework::Holdable::OffOnly)
 			.Default("on")
 			.Hint("Gives songs a date for the song list's DATE RELEASED sort when the game has none.\n"
 				"Official DLC uses its US release date; any other song falls back to the date its file was last modified.\n"

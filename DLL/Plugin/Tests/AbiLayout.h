@@ -22,6 +22,7 @@
 #include "../include/RSModsObjects.h"
 #include "../include/RSModsScreen.h"
 #include "../include/RSModsMemory.h"
+#include "../include/RSModsFeatures.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -63,6 +64,7 @@ RS_LAYOUT(offsetof(RSObjectsV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSScreenFade, structSize) == 0);
 RS_LAYOUT(offsetof(RSScreenV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSMemoryV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSFeaturesV1, hdr) == 0);
 
 /* Enums travel as 32-bit values; a compiler that packs them (-fshort-enums) would break every struct below. */
 RS_LAYOUT(sizeof(RSResult) == 4);
@@ -325,6 +327,10 @@ RS_LAYOUT(sizeof(RSMemoryV1) == 20);
 RS_LAYOUT(offsetof(RSMemoryV1, locate) == 8);
 RS_LAYOUT(offsetof(RSMemoryV1, read) == 12);
 RS_LAYOUT(offsetof(RSMemoryV1, follow) == 16);
+
+RS_LAYOUT(sizeof(RSFeaturesV1) == 16);
+RS_LAYOUT(offsetof(RSFeaturesV1, hold) == 8);
+RS_LAYOUT(offsetof(RSFeaturesV1, release) == 12);
 
 #endif
 

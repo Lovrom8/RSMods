@@ -1,6 +1,8 @@
 #include "Framework/CommandRouter.hpp"
 #include "Framework/IMod.hpp"
+#include "Framework/MainThreadInbox.hpp"
 #include "Framework/ModContext.hpp"
+#include "Framework/SettingsStore.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 
 #include <atomic>
@@ -263,4 +265,87 @@ TEST(CommandRouter, CommandFaultStopsRemainingBatch) {
 	const auto faultedMods = router.TakeFaultedMods();
 
 	EXPECT_TRUE(calls == 1 && faultedMods.size() == 1 && faultedMods.front() == &mod) << "throwing command faults its mod and suppresses its remaining queued events";
+}
+
+namespace {
+	class HoldingMod final : public IMod {
+	public:
+		std::string_view Id() const override { return "holding-mod"; }
+	};
+
+	// A mod whose loop key works while its switch is on, in a song. Something else holds the switch off.
+	class HeldFeatureKey : public testing::Test {
+	protected:
+		static constexpr unsigned int kLoop = 0x59;
+
+		void SetUp() override {
+			SettingsSchema().Clear();
+			SettingsSchema().Register(&looping, { Toggle(feature, "Looping"), KeyBind("LoopKey", "Loop", "Y") });
+			SettingValues().LoadDefaults();
+			SettingValues().SetValue(feature, "on");
+			SettingValues().Hold(feature, false, holder.Id());
+
+			UseKeys(router, { { "LoopKey", kLoop }, { "HolderKey", kLoop } });
+			router.BindSetting(&looping, "LoopKey", KeyEdge::Up, Availability::Active,
+				[this](ModContext&, const KeyEvent&) { ++loops; },
+				[this](const ModContext& ctx, const KeyEvent&) { return inSong && ctx.IsOn(feature); });
+			owners.life[&looping] = Life::Active;
+			owners.life[&holder] = Life::Active;
+		}
+
+		void TearDown() override {
+			SettingsSchema().Clear();
+			SettingValues().LoadDefaults();
+			(void)Inbox().DrainSettings();
+		}
+
+		void Press() { router.DispatchPending(context, { MakeKeyEvent(kLoop) }, true, owners); }
+
+		// A name of its own per test: what the player took back stays theirs for the run.
+		const std::string feature = std::string("Looping.") + testing::UnitTest::GetInstance()->current_test_info()->name();
+		CommandRouter router;
+		ModContext context;
+		TestMod looping;
+		HoldingMod holder;
+		Owners owners;
+		bool inSong = true;
+		int loops = 0;
+	};
+}
+
+TEST_F(HeldFeatureKey, TakesTheFeatureBackAndActs) {
+	Press();
+	EXPECT_EQ(loops, 1) << "with the same press";
+	EXPECT_TRUE(SettingValues().IsOn(feature) && !SettingValues().AnyHeld());
+	EXPECT_EQ(Inbox().DrainSettings().size(), 1u) << "every mod hears of it";
+}
+
+TEST_F(HeldFeatureKey, TakesBackAFeatureWhoseModStopped) {
+	owners.life[&looping] = Life::Initialized;
+	Press();
+	EXPECT_TRUE(loops == 0 && SettingValues().IsOn(feature)) << "its mod starts again on the next tick";
+}
+
+TEST_F(HeldFeatureKey, DoesNothingWhereItNeverActs) {
+	inSong = false;
+	Press();
+	EXPECT_TRUE(loops == 0 && SettingValues().IsOff(feature)) << "as when typing in the song search";
+}
+
+TEST_F(HeldFeatureKey, DoesNothingForAFeatureThePlayerHasOff) {
+	SettingValues().ReleaseAll(holder.Id());
+	SettingValues().SetValue(feature, "off");
+	SettingValues().Hold(feature, false, holder.Id());
+	Press();
+	EXPECT_TRUE(loops == 0 && SettingValues().AnyHeld());
+	SettingValues().ReleaseAll(holder.Id());
+}
+
+TEST_F(HeldFeatureKey, BelongsToTheHolderThatUsesItToo) {
+	int own = 0;
+	router.BindSetting(&holder, "HolderKey", KeyEdge::Up, Availability::Active, [&](ModContext&, const KeyEvent&) { ++own; });
+	Press();
+	EXPECT_TRUE(own == 1 && loops == 0) << "a plugin that replaces the feature";
+	EXPECT_TRUE(SettingValues().IsOff(feature));
+	SettingValues().ReleaseAll(holder.Id());
 }

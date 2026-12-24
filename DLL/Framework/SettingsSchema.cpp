@@ -63,6 +63,23 @@ namespace Framework {
 		return it != keyToIndex.end() ? entries[it->second].owner : nullptr;
 	}
 
+	std::string SettingsSchemaRegistry::FeatureOfKey(std::string_view keySetting) const {
+		const SettingDef* key = Find(keySetting);
+		if (!key)
+			return {};
+		if (!key->listedUnder.empty())
+			return key->listedUnder;
+		if (key->visibleWhen)
+			return key->visibleWhen->key;
+
+		const IMod* owner = OwnerOf(keySetting);
+		const auto first = std::ranges::find_if(entries, [owner](const Entry& entry) {
+			const bool startsItsEntry = entry.decl.listedUnder.empty() && !entry.decl.visibleWhen;
+			return entry.owner == owner && entry.decl.type == SettingType::Bool && startsItsEntry;
+		});
+		return first != entries.end() ? first->decl.key : std::string();
+	}
+
 	SettingDefs SettingsSchemaRegistry::GetAll() const {
 		SettingDefs result;
 		result.reserve(entries.size());

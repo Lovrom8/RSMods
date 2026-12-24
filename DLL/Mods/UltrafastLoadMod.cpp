@@ -14,6 +14,7 @@ namespace {
 SettingDefs UltrafastLoadMod::Settings() const {
 	return {
 		SettingDef::Toggle(Setting::UltrafastLoad, iniName, "Ultrafast Load", iniSection, iniSection, "on")
+			.HoldableAs(Framework::Holdable::Never)
 			.Hint("Starts the game and adds your songs much faster, most of all with a big song library.\n"
 				"Turn it off if you see problems at startup or with your song list.\n"
 				"Takes effect the next time you start the game.")

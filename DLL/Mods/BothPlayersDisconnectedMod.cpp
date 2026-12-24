@@ -114,6 +114,7 @@ void BothPlayersDisconnected::SuppressPlayerTwoReset(bool suppress) {
 Framework::SettingDefs BothPlayersDisconnected::Settings() const {
 	return {
 		Framework::SettingDef::Toggle(kEnabled, "Both Players Disconnected")
+			.HoldableAs(Framework::Holdable::Never)
 			.Default("off")
 			.Hint("Allow Multiplayer with Disconnected selected on both profiles. Restart the game to apply.")
 			.Heading(Framework::SettingHeading::GameAndWindow),

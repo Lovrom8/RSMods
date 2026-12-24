@@ -241,6 +241,8 @@ namespace SettingEdits {
 	}
 
 	void ReapplyPending() {
+		// A plugin's hold isn't what the file has.
+		const Framework::PlayersValues own;
 		const auto now = Clock::now();
 		std::lock_guard lock(g_mutex);
 		for (auto it = g_pending.begin(); it != g_pending.end(); ) {

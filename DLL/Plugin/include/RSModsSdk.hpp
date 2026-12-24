@@ -44,6 +44,7 @@
 #include "RSModsObjects.h"
 #include "RSModsScreen.h"
 #include "RSModsMemory.h"
+#include "RSModsFeatures.h"
 #include "../../Framework/SettingJson.hpp"
 
 namespace RSModsSdk {
@@ -81,6 +82,7 @@ namespace RSModsSdk {
 		const RSObjectsV1* objects = nullptr;
 		const RSScreenV1* screen = nullptr;
 		const RSMemoryV1* memory = nullptr;
+		const RSFeaturesV1* features = nullptr;
 	};
 
 	namespace Detail {
@@ -454,6 +456,19 @@ namespace RSModsSdk {
 		// This mod's tap, to keep and use outside the hook.
 		[[nodiscard]] InputTap Tap() const { return InputTap(host_.audio, mod_); }
 
+		// From OnEnabled, or while the mod is Active. Holds one of RSMods' own on/off settings, such as "AllowLooping", on or
+		// off for as long as the mod runs, whatever the player has it at; their setting doesn't change. False, with nothing
+		// changed, when another mod holds it the other way, when the player took it back, or for one that can't be held; see
+		// RSModsFeatures.h.
+		bool HoldFeature(std::string_view key, bool on) const {
+			return host_.features && host_.features->hold(ctx_, Str(key), on ? 1 : 0) == RSOk;
+		}
+
+		// Lets go of it sooner. False when the mod doesn't hold it.
+		bool ReleaseFeature(std::string_view key) const {
+			return host_.features && host_.features->release(ctx_, Str(key)) == RSOk;
+		}
+
 		// Reads the game's memory, to keep and use outside the hook.
 		[[nodiscard]] MemoryReader Memory() const { return MemoryReader(host_.memory); }
 
@@ -641,6 +656,7 @@ namespace RSModsSdk {
 			interfaces.objects = Fetch<RSObjectsV1>(host, RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION);
 			interfaces.screen = Fetch<RSScreenV1>(host, RS_SCREEN_INTERFACE, RS_SCREEN_VERSION);
 			interfaces.memory = Fetch<RSMemoryV1>(host, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
+			interfaces.features = Fetch<RSFeaturesV1>(host, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
 			return interfaces;
 		}
 
