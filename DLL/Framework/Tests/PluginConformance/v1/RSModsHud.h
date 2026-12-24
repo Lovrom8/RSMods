@@ -34,8 +34,9 @@ typedef struct {
 
 typedef struct {
 	RSInterfaceHeader hdr;
-	/* MainThread. Publishes or updates the element `id`; it is cleared when the mod stops being Active. */
-	void (RSCALL *set)(RSCtx ctx, RSStr id, const RSHudText* snapshot);
+	/* MainThread. Publishes or updates the element `id`; it is cleared when the mod stops being Active. RSErr, with nothing
+	 * shown or changed, for an incomplete snapshot and for an anchor this host doesn't know: use another one then. */
+	RSResult (RSCALL *set)(RSCtx ctx, RSStr id, const RSHudText* snapshot);
 } RSHudV1;
 
 #ifdef __cplusplus

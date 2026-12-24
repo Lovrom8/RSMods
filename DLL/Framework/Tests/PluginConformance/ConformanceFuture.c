@@ -49,8 +49,7 @@ static RSResult RSCALL MenuTick(void* self, RSCtx ctx) {
 	else
 		text.v1.text = RS_STR("the host offered what it doesn't have");
 
-	g_hud->set(ctx, RS_STR("future"), &text.v1);
-	return RSOk;
+	return g_hud->set(ctx, RS_STR("future"), &text.v1);
 }
 
 RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {

@@ -41,8 +41,9 @@ typedef struct {
 	/* From onInitialize only. `self` must outlive the plugin, which is never unloaded. Processors run in the order
 	 * they were added. RSErr when the game's playback can't be hooked. */
 	RSResult (RSCALL *addProcessor)(RSCtx ctx, const RSPlaybackProcessor* vt, void* self);
-	/* MainThread, during a song. Pauses the song's audio, or resumes it. The host resumes it when the mod that paused
-	 * it stops being Active. RSErr outside a song or when the game refuses. */
+	/* MainThread, during a song. Pauses the song's audio, or resumes it. Pausing is for onEnabled and while the mod is
+	 * Active: the host resumes the song when the mod that paused it stops being Active. RSErr otherwise, outside a song
+	 * and when the game refuses. */
 	RSResult (RSCALL *pauseSong)(RSCtx ctx, int32_t paused);
 	/* MainThread, during a song. Plays it from the start. RSErr outside a song or when the game refuses. */
 	RSResult (RSCALL *restartSong)(RSCtx ctx);

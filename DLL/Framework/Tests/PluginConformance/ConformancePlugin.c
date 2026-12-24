@@ -127,7 +127,8 @@ static RSResult Publish(RSCtx ctx) {
 	text.text.ptr = line;
 	text.text.len = (uint32_t)written;
 	text.colorArgb = 0xFFFFFFFF;
-	g_hud->set(ctx, RS_STR("state"), &text);
+	if (g_hud->set(ctx, RS_STR("state"), &text) != RSOk)
+		return RSErr;
 
 	char order[64];
 	const int orderWritten = snprintf(order, sizeof(order), "order=%s threads=%s", g_order, g_otherThread ? "several" : "one");
@@ -137,8 +138,7 @@ static RSResult Publish(RSCtx ctx) {
 	text.anchor = RSHudTopLeft;
 	text.text.ptr = order;
 	text.text.len = (uint32_t)orderWritten;
-	g_hud->set(ctx, RS_STR("order"), &text);
-	return RSOk;
+	return g_hud->set(ctx, RS_STR("order"), &text);
 }
 
 static RSResult RSCALL Enabled(void* self, RSCtx ctx) {

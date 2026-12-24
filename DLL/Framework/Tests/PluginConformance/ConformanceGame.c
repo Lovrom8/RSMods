@@ -70,8 +70,7 @@ static RSResult ShowLine(RSCtx ctx, RSStr id, const char* line, int length, int 
 	text.text.ptr = line;
 	text.text.len = (uint32_t)length;
 	text.colorArgb = 0xFFFFFFFF;
-	g_hud->set(ctx, id, &text);
-	return RSOk;
+	return g_hud->set(ctx, id, &text);
 }
 
 /* Halves the music and doubles the mix. */

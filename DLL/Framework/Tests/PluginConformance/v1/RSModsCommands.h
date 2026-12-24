@@ -51,7 +51,8 @@ typedef struct {
 
 typedef struct {
 	RSInterfaceHeader hdr;
-	/* From onInitialize only. Each reads only its own fields of the binding. */
+	/* From onInitialize only. Each reads only its own fields of the binding. RSErr when the binding is incomplete, or when
+	 * there is one already for the same edge of the same key setting, or of the same name and key. */
 	RSResult (RSCALL *bindSetting)(RSCtx ctx, const RSKeyBinding* binding);
 	RSResult (RSCALL *bindKey)(RSCtx ctx, const RSKeyBinding* binding);
 } RSCommandsV1;

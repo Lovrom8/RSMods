@@ -1,6 +1,27 @@
 RSMods Version History
 ----------------------
 
+2.1:
+
+Added support for plugins, which are mods made by the community.
+The new "Plugins" page installs one from a .rsmod or .zip file.
+You can also drop the file on the page or double-click a .rsmod.
+Rocksmith loads only the plugins you switch on.
+
+Plugins can have settings and hotkeys of their own, which appear
+with those of the other mods.  The page shows whether the RSMods
+team reviewed a plugin, installs updates and removes plugins you
+no longer want.
+
+If Rocksmith stops while a plugin is running, RSMods leaves that
+plugin out the next time and lets you try it again from the
+"Plugins" page.
+
+Changed "Show Current Note" to display a note only when it is loud
+and clear enough for Rocksmith to count it.
+
+Changed "Show Song Timer" to display the time only during songs.
+
 2.0:
 
 Added independent MIDI Auto Tune settings for Player 2. Each player

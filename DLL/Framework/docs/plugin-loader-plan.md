@@ -1012,7 +1012,14 @@ A read of the headers, the host and the game-side code for what can't be correct
   counted as a reference, so it stayed when the shift went back to 0.
 - **Player 2's stamp is written only while the game's pitch manager holds the object.** The game frees it with its song.
 
-**Still to do on Windows:** refresh `PluginConformance/v1/` and rebuild the conformance plugins, since the headers changed.
+`PluginConformance/v1/` has the changed headers and both compilers' plugins are rebuilt. The C ones now fail their tick when
+`hud.set` refuses a line.
+
+**Left as they are,** since what they do in the game wasn't settled by reading:
+- A mod that paused a song still counts as its pauser once that song has ended, and resumes whatever song is playing when it
+  stops. A pause submenu may leave the song phase with the song still loaded, so the end of the phase can't clear it.
+- A plugin is taken for one that crashed the game when the game exits without `WM_CLOSE` while the plugin runs.
+- `ScreenFades` times a fade by the clock, so after a stall of over half a second it may accept one while the last still runs.
 
 `PluginHostTests`, `PluginSdkTests`, `HookGroupsTests`, `DetectionReferenceTests` and `HeardNoteReadsTests` cover the fixes.
 
