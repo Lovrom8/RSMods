@@ -24,18 +24,18 @@ internal sealed class IssueReportService(AsioSettingsService asio)
             .Where(file => !missing.Contains(file, StringComparer.OrdinalIgnoreCase))
             .ToArray();
 
-        return IssueReport.Url(new IssueReportInput(OperatingSystemName(), AppVersion.Display, RocksmithBuild(), present, missing, Plugins()));
+        return IssueReport.Url(new IssueReportInput(OperatingSystemName(), AppVersion.Display, RocksmithBuild(), present, missing,
+            EnabledPlugins().Select(PluginCatalog.Describe).ToList()));
     }
 
-    // Only the plugins switched on: the others never run in the game.
-    private static IReadOnlyList<string> Plugins()
+    /// <summary>Only the plugins switched on: the others never run in the game.</summary>
+    public static IReadOnlyList<InstalledPlugin> EnabledPlugins()
     {
         if (string.IsNullOrEmpty(Constants.RSFolder))
             return [];
 
         return PluginCatalog.List(Constants.RSFolder)
             .Where(plugin => plugin.Enabled)
-            .Select(PluginCatalog.Describe)
             .ToList();
     }
 

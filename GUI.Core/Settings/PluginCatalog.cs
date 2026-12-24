@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using RSMods.Core.Update;
 
 namespace RSMods.Core.Settings;
 
@@ -21,6 +22,12 @@ public sealed record InstalledPlugin(string Id, string? Version, string? Author,
 
     /// <summary>What this build was doing when Rocksmith stopped under it, so the game leaves it out; None otherwise.</summary>
     public PluginStage StoppedWhile { get; init; }
+
+    /// <summary>The GitHub repo the DLL says its releases come from, as owner/name; null when it names none.</summary>
+    public string? Repo { get; init; }
+
+    /// <summary>Where the plugin's author takes questions and problem reports, or null when the DLL doesn't say.</summary>
+    public string? HelpUrl => Repo is null ? null : $"https://github.com/{Repo}";
 }
 
 /// <summary>A reviewed plugin build, by the SHA-256 of its DLL.</summary>
@@ -98,6 +105,7 @@ public static partial class PluginCatalog
         {
             MissingInterfaces = PluginInterfaces.Missing(Path.Combine(pluginsFolder, id), id),
             StoppedWhile = PluginRunRecord.StageOfCrash(pluginsFolder, id, sha256),
+            Repo = InstalledBuild.DeclaredRelease(info.PrivateBuild)?.Repo,
         };
     }
 

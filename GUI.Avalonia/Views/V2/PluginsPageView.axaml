@@ -91,6 +91,14 @@
                                         <Button
                                             Classes="link"
                                             HorizontalAlignment="Right"
+                                            AutomationProperties.Name="{Binding Id, StringFormat='Get help with {0}'}"
+                                            ToolTip.Tip="{Binding Plugin.HelpUrl}"
+                                            Content="Get help"
+                                            IsVisible="{Binding HasHelp}"
+                                            Command="{Binding GetHelpCommand}" />
+                                        <Button
+                                            Classes="link"
+                                            HorizontalAlignment="Right"
                                             AutomationProperties.Name="{Binding Id, StringFormat='Remove {0}'}"
                                             Content="Remove"
                                             Command="{Binding RemoveCommand}" />

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -330,6 +331,11 @@ internal sealed partial class PluginRowViewModel : ObservableObject
 
     [RelayCommand]
     private Task InstallUpdateAsync() => Update is null ? Task.CompletedTask : _install(Update);
+
+    public bool HasHelp => Plugin.HelpUrl is not null;
+
+    [RelayCommand]
+    private void GetHelp() => Process.Start(new ProcessStartInfo(Plugin.HelpUrl!) { UseShellExecute = true });
 
     [RelayCommand]
     private Task RetryAsync() => _retry(this);

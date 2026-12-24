@@ -562,7 +562,8 @@ refuses that mod.
 
 To appear in the configurator's updates list, put `Releases: owner/repo 1.2.3` in the DLL's version info as
 `PrivateBuild`, as `RSModsRelease.props` does for a source build, and tag each release with that version. The
-in-game notice covers only RSMods and RS_ASIO.
+in-game notice covers only RSMods and RS_ASIO. "Get help" beside the plugin on the Plugins page opens the same repo, so say
+in its README where to report problems. The configurator sends players there before it lets them report to RSMods.
 
 Attach the package to the release as `<Id>.rsmod`, and players can update from the configurator: the updates list and the
 Plugins page show a button that downloads it and installs it as "Install from file" does. It has to hold the same plugin,

@@ -50,6 +50,17 @@ public sealed class PluginCatalogTests
     }
 
     [Fact]
+    public void HelpIsAtTheRepoTheDllNames()
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "DropPedal");
+        InstalledPlugin plugin = Assert.Single(PluginCatalog.List(game.Path, LoadIni(game)));
+
+        Assert.Null(plugin.HelpUrl);
+        Assert.Equal("https://github.com/Cheesewizard/DropPedal", (plugin with { Repo = "Cheesewizard/DropPedal" }).HelpUrl);
+    }
+
+    [Fact]
     public void OnlyOnSwitchesAPluginOn()
     {
         using var game = new TemporaryDirectory();

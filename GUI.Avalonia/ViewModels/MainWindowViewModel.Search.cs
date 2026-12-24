@@ -287,7 +287,31 @@ internal sealed partial class MainWindowViewModel
     // A new GitHub issue with a template to fill in and this machine's setup below it; nothing is posted until the user
     // submits it on GitHub.
     [RelayCommand]
-    private void ReportIssue() => OpenLink(_issueReport.Url());
+    private async Task ReportIssueAsync()
+    {
+        IReadOnlyList<InstalledPlugin> plugins = IssueReportService.EnabledPlugins();
+        if (plugins.Count > 0 && !await HappensWithoutPluginsAsync(plugins))
+        {
+            await ShowPluginsAsync();
+            return;
+        }
+
+        OpenLink(_issueReport.Url());
+    }
+
+    // A plugin's problems belong to its author, so the player rules the plugins out before reporting to RSMods.
+    private Task<bool> HappensWithoutPluginsAsync(IReadOnlyList<InstalledPlugin> plugins)
+    {
+        string names = string.Join(", ", plugins.Select(plugin => plugin.Id));
+        return _dialogs.ShowChoiceAsync(
+            $"Switched on: {names}. Plugins are made by the community, and the RSMods team can't fix them.\n\n"
+            + "Switch them off on the Plugins page, restart Rocksmith and see whether the problem is still there. If it's gone, "
+            + "report it to the plugin's author. \"Get help\" beside the plugin opens their page.\n\n"
+            + "Does the problem happen without plugins too?",
+            "Report an issue",
+            positiveText: "Yes, report it",
+            negativeText: "Show my plugins");
+    }
 
     [RelayCommand]
     private async Task CollectLogsAsync()
