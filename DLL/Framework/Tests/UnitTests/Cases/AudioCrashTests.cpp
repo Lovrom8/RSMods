@@ -3,7 +3,9 @@
 #include "Framework/Framework.hpp"
 #include "Framework/GuitarFeed.hpp"
 #include "Framework/PlaybackChain.hpp"
+#include "Framework/CrashGuard.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
+#include "Plugin/include/RSModsSdk.hpp"
 
 #include <Windows.h>
 #include <array>
@@ -66,7 +68,7 @@ namespace {
 		}
 	};
 
-	// Its functions are noexcept, as the SDK's are, and it crashes on a real write.
+	// Its functions are noexcept, as a plugin's may be, and it crashes on a real write.
 	class NoexceptMusic final : public IPlaybackProcessor {
 	public:
 		std::optional<bool> ProcessMusic(const PlaybackBlock&, float* const*) noexcept override { return WriteNowhere(); }
@@ -80,6 +82,14 @@ namespace {
 		}
 
 		volatile int* nowhere_ = nullptr;
+	};
+
+	class CrashingSdkMusic final : public RSModsSdk::PlaybackProcessor {
+	public:
+		bool ProcessMusic(const RSPlaybackBlock&, float* const*) override {
+			Fail(Failure::Crash);
+			return true;
+		}
 	};
 
 	constexpr CaptureFormat kFormat{ 48000, 1, 64 };
@@ -234,6 +244,14 @@ TEST(AudioCrashInNoexcept, IsCaughtToo) {
 	(void)FirstMusicSampleAfter(chain);
 	EXPECT_EQ(FirstMusicSampleAfter(chain), 1.0f);
 	EXPECT_EQ(chain.TakeCrashed(), std::vector<const IMod*>{ &bad });
+}
+
+// The SDK catches what a processor throws. A crash still has to reach the host's guard.
+TEST(AudioCrashInSdk, ReachesTheGuard) {
+	CrashingSdkMusic crasher;
+	auto* self = static_cast<RSModsSdk::PlaybackProcessor*>(&crasher);
+	const RSPlaybackBlock block{};
+	EXPECT_FALSE(RanWithoutCrash([&] { (void)RSModsSdk::Detail::kPlaybackTable.music(self, &block, nullptr); }));
 }
 
 INSTANTIATE_TEST_SUITE_P(EitherWay, AudioCrash, testing::Values(Failure::Crash, Failure::Throw),

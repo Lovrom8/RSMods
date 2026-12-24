@@ -549,7 +549,8 @@ and the render thread. A crash on a thread of the plugin's own isn't noticed, an
 cause later in the game's code.
 
 A processor that crashes on an audio thread doesn't stop the game: RSMods switches off the mod it belongs to, and the other
-plugins' processing goes on. An exception that leaves one does stop it, since those functions are `noexcept`.
+plugins' processing goes on. The same goes for an exception that leaves one. The log names the mod but not the exception,
+since an audio thread can't log it. Don't mark these functions `noexcept`: an exception would then end the game.
 
 A plugin's mods are listed under "Community plugins" on the Mods page, each naming its plugin, and never among RSMods'
 own. A plugin whose mod uses the id of a mod that is already there gets none of its settings shown, as the game

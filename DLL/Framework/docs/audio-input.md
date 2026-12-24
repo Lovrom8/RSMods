@@ -90,9 +90,9 @@ bypassed by a delay of its latency. MainThread faults its owner from `TakeFaults
 fault. It runs again from its input's next `PrepareTap`.
 
 A processor that crashes is caught as it does. What it had written to that one buffer stays in it, and the processor
-isn't called again, on any input, until its mod adds it again. One that reports a failure is treated the same. A
-processor that hangs still takes the audio thread with it, and so does an exception out of a `noexcept` function, which is
-what the SDK's processing functions are.
+isn't called again, on any input, until its mod adds it again. One that reports a failure is treated the same; the plugin
+SDK does so for a processor that throws. A processor that hangs still takes the audio thread with it, and an exception out
+of a function the author marked `noexcept` still ends the game.
 
 ## Threads
 

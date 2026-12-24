@@ -209,6 +209,50 @@ namespace {
 		}
 	};
 
+	// Edits the first sample and then throws, once it is told to.
+	class ThrowingAudio final : public RSModsSdk::InputProcessor, public RSModsSdk::PlaybackProcessor {
+	public:
+		bool Process(std::uint32_t, float* const* channels, std::uint32_t, std::uint32_t, bool) override {
+			return Edit(channels);
+		}
+
+		bool ProcessMusic(const RSPlaybackBlock&, float* const* channels) override { return Edit(channels); }
+
+		bool fail = false;
+		int failures = 0;
+
+	private:
+		bool Edit(float* const* channels) {
+			if (!fail)
+				return false;
+
+			++failures;
+			channels[0][0] = 0.25f;
+			throw std::runtime_error("thrown on an audio thread");
+		}
+	};
+
+	ThrowingAudio g_throwingGuitar;
+	ThrowingAudio g_throwingMusic;
+
+	class ThrowingGuitarMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "ThrowingGuitarMod"; }
+
+		void OnInitialize(Context& ctx) override {
+			(void)ctx.AddProcessor(static_cast<RSModsSdk::InputProcessor&>(g_throwingGuitar));
+		}
+	};
+
+	class ThrowingMusicMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "ThrowingMusicMod"; }
+
+		void OnInitialize(Context& ctx) override {
+			(void)ctx.AddProcessor(static_cast<RSModsSdk::PlaybackProcessor&>(g_throwingMusic));
+		}
+	};
+
 	bool FakePlaybackInstall() {
 		return g_observed.playbackHooked;
 	}
@@ -710,6 +754,8 @@ namespace {
 		static ShiftMod shift;
 		static PatchMod patch;
 		static PlaybackMod playback;
+		static ThrowingGuitarMod throwingGuitar;
+		static ThrowingMusicMod throwingMusic;
 		static HookMod hook;
 		static SavingMod saving;
 		static NotesMod notes;
@@ -717,7 +763,7 @@ namespace {
 
 		g_observed.host = host;
 		const std::vector<RSModsSdk::Mod*> mods = { &hosted, &duplicate, &editor, &setupProgram, &failingEnabled, &tap,
-			&shift, &patch, &playback, &hook, &saving, &notes, &objects };
+			&shift, &patch, &playback, &throwingGuitar, &throwingMusic, &hook, &saving, &notes, &objects };
 		const bool started = RSModsSdk::Start(host, mods);
 		RegisterModWithNewHeading(host);
 		RegisterModsWithShortDescs(host);
@@ -944,7 +990,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	// The status snapshot is published for the render thread once mods have initialized.
 	EXPECT_TRUE(StatusListed("PluginHostedMod")) << "the mod is registered";
 	EXPECT_TRUE(StatusListed("SetupProgramMod")) << "the mod with a setup program is registered";
-	EXPECT_EQ(Registry().StatusSnapshot().size(), 13u) << "a duplicate Id, a core editor and a truncated description are refused";
+	EXPECT_EQ(Registry().StatusSnapshot().size(), 15u) << "a duplicate Id, a core editor and a truncated description are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
@@ -1320,6 +1366,37 @@ TEST_F(PluginHostIsolated, PlaybackChain) {
 	samples.fill(1000);
 	Playback().ProcessMusic(samples.data(), SampleFormat::Int16, block);
 	EXPECT_EQ(samples[0], 1000) << "a faulted mod's processor no longer runs";
+}
+
+// An exception in a plugin's audio code costs its own mod, not the game.
+TEST_F(PluginHostIsolated, AnExceptionInAudioCodeFaultsItsMod) {
+	ASSERT_EQ(StatusOf("ThrowingGuitarMod"), ModStatusKind::Active);
+	ASSERT_EQ(StatusOf("ThrowingMusicMod"), ModStatusKind::Active);
+	g_throwingGuitar.fail = true;
+	g_throwingMusic.fail = true;
+
+	std::array<float, 4> guitar{ 1.0f, 1.0f, 1.0f, 1.0f };
+	float* channels[] = { guitar.data() };
+	AudioInput().PrepareTap(0, { 48000, 1, 4 });
+	EXPECT_TRUE(AudioInput().ProcessTap(0, channels, 4)) << "the guitar stays as the processor left it";
+	guitar.fill(1.0f);
+	EXPECT_TRUE(!AudioInput().ProcessTap(0, channels, 4) && guitar[0] == 1.0f) << "the next packet passes untouched";
+	EXPECT_EQ(g_throwingGuitar.failures, 1) << "it isn't called again";
+	AudioInput().ReleaseTap(0);
+
+	std::array<std::int16_t, 4> music{ 1000, 1000, 1000, 1000 };
+	PlaybackBlock block;
+	block.sampleRate = 48000;
+	block.channelCount = 2;
+	block.frames = 2;
+	Playback().ProcessMusic(music.data(), SampleFormat::Int16, block);
+	EXPECT_EQ(music[0], 1000) << "the game plays its own block, not a half edited one";
+	Playback().ProcessMusic(music.data(), SampleFormat::Int16, block);
+	EXPECT_EQ(g_throwingMusic.failures, 1);
+
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(StatusOf("ThrowingGuitarMod"), ModStatusKind::Faulted);
+	EXPECT_EQ(StatusOf("ThrowingMusicMod"), ModStatusKind::Faulted);
 }
 
 // 12. The screen groups, from the game's menu names.

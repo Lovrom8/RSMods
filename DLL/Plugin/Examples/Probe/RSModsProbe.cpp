@@ -86,18 +86,18 @@ namespace {
 		std::atomic<std::uint32_t> mixBlocks{ 0 };
 		std::atomic<std::uint32_t> inputBlocks{ 0 };
 
-		bool ProcessMusic(const RSPlaybackBlock&, float* const*) noexcept override {
+		bool ProcessMusic(const RSPlaybackBlock&, float* const*) override {
 			++musicBlocks;
 			return false;
 		}
 
-		bool ProcessMix(const RSPlaybackBlock&, float* const*) noexcept override {
+		bool ProcessMix(const RSPlaybackBlock&, float* const*) override {
 			++mixBlocks;
 			return false;
 		}
 
 		bool Process(std::uint32_t, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
-			bool active) noexcept override {
+			bool active) override {
 			++inputBlocks;
 			if (!active || !g_quietGuitar)
 				return false;
@@ -582,9 +582,9 @@ namespace {
 		void OnInitialize(Context& ctx) override { (void)ctx.AddProcessor(static_cast<RSModsSdk::PlaybackProcessor&>(*this)); }
 		void OnDisabled(Context&) override { g_crashModWentOff = g_crashes > 0; }
 
-		bool ProcessMusic(const RSPlaybackBlock&, float* const*) noexcept override { return false; }
+		bool ProcessMusic(const RSPlaybackBlock&, float* const*) override { return false; }
 
-		bool ProcessMix(const RSPlaybackBlock&, float* const*) noexcept override {
+		bool ProcessMix(const RSPlaybackBlock&, float* const*) override {
 			if (!g_crashNow)
 				return false;
 

@@ -237,7 +237,8 @@ namespace RSModsSdk {
 	};
 
 	// Edits the guitar input before the game's pitch detection sees it. Each capture input has its own format and
-	// audio thread, so a processor keeps its state per input.
+	// audio thread, so a processor keeps its state per input. An exception from Process switches the mod off as faulted;
+	// one that a noexcept Process doesn't let out ends the game.
 	class InputProcessor {
 	public:
 		virtual ~InputProcessor() = default;
@@ -246,28 +247,28 @@ namespace RSModsSdk {
 		// throw to leave the processor out for this input.
 		virtual void Prepare(std::uint32_t /*input*/, const RSCaptureFormat& /*format*/) {}
 
-		// Audio thread: must not allocate, lock, log or throw. Planar float in [-1, 1], edited in place. While the
+		// Audio thread: must not allocate, lock or log. Planar float in [-1, 1], edited in place. While the
 		// mod isn't Active, `active` is false: pass the audio through with the same delay. Returns whether any
 		// sample changed.
 		virtual bool Process(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
-			std::uint32_t frames, bool active) noexcept = 0;
+			std::uint32_t frames, bool active) = 0;
 
 		// Constant for an input, active or not: the game calibrates its input latency once per stream.
 		virtual std::uint32_t LatencyFrames(std::uint32_t /*input*/) const noexcept { return 0; }
 	};
 
 	// Hears and edits what the game plays. The music and the mix run on two audio threads, neither of which may
-	// allocate, lock, log or throw: samples are planar float, edited in place, and each returns whether any changed.
-	// Called while the mod is Active; a last call may overlap OnDisabled.
+	// allocate, lock or log: samples are planar float, edited in place, and each returns whether any changed. An
+	// exception counts as in InputProcessor. Called while the mod is Active; a last call may overlap OnDisabled.
 	class PlaybackProcessor {
 	public:
 		virtual ~PlaybackProcessor() = default;
 
 		// Every stereo music stream as it is decoded, before the game's mixer: songs, previews and ambience loops.
-		virtual bool ProcessMusic(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) noexcept { return false; }
+		virtual bool ProcessMusic(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) { return false; }
 
 		// Everything the player hears, guitar included, on its way to the audio device.
-		virtual bool ProcessMix(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) noexcept { return false; }
+		virtual bool ProcessMix(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) { return false; }
 	};
 
 	// Feeds the guitar input through the chain in place of RSMods' own tap, for a mod that reads the guitar another way and
@@ -894,9 +895,22 @@ namespace RSModsSdk {
 			}
 		}
 
+		// An audio thread can't log what was thrown, so a throw can only be reported as a failure.
+		template <typename Body>
+		int32_t AudioResult(Body body) {
+			try {
+				return body() ? RSAudioChanged : RSAudioUnchanged;
+			}
+			catch (...) {
+				return RSAudioFailed;
+			}
+		}
+
 		inline int32_t RSCALL Process(void* self, uint32_t input, float* const* channels, uint32_t channelCount,
 			uint32_t frames, int32_t active) {
-			return static_cast<InputProcessor*>(self)->Process(input, channels, channelCount, frames, active != 0) ? 1 : 0;
+			return AudioResult([&] {
+				return static_cast<InputProcessor*>(self)->Process(input, channels, channelCount, frames, active != 0);
+			});
 		}
 
 		inline uint32_t RSCALL LatencyFrames(void* self, uint32_t input) {
@@ -951,11 +965,11 @@ namespace RSModsSdk {
 		inline constexpr RSInputProcessor kProcessorTable{ sizeof(RSInputProcessor), &PrepareProcessor, &Process, &LatencyFrames };
 
 		inline int32_t RSCALL ProcessMusic(void* self, const RSPlaybackBlock* block, float* const* channels) {
-			return static_cast<PlaybackProcessor*>(self)->ProcessMusic(*block, channels) ? 1 : 0;
+			return AudioResult([&] { return static_cast<PlaybackProcessor*>(self)->ProcessMusic(*block, channels); });
 		}
 
 		inline int32_t RSCALL ProcessMix(void* self, const RSPlaybackBlock* block, float* const* channels) {
-			return static_cast<PlaybackProcessor*>(self)->ProcessMix(*block, channels) ? 1 : 0;
+			return AudioResult([&] { return static_cast<PlaybackProcessor*>(self)->ProcessMix(*block, channels); });
 		}
 
 		inline constexpr RSPlaybackProcessor kPlaybackTable{ sizeof(RSPlaybackProcessor), &ProcessMusic, &ProcessMix };

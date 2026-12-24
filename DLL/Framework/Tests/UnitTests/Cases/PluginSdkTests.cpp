@@ -568,13 +568,17 @@ TEST(PluginSdk, WrappersHandTheHostPlainC) {
 
 	struct Doubler final : RSModsSdk::InputProcessor {
 		bool failPrepare = false;
+		bool failProcess = false;
 
 		void Prepare(std::uint32_t, const RSCaptureFormat&) override {
 			if (failPrepare)
 				throw std::runtime_error("no format");
 		}
 
-		bool Process(std::uint32_t, float* const* channels, std::uint32_t, std::uint32_t frames, bool active) noexcept override {
+		bool Process(std::uint32_t, float* const* channels, std::uint32_t, std::uint32_t frames, bool active) override {
+			if (failProcess)
+				throw std::runtime_error("no samples");
+
 			for (std::uint32_t frame = 0; active && frame < frames; ++frame)
 				channels[0][frame] *= 2.0f;
 			return active;
@@ -589,11 +593,24 @@ TEST(PluginSdk, WrappersHandTheHostPlainC) {
 	float samples[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 	float* channels[] = { samples };
 	EXPECT_EQ(table.prepare(g_host.processor, 0, &format), RSOk) << "its Prepare runs";
-	EXPECT_TRUE(table.process(g_host.processor, 0, channels, 1, 4, 1) == 1 && samples[3] == 2.0f)
+	EXPECT_TRUE(table.process(g_host.processor, 0, channels, 1, 4, 1) == RSAudioChanged && samples[3] == 2.0f)
 		<< "its Process edits the input";
+	EXPECT_EQ(table.process(g_host.processor, 0, channels, 1, 4, 0), RSAudioUnchanged);
+	doubler.failProcess = true;
+	EXPECT_EQ(table.process(g_host.processor, 0, channels, 1, 4, 1), RSAudioFailed) << "a Process that throws has failed";
 	EXPECT_EQ(table.latencyFrames(g_host.processor, 0), 3u) << "its latency is read";
 	doubler.failPrepare = true;
 	EXPECT_EQ(table.prepare(g_host.processor, 0, &format), RSErr) << "a Prepare that throws is RSErr";
+
+	struct Thrower final : RSModsSdk::PlaybackProcessor {
+		bool ProcessMusic(const RSPlaybackBlock&, float* const*) override { throw std::runtime_error("no music"); }
+		bool ProcessMix(const RSPlaybackBlock&, float* const*) override { throw 1; }
+	} thrower;
+	const RSPlaybackProcessor& playback = RSModsSdk::Detail::kPlaybackTable;
+	auto* self = static_cast<RSModsSdk::PlaybackProcessor*>(&thrower);
+	const RSPlaybackBlock block{};
+	EXPECT_EQ(playback.music(self, &block, channels), RSAudioFailed) << "so has music processing that throws";
+	EXPECT_EQ(playback.mix(self, &block, channels), RSAudioFailed) << "whatever it throws";
 }
 
 // 6. Has reads the minor version from the host's table.

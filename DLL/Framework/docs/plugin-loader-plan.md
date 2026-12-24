@@ -938,6 +938,19 @@ Both places were found by reading the code of the two editions, where it is the 
 - **Chords:** every chord the game counted as hit was heard, 10 on September 2022 and 11 on Learn & Play, and none of them also
   a semitone up.
 
+### 36. Exceptions in audio code
+
+The host catches what a plugin's audio code throws, but the SDK declared those functions `noexcept`, so an exception ended the
+game before the host saw it. The audio threads aren't in the crash record either, so the plugin ran again at the next start.
+
+- **`RSAudioResult`** is what `process` of `rsmods.audio` and `music` and `mix` of `rsmods.playback` return: changed, unchanged
+  or failed. Failed is handled as a crash. It had to come before v1, since until now anything but 0 meant changed.
+- **The SDK catches the exception** and returns `RSAudioFailed`, as it does for a hook. Its functions are no longer `noexcept`.
+- **Not covered:** a function the author marks `noexcept`, and `LatencyFrames`, which has no way to report a failure.
+
+`PluginSdkTests` covers the SDK, `PluginHostTests` a throw in the guitar and in the music through the whole host, and
+`AudioCrashTests`, Windows only, that a crash still gets through the SDK to the host's guard. Not tried in the game.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
