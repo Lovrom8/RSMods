@@ -993,6 +993,25 @@ until the player closed and reopened RSMods.
 
 `PluginManifestTests` covers the comparison.
 
+### 40. Review before v1
+
+A read of the headers, the host and the game-side code for what can't be corrected once v1 is out.
+
+- **Fields only a newer plugin knows become zero,** as the ABI rules said. The host left them as they were, in single structs
+  and in lists, and a released host would have kept doing so.
+- **`hud.set` returns an `RSResult`.** Anchors are append-only, and a plugin couldn't tell that an older host lacks one.
+- **`bindSetting` and `bindKey` return `RSErr` for a duplicate,** which was dropped while the plugin was told it was bound.
+- **Processors are told apart by their functions too,** not only by `self`, which C plugins may leave NULL.
+- **A mod that is stopping can't pause the song, shift detection or take the tap,** and a song paused in a failed `onEnabled`
+  goes on.
+
+**Open:** `releaseTap` on a capture thread clears the holder before it closes the stream. If the mod is switched off in between,
+the next tap can open the input and have it closed again.
+
+**Still to do on Windows:** refresh `PluginConformance/v1/` and rebuild the conformance plugins, since the headers changed.
+
+`PluginHostTests` and `PluginSdkTests` cover the fixes.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether

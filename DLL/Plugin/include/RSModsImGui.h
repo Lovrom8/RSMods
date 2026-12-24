@@ -39,9 +39,11 @@ typedef struct {
 typedef struct {
 	RSInterfaceHeader hdr;
 	int32_t imguiVersionNum; /* IMGUI_VERSION_NUM the host was built with */
-	/* For ImGui::SetCurrentContext. */
+	/* For ImGui::SetCurrentContext. Render thread, from a draw or font callback: the host makes the context on the game's
+	 * first frame, so this is NULL before, as in onInitialize. */
 	void* (RSCALL *context)(void);
-	/* For ImGui::SetAllocatorFunctions, so memory ImGui hands across is freed by the side that allocated it. */
+	/* For ImGui::SetAllocatorFunctions, so memory ImGui hands across is freed by the side that allocated it. Called where
+	 * context is. */
 	void (RSCALL *allocators)(void** allocFn, void** freeFn, void** user);
 	/* From onInitialize only. */
 	RSResult (RSCALL *registerMenu)(RSCtx ctx, const RSMenuDesc* menu);
