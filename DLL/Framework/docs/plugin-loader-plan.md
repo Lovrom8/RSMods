@@ -843,7 +843,7 @@ learned of a note once it was judged.
   checked, and a chart that changed while it was read is dropped.
 - **Only once a plugin asks for a chart.** The SDK fetches every interface for every plugin, so having the table says nothing.
 - **Each phrase at its hardest level.** That is the whole song, and the same for every player. Which level the game shows
-  right now is the player's state, not the chart's, and isn't known yet.
+  right now is the player's state, not the chart's, and has functions of its own (step 35).
 - **The technique bits are RSMods' own,** so plugins don't depend on the file's.
 
 The places of the levels, chords and sections come from the September 2022 build. On Learn & Play they are taken to be the
@@ -921,6 +921,9 @@ in the menus on September 2022.
 
 - **A crash in an audio processor costs one mod.** Until now it switched off that kind of processing for every plugin. The
   guard is around each processor instead of around all of them, and the crash faults its mod as any other fault does.
+- **What the player is shown:** `levels` and `shownNotes` in `rsmods.chart`. The game keeps the level of each phrase beside the
+  chart, in the player's own object, and picks the notes to show by it. A number that changes with the levels tells a
+  plugin when to read again.
 
 ## Platforms, scripting and RSMods' own mods
 

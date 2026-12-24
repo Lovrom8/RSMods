@@ -149,8 +149,8 @@ namespace Framework::PluginHost {
 	void PublishGame(std::optional<GameReading> game, std::optional<SongReading> song);
 
 	// MainThread, once per tick before the mods tick: the arrangement `player` (0 or 1) is playing, null for none. The same
-	// pointer means the same chart.
-	void PublishChart(std::uint32_t player, std::shared_ptr<const SongChart> chart);
+	// pointer means the same chart. `shownLevels` is the level each of its phrases is shown at, empty while that isn't known.
+	void PublishChart(std::uint32_t player, std::shared_ptr<const SongChart> chart, std::span<const std::int32_t> shownLevels);
 
 	// Whether a plugin has asked for a chart, so the DLL reads them only then. Any thread.
 	bool ChartWanted();

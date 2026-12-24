@@ -17,6 +17,8 @@ namespace {
 	constexpr Address kChordRecords = 0x55000000;
 	constexpr Address kSectionRecords = 0x56000000;
 	constexpr Address kNoteRecords = 0x57000000;
+	constexpr Address kStates = 0x58000000;
+	constexpr Address kStateRecords = 0x59000000;
 
 	constexpr uint32_t kSingleNote = 0x800000;
 
@@ -174,6 +176,64 @@ TEST(ChartReads, AChartTheGameLetsGoOfIsDropped) {
 	follower.Follow(game, kChart);
 	game.ChangeAfterReading(kChordRecords, [&] { game.Put(kChart + kLevels, Range{}); });
 	EXPECT_FALSE(follower.Follow(game, kChart)) << "it went while it was read";
+}
+
+namespace {
+	// The player's record of each phrase, of which only the level matters here.
+	void PutShownLevels(FakeGameMemory& game, const std::vector<int32_t>& levels) {
+		const auto end = kStateRecords + static_cast<Address>(levels.size()) * kPhraseStateStride;
+		game.Put(kStates + kPhraseStates, Range{ kStateRecords, end });
+		for (size_t phrase = 0; phrase < levels.size(); ++phrase)
+			game.Put(kStateRecords + static_cast<Address>(phrase) * kPhraseStateStride + kPhraseStateLevel, levels[phrase]);
+	}
+
+	std::vector<int32_t> ShownLevels(const FakeGameMemory& game, const SongChart& chart, Address states = kStates) {
+		// What the last tick left there.
+		std::vector<int32_t> levels{ 7, 7, 7, 7, 7 };
+		ReadShownLevels(game, states, chart, levels);
+		return levels;
+	}
+
+	std::vector<float> Times(const std::vector<RSChartNote>& notes) {
+		std::vector<float> times;
+		for (const RSChartNote& note : notes)
+			times.push_back(note.time);
+		return times;
+	}
+}
+
+TEST(ChartReads, KnowsWhatThePlayerIsShown) {
+	FakeGameMemory game = GameWithChart();
+	Follower follower;
+	const auto chart = Settle(follower, game);
+	ASSERT_TRUE(chart);
+
+	PutShownLevels(game, { 0, 0, 1 });
+	EXPECT_EQ(ShownLevels(game, *chart), (std::vector<int32_t>{ 0, 0, 1 }));
+
+	const auto easy = Framework::NotesAt(*chart, std::vector<int32_t>{ 0, 0, 0 });
+	EXPECT_EQ(Times(easy), (std::vector<float>{ 2.0f, 6.0f, 10.0f }));
+	EXPECT_EQ(easy[2].string, 0) << "the easy level's own note";
+
+	const auto mixed = Framework::NotesAt(*chart, std::vector<int32_t>{ 1, kNothingShown, 0 });
+	EXPECT_EQ(Times(mixed), (std::vector<float>{ 2.0f, 2.5f, 10.0f })) << "a phrase without a level has no notes";
+	EXPECT_TRUE(Framework::NotesAt(*chart, {}).empty());
+}
+
+TEST(ChartReads, ShownLevelsThatDontFitTheChartAreUnknown) {
+	FakeGameMemory game = GameWithChart();
+	Follower follower;
+	const auto chart = Settle(follower, game);
+	ASSERT_TRUE(chart);
+
+	EXPECT_TRUE(ShownLevels(game, *chart, 0).empty()) << "no player";
+	EXPECT_TRUE(ShownLevels(game, *chart).empty()) << "nothing there yet";
+	PutShownLevels(game, { 0, 0 });
+	EXPECT_TRUE(ShownLevels(game, *chart).empty()) << "another chart's";
+	PutShownLevels(game, { 0, 2, 0 });
+	EXPECT_TRUE(ShownLevels(game, *chart).empty()) << "a level the chart doesn't have";
+	PutShownLevels(game, { 0, -2, 0 });
+	EXPECT_TRUE(ShownLevels(game, *chart).empty());
 }
 
 TEST(ChartReads, RefusesWhatIsNotAChart) {

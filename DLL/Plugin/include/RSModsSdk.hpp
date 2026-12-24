@@ -128,6 +128,16 @@ namespace RSModsSdk {
 		std::vector<RSChartChord> chords;
 	};
 
+	// What a player is shown of the chart, which is less on a lower level. The level moves during a song.
+	struct ShownChart {
+		// Another one whenever it changes. 0 for this empty one.
+		std::uint32_t number = 0;
+		// By phrase; -1 for one the game shows nothing of.
+		std::vector<std::int32_t> levels;
+		// By time. Their phrase and chord point into the Chart.
+		std::vector<RSChartNote> notes;
+	};
+
 	// Which screen is up, from rsmods.game.
 	struct GameState {
 		RSGameMode mode = RSModeOther;
@@ -486,6 +496,30 @@ namespace RSModsSdk {
 				&& ReadList(host_.chart->notes, player, chart.notes)
 				&& ReadList(host_.chart->chords, player, chart.chords);
 			return whole ? std::optional(std::move(chart)) : std::nullopt;
+		}
+
+		// MainThread, during a song. The number of what `player` is shown now. Ask on every tick, like ChartNumber, and call
+		// ReadShown when it changes. Nullopt while there is no chart or the player's levels aren't known.
+		[[nodiscard]] std::optional<std::uint32_t> ShownNumber(std::uint32_t player = 0) const {
+			RSChartInfo info{};
+			info.structSize = sizeof(info);
+			const bool known = host_.chart && host_.chart->info(ctx_, player, &info) == RSOk && info.shownNumber != 0;
+			return known ? std::optional(info.shownNumber) : std::nullopt;
+		}
+
+		// MainThread, during a song. The level of each phrase and the notes the player is shown.
+		[[nodiscard]] std::optional<ShownChart> ReadShown(std::uint32_t player = 0) const {
+			const auto number = ShownNumber(player);
+			std::uint32_t count = 0;
+			if (!number || host_.chart->levels(ctx_, player, nullptr, 0, &count) != RSOk)
+				return std::nullopt;
+
+			ShownChart shown;
+			shown.number = *number;
+			shown.levels.resize(count);
+			const bool whole = host_.chart->levels(ctx_, player, shown.levels.data(), count, &count) == RSOk
+				&& ReadList(host_.chart->shownNotes, player, shown.notes);
+			return whole ? std::optional(std::move(shown)) : std::nullopt;
 		}
 
 		// MainThread, while the mod is Active. Fades the whole picture to `amount` over `in` seconds, keeps it for `hold`

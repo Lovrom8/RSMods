@@ -38,6 +38,8 @@ namespace SongSessionReads {
 	inline constexpr std::array<GameAddress, 2> kSplitScreenPlayer{ 0x30, 0x34 };
 	inline constexpr GameAddress kPlayerComponents = 0x18;
 	inline constexpr GameAddress kPlayerChart = 0x78;
+	// How each phrase of the chart is going; ChartReads::kPhraseStates.
+	inline constexpr GameAddress kPlayerPhraseStates = 0x7C;
 	inline constexpr GameAddress kPlayerSongTime = 0x3B4;
 	// A component points back at the song player that owns it.
 	inline constexpr GameAddress kComponentOwner = 0xC;
@@ -79,6 +81,10 @@ namespace SongSessionReads {
 
 	inline GameAddress Chart(const GameMemory& memory, const SessionLayout& layout, unsigned playerIndex) {
 		return Pointer(memory, CurrentPlayer(memory, layout, playerIndex), kPlayerChart);
+	}
+
+	inline GameAddress PhraseStates(const GameMemory& memory, const SessionLayout& layout, unsigned playerIndex) {
+		return Pointer(memory, CurrentPlayer(memory, layout, playerIndex), kPlayerPhraseStates);
 	}
 
 	// The player's song clock in seconds, or nullopt when there is no player or the clock isn't a number.

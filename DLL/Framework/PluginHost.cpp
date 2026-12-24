@@ -1695,10 +1695,15 @@ namespace Framework::PluginHost {
 		struct PublishedChart {
 			std::shared_ptr<const SongChart> chart;
 			std::uint32_t number = 0;
+			// By phrase; empty while it isn't known.
+			std::vector<std::int32_t> shownLevels;
+			std::vector<RSChartNote> shownNotes;
+			std::uint32_t shownNumber = 0;
 		};
 
 		std::array<PublishedChart, 2> g_charts;
 		std::uint32_t g_chartsPublished = 0;
+		std::uint32_t g_shownPublished = 0;
 		std::atomic<bool> g_chartWanted{ false };
 
 		// Every plugin made with the SDK gets the table, so being asked is what tells that a chart is wanted.
@@ -1713,7 +1718,7 @@ namespace Framework::PluginHost {
 			if (!published)
 				return RSErr;
 
-			return CopyOut(RSChartInfo{ sizeof(RSChartInfo), published->number, published->chart->length }, out);
+			return CopyOut(RSChartInfo{ sizeof(RSChartInfo), published->number, published->chart->length, published->shownNumber }, out);
 		}
 
 		// The plugin's elements may be shorter or longer than ours, so each gets only what fits.
@@ -1729,19 +1734,44 @@ namespace Framework::PluginHost {
 			}
 		}
 
-		template <typename Element, std::vector<Element> SongChart::*List>
-		RSResult RSCALL ListOfChart(RSCtx, std::uint32_t player, Element* elements, std::uint32_t capacity, std::uint32_t* count) {
-			const PublishedChart* const published = ChartOf(player);
+		template <typename Element>
+		RSResult CopyList(const std::vector<Element>& list, Element* elements, std::uint32_t capacity, std::uint32_t* count) {
 			const bool described = capacity == 0 || (elements && elements->structSize >= sizeof(std::uint32_t));
-			if (!published || !count || !described)
+			if (!count || !described)
 				return RSErr;
 
-			const std::vector<Element>& list = published->chart.get()->*List;
 			if (capacity != 0)
 				CopyElements(list, elements, capacity);
 
 			*count = static_cast<std::uint32_t>(list.size());
 			return RSOk;
+		}
+
+		template <typename Element, std::vector<Element> SongChart::*List>
+		RSResult RSCALL ListOfChart(RSCtx, std::uint32_t player, Element* elements, std::uint32_t capacity, std::uint32_t* count) {
+			const PublishedChart* const published = ChartOf(player);
+			return published ? CopyList(published->chart.get()->*List, elements, capacity, count) : RSErr;
+		}
+
+		const PublishedChart* ShownChartOf(std::uint32_t player) {
+			const PublishedChart* const published = ChartOf(player);
+			return published && published->shownNumber != 0 ? published : nullptr;
+		}
+
+		RSResult RSCALL ShownLevels(RSCtx, std::uint32_t player, std::int32_t* levels, std::uint32_t capacity, std::uint32_t* count) {
+			const PublishedChart* const published = ShownChartOf(player);
+			if (!published || !count || (capacity != 0 && !levels))
+				return RSErr;
+
+			const std::vector<std::int32_t>& shown = published->shownLevels;
+			std::copy_n(shown.begin(), (std::min)(shown.size(), static_cast<std::size_t>(capacity)), levels);
+			*count = static_cast<std::uint32_t>(shown.size());
+			return RSOk;
+		}
+
+		RSResult RSCALL ShownNotes(RSCtx, std::uint32_t player, RSChartNote* notes, std::uint32_t capacity, std::uint32_t* count) {
+			const PublishedChart* const published = ShownChartOf(player);
+			return published ? CopyList(published->shownNotes, notes, capacity, count) : RSErr;
 		}
 
 		const RSGameV1 kGame{ { sizeof(RSGameV1), RS_GAME_VERSION }, OnMainThread<"game.state", &GameStateOf>,
@@ -1768,7 +1798,8 @@ namespace Framework::PluginHost {
 			OnMainThread<"chart.sections", &ListOfChart<RSChartSection, &SongChart::sections>>,
 			OnMainThread<"chart.phrases", &ListOfChart<RSChartPhrase, &SongChart::phrases>>,
 			OnMainThread<"chart.notes", &ListOfChart<RSChartNote, &SongChart::notes>>,
-			OnMainThread<"chart.chords", &ListOfChart<RSChartChord, &SongChart::chords>> };
+			OnMainThread<"chart.chords", &ListOfChart<RSChartChord, &SongChart::chords>>,
+			OnMainThread<"chart.levels", &ShownLevels>, OnMainThread<"chart.shownNotes", &ShownNotes> };
 		const RSFeaturesV1 kFeatures{ { sizeof(RSFeaturesV1), RS_FEATURES_VERSION },
 			OnMainThread<"features.hold", &HoldFeature>, OnMainThread<"features.release", &ReleaseFeature> };
 
@@ -1949,11 +1980,21 @@ namespace Framework::PluginHost {
 		g_song = std::move(song);
 	}
 
-	void PublishChart(std::uint32_t player, std::shared_ptr<const SongChart> chart) {
+	void PublishChart(std::uint32_t player, std::shared_ptr<const SongChart> chart, std::span<const std::int32_t> shownLevels) {
 		PublishedChart& published = g_charts.at(player);
-		if (chart && chart != published.chart)
+		const bool sameChart = chart == published.chart;
+		if (chart && !sameChart)
 			published.number = ++g_chartsPublished;
 		published.chart = std::move(chart);
+
+		const bool sameLevels = std::ranges::equal(shownLevels, published.shownLevels);
+		if (sameChart && sameLevels)
+			return;
+
+		const bool known = published.chart && !shownLevels.empty();
+		published.shownLevels.assign(shownLevels.begin(), shownLevels.end());
+		published.shownNotes = known ? NotesAt(*published.chart, shownLevels) : std::vector<RSChartNote>{};
+		published.shownNumber = known ? ++g_shownPublished : 0;
 	}
 
 	bool ChartWanted() {

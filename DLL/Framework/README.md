@@ -322,8 +322,9 @@ void OnSongTick(Context& ctx) override {
 }
 ```
 
-- **The notes are those of each phrase's hardest level.** A player on a lower level is shown fewer, and the chart doesn't say
-  which level that is.
+- **The notes are those of each phrase's hardest level,** which is the whole song. A player on a lower level is shown fewer:
+  `ctx.ReadShown()` gives those, with the level of each phrase. The game changes levels during a song, so read it again when
+  `ctx.ShownNumber()` changes. It is empty while the levels aren't known.
 - **A chord is one note,** with its frets in `chart.chords`. `chord` is the same number as in `RSNoteJudged`, so what the
   player hits can be found in the chart.
 - **It is there about a tick after the song has loaded,** and gone when the song ends. Charts are read from the first time a

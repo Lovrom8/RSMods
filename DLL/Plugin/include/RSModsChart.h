@@ -16,6 +16,7 @@ typedef struct {
 	uint32_t structSize; /* Set by the plugin; the host fills only what fits */
 	uint32_t number;     /* Another one for every chart the host has read, so a plugin knows when to read again. Never 0 */
 	float length;        /* Of the song */
+	uint32_t shownNumber; /* Another one whenever what the player is shown changes; see `levels`. 0 while it isn't known */
 } RSChartInfo;
 
 /* In each list below, structSize is set by the plugin in the first element and is the distance between elements. Names
@@ -98,6 +99,11 @@ typedef struct {
 	/* Every phrase at its hardest level. A player on a lower one is shown fewer. */
 	RSResult (RSCALL *notes)(RSCtx ctx, uint32_t player, RSChartNote* notes, uint32_t capacity, uint32_t* count);
 	RSResult (RSCALL *chords)(RSCtx ctx, uint32_t player, RSChartChord* chords, uint32_t capacity, uint32_t* count);
+	/* The level the player has each phrase at now, in the order of the phrases; -1 for one the game shows nothing of. The
+	 * game moves them during a song: dynamic difficulty and Riff Repeater do. RSErr while they aren't known. */
+	RSResult (RSCALL *levels)(RSCtx ctx, uint32_t player, int32_t* levels, uint32_t capacity, uint32_t* count);
+	/* The notes the player is shown: every phrase at its level now. RSErr as in `levels`. */
+	RSResult (RSCALL *shownNotes)(RSCtx ctx, uint32_t player, RSChartNote* notes, uint32_t capacity, uint32_t* count);
 } RSChartV1;
 
 #ifdef __cplusplus

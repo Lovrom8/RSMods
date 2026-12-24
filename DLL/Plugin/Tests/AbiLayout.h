@@ -347,9 +347,10 @@ RS_LAYOUT(sizeof(RSFeaturesV1) == 16);
 RS_LAYOUT(offsetof(RSFeaturesV1, hold) == 8);
 RS_LAYOUT(offsetof(RSFeaturesV1, release) == 12);
 
-RS_LAYOUT(sizeof(RSChartInfo) == 12);
+RS_LAYOUT(sizeof(RSChartInfo) == 16);
 RS_LAYOUT(offsetof(RSChartInfo, number) == 4);
 RS_LAYOUT(offsetof(RSChartInfo, length) == 8);
+RS_LAYOUT(offsetof(RSChartInfo, shownNumber) == 12);
 
 RS_LAYOUT(sizeof(RSChartBeat) == 16);
 RS_LAYOUT(offsetof(RSChartBeat, time) == 4);
@@ -383,13 +384,15 @@ RS_LAYOUT(sizeof(RSChartChord) == 64);
 RS_LAYOUT(offsetof(RSChartChord, name) == 4);
 RS_LAYOUT(offsetof(RSChartChord, frets) == 40);
 
-RS_LAYOUT(sizeof(RSChartV1) == 32);
+RS_LAYOUT(sizeof(RSChartV1) == 40);
 RS_LAYOUT(offsetof(RSChartV1, info) == 8);
 RS_LAYOUT(offsetof(RSChartV1, beats) == 12);
 RS_LAYOUT(offsetof(RSChartV1, sections) == 16);
 RS_LAYOUT(offsetof(RSChartV1, phrases) == 20);
 RS_LAYOUT(offsetof(RSChartV1, notes) == 24);
 RS_LAYOUT(offsetof(RSChartV1, chords) == 28);
+RS_LAYOUT(offsetof(RSChartV1, levels) == 32);
+RS_LAYOUT(offsetof(RSChartV1, shownNotes) == 36);
 
 #endif
 

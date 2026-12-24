@@ -1089,7 +1089,8 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSScreenV1>(RS_SCREEN_INTERFACE)->fade));
 	const auto* chart = TableOf<RSChartV1>(RS_CHART_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(chart->info) && RefusesOtherThreads(chart->beats) && RefusesOtherThreads(chart->sections)
-		&& RefusesOtherThreads(chart->phrases) && RefusesOtherThreads(chart->notes) && RefusesOtherThreads(chart->chords));
+		&& RefusesOtherThreads(chart->phrases) && RefusesOtherThreads(chart->notes) && RefusesOtherThreads(chart->chords)
+		&& RefusesOtherThreads(chart->levels) && RefusesOtherThreads(chart->shownNotes));
 	const auto* features = TableOf<RSFeaturesV1>(RS_FEATURES_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(features->hold) && RefusesOtherThreads(features->release));
 
@@ -1103,7 +1104,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 			"detection.authoredHz", "detection.heard", "patch.apply", "patch.revert", "hooks.place", "hooks.remove",
 			"playback.addProcessor", "playback.pauseSong", "playback.restartSong", "playback.songTime", "playback.seekSong",
 			"notes.addListener", "objects.change", "objects.restore", "objects.list", "screen.fade", "chart.info", "chart.beats",
-			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "features.hold", "features.release" })
+			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "chart.levels", "chart.shownNotes", "features.hold", "features.release" })
 		EXPECT_NE(lines.find("Test.dll called " + std::string(function) + " "), std::string::npos) << function;
 }
 
@@ -1879,7 +1880,7 @@ TEST_F(PluginHostIsolated, Chart) {
 	EXPECT_TRUE(!chart && !number) << "no song";
 	EXPECT_TRUE(PluginHost::ChartWanted());
 
-	PluginHost::PublishChart(0, published);
+	PluginHost::PublishChart(0, published, {});
 	read(0);
 	ASSERT_TRUE(chart && number);
 	EXPECT_TRUE(chart->number == *number && *number != 0 && chart->length == 90.0f);
@@ -1888,21 +1889,69 @@ TEST_F(PluginHostIsolated, Chart) {
 	EXPECT_TRUE(chart->sections.empty() && chart->phrases.empty() && chart->chords.empty());
 
 	const std::uint32_t first = *number;
-	PluginHost::PublishChart(0, published);
+	PluginHost::PublishChart(0, published, {});
 	read(0);
 	EXPECT_EQ(number, first) << "the same chart";
-	PluginHost::PublishChart(1, std::make_shared<SongChart>());
+	PluginHost::PublishChart(1, std::make_shared<SongChart>(), {});
 	read(1);
 	EXPECT_TRUE(number && number != first) << "another player's is another chart";
-	PluginHost::PublishChart(0, std::make_shared<SongChart>(*published));
+	PluginHost::PublishChart(0, std::make_shared<SongChart>(*published), {});
 	read(0);
 	EXPECT_TRUE(number && number != first) << "and so is the next song's";
 	read(2);
 	EXPECT_FALSE(number) << "there is no third player";
-	PluginHost::PublishChart(0, nullptr);
-	PluginHost::PublishChart(1, nullptr);
+	PluginHost::PublishChart(0, nullptr, {});
+	PluginHost::PublishChart(1, nullptr, {});
 	read(0);
 	EXPECT_FALSE(chart) << "the song is over";
+	g_objects.enabled = false;
+	Registry().Tick(GamePhase::Menu);
+}
+
+// 31b. What the player is shown follows their level in each phrase, and has a number of its own.
+TEST_F(PluginHostIsolated, ShownChart) {
+	const auto note = [](float time, std::int32_t phrase) {
+		return RSChartNote{ .structSize = sizeof(RSChartNote), .time = time, .phrase = phrase };
+	};
+	auto published = std::make_shared<SongChart>();
+	published->phrases.resize(2);
+	published->levels = { { note(1.0f, 0), note(5.0f, 1) }, { note(1.0f, 0), note(2.0f, 0), note(5.0f, 1), note(6.0f, 1) } };
+
+	std::optional<RSModsSdk::ShownChart> shown;
+	std::optional<std::uint32_t> chartNumber;
+	std::optional<std::uint32_t> shownNumber;
+	const auto publish = [&](const std::vector<std::int32_t>& levels) {
+		PluginHost::PublishChart(0, published, levels);
+		g_objects.onTick = [&](Context& ctx) {
+			chartNumber = ctx.ChartNumber();
+			shownNumber = ctx.ShownNumber();
+			shown = ctx.ReadShown();
+		};
+		Registry().Tick(GamePhase::Song);
+	};
+	g_objects.enabled = true;
+
+	publish({});
+	EXPECT_TRUE(chartNumber && !shownNumber && !shown) << "the chart is there before the player's levels are";
+	publish({ 0, 1 });
+	ASSERT_TRUE(shown && shownNumber);
+	EXPECT_EQ(shown->number, *shownNumber);
+	EXPECT_EQ(shown->levels, (std::vector<std::int32_t>{ 0, 1 }));
+	ASSERT_EQ(shown->notes.size(), 3u);
+	EXPECT_TRUE(shown->notes[0].time == 1.0f && shown->notes[1].time == 5.0f && shown->notes[2].time == 6.0f);
+
+	const auto firstChart = chartNumber;
+	const auto firstShown = shownNumber;
+	publish({ 0, 1 });
+	EXPECT_EQ(shownNumber, firstShown) << "the same levels";
+	publish({ 1, 1 });
+	EXPECT_TRUE(shownNumber && shownNumber != firstShown) << "the game moved a phrase up";
+	EXPECT_EQ(shown->notes.size(), 4u);
+	EXPECT_EQ(chartNumber, firstChart) << "in the same chart";
+	publish({});
+	EXPECT_FALSE(shown) << "unknown again";
+
+	PluginHost::PublishChart(0, nullptr, {});
 	g_objects.enabled = false;
 	Registry().Tick(GamePhase::Menu);
 }
@@ -1911,7 +1960,7 @@ TEST_F(PluginHostIsolated, Chart) {
 TEST_F(PluginHostIsolated, ChartElementSizes) {
 	auto published = std::make_shared<SongChart>();
 	published->beats = { { sizeof(RSChartBeat), 1.0f, 7, 0 }, { sizeof(RSChartBeat), 1.5f, 7, 1 } };
-	PluginHost::PublishChart(0, published);
+	PluginHost::PublishChart(0, published, {});
 	const auto* table = reinterpret_cast<const RSChartV1*>(
 		g_observed.host->getInterface(RS_STR(RS_CHART_INTERFACE), RS_CHART_VERSION));
 
@@ -1937,7 +1986,7 @@ TEST_F(PluginHostIsolated, ChartElementSizes) {
 
 	EXPECT_EQ(table->beats(nullptr, 0, nullptr, 1, &count), RSErr) << "nowhere to put it";
 	EXPECT_EQ(table->beats(nullptr, 0, &longer[0].beat, 1, nullptr), RSErr);
-	PluginHost::PublishChart(0, nullptr);
+	PluginHost::PublishChart(0, nullptr, {});
 }
 
 // 33. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.

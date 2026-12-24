@@ -476,9 +476,16 @@ static void PublishChartsToPlugins() {
 		return;
 
 	static std::array<ChartReads::Follower, 2> followers;
+	static std::array<std::vector<int32_t>, 2> shownLevels;
+	const Framework::GameMemory& memory = MemUtil::LiveMemory();
 	for (unsigned player = 0; player < followers.size(); ++player) {
-		const auto chart = static_cast<Framework::GameAddress>(SongSession::GetChart(player));
-		Framework::PluginHost::PublishChart(player, followers[player].Follow(MemUtil::LiveMemory(), chart));
+		const auto chart = followers[player].Follow(memory, static_cast<Framework::GameAddress>(SongSession::GetChart(player)));
+
+		std::vector<int32_t>& levels = shownLevels[player];
+		levels.clear();
+		if (chart)
+			ChartReads::ReadShownLevels(memory, static_cast<Framework::GameAddress>(SongSession::GetPhraseStates(player)), *chart, levels);
+		Framework::PluginHost::PublishChart(player, chart, levels);
 	}
 }
 

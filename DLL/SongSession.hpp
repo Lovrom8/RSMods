@@ -57,6 +57,11 @@ namespace SongSession {
 		return SongSessionReads::Chart(MemUtil::LiveMemory(), Layout(), playerIndex);
 	}
 
+	// How the player is doing on each phrase of the chart, or 0.
+	inline uintptr_t GetPhraseStates(unsigned playerIndex = 0) {
+		return SongSessionReads::PhraseStates(MemUtil::LiveMemory(), Layout(), playerIndex);
+	}
+
 	// Read the player's clock directly. The beat display receives a copy each frame.
 	inline bool TryGetSongTimeForPlayer(uintptr_t player, float& seconds) {
 		const auto current = SongSessionReads::SongTime(MemUtil::LiveMemory(), static_cast<GameAddress>(player));

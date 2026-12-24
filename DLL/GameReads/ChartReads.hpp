@@ -30,6 +30,13 @@ namespace ChartReads {
 	inline constexpr GameAddress kSections = 0xF4;
 	inline constexpr GameAddress kLength = 0x148;
 
+	// Beside the chart, the song player keeps how each phrase is going: a vector of 64-byte records, one per phrase
+	// iteration. The game looks for the notes to show in the level named there.
+	inline constexpr GameAddress kPhraseStates = 0x18;
+	inline constexpr GameAddress kPhraseStateStride = 0x40;
+	inline constexpr GameAddress kPhraseStateLevel = 0x04;
+	inline constexpr int32_t kNothingShown = -1;
+
 	inline constexpr uint8_t kUnusedString = 0xFF;
 
 	struct BeatRecord {
@@ -242,14 +249,12 @@ namespace ChartReads {
 	// What the game gives a note that belongs to no phrase, which it doesn't score either.
 	inline constexpr int32_t kNoPhrase = -1;
 
-	// The notes of the phrases whose hardest level this is. False when one can't be read or isn't a note.
-	inline bool AddNotes(const GameMemory& memory, const LevelRecord& level, SongChart& chart) {
-		const auto isHardest = [&](const RSChartPhrase& phrase) { return phrase.maxDifficulty == level.difficulty; };
-		if (std::ranges::none_of(chart.phrases, isHardest))
-			return true;
+	// False when a note can't be read or isn't one.
+	inline bool AddLevel(const GameMemory& memory, const LevelRecord& level, SongChart& chart) {
 		if (!HoldsRecords(level.notes, kNoteStride))
 			return false;
 
+		std::vector<RSChartNote>& notes = chart.levels.emplace_back();
 		for (GameAddress at = level.notes.begin; at != level.notes.end; at += kNoteStride) {
 			const auto record = memory.Read<NoteRecord>(at);
 			const bool timed = record && std::isfinite(record->time) && std::isfinite(record->sustain);
@@ -259,11 +264,22 @@ namespace ChartReads {
 			if (!timed || !hasPhrase || !hasChord)
 				return false;
 
-			if (record->phraseIteration != kNoPhrase && isHardest(chart.phrases[record->phraseIteration]))
-				chart.notes.push_back(ToNote(*record));
+			if (record->phraseIteration != kNoPhrase)
+				notes.push_back(ToNote(*record));
 		}
 
 		return true;
+	}
+
+	// Where each phrase's hardest level is among the levels.
+	inline std::vector<int32_t> HardestLevels(const SongChart& chart, const std::vector<LevelRecord>& levels) {
+		std::vector<int32_t> hardest;
+		for (const RSChartPhrase& phrase : chart.phrases) {
+			const auto level = std::ranges::find(levels, phrase.maxDifficulty, &LevelRecord::difficulty);
+			hardest.push_back(level != levels.end() ? static_cast<int32_t>(level - levels.begin()) : kNothingShown);
+		}
+
+		return hardest;
 	}
 
 	inline bool AddPhrases(const GameMemory& memory, const Layout& layout, SongChart& chart) {
@@ -337,12 +353,31 @@ namespace ChartReads {
 			return std::nullopt;
 
 		for (const LevelRecord& level : levels) {
-			if (!AddNotes(memory, level, chart))
+			if (!AddLevel(memory, level, chart))
 				return std::nullopt;
 		}
 
-		std::ranges::stable_sort(chart.notes, {}, &RSChartNote::time);
+		chart.notes = Framework::NotesAt(chart, HardestLevels(chart, levels));
 		return chart;
+	}
+
+	// The level each phrase is shown at now, from the player's phrase states; `levels` is empty when they can't be read or
+	// aren't this chart's. Runs every tick, so it reuses the vector's memory.
+	inline void ReadShownLevels(const GameMemory& memory, GameAddress states, const SongChart& chart, std::vector<int32_t>& levels) {
+		levels.clear();
+		const auto range = states >= Framework::kLowestGameObject ? memory.Read<Range>(states + kPhraseStates) : std::nullopt;
+		if (!range || !HoldsRecords(*range, kPhraseStateStride) || range->Bytes() / kPhraseStateStride != chart.phrases.size())
+			return;
+
+		for (GameAddress at = range->begin; at != range->end; at += kPhraseStateStride) {
+			const auto level = memory.Read<int32_t>(at + kPhraseStateLevel);
+			const bool known = level && *level >= kNothingShown && *level < static_cast<int64_t>(chart.levels.size());
+			if (!known) {
+				levels.clear();
+				return;
+			}
+			levels.push_back(*level);
+		}
 	}
 
 	// Keeps one player's chart, reading it once.
