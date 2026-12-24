@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -34,6 +36,7 @@
 #include "../Plugin/include/RSModsChart.h"
 #include "../Plugin/include/RSModsDetection.h"
 #include "../Plugin/include/RSModsFeatures.h"
+#include "../Plugin/include/RSModsShared.h"
 #include "../Plugin/include/RSModsHooks.h"
 #include "../Plugin/include/RSModsMemory.h"
 #include "../Plugin/include/RSModsNotes.h"
@@ -299,6 +302,11 @@ namespace Framework::PluginHost {
 				AnnounceSettingsChange();
 		}
 
+		// --- rsmods.shared values ---
+
+		// By mod id, then name. MainThread.
+		std::map<std::string, std::map<std::string, double, std::less<>>, std::less<>> g_sharedValues;
+
 		// --- rsmods.patch and rsmods.hooks groups ---
 
 		GameSites g_gameSites;
@@ -403,12 +411,13 @@ namespace Framework::PluginHost {
 					g_hooks.RemoveAll(*this);
 					g_patches.RevertAll(*this);
 					ReleaseHoldsOf(*this);
+					g_sharedValues.erase(id_);
 					throw;
 				}
 			}
 
-			// A tap, a shift, a pause, held features, hooks and patches stop with their mod, as its HUD lines do, before the
-			// plugin's own hook runs. A patch that can't be taken out faults the mod, and so does a hook that failed since the
+			// A tap, a shift, a pause, held features, shared values, hooks and patches stop with their mod, as its HUD lines
+			// do, before the plugin's own hook runs. A patch that can't be taken out faults the mod, and so does a hook that failed since the
 			// last tick.
 			void OnDisabled(ModContext& ctx) override {
 				const HookScope leaving(g_leaving, this);
@@ -416,6 +425,7 @@ namespace Framework::PluginHost {
 				ResetShiftsOf(this);
 				ResumeSongPausedBy(this);
 				ReleaseHoldsOf(*this);
+				g_sharedValues.erase(id_);
 				const auto hookFailure = g_hooks.TakeFailure(*this);
 				g_hooks.RemoveAll(*this);
 				const bool patchesReverted = g_patches.RevertAll(*this);
@@ -1585,6 +1595,34 @@ namespace Framework::PluginHost {
 			});
 		}
 
+		// --- rsmods.shared ---
+
+		RSResult RSCALL PublishValue(RSCtx ctx, RSStr name, double value) {
+			return Guarded("shared.publish", RSErr, [&] {
+				const IMod* mod = FromCtx(ctx).currentMod;
+				if (!MayChangeGame(mod) || View(name).empty())
+					return RSErr;
+
+				g_sharedValues[std::string(mod->Id())][std::string(View(name))] = value;
+				return RSOk;
+			});
+		}
+
+		RSResult RSCALL ReadValue(RSCtx, RSStr mod, RSStr name, double* value) {
+			return Guarded("shared.read", RSErr, [&] {
+				const auto values = g_sharedValues.find(View(mod));
+				if (!value || values == g_sharedValues.end())
+					return RSErr;
+
+				const auto found = values->second.find(View(name));
+				if (found == values->second.end())
+					return RSErr;
+
+				*value = found->second;
+				return RSOk;
+			});
+		}
+
 		// --- rsmods.memory ---
 
 		// The running game, through the DLL's checked read. Set before any plugin runs.
@@ -1856,6 +1894,8 @@ namespace Framework::PluginHost {
 			OnMainThread<"chart.levels", &ShownLevels>, OnMainThread<"chart.shownNotes", &ShownNotes> };
 		const RSFeaturesV1 kFeatures{ { sizeof(RSFeaturesV1), RS_FEATURES_VERSION },
 			OnMainThread<"features.hold", &HoldFeature>, OnMainThread<"features.release", &ReleaseFeature> };
+		const RSSharedV1 kShared{ { sizeof(RSSharedV1), RS_SHARED_VERSION },
+			OnMainThread<"shared.publish", &PublishValue>, OnMainThread<"shared.read", &ReadValue> };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -1863,7 +1903,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 17> interfaces = { {
+			const std::array<InterfaceEntry, 18> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -1881,6 +1921,7 @@ namespace Framework::PluginHost {
 				{ RS_MEMORY_INTERFACE, RS_MEMORY_VERSION, &kMemory.hdr },
 				{ RS_FEATURES_INTERFACE, RS_FEATURES_VERSION, &kFeatures.hdr },
 				{ RS_CHART_INTERFACE, RS_CHART_VERSION, &kChart.hdr },
+				{ RS_SHARED_INTERFACE, RS_SHARED_VERSION, &kShared.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {

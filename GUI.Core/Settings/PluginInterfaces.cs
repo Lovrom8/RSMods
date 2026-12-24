@@ -49,6 +49,7 @@ public static class PluginInterfaces
         new("rsmods.memory", 1, 20),
         new("rsmods.features", 1, 16),
         new("rsmods.chart", 1, 40),
+        new("rsmods.shared", 1, 16),
     ];
 
     public static string RequiresPath(string pluginFolder, string id) => Path.Combine(pluginFolder, $"{id}.requires.json");

@@ -45,6 +45,7 @@
 #include "RSModsScreen.h"
 #include "RSModsMemory.h"
 #include "RSModsFeatures.h"
+#include "RSModsShared.h"
 #include "RSModsChart.h"
 #include "../../Framework/SettingJson.hpp"
 
@@ -84,6 +85,7 @@ namespace RSModsSdk {
 		const RSScreenV1* screen = nullptr;
 		const RSMemoryV1* memory = nullptr;
 		const RSFeaturesV1* features = nullptr;
+		const RSSharedV1* shared = nullptr;
 		const RSChartV1* chart = nullptr;
 	};
 
@@ -576,6 +578,20 @@ namespace RSModsSdk {
 			return host_.features && host_.features->release(ctx_, Str(key)) == RSOk;
 		}
 
+		// From OnEnabled, or while the mod is Active. A number other mods can read, by this mod's id and `name`, until this
+		// mod stops. Say in your documentation what it means. False when the host can't take it.
+		bool Publish(std::string_view name, double value) const {
+			return host_.shared && host_.shared->publish(ctx_, Str(name), value) == RSOk;
+		}
+
+		// MainThread. What another mod publishes. Nullopt while it doesn't, as when that mod is off or not installed. Read it
+		// on every tick.
+		[[nodiscard]] std::optional<double> Published(std::string_view mod, std::string_view name) const {
+			double value = 0;
+			const bool published = host_.shared && host_.shared->read(ctx_, Str(mod), Str(name), &value) == RSOk;
+			return published ? std::optional(value) : std::nullopt;
+		}
+
 		// Reads the game's memory, to keep and use outside the hook.
 		[[nodiscard]] MemoryReader Memory() const { return MemoryReader(host_.memory); }
 
@@ -798,6 +814,7 @@ namespace RSModsSdk {
 			interfaces.memory = Fetch<RSMemoryV1>(host, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
 			interfaces.features = Fetch<RSFeaturesV1>(host, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
 			interfaces.chart = Fetch<RSChartV1>(host, RS_CHART_INTERFACE, RS_CHART_VERSION);
+			interfaces.shared = Fetch<RSSharedV1>(host, RS_SHARED_INTERFACE, RS_SHARED_VERSION);
 			return interfaces;
 		}
 

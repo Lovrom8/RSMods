@@ -447,6 +447,24 @@ std::optional<float> SongClock(const RSModsSdk::MemoryReader& memory) {
 Prefer `ctx.State()`, `ctx.Song()` and `ctx.SongTime()` where they cover it: those addresses are RSMods' to keep right. The
 contract is `Plugin/include/RSModsMemory.h`.
 
+### Sharing values between plugins
+
+A mod can publish numbers for others to read, such as how far it shifts the guitar:
+
+```cpp
+ctx.Publish("inputShift", -2);                                        // in DropPedalMod
+const auto shift = ctx.Published("DropPedalMod", "inputShift");       // in any other mod; std::optional<double>
+```
+
+- **A value belongs to its mod,** so two mods may use the same name. It is read by the publishing mod's `Id()`.
+- **It goes when the mod stops.** `Published` returns nothing then, and when that mod isn't installed, so decide what your
+  plugin does without it.
+- **Read it on every tick,** not once in `OnInitialize`: mods start in no particular order.
+- **Both work on MainThread only.** Copy a value into an atomic for an audio callback.
+- **Write down what you publish,** with its unit, and keep it. Other plugins rely on it as yours does on RSMods.
+
+The contract is `Plugin/include/RSModsShared.h`.
+
 ### Switching RSMods' own features
 
 When a plugin gets in the way of a feature RSMods has, or replaces it, it can hold that feature off, or on, while it runs:

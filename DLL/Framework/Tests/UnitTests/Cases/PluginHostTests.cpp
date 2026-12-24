@@ -991,8 +991,8 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
 		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
 		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1)
-		&& Granted(RS_FEATURES_INTERFACE, 1) && Granted(RS_CHART_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 16) << "what the plugin was given is recorded";
+		&& Granted(RS_FEATURES_INTERFACE, 1) && Granted(RS_CHART_INTERFACE, 1) && Granted(RS_SHARED_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 17) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -1286,6 +1286,8 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 		&& RefusesOtherThreads(chart->levels) && RefusesOtherThreads(chart->shownNotes));
 	const auto* features = TableOf<RSFeaturesV1>(RS_FEATURES_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(features->hold) && RefusesOtherThreads(features->release));
+	const auto* shared = TableOf<RSSharedV1>(RS_SHARED_INTERFACE);
+	EXPECT_TRUE(RefusesOtherThreads(shared->publish) && RefusesOtherThreads(shared->read));
 
 	// Some of them answer RSErr to a null context anyway, so each has to be named in the log too.
 	TestHelpers::CerrCapture log;
@@ -1297,7 +1299,8 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 			"detection.authoredHz", "detection.heard", "detection.chordPlayed", "patch.apply", "patch.revert", "hooks.place", "hooks.remove",
 			"playback.addProcessor", "playback.pauseSong", "playback.restartSong", "playback.songTime", "playback.seekSong",
 			"notes.addListener", "objects.change", "objects.restore", "objects.list", "screen.fade", "chart.info", "chart.beats",
-			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "chart.levels", "chart.shownNotes", "features.hold", "features.release" })
+			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "chart.levels", "chart.shownNotes", "features.hold", "features.release",
+			"shared.publish", "shared.read" })
 		EXPECT_NE(lines.find("Test.dll called " + std::string(function) + " "), std::string::npos) << function;
 }
 
@@ -2007,6 +2010,54 @@ TEST_F(PluginHostIsolated, ReadMemory) {
 	EXPECT_TRUE(!memory.Read<float>(kImageBase + 0xD8) && !memory.Follow(kGlobal, { 0x4 }) && !memory.Locate(kGlobal, 0xC0))
 		<< "outside the game, as when a plugin's settings are dumped";
 	ProvideImage(GameVersion::Build::September2022);
+}
+
+// Shared values: read by the publishing mod's id, for as long as that mod runs.
+TEST_F(PluginHostIsolated, SharedValues) {
+	std::optional<double> read;
+	const auto readShift = [&] {
+		g_objects.onTick = [&](Context& ctx) { read = ctx.Published("ScriptedMod", "shift"); };
+		Pass(GamePhase::Menu);
+	};
+	g_objects.enabled = true;
+	readShift();
+	EXPECT_FALSE(read) << "nothing is published yet";
+
+	bool refusedEmptyName = false;
+	g_script = { .enabled = true };
+	g_script.onEnabled = [&](Context& ctx) {
+		refusedEmptyName = !ctx.Publish("", 1);
+		ctx.Publish("shift", -2);
+	};
+	Pass(GamePhase::Menu);
+	readShift();
+	EXPECT_TRUE(refusedEmptyName);
+	EXPECT_EQ(read, -2.0);
+
+	g_script.onTick = [](Context& ctx) { ctx.Publish("shift", -1.5); };
+	Pass(GamePhase::Menu);
+	readShift();
+	EXPECT_EQ(read, -1.5) << "a later value replaces it";
+
+	std::optional<double> otherName, otherMod;
+	g_objects.onTick = [&](Context& ctx) {
+		otherName = ctx.Published("ScriptedMod", "Shift");
+		otherMod = ctx.Published("ObjectsMod", "shift");
+	};
+	Pass(GamePhase::Menu);
+	EXPECT_FALSE(otherName || otherMod) << "names are exact, and each mod has its own";
+
+	bool refusedWhileStopping = false;
+	g_script.onDisabled = [&](Context& ctx) { refusedWhileStopping = !ctx.Publish("shift", 3); };
+	g_script.enabled = false;
+	Pass(GamePhase::Menu);
+	readShift();
+	EXPECT_TRUE(refusedWhileStopping);
+	EXPECT_FALSE(read) << "it goes with the mod";
+
+	g_script = {};
+	g_objects.enabled = false;
+	Pass(GamePhase::Menu);
 }
 
 // 28. Features: a mod holds RSMods' own switches, and the player's settings are back when it stops.

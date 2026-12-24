@@ -1036,6 +1036,17 @@ What the interfaces lacked:
 
 `ShowSongTimerTests` runs it through the host and compares its settings with `mods.manifest.json`. Not tried in the game yet.
 
+### 42. One plugin reading another: `rsmods.shared`
+
+Audio Bridge's Note by Note and external amp have to know how far its Drop Pedal shifts the guitar. As separate plugins they
+couldn't ask: nothing passed from one plugin to another.
+
+- **Named numbers, not functions.** A mod publishes them and another reads them by the mod's id. A table of functions would
+  tie two authors' releases together and need its own rules for lifetime and threads.
+- **They go with the mod,** before its `onDisabled`, so nobody acts on a shift that no longer happens.
+
+`PluginHostTests` covers it.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
