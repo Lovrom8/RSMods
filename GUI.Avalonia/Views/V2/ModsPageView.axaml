@@ -44,7 +44,7 @@
                                     AutomationProperties.ItemStatus="{Binding Status}">
                                 <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
                                     <TextBlock Classes="categorycheck" IsVisible="{Binding Card.Card.IsOn}" Text="✓" />
-                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Card.Name}" />
+                                    <TextBlock Grid.Column="1" Classes.hiddenmod="{Binding Card.IsHidden}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Card.Name}" />
                                 </Grid>
                             </Button>
                         </DataTemplate>
@@ -87,8 +87,12 @@
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <TextBlock Classes="pagetitle" Text="Mods" />
                     <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding Summary}" />
+                    <Button Classes="link" VerticalAlignment="Bottom" Margin="0,0,0,1"
+                            IsVisible="{Binding HasHiddenMods}"
+                            Content="{Binding HiddenModsLabel}"
+                            Command="{Binding ToggleHiddenModsCommand}" />
                 </StackPanel>
-                <TextBlock Classes="muted" Text="Every mod is available here. The switch is the mod's state, and changes save as you make them." />
+                <TextBlock Classes="muted" Text="Every mod is available here. The switch is the mod's state, and changes save as you make them. Hide the ones you never use; search still finds them." />
             </StackPanel>
 
             <v2:ChangeSessionView DataContext="{Binding ChangeSession}" />
@@ -128,7 +132,7 @@
                     <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasSelectedCategory}"
                                Text="{Binding SelectedCategoryCount, StringFormat='{}{0} mods'}" />
                     <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !HasSelectedCategory}"
-                               Text="No mods match this search." />
+                               Text="Every mod is hidden." />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                     <TextBlock Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" Text="View" />

@@ -333,6 +333,12 @@
         <Setter Property="CornerRadius" Value="6" />
     </Style>
 
+    <!-- Hide on a mod's card: borderless, so it doesn't compete with the switch beside it on every card. -->
+    <Style Selector="Button.link.hidemod">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+    </Style>
+
     <!-- Sort buttons; the picked one is filled. -->
     <Style Selector="Button.sort">
         <Setter Property="Background" Value="Transparent" />
@@ -379,6 +385,10 @@
     <Style Selector="Button.categorypick.picked /template/ ContentPresenter, Button.categorymod.picked /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
         <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="TextBlock.hiddenmod">
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        <Setter Property="FontStyle" Value="Italic" />
     </Style>
     <Style Selector="TextBlock.categorycheck">
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />

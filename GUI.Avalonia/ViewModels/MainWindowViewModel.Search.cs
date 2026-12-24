@@ -72,6 +72,10 @@ internal sealed partial class MainWindowViewModel
         // Going somewhere on your own ends the search; there is nothing left to return to.
         if (!_searchNavigating)
             _searchOrigin = null;
+
+        // A hidden mod a search result led to is listed only while the player looks at it.
+        if (value != _mods)
+            _mods.EndReveal();
     }
 
     partial void OnSearchTextChanged(string value)
@@ -272,6 +276,7 @@ internal sealed partial class MainWindowViewModel
             _clearedHotkeysFilter = null;
         }
 
+        _mods.EndReveal();
         Viewport?.ClearLanding();
         Viewport?.RestorePageScroll(origin.Scroll);
     }

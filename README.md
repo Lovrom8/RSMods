@@ -490,6 +490,7 @@ Mostly GUI-only; the game DLL reads only `BackupProfile`.
 | `ShowIcons` | `on` | on/off | Icons in the sidebar and on settings. |
 | `AnimatedBackground` | `on` | on/off | The animated background behind the pages. |
 | `UprightBackgroundGlyphs` | `off` | on/off | Draw the background's glyphs upright instead of mirrored. |
+| `HiddenMods` | _(empty)_ | mod ids, separated by commas | Mods hidden from the configurator's Mods page. Only the list changes, not the mods; one that is switched on is shown again. |
 | `BackupProfile` | `on` | on/off | Profile backups: the configurator's when it opens, the DLL's every 10 minutes in game. |
 | `NumberOfBackups` | `50` | int | How many of the configurator's backups (`Profile_AutoBackups\<account>\Before GUI`) to keep. |
 

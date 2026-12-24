@@ -289,6 +289,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private void ReloadSettings()
     {
         _modSettings.Load();
+        _mods.ReloadHiddenMods();
         _library.ReloadBackupCount();
         _profiles.ReloadSongListTitles();
 

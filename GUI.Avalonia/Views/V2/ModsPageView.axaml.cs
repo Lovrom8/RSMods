@@ -19,12 +19,32 @@ internal sealed partial class ModsPageView : UserControl
     {
         InitializeComponent();
         PageContent.AddHandler(RequestBringIntoViewEvent, OnRequestBringIntoView);
+        PageContent.AddHandler(Button.ClickEvent, OnButtonClick);
     }
 
     // A control reached with Tab starts below the top edge.
     private void OnRequestBringIntoView(object? sender, RequestBringIntoViewEventArgs e)
     {
         e.TargetRect = e.TargetRect.Inflate(new Thickness(0, HeadingInset, 0, 0));
+    }
+
+    // Raised before the card is hidden. Its button would take the keyboard focus with it, so the next card's gets it.
+    private void OnButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is not Button { DataContext: ModCardViewModel { IsHidden: false } } hide || !hide.Classes.Contains("hidemod"))
+            return;
+
+        bool usedKeyboard = hide.Classes.Contains(":focus-visible");
+        bool cardStays = DataContext is ModsPageViewModel { ShowsHiddenMods: true };
+        if (!usedKeyboard || cardStays)
+            return;
+
+        List<Button> hideButtons = PageContent.GetVisualDescendants().OfType<Button>()
+            .Where(button => button.Classes.Contains("hidemod") && button.IsEffectivelyVisible)
+            .ToList();
+        int index = hideButtons.IndexOf(hide);
+        Button? neighbour = hideButtons.ElementAtOrDefault(index + 1) ?? hideButtons.ElementAtOrDefault(index - 1);
+        neighbour?.Focus(NavigationMethod.Tab);
     }
 
     private void OnJumpCategorySelected(object? sender, SelectionChangedEventArgs e)
@@ -59,6 +79,7 @@ internal sealed partial class ModsPageView : UserControl
         if (DataContext is not ModsPageViewModel page)
             return;
 
+        page.RevealHidden(card);
         if (page.IsByCategoryView)
         {
             var match = page.Categories.SelectMany(category => category.Mods)

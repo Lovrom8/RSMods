@@ -9,8 +9,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RSMods.Core;
 using RSMods.Core.Settings;
+using RSMods.Core.Util;
 using RSMods.Data;
 using RSMods.Services;
+using RSMods.Util;
 
 namespace RSMods.ViewModels;
 
@@ -29,20 +31,29 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     private readonly INavigationService _navigation;
     private readonly IDialogService _dialogs;
     private readonly ChangeSessionViewModel _changeSession;
+    private readonly SettingsService _settings;
+    private readonly DebouncedSaver _hiddenModsSaver;
     private readonly HashSet<string> _collapsedSections = new(StringComparer.Ordinal);
     private List<ModCardViewModel> _cards = [];
+    private List<ModSectionViewModel> _allSections = [];
+    private List<ModCategoryViewModel> _allCategories = [];
+    private HiddenMods? _hiddenMods;
     private ModSwitchGroup? _sceneCleanup;
     private IReadOnlySet<string>? _enabledSnapshot;
     private bool _showingLoaderState;
     private ModCategoryModViewModel? _selectedCategoryMod;
 
     public ModsPageViewModel(ModCardSource source, INavigationService navigation, IDialogService dialogs,
-        ChangeSessionViewModel changeSession)
+        ChangeSessionViewModel changeSession, SettingsService settings, AutoSaveService autoSave)
     {
         _source = source;
         _navigation = navigation;
         _dialogs = dialogs;
         _changeSession = changeSession;
+        _settings = settings;
+
+        // A failed save stays pending: closing RSMods tries it again and says why it fails.
+        _hiddenModsSaver = autoSave.Create(SaveHiddenModsAsync, _ => { });
     }
 
     /// <summary>The game loads RSMods: xinput1_3.dll is in the game folder rather than renamed to .off.</summary>
@@ -110,6 +121,21 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     [ObservableProperty]
     private string _summary = string.Empty;
 
+    /// <summary>The page lists the hidden mods in their usual places, until RSMods closes.</summary>
+    public bool ShowsHiddenMods => _hiddenMods?.ShowAll == true;
+
+    public bool HasHiddenMods => _hiddenMods?.Count > 0;
+
+    public string HiddenModsLabel
+    {
+        get
+        {
+            int count = _hiddenMods?.Count ?? 0;
+            string mods = count == 1 ? "mod" : "mods";
+            return ShowsHiddenMods ? $"Hide {count} {mods} again" : $"Show {count} hidden {mods}";
+        }
+    }
+
     /// <summary>Builds the cards; call once settings are loaded.</summary>
     public void Load()
     {
@@ -118,8 +144,12 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
         if (_cards.Count > 0)
             return;
 
+        _hiddenMods = new HiddenMods(_source.Cards);
+        _hiddenMods.Load(RsModsSettings.GUISettings.HiddenMods);
+
         _cards = _source.Cards
-            .Select(c => new ModCardViewModel(c, isFull: !c.HasOwnPage, _source, _navigation, _changeSession.Tracker))
+            .Select(c => new ModCardViewModel(c, isFull: !c.HasOwnPage, _source, _navigation, _changeSession.Tracker,
+                hiddenMods: _hiddenMods))
             .ToList();
 
         var cleanupParts = ModPresentation.SceneCleanupMods
@@ -129,7 +159,7 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
             .Cast<IModSwitch>()
             .ToList();
         if (cleanupParts.Count > 1)
-            _sceneCleanup = new ModSwitchGroup(cleanupParts);
+            _sceneCleanup = new ModSwitchGroup(cleanupParts, part => part is ModCard card && _hiddenMods.IsHidden(card));
 
         foreach (ModCard card in _source.Cards)
             card.PropertyChanged += OnCardChanged;
@@ -139,8 +169,47 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
             monitor.Extra = new MonitorPositionViewModel(_source.ModSettings);
 
         UpdateSummary();
-        Rebuild();
+        BuildSections();
+        BuildCategories();
+        RefreshLists();
+
+        _hiddenMods.Changed += OnHiddenModsChanged;
+        SaveHiddenMods();
         ShowLoaderState(ModLoaderSwitch.State(Constants.RSFolder));
+    }
+
+    /// <summary>Rereads the hidden mods after RSMods.ini changed underneath the page.</summary>
+    public void ReloadHiddenMods() => _hiddenMods?.Load(RsModsSettings.GUISettings.HiddenMods);
+
+    [RelayCommand]
+    private void ToggleHiddenMods()
+    {
+        if (_hiddenMods is not null)
+            _hiddenMods.ShowAll = !_hiddenMods.ShowAll;
+    }
+
+    /// <summary>Lists a hidden mod that a search result or the Hotkeys page leads to, without unhiding it.</summary>
+    public void RevealHidden(ModCard card) => _hiddenMods?.Reveal(card);
+
+    /// <summary>Takes the mod listed by <see cref="RevealHidden"/> off the page again.</summary>
+    public void EndReveal() => _hiddenMods?.EndReveal();
+
+    private void OnHiddenModsChanged(object? sender, EventArgs e)
+    {
+        RefreshLists();
+        SaveHiddenMods();
+    }
+
+    private void SaveHiddenMods()
+    {
+        if (_hiddenMods?.Stored != RsModsSettings.GUISettings.HiddenMods)
+            _hiddenModsSaver.Request();
+    }
+
+    private Task SaveHiddenModsAsync()
+    {
+        RsModsSettings.GUISettings.HiddenMods = _hiddenMods?.Stored ?? string.Empty;
+        return _settings.SaveAsync();
     }
 
     private void ShowLoaderState(ModLoaderState state)
@@ -224,65 +293,64 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
     {
         // Taken once, so a card doesn't jump away while it's being switched.
         _enabledSnapshot = value == ModCardSort.Enabled ? ModCardCatalog.EnabledSnapshot(_source.Cards) : null;
-        Rebuild();
+        BuildSections();
+        RefreshLists();
     }
 
-    private void Rebuild()
+    // The lists hold every mod once built; this shows the ones that aren't hidden and leaves the rest of the page as
+    // it is, so hiding a card doesn't rebuild the others or lose the scroll position.
+    private void RefreshLists()
     {
-        Sections.Clear();
-        AddSections();
-        RebuildCategories();
+        foreach (ModSectionViewModel section in _allSections)
+            section.Refresh();
+        ListSync.Update(Sections, _allSections.Where(section => section.Items.Count > 0).ToList());
         HasJumpLinks = Sections.Count > 1;
+
+        foreach (ModCategoryViewModel category in _allCategories)
+            category.Refresh();
+        ListSync.Update(Categories, _allCategories.Where(category => category.ModCount > 0).ToList());
+        KeepCategorySelection();
+
+        foreach (ModCardViewModel card in _cards)
+            card.RefreshHidden();
+
+        OnPropertyChanged(nameof(HasHiddenMods));
+        OnPropertyChanged(nameof(ShowsHiddenMods));
+        OnPropertyChanged(nameof(HiddenModsLabel));
     }
 
-    private void RebuildCategories()
+    private void BuildCategories()
     {
-        string? previousCategory = SelectedCategoryKey;
-        string? previousModId = _selectedCategoryMod?.Card.Card.ModId;
-        IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(
-            _cards.Select(card => card.Card), ModCardSort.Category);
-
-        _selectedCategoryMod = null;
-        Categories.Clear();
-        AddCategories(sorted, _cards);
-        RestoreCategorySelection(previousCategory, previousModId);
-    }
-
-    private void AddCategories(IReadOnlyList<ModCard> sorted, IReadOnlyList<ModCardViewModel> viewModels)
-    {
+        IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(_cards.Select(card => card.Card), ModCardSort.Category);
         foreach (IGrouping<string, ModCard> group in sorted.GroupBy(card => card.Category))
         {
-            List<ModCardViewModel> cards = group
-                .Select(card => viewModels.First(viewModel => viewModel.Card == card))
-                .ToList();
+            List<ModCardViewModel> cards = group.Select(ViewModelFor).ToList();
             List<ModCategoryModViewModel> mods = cards
                 .OrderBy(card => card.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Select(card => new ModCategoryModViewModel(card, group.Key, SelectCategoryMod))
                 .ToList();
 
-            Categories.Add(new ModCategoryViewModel(
+            _allCategories.Add(new ModCategoryViewModel(
                 group.Key,
                 ModPresentation.CategoryName(group.Key),
-                cards,
+                CategoryItems(cards),
                 mods,
                 SelectCategory));
         }
     }
 
-    private void RestoreCategorySelection(string? previousCategory, string? previousModId)
+    // Hiding a category's last mod takes the category away, so another one is shown.
+    private void KeepCategorySelection()
     {
-        string? nextCategory = Categories.FirstOrDefault(category => category.Key == previousCategory)?.Key
-            ?? Categories.FirstOrDefault()?.Key;
-        SelectedCategoryKey = nextCategory;
-
-        if (nextCategory is not null && previousModId is not null)
-        {
-            _selectedCategoryMod = Categories.First(category => category.Key == nextCategory).Mods
-                .FirstOrDefault(mod => mod.Card.Card.ModId == previousModId);
-        }
+        if (Categories.All(category => category.Key != SelectedCategoryKey))
+            SelectedCategoryKey = Categories.FirstOrDefault()?.Key;
+        if (_selectedCategoryMod is { Card.IsListed: false })
+            _selectedCategoryMod = null;
 
         UpdateSelectedCategory();
     }
+
+    private ModCardViewModel ViewModelFor(ModCard card) => _cards.First(viewModel => viewModel.Card == card);
 
     private void SelectCategory(string categoryKey)
     {
@@ -311,24 +379,19 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
         OnPropertyChanged(nameof(HasSelectedCategory));
         OnPropertyChanged(nameof(SelectedCategoryTitle));
         OnPropertyChanged(nameof(SelectedCategoryCount));
-        SelectedCategoryItems.Clear();
-        if (selected is null)
-            return;
-
-        foreach (object item in CategoryItems(selected.Cards))
-            SelectedCategoryItems.Add(item);
+        ListSync.Update(SelectedCategoryItems, selected?.Items ?? []);
     }
 
-    private void AddSections()
+    private void BuildSections()
     {
-        ModCardViewModel ViewModelFor(ModCard card) =>
-            _cards.First(viewModel => viewModel.Card == card);
+        _allSections = [];
+        Sections.Clear();
 
         if (Sort != ModCardSort.Category)
         {
             IReadOnlyList<ModCard> sorted = ModCardCatalog.Sort(
                 _cards.Select(card => card.Card), Sort, _enabledSnapshot);
-            Sections.Add(CreateSection(null, sorted.Select(card => (object)ViewModelFor(card)).ToList()));
+            _allSections.Add(CreateSection(null, sorted.Select(card => (object)ViewModelFor(card)).ToList()));
             return;
         }
 
@@ -338,12 +401,12 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
         foreach (var category in byCategory.Where(c => !c.HasOwnPage).GroupBy(c => c.Category))
         {
             List<ModCardViewModel> cards = category.Select(ViewModelFor).ToList();
-            Sections.Add(CreateSection(ModPresentation.CategoryName(category.Key), CategoryItems(cards)));
+            _allSections.Add(CreateSection(ModPresentation.CategoryName(category.Key), CategoryItems(cards)));
         }
 
         var ownPage = byCategory.Where(c => c.HasOwnPage).Select(c => (object)ViewModelFor(c)).ToList();
         if (ownPage.Count > 0)
-            Sections.Add(CreateSection(OwnPagesTitle, ownPage));
+            _allSections.Add(CreateSection(OwnPagesTitle, ownPage));
     }
 
     private IReadOnlyList<object> CategoryItems(IReadOnlyList<ModCardViewModel> cards)
@@ -417,19 +480,24 @@ internal sealed partial class ModsPageViewModel : ObservableObject, IKeybindOwne
 /// <summary>A collapsible heading and the cards (or card groups) under it.</summary>
 internal sealed partial class ModSectionViewModel : ObservableObject
 {
+    private readonly IReadOnlyList<object> _allItems;
     private readonly HashSet<string> _collapsedSections;
 
-    public ModSectionViewModel(string? title, IReadOnlyList<object> items, HashSet<string> collapsedSections)
+    public ModSectionViewModel(string? title, IReadOnlyList<object> allItems, HashSet<string> collapsedSections)
     {
         Title = title;
-        Items = items;
+        _allItems = allItems;
         _collapsedSections = collapsedSections;
         _isExpanded = title is null || !collapsedSections.Contains(title);
     }
 
     public string? Title { get; }
     public bool HasTitle => Title is not null;
-    public IReadOnlyList<object> Items { get; }
+
+    /// <summary>The cards and card groups the page lists.</summary>
+    public ObservableCollection<object> Items { get; } = [];
+
+    public void Refresh() => ListSync.Update(Items, ListedItems.Of(_allItems));
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToggleAutomationName), nameof(ExpandGlyph))]
@@ -457,23 +525,36 @@ internal sealed partial class ModSectionViewModel : ObservableObject
 /// <summary>A category and its compact mod rows on the left side of the Mods page's category view.</summary>
 internal sealed partial class ModCategoryViewModel : ObservableObject
 {
+    private readonly IReadOnlyList<object> _allItems;
+    private readonly IReadOnlyList<ModCategoryModViewModel> _allMods;
     private readonly Action<string> _select;
 
-    public ModCategoryViewModel(string key, string title, IReadOnlyList<ModCardViewModel> cards,
-        IReadOnlyList<ModCategoryModViewModel> mods, Action<string> select)
+    public ModCategoryViewModel(string key, string title, IReadOnlyList<object> allItems,
+        IReadOnlyList<ModCategoryModViewModel> allMods, Action<string> select)
     {
         Key = key;
         Title = title;
-        Cards = cards;
-        Mods = mods;
+        _allItems = allItems;
+        _allMods = allMods;
         _select = select;
     }
 
     public string Key { get; }
     public string Title { get; }
-    public int ModCount => Cards.Count;
-    public IReadOnlyList<ModCardViewModel> Cards { get; }
-    public IReadOnlyList<ModCategoryModViewModel> Mods { get; }
+
+    /// <summary>The mods listed under the category; hidden ones aren't counted.</summary>
+    public int ModCount => Mods.Count;
+    public ObservableCollection<ModCategoryModViewModel> Mods { get; } = [];
+
+    /// <summary>The cards and card groups shown while the category is selected.</summary>
+    public IReadOnlyList<object> Items { get; private set; } = [];
+
+    public void Refresh()
+    {
+        Items = ListedItems.Of(_allItems);
+        ListSync.Update(Mods, _allMods.Where(mod => mod.Card.IsListed).ToList());
+        OnPropertyChanged(nameof(ModCount));
+    }
 
     [ObservableProperty]
     private bool _isSelected;
@@ -508,12 +589,35 @@ internal sealed partial class ModCategoryModViewModel : ObservableObject
 }
 
 /// <summary>Cards under one group switch that is on while any of them is on (Scene &amp; highway cleanup).</summary>
-internal sealed class ModGroupBlockViewModel(string title, string description, ModSwitchGroup group, IReadOnlyList<ModCardViewModel> cards)
+internal sealed class ModGroupBlockViewModel(string title, string description, ModSwitchGroup group, IReadOnlyList<ModCardViewModel> allCards)
 {
     public string Title { get; } = title;
     public string Description { get; } = description;
     public ModSwitchGroup Group { get; } = group;
-    public IReadOnlyList<ModCardViewModel> Cards { get; } = cards;
+
+    /// <summary>The group's cards the page lists; without any, the group isn't listed either.</summary>
+    public ObservableCollection<ModCardViewModel> Cards { get; } = [];
+
+    public void Refresh() => ListSync.Update(Cards, allCards.Where(card => card.IsListed).ToList());
+}
+
+/// <summary>Picks the cards and card groups the Mods page lists, leaving out hidden mods.</summary>
+internal static class ListedItems
+{
+    public static IReadOnlyList<object> Of(IReadOnlyList<object> items)
+    {
+        foreach (ModGroupBlockViewModel group in items.OfType<ModGroupBlockViewModel>())
+            group.Refresh();
+
+        return items.Where(IsListed).ToList();
+    }
+
+    private static bool IsListed(object item) => item switch
+    {
+        ModCardViewModel card => card.IsListed,
+        ModGroupBlockViewModel group => group.Cards.Count > 0,
+        _ => true,
+    };
 }
 
 /// <summary>Fills the secondary monitor position from where this window is.</summary>

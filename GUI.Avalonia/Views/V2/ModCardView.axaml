@@ -23,7 +23,7 @@
     <Border Classes="modcard" Classes.on="{Binding Card.IsOn}">
         <StackPanel Spacing="12">
             <!-- Name and description, with the card's switch: the switch is the state. -->
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
                 <StackPanel Spacing="3">
                     <TextBlock Classes="cardtitle" Text="{Binding Name}" />
                     <TextBlock Classes="communitylabel" IsVisible="{Binding Card.CommunityLabel, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding Card.CommunityLabel}" />
@@ -31,12 +31,21 @@
                     <TextBlock Classes="muted" IsVisible="{Binding ShowExclusiveAltTabHint}" TextWrapping="Wrap" Text="Exclusive fullscreen may minimize when you switch away. Use borderless to keep the game visible." />
                 </StackPanel>
                 <ToggleSwitch
-                    Grid.Column="1"
+                    Grid.Column="2"
                     Classes="v2"
                     VerticalAlignment="Top"
                     AutomationProperties.Name="{Binding Name}"
                     IsVisible="{Binding ShowSwitch}"
                     IsChecked="{Binding Card.IsOn}" />
+                <!-- After the switch, so a search result or Tab reaches the switch first. -->
+                <Button
+                    Grid.Column="1"
+                    Classes="link hidemod"
+                    VerticalAlignment="Top"
+                    AutomationProperties.Name="{Binding HideAutomationName}"
+                    IsVisible="{Binding ShowHideLink}"
+                    Content="{Binding HideLabel}"
+                    Command="{Binding ToggleHiddenCommand}" />
             </Grid>
 
             <!-- A mod set up on its own page: what is missing, with the key buttons, and where it is set up. -->

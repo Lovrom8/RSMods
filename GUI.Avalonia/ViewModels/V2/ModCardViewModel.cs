@@ -23,13 +23,15 @@ internal sealed partial class ModCardViewModel : ObservableObject
     private readonly INavigationService _navigation;
     private readonly ChangeTracker _changes;
     private readonly ModCardSource _source;
+    private readonly HiddenMods? _hiddenMods;
     private readonly IReadOnlyList<ModEntryRowViewModel> _keyRows;
 
     public ModCardViewModel(ModCard card, bool isFull, ModCardSource source, INavigationService navigation,
-        ChangeTracker changes, IReadOnlySet<string>? hiddenValues = null)
+        ChangeTracker changes, IReadOnlySet<string>? hiddenValues = null, HiddenMods? hiddenMods = null)
     {
         Card = card;
         IsFull = isFull;
+        _hiddenMods = hiddenMods;
         _navigation = navigation;
         _changes = changes;
         _source = source;
@@ -151,6 +153,34 @@ internal sealed partial class ModCardViewModel : ObservableObject
 
     public ModEntryRowViewModel? NeedKeyRow => _keyRows.FirstOrDefault(r => r.NeedsKey);
 
+    /// <summary>The Mods page lists the card; pages that can't hide mods always do.</summary>
+    public bool IsListed => _hiddenMods?.IsListed(Card) != false;
+
+    public bool IsHidden => _hiddenMods?.IsHidden(Card) == true;
+
+    /// <summary>Only a mod that is off can be hidden.</summary>
+    public bool ShowHideLink => _hiddenMods is not null && !Card.IsOn;
+
+    public string HideLabel => IsHidden ? "Unhide" : "Hide";
+
+    public string HideAutomationName => HideLabel + " " + Name;
+
+    [RelayCommand]
+    private void ToggleHidden()
+    {
+        if (IsHidden)
+            _hiddenMods?.Unhide(Card);
+        else
+            _hiddenMods?.Hide(Card);
+    }
+
+    public void RefreshHidden()
+    {
+        OnPropertyChanged(nameof(IsHidden));
+        OnPropertyChanged(nameof(HideLabel));
+        OnPropertyChanged(nameof(HideAutomationName));
+    }
+
     /// <summary>Opens the Hotkeys page on this mod's keys.</summary>
     [RelayCommand]
     private Task ChooseKeyAsync() => _navigation.NavigateToAsync(NavigationTarget.Hotkeys, Card.Name);
@@ -214,7 +244,10 @@ internal sealed partial class ModCardViewModel : ObservableObject
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ModCard.IsOn))
+        {
             OnPropertyChanged(nameof(ShowExclusiveAltTabHint));
+            OnPropertyChanged(nameof(ShowHideLink));
+        }
         else if (e.PropertyName == nameof(ModCard.NeedsKey))
         {
             OnPropertyChanged(nameof(ShowNeedsKeyNote));

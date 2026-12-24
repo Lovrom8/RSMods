@@ -211,6 +211,8 @@ namespace RSMods
             public static bool KokoIcon { get => _guiSettings.GetBool(false); set => _guiSettings.SetBool(value); }
             public static bool AnimatedBackground { get => _guiSettings.GetBool(true); set => _guiSettings.SetBool(value); } // Default is "on"
             public static bool UprightBackgroundGlyphs { get => _guiSettings.GetBool(false); set => _guiSettings.SetBool(value); } // Default is "off": mirrored
+            // The mods taken off the Mods page, as HiddenMods.Stored writes them.
+            public static string HiddenMods { get => _guiSettings.GetString(""); set => _guiSettings.SetString(value); }
             public static bool BackupProfile { get => _guiSettings.GetBool(true); set => _guiSettings.SetBool(value); } // Default is "on"
             public static int NumberOfBackups { get => _guiSettings.GetInt(50); set => _guiSettings.SetInt(value); }
         }
