@@ -13,14 +13,14 @@ extern "C" {
 #define RS_GAME_VERSION 1
 
 /* Append-only. The exact executables RSMods knows; one build's game addresses mean nothing in another. */
-typedef enum {
+typedef enum RS_INT32 {
 	RSBuildUnknown = 0,
 	RSBuildSeptember2022 = 1,      /* Rocksmith 2014 Remastered on Steam */
 	RSBuildLearnAndPlayDec2024 = 2 /* The Learn & Play edition, relocated at load */
 } RSGameBuild;
 
 /* Append-only. Groups of screens, never the game's own menu names. */
-typedef enum {
+typedef enum RS_INT32 {
 	RSModeOther = 0,       /* Main menus, settings, the store: anything below */
 	RSModeLearnASong = 1,  /* Riff Repeater included */
 	RSModeScoreAttack = 2,
@@ -34,7 +34,7 @@ typedef enum {
 	RSModeCalibration = 10
 } RSGameMode;
 
-typedef enum {
+typedef enum RS_INT32 {
 	RSPathUnknown = 0,
 	RSPathLead = 1,
 	RSPathRhythm = 2,

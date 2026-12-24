@@ -52,7 +52,14 @@ typedef struct {
 #define RS_STR(lit) ((RSStr){ (lit), (uint32_t)(sizeof(lit) - 1) })
 #endif
 
-typedef enum {
+/* An enum may hold a value from newer headers that this side doesn't know. C++ only allows that with a fixed type. */
+#ifdef __cplusplus
+#define RS_INT32 : int32_t
+#else
+#define RS_INT32
+#endif
+
+typedef enum RS_INT32 {
 	RSOk = 0,
 	RSErr = 1
 } RSResult;

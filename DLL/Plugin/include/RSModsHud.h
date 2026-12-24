@@ -12,7 +12,7 @@ extern "C" {
 #define RS_HUD_VERSION 1
 
 /* Append-only, in Framework::HudAnchor's order. */
-typedef enum {
+typedef enum RS_INT32 {
 	RSHudTopLeft = 0,
 	RSHudTopCenter = 1,
 	RSHudTopRight = 2,

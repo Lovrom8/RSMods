@@ -11,13 +11,13 @@ extern "C" {
 #define RS_MODS_INTERFACE "rsmods.mods"
 #define RS_MODS_VERSION 1
 
-typedef enum {
+typedef enum RS_INT32 {
 	RSPhaseLoading = 0, /* Still booting toward the main menu: game memory isn't safe to read freely */
 	RSPhaseMenu = 1,
 	RSPhaseSong = 2
 } RSGamePhase;
 
-typedef enum {
+typedef enum RS_INT32 {
 	RSLogInfo = 0,
 	RSLogWarning = 1,
 	RSLogError = 2

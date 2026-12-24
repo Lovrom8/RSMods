@@ -14,7 +14,7 @@ extern "C" {
 #define RS_OBJECTS_VERSION 1
 
 /* Append-only. */
-typedef enum {
+typedef enum RS_INT32 {
 	RSObjectSize = 0,        /* One number, times the game's own size. 0 hides it */
 	RSObjectPosition = 1,    /* x, y and z, added to the game's own place; z is up */
 	RSObjectColor = 2,       /* Red, green and blue of a light, instead of the game's. 1 is full, and more is brighter */

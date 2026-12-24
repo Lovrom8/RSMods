@@ -46,7 +46,7 @@ typedef struct {
 } RSChartPhrase;
 
 /* Append-only. Bits. */
-typedef enum {
+typedef enum RS_INT32 {
 	RSTechniqueHammerOn = 1 << 0,
 	RSTechniquePullOff = 1 << 1,
 	RSTechniqueSlide = 1 << 2,

@@ -11,12 +11,12 @@ extern "C" {
 #define RS_COMMANDS_INTERFACE "rsmods.commands"
 #define RS_COMMANDS_VERSION 1
 
-typedef enum {
+typedef enum RS_INT32 {
 	RSEdgeDown = 0,
 	RSEdgeUp = 1
 } RSKeyEdge;
 
-typedef enum {
+typedef enum RS_INT32 {
 	RSAvailActive = 0,      /* Only while the mod is Active */
 	RSAvailInitialized = 1  /* From initialization until a fault or shutdown, even while disabled */
 } RSAvailability;
