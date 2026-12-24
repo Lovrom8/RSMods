@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstring>
@@ -487,6 +488,8 @@ namespace {
 	// Processors as a C plugin writes them: functions and globals, so neither passes a `self`.
 	std::array<int, 2> g_guitarRuns{};
 	std::array<int, 2> g_musicRuns{};
+	// What the first guitar processor does with a packet besides.
+	std::function<void()> g_onGuitarPacket;
 
 	RSResult RSCALL PrepareNothing(void*, uint32_t, const RSCaptureFormat*) {
 		return RSOk;
@@ -499,6 +502,10 @@ namespace {
 	template <std::size_t Which>
 	int32_t RSCALL CountGuitar(void*, uint32_t, float* const*, uint32_t, uint32_t, int32_t) {
 		++g_guitarRuns[Which];
+		if constexpr (Which == 0) {
+			if (g_onGuitarPacket)
+				g_onGuitarPacket();
+		}
 		return RSAudioUnchanged;
 	}
 
@@ -2279,6 +2286,48 @@ TEST_F(PluginHostIsolated, NothingIsTakenWhileLeaving) {
 	EXPECT_TRUE(!shifted && Detection().Shift(0) == 0) << "detection would stay shifted";
 	EXPECT_TRUE(!tapped && !AudioInput().TapLive(0)) << "the input would stay taken";
 
+	g_script = {};
+	Pass(GamePhase::Menu);
+}
+
+// A release on the plugin's own thread waits for the packet being processed. Whoever taps next must not have the input
+// closed by it, so the mod isn't off before the release is through.
+TEST_F(PluginHostIsolated, AModIsOffOnceItsReleaseIsThrough) {
+	RSModsSdk::InputTap tap;
+	g_script = { .enabled = true };
+	g_script.onTick = [&](Context& ctx) {
+		if (!AudioInput().TapLive(0))
+			(void)ctx.Tap().Prepare(0, { 0, 48000, 1, 64 });
+		tap = ctx.Tap();
+	};
+	Pass(GamePhase::Song);
+	ASSERT_TRUE(AudioInput().TapLive(0));
+
+	std::atomic<bool> processing = false;
+	std::atomic<bool> processed = false;
+	g_onGuitarPacket = [&] {
+		processing = true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(150));
+		processed = true;
+	};
+	std::thread audio([&] {
+		std::array<float, 4> guitar{};
+		float* channels[] = { guitar.data() };
+		(void)tap.Process(0, channels, 1, 4);
+	});
+	while (!processing)
+		std::this_thread::yield();
+	std::thread releasing([&] { tap.Release(0); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+	g_script.enabled = false;
+	Registry().Tick(GamePhase::Song);
+	EXPECT_TRUE(processed) << "the release is still waiting for the packet";
+
+	audio.join();
+	releasing.join();
+	EXPECT_FALSE(AudioInput().TapLive(0));
+	g_onGuitarPacket = nullptr;
 	g_script = {};
 	Pass(GamePhase::Menu);
 }

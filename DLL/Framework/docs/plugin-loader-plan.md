@@ -1005,9 +1005,12 @@ A read of the headers, the host and the game-side code for what can't be correct
 - **Processors are told apart by their functions too,** not only by `self`, which C plugins may leave NULL.
 - **A mod that is stopping can't pause the song, shift detection or take the tap,** and a song paused in a failed `onEnabled`
   goes on.
-
-**Open:** `releaseTap` on a capture thread clears the holder before it closes the stream. If the mod is switched off in between,
-the next tap can open the input and have it closed again.
+- **A mod is off only once its `releaseTap` is through.** One still closing the input on a capture thread would have closed it
+  under the next tap.
+- **A failed hook faults its mod even when the mod removed it since.** Removing the group dropped the failure.
+- **A shift of note detection is at most 2400 cents either way, and is always undone.** A stamp far from 440 Hz no longer
+  counted as a reference, so it stayed when the shift went back to 0.
+- **Player 2's stamp is written only while the game's pitch manager holds the object.** The game frees it with its song.
 
 **Still to do on Windows:** refresh `PluginConformance/v1/` and rebuild the conformance plugins, since the headers changed.
 

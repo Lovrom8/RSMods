@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <span>
@@ -212,14 +213,20 @@ namespace Framework::PluginHost {
 		struct TapHolder {
 			std::atomic<const IMod*> mod{ nullptr };
 			std::atomic<std::uint32_t> channelCount{ 0 };
+			// Held while an input is let go of and closed. Never taken on an audio thread.
+			std::mutex release;
 		};
 
 		std::array<TapHolder, kMaxAudioInputs> g_tapHolders;
 
-		// Closes `input` only if `mod` holds it, so a mod can't close another's input.
+		// Closes `input` only if `mod` holds it, so a mod can't close another's input. A release already under way on another
+		// thread is through when this returns: it would close the input under whoever taps next.
 		void ReleaseTapIfHeld(const IMod* mod, std::uint32_t input) {
+			TapHolder& holder = g_tapHolders[input];
+			const std::lock_guard lock(holder.release);
+
 			const IMod* expected = mod;
-			if (g_tapHolders[input].mod.compare_exchange_strong(expected, nullptr))
+			if (holder.mod.compare_exchange_strong(expected, nullptr))
 				AudioInput().ReleaseTap(input);
 		}
 
