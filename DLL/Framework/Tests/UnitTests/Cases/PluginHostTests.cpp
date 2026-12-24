@@ -49,6 +49,7 @@ namespace {
 		int presses = 0;
 		int prepared = 0;
 		bool bindFromInitialize = false;
+		bool boundTwice = true;
 		bool bindFromTick = true;
 		bool processorFromInitialize = false;
 		bool failNextTick = false;
@@ -128,6 +129,7 @@ namespace {
 			g_observed.folder = ctx.Folder().generic_string();
 			g_observed.levelAsText = ctx.Value("PluginHostedLevel");
 			g_observed.bindFromInitialize = ctx.BindKey("PluginHostedKey", &CountPress);
+			g_observed.boundTwice = ctx.BindKey("PluginHostedKey", &CountPress);
 			g_observed.processorFromInitialize = ctx.AddProcessor(g_halver);
 		}
 
@@ -1059,6 +1061,7 @@ TEST_F(PluginHostIsolated, Startup) {
 	EXPECT_EQ(Registry().StatusSnapshot().size(), 16u) << "a duplicate Id, a core editor and a truncated description are refused";
 	EXPECT_EQ(g_observed.initialized, 1) << "onInitialize runs";
 	EXPECT_TRUE(g_observed.bindFromInitialize) << "a key binds from onInitialize";
+	EXPECT_FALSE(g_observed.boundTwice) << "a second binding of the same key and edge is refused, and says so";
 	EXPECT_TRUE(g_observed.processorFromInitialize) << "a processor is added from onInitialize";
 	EXPECT_EQ(g_observed.levelAsText, "12") << "a number reads as text too";
 	EXPECT_EQ(g_observed.folder, "/game/Plugins/TestPlugin") << "a mod knows its plugin's folder";

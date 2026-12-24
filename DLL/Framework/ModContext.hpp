@@ -26,16 +26,16 @@ namespace Framework {
 		CommandRouter& router;
 		const IMod* mod;
 
-		void BindSetting(std::string keySetting, KeyEdge edge, Availability availability,
+		bool BindSetting(std::string keySetting, KeyEdge edge, Availability availability,
 			KeyAction action, KeyPredicate predicate = {}, std::string logMessage = {}) const {
-			router.BindSetting(mod, std::move(keySetting), edge, availability, std::move(action),
+			return router.BindSetting(mod, std::move(keySetting), edge, availability, std::move(action),
 				std::move(predicate), std::move(logMessage));
 		}
 
-		void BindKey(std::string name, std::uint32_t virtualKey, KeyEdge edge,
+		bool BindKey(std::string name, std::uint32_t virtualKey, KeyEdge edge,
 			Availability availability, KeyAction action,
 			KeyPredicate predicate = {}, std::string logMessage = {}) const {
-			router.BindKey(mod, std::move(name), virtualKey, edge, availability,
+			return router.BindKey(mod, std::move(name), virtualKey, edge, availability,
 				std::move(action), std::move(predicate), std::move(logMessage));
 		}
 	};

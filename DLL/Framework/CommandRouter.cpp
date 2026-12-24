@@ -104,14 +104,15 @@ namespace Framework {
 			BindingKind::FixedKey,
 		};
 
-		void AddBinding(Binding binding) {
+		bool AddBinding(Binding binding) {
 			if (std::ranges::find(bindings, binding) != bindings.end()) {
 				LOG_ERROR("[Framework] duplicate binding '" << binding.commandName << "' rejected" << std::endl);
-				return;
+				return false;
 			}
 
 			bindings.push_back(std::move(binding));
 			std::sort(bindings.begin(), bindings.end());
+			return true;
 		}
 
 		bool IsAvailable(const Binding& binding, const OwnerAvailabilityFn& ownerAvailable) const {
@@ -266,20 +267,20 @@ namespace Framework {
 	CommandRouter::CommandRouter() : impl(std::make_unique<Impl>()) {}
 	CommandRouter::~CommandRouter() = default;
 
-	void CommandRouter::BindSetting(const IMod* mod, std::string keySetting, KeyEdge edge,
+	bool CommandRouter::BindSetting(const IMod* mod, std::string keySetting, KeyEdge edge,
 		Availability availability, KeyAction action, KeyPredicate predicate, std::string logMessage) {
 		std::lock_guard<std::mutex> lock(impl->mutex);
 
-		impl->AddBinding(Impl::Binding::ForSetting(mod, std::move(keySetting), edge, availability,
+		return impl->AddBinding(Impl::Binding::ForSetting(mod, std::move(keySetting), edge, availability,
 			std::move(action), std::move(predicate), std::move(logMessage)));
 	}
 
-	void CommandRouter::BindKey(const IMod* mod, std::string name, std::uint32_t virtualKey,
+	bool CommandRouter::BindKey(const IMod* mod, std::string name, std::uint32_t virtualKey,
 		KeyEdge edge, Availability availability, KeyAction action,
 		KeyPredicate predicate, std::string logMessage) {
 		std::lock_guard<std::mutex> lock(impl->mutex);
 		
-		impl->AddBinding(Impl::Binding::ForFixedKey(mod, std::move(name), virtualKey, edge,
+		return impl->AddBinding(Impl::Binding::ForFixedKey(mod, std::move(name), virtualKey, edge,
 			availability, std::move(action), std::move(predicate), std::move(logMessage)));
 	}
 

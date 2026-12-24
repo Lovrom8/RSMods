@@ -820,10 +820,10 @@ namespace Framework::PluginHost {
 				if (!ValidBinding(ctx, binding, "commands.bindSetting"))
 					return RSErr;
 
-				FromCtx(ctx).Commands().BindSetting(std::string(View(binding->keySetting)), ToEdge(binding->edge),
-					ToAvailability(binding->availability), ActionFor(*binding), PredicateFor(*binding),
+				const bool bound = FromCtx(ctx).Commands().BindSetting(std::string(View(binding->keySetting)),
+					ToEdge(binding->edge), ToAvailability(binding->availability), ActionFor(*binding), PredicateFor(*binding),
 					std::string(View(binding->logMessage)));
-				return RSOk;
+				return bound ? RSOk : RSErr;
 			});
 		}
 
@@ -832,10 +832,10 @@ namespace Framework::PluginHost {
 				if (!ValidBinding(ctx, binding, "commands.bindKey"))
 					return RSErr;
 
-				FromCtx(ctx).Commands().BindKey(std::string(View(binding->name)), binding->virtualKey, ToEdge(binding->edge),
-					ToAvailability(binding->availability), ActionFor(*binding), PredicateFor(*binding),
+				const bool bound = FromCtx(ctx).Commands().BindKey(std::string(View(binding->name)), binding->virtualKey,
+					ToEdge(binding->edge), ToAvailability(binding->availability), ActionFor(*binding), PredicateFor(*binding),
 					std::string(View(binding->logMessage)));
-				return RSOk;
+				return bound ? RSOk : RSErr;
 			});
 		}
 

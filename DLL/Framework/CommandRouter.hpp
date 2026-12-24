@@ -25,10 +25,11 @@ namespace Framework {
 		CommandRouter(const CommandRouter&) = delete;
 		CommandRouter& operator=(const CommandRouter&) = delete;
 
-		void BindSetting(const IMod* mod, std::string keySetting, KeyEdge edge,
+		// Both return false for a binding that is already there, whichever mod made it.
+		bool BindSetting(const IMod* mod, std::string keySetting, KeyEdge edge,
 			Availability availability, KeyAction action,
 			KeyPredicate predicate = {}, std::string logMessage = {});
-		void BindKey(const IMod* mod, std::string name, std::uint32_t virtualKey,
+		bool BindKey(const IMod* mod, std::string name, std::uint32_t virtualKey,
 			KeyEdge edge, Availability availability, KeyAction action,
 			KeyPredicate predicate = {}, std::string logMessage = {});
 		void SetKeyResolver(KeyResolver resolver);
