@@ -2257,6 +2257,23 @@ TEST_F(PluginHostIsolated, NothingIsTakenWhileLeaving) {
 	Pass(GamePhase::Menu);
 }
 
+// Leaves ScriptedMod faulted: the registry doesn't disable a mod that failed to enable.
+TEST_F(PluginHostIsolated, ASongPausedByAModThatFailsToEnable) {
+	bool paused = false;
+	g_script = { .enabled = true };
+	g_script.onEnabled = [&](Context& ctx) {
+		paused = ctx.PauseSong(true);
+		throw std::runtime_error("enabling failed");
+	};
+	Pass(GamePhase::Song);
+	EXPECT_TRUE(paused);
+	EXPECT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Faulted);
+	EXPECT_FALSE(g_observed.songPaused) << "the song goes on";
+
+	g_script = {};
+	Pass(GamePhase::Menu);
+}
+
 // 33. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
 TEST_F(PluginHostIsolated, AFeatureHeldByAModThatFailsToEnable) {
 	g_objects.failOnEnabled = true;

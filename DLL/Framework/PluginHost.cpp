@@ -382,8 +382,8 @@ namespace Framework::PluginHost {
 
 			void OnSettingsChanged(ModContext& ctx) override { Call(desc_.onSettingsChanged, ctx, "onSettingsChanged"); }
 
-			// The registry doesn't call OnDisabled after a failed OnEnabled, so what that one patched or hooked is taken out
-			// here.
+			// The registry doesn't call OnDisabled after a failed OnEnabled, so what that one patched, hooked, held or paused is
+			// taken back here.
 			void OnEnabled(ModContext& ctx) override {
 				const HookScope enabling(g_enabling, this);
 				toldMainMenu_ = false;
@@ -391,6 +391,7 @@ namespace Framework::PluginHost {
 					Call(desc_.onEnabled, ctx, "onEnabled", PluginStage::Starting);
 				}
 				catch (...) {
+					ResumeSongPausedBy(this);
 					g_hooks.RemoveAll(*this);
 					g_patches.RevertAll(*this);
 					ReleaseHoldsOf(*this);
