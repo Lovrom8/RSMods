@@ -1153,6 +1153,14 @@ TEST_F(PluginHostIsolated, Detection) {
 	g_observed.wantShift = true;
 	Pass(GamePhase::Menu);
 	EXPECT_FALSE(g_observed.shiftAccepted) << "an unknown player is refused";
+
+	g_observed.shiftPlayer = 0;
+	for (const std::int32_t cents : { RS_DETECTION_MAX_SHIFT + 1, -RS_DETECTION_MAX_SHIFT - 1, INT32_MIN }) {
+		g_observed.shiftCents = cents;
+		g_observed.wantShift = true;
+		Pass(GamePhase::Menu);
+		EXPECT_TRUE(!g_observed.shiftAccepted && Detection().Shift(0) == -200) << cents << " cents is too far";
+	}
 	EXPECT_EQ(g_observed.installs, installsAfterHook) << "the hook isn't installed again";
 
 	float authored = 0.0f;

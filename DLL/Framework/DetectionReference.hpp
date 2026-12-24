@@ -9,6 +9,9 @@ namespace Framework {
 	// Player 1 and player 2, as rsmods.detection numbers them.
 	inline constexpr std::uint32_t kDetectionPlayers = 2;
 
+	// How far a mod may move a reference, in cents either way.
+	inline constexpr std::int32_t kMaxDetectionShift = 2400;
+
 	// 440 * 2^(cents / 1200): what the game builds note detection's reference from an arrangement's cent offset.
 	float ReferenceHzOf(std::int32_t cents);
 
@@ -44,6 +47,10 @@ namespace Framework {
 		// What `player`'s stamp should read: the authored reference moved by the shift.
 		[[nodiscard]] std::optional<float> TargetHz(std::uint32_t player) const;
 
+		// What to write over `stamped`, read from `player`'s detection object. Nullopt when it already reads its target, or
+		// can't be that player's reference.
+		[[nodiscard]] std::optional<float> Correction(std::uint32_t player, float stamped);
+
 	private:
 		// The most recent stamps; a power of two, since slots are picked by masking a counter.
 		static constexpr std::uint32_t kSlots = 8;
@@ -60,6 +67,7 @@ namespace Framework {
 
 		void SortStamp(std::uintptr_t playerOne, std::uintptr_t detection, std::int32_t cents);
 		void IdentifyPlayerTwo(std::uintptr_t detection, std::int32_t cents);
+		[[nodiscard]] bool CanBeStampOf(std::uint32_t player, float hz) const;
 
 		// Written by OnBuilt; the published count moves only after its slot is filled.
 		std::array<Stamp, kSlots> stamps_;

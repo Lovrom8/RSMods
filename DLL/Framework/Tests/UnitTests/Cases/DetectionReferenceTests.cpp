@@ -10,6 +10,7 @@
 #include <string>
 
 using Framework::DetectionReference;
+using Framework::kMaxDetectionShift;
 using Framework::PlausibleReference;
 using Framework::ReferenceHzOf;
 
@@ -94,6 +95,32 @@ TEST(DetectionReference, TargetsTheShiftedReference) {
 	detection.OnBuilt(kPlayerOne, 0);
 	detection.Identify(kPlayerOne);
 	EXPECT_TRUE(Near(detection.AuthoredHz(0), 440.0f)) << "a recorded stamp replaces an adopted one";
+}
+
+TEST(DetectionReference, CorrectsAStampAndPutsItBack) {
+	DetectionReference detection;
+	EXPECT_FALSE(detection.Correction(0, 440.0f)) << "nobody shifted";
+	EXPECT_FALSE(detection.Correction(1, 5.0f)) << "no reference of player 2's is known, and this can't be one";
+	EXPECT_FALSE(detection.AuthoredHz(1));
+
+	for (const std::int32_t cents : { 100, -1200, kMaxDetectionShift, -kMaxDetectionShift }) {
+		detection.SetShift(0, cents);
+		const std::optional<float> shifted = detection.Correction(0, 440.0f);
+		ASSERT_TRUE(Near(shifted, 440.0f * std::exp2(static_cast<float>(cents) / 1200.0f))) << cents;
+		EXPECT_FALSE(detection.Correction(0, *shifted)) << "it reads its target";
+
+		detection.SetShift(0, 0);
+		EXPECT_TRUE(Near(detection.Correction(0, *shifted), 440.0f)) << "undone after " << cents << " cents";
+	}
+}
+
+TEST(DetectionReference, LeavesWhatIsNoReferenceAlone) {
+	DetectionReference detection;
+	detection.AdoptStamp(0, 440.0f);
+	detection.SetShift(0, 100);
+	for (const float other : { 0.0f, -440.0f, 1.0f, 1.0e6f, std::numeric_limits<float>::infinity(),
+			std::numeric_limits<float>::quiet_NaN() })
+		EXPECT_FALSE(detection.Correction(0, other)) << other;
 }
 
 TEST(DetectionReference, JudgesPlausibleReferences) {

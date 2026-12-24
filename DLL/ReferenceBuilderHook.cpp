@@ -7,7 +7,6 @@
 #include "SongTuning.hpp"
 
 #include <array>
-#include <cmath>
 #include <optional>
 #include <span>
 
@@ -27,9 +26,6 @@ namespace {
 
 	// Where the builder stamps the reference: fstp [esi + 0x135C].
 	constexpr std::uintptr_t kReferenceOffset = 0x135C;
-
-	// Closer than this, a stamp already holds its target; the game's x87 maths and ours round differently.
-	constexpr float kSameHz = 0.001f;
 
 	bool g_hooked = false;
 
@@ -106,16 +102,12 @@ namespace {
 
 		const std::uintptr_t address = detection + kReferenceOffset;
 		float stamped = 0.0f;
-		if (!MemUtil::TryRead(address, stamped) || !Framework::PlausibleReference(stamped))
-			return;
-
-		Framework::Detection().AdoptStamp(player, stamped);
-		const std::optional<float> target = Framework::Detection().TargetHz(player);
-		if (!target || std::fabs(stamped - *target) < kSameHz)
+		if (!MemUtil::TryRead(address, stamped))
 			return;
 
 		// Heap data the game rewrites per arrangement, not code, so it needs no PreparedPatchSet.
-		*reinterpret_cast<volatile float*>(address) = *target;
+		if (const std::optional<float> target = Framework::Detection().Correction(player, stamped))
+			*reinterpret_cast<volatile float*>(address) = *target;
 	}
 }
 

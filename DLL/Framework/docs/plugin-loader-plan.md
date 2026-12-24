@@ -372,9 +372,10 @@ How the host does it:
   after player 1's is player 2's. Until player 1's has been seen, a stamp counts as player 1's and is held, so an
   unexpected build can't break single player. That is Drop Pedal's rule, and `DetectionReferenceTests` covers it.
 - **The live write is a data write.** Once a mod has shifted, each tick moves both players' stamps to the authored
-  reference times the shift, after checking the stamped value is a plausible reference (100 to 1000 Hz). It is heap
-  data, not code, so it needs no `PreparedPatchSet`. An arrangement loaded before the hook went in was never
-  recorded, so its stamp is taken as authored.
+  reference times the shift, after checking the stamped value can be that player's: no further from the authored
+  reference than a shift may go (2400 cents), or 100 to 1000 Hz while that isn't known. It is heap data, not code, so
+  it needs no `PreparedPatchSet`. An arrangement loaded before the hook went in was never recorded, so its stamp is
+  taken as authored. Player 2's object is written only while the game's pitch manager still holds it.
 - **The claim decides who may shift.** Only an Active mod declaring `tuning-controller` gets RSOk, so two plugins
   can't fight over detection. When that mod stops being Active its shifts go back to 0, as its HUD lines are
   cleared, and the next tick restores the authored references.

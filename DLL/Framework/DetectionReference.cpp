@@ -3,6 +3,11 @@
 #include <cmath>
 
 namespace Framework {
+	namespace {
+		// Closer than this, a stamp already holds its target; the game's x87 maths and ours round differently.
+		constexpr float kSameHz = 0.001f;
+	}
+
 	float ReferenceHzOf(std::int32_t cents) {
 		return 440.0f * std::exp2(static_cast<float>(cents) / 1200.0f);
 	}
@@ -97,6 +102,30 @@ namespace Framework {
 			return std::nullopt;
 
 		return *authored * std::exp2(static_cast<float>(Shift(player)) / 1200.0f);
+	}
+
+	std::optional<float> DetectionReference::Correction(std::uint32_t player, float stamped) {
+		if (!CanBeStampOf(player, stamped))
+			return std::nullopt;
+
+		AdoptStamp(player, stamped);
+		const std::optional<float> target = TargetHz(player);
+		if (!target || std::fabs(stamped - *target) < kSameHz)
+			return std::nullopt;
+
+		return target;
+	}
+
+	// A stamp may still hold any earlier shift, which can take it far from what an arrangement is built with.
+	bool DetectionReference::CanBeStampOf(std::uint32_t player, float hz) const {
+		const std::optional<float> authored = AuthoredHz(player);
+		if (!authored)
+			return PlausibleReference(hz);
+		if (!std::isfinite(hz) || hz <= 0.0f)
+			return false;
+
+		// One more cent than a shift may have, for rounding.
+		return std::fabs(1200.0f * std::log2(hz / *authored)) <= static_cast<float>(kMaxDetectionShift + 1);
 	}
 
 	DetectionReference& Detection() {

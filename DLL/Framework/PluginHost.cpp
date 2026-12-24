@@ -231,6 +231,7 @@ namespace Framework::PluginHost {
 		// --- rsmods.detection holder ---
 
 		static_assert(RS_DETECTION_PLAYERS == kDetectionPlayers);
+		static_assert(RS_DETECTION_MAX_SHIFT == kMaxDetectionShift);
 
 		// The mod whose shifts are set, so they go back to 0 when it stops being Active. MainThread only.
 		const IMod* g_shiftHolder = nullptr;
@@ -1049,6 +1050,8 @@ namespace Framework::PluginHost {
 				return "it doesn't claim tuning-controller";
 			if (!IsRunning(mod))
 				return "it isn't Active";
+			if (cents < -kMaxDetectionShift || cents > kMaxDetectionShift)
+				return "a shift is at most 2400 cents either way";
 			if (cents != 0 && !HookBuilder())
 				return "this game build's reference builder doesn't match";
 

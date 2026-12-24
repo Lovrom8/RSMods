@@ -16,6 +16,9 @@ extern "C" {
 /* Player 1 and player 2. */
 #define RS_DETECTION_PLAYERS 2
 
+/* How far setShift moves a reference, in cents either way. */
+#define RS_DETECTION_MAX_SHIFT 2400
+
 #define RS_CHORD_MIN_NOTES 2
 #define RS_CHORD_MAX_NOTES 6
 
@@ -39,8 +42,8 @@ typedef struct {
 	 * loaded within a tick and to every one after. The pre-song tuner takes its targets once, as it opens, so set
 	 * the shift before then; an open tuner keeps its targets until it reopens. Player 2 follows player 1's shift
 	 * until an arrangement load tells the two apart. The shifts go back to 0 when the mod stops being Active. RSErr
-	 * for an unknown player, a mod without the claim or not Active, or a game build whose reference builder doesn't
-	 * match. */
+	 * for an unknown player, more than RS_DETECTION_MAX_SHIFT cents, a mod without the claim or not Active, or a game
+	 * build whose reference builder doesn't match. */
 	RSResult (RSCALL *setShift)(RSCtx ctx, uint32_t player, int32_t cents);
 	/* MainThread. The reference `player`'s current arrangement was built with, in Hz, before any shift: 440 at
 	 * concert pitch. RSErr until a shift has been set and that player's reference read. Before then, rsmods.game's
