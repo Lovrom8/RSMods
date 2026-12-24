@@ -77,6 +77,8 @@
     <ClCompile Include="Cases\FpsCounterReadoutTests.cpp" />
     <ClCompile Include="Cases\GameFolderPathTests.cpp" />
     <ClCompile Include="Cases\GameVersionTests.cpp" />
+    <ClCompile Include="Cases\GuitarFeedCrashTests.cpp" />
+    <ClCompile Include="Cases\GuitarFeedTests.cpp" />
     <ClCompile Include="Cases\HeadlessHostTests.cpp" />
     <ClCompile Include="Cases\HookGroupsTests.cpp" />
     <ClCompile Include="Cases\HookPointTests.cpp" />

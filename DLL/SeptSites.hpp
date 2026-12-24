@@ -58,6 +58,11 @@ namespace SeptSites {
 	inline constexpr Span kOutputCallback = { 0x00EF6A80, "55 8B EC 56 8B 75 1C 57 8D 7E 10 57 FF 15 @010B707C 8B 86 AC 00 00 00 80 7C C6 2C 00" };
 	inline constexpr Span kMusicDecoderOutputSlot = { 0x01124D98, "@00F29590" };
 
+	// Keeps a capture packet for Wwise, up to 0x4000 bytes for an input, and the detector callback's read of what an input
+	// is used for.
+	inline constexpr Span kCaptureCallback = { 0x00C45DC0, "55 8B EC 51 53 56 8B 75 1C 57 8D 9E 4C 40 00 00 53 FF 15 @010B707C 0F B7 4E 24 0F AF 4D 10 8B 96 40 40 00 00 B8 00 40 00 00" };
+	inline constexpr Span kCaptureInputMode = { 0x004EA4EE, "8B 45 08 83 F8 09 0F 87 0C 02 00 00 8B 0C 85 @013577B0" };
+
 	// The game's objects: goes through all of them, finds the holder of an object's setting, changes a setting, and
 	// resizes an object the game moves itself.
 	inline constexpr Span kListObjects = { 0x0094CD50, "55 8B EC 51 8B 0D @0137C60C 8B 01 8B 50 3C 53" };

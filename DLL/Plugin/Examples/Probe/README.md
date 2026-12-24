@@ -15,14 +15,15 @@ switch it on there.
 
 ## Run it
 
-1. Connect a guitar; in Disconnected mode the judged notes and the detection shift stay open. Then start the game. The probe's window shows each check and what it still waits for; F8 hides and shows it.
+1. Connect a guitar; in Disconnected mode the guitar input, the judged notes and the detection shift stay open. Then start the game. The probe's window shows each check and what it still waits for; F8 hides and shows it.
 2. Click the text field and type `probe`. The game shouldn't react to the keys.
 3. Open a menu or two.
-4. Play a song in Learn a Song for half a minute. The window closes by itself. The fret numbers double in size for three
-   seconds, the picture fades to grey and back, the song stops for a second, and later it jumps back five seconds.
-5. Leave the song and answer the three questions in the window.
+4. Play a song in Learn a Song for 40 seconds and keep playing notes. The window closes by itself. The fret numbers double in
+   size for three seconds, the picture fades to grey and back, the song stops for a second, then it jumps back five seconds.
+   At the end your guitar goes quiet for three seconds.
+5. Leave the song and answer the four questions in the window.
 
 Every result goes to `RSMods_debug.txt` as it comes in, and all of them to `report.txt` in the probe's folder.
 
-The guitar input is only checked when another plugin feeds it to RSMods. The patch check is skipped while "Bypass Two Real
-Tone Cables Warning" is on, since that mod changes the same bytes. Switch the probe off afterwards, or it does all this again in the next session.
+The patch check is skipped while "Bypass Two Real Tone Cables Warning" is on, since that mod changes the same bytes. Switch
+the probe off afterwards, or it does all this again in the next session.

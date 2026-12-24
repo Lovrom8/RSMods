@@ -356,6 +356,9 @@
     <ClCompile Include="Mods\NoteJudgedLogMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\GuitarInputMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\GameFixesMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -628,6 +631,9 @@
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\AudioInput.cpp">
+      <Filter>Framework</Filter>
+    </ClCompile>
+    <ClCompile Include="Framework\GuitarFeed.cpp">
       <Filter>Framework</Filter>
     </ClCompile>
     <ClCompile Include="Framework\DetectionReference.cpp">
@@ -1180,6 +1186,9 @@
     <ClInclude Include="Mods\NoteJudgedLogMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\GuitarInputMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\NoteJudgedQueue.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1461,6 +1470,9 @@
     <ClInclude Include="GameReads\ObjectReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
+    <ClInclude Include="GameReads\CaptureReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
     <ClInclude Include="GameReads\ChartReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
@@ -1546,6 +1558,9 @@
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\AudioInput.hpp">
+      <Filter>Framework\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Framework\GuitarFeed.hpp">
       <Filter>Framework\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Framework\DetectionReference.hpp">

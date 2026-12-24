@@ -716,7 +716,7 @@ a release's interfaces.
 
 **The probe on Steam (2026-12-23), in Disconnected mode.** Settings, the patch, the hook, ImGui with its texture and typing,
 playback with pause and seek, the objects and the fade all worked. The judged notes and the detection shift need a guitar and
-are still open, as is the guitar input, which needs a plugin that feeds it.
+are still open, as is the guitar input, which needed a plugin that feeds it. Step 31 changed that.
 
 **The probe on Learn & Play (2026-12-23), also in Disconnected mode.** The same worked, and the song was reported without a
 reference, but playback processors were refused: the Detours library couldn't hook Wwise's codec registration there. The
@@ -725,8 +725,8 @@ builds, so nothing depends on being in place before the game registers its codec
 
 With those hooks and a guitar connected, everything passed on both editions except the guitar input.
 
-**To do before the release:** the guitar input with a plugin that feeds it, and the fades on Learn & Play: the probe ran
-before they were moved to the colour filter (step 22). If that leads to another header change, refresh
+**To do before the release:** the guitar input (step 31), and the fades on Learn & Play: the probe ran before they were
+moved to the colour filter (step 22). If that leads to another header change, refresh
 `PluginConformance/v1/` and rebuild the conformance plugins with both compilers.
 
 ### 24. A plugin that crashes the game
@@ -846,6 +846,21 @@ learned of a note once it was judged.
 
 The places of the levels, chords and sections come from the September 2022 build. On Learn & Play they are taken to be the
 same because the vectors around them are; the probe's "chart: read" check in that edition confirms it.
+
+### 31. The guitar without a tap of one's own
+
+A plugin could process the guitar, but only if another one read it from the game. In the September 2022 trial of Drop Pedal
+that reader got nothing: of the three places where the game's PortAudio takes a capture packet, it hooked the two that no
+packet passed there.
+
+- **RSMods is the tap now** (`GuitarInputMod`), so any number of plugins can process the guitar and none needs a hook for it.
+- **One hook, further along.** All three places end in the callback the game gives PortAudio. It gets mono float together with
+  the game's input object, which names the player. The code is the same in both editions. `audio-input.md` has the rest.
+- **The tap side of `rsmods.audio` stays** for a plugin that reads the guitar another way. Its claim beats RSMods'.
+- **The probe checks it:** it counts packets, then mutes the guitar for three seconds in a song and asks whether it did.
+
+**Done (2026-12-24), not yet tried in the game.** `GuitarFeedTests` covers the streams and whose input is whose, and
+`GuitarFeedCrashTests`, Windows only, a processor that crashes. RS_ASIO and two players need a session of their own.
 
 ## Platforms, scripting and RSMods' own mods
 

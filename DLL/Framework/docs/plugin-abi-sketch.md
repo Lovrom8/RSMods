@@ -231,8 +231,8 @@ typedef struct {
 	// From onInitialize only; `vt` and `self` must outlive the plugin.
 	RSResult (RSCALL *addProcessor)(RSCtx ctx, const RSInputProcessor* vt, void* self, int32_t order);
 	int32_t  (RSCALL *tapLive)(int32_t input); // Any thread; -1 = any input
-	// The tap side, for a mod claiming "audio-input-tap"; `mod` is registerMod's handle, since the capture
-	// threads have no RSCtx.
+	// The tap side, for a mod claiming "audio-input-tap" to replace RSMods' own; `mod` is registerMod's handle, since
+	// the capture threads have no RSCtx.
 	RSResult (RSCALL *prepareTap)(RSMod mod, uint32_t input,             // MainThread, while Active
 	                              const RSCaptureFormat* fmt, uint32_t* latencyFrames);
 	int32_t  (RSCALL *processTap)(RSMod mod, uint32_t input,             // Audio thread; 1 = changed

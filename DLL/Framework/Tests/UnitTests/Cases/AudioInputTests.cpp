@@ -456,3 +456,13 @@ TEST_F(AudioInput, UnsupportedFormatRefused) {
 	EXPECT_TRUE((chain.PrepareTap(0, { 48000, 0, 16 }) == 0 && !chain.TapLive(0))) << "no channels: refused, input stays off";
 	EXPECT_TRUE((chain.PrepareTap(0, { 48000, Framework::kMaxInputChannels + 1, 16 }) == 0)) << "too many channels: refused";
 }
+
+// RSMods only reads the guitar when something wants it.
+TEST_F(AudioInput, KnowsWhetherItHasProcessors) {
+	EXPECT_TRUE(chain.Empty());
+	Tunable any(0);
+	chain.Add(&modA, any, 0);
+	EXPECT_FALSE(chain.Empty());
+	chain.RemoveMod(&modA);
+	EXPECT_TRUE(chain.Empty()) << "its only owner is gone before the tap began";
+}

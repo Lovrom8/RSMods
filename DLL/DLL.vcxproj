@@ -184,6 +184,9 @@
     <ClCompile Include="Framework\AudioInput.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Framework\GuitarFeed.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Framework\DetectionReference.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -459,6 +462,9 @@
     <ClCompile Include="Mods\NoteJudgedLogMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\GuitarInputMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\GameFixesMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -626,6 +632,7 @@
     <ClInclude Include="SongKeyPolicy.hpp" />
     <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
     <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
+    <ClInclude Include="GameReads\CaptureReads.hpp" />
     <ClInclude Include="GameReads\ChartReads.hpp" />
     <ClInclude Include="GameReads\NoteJudgedReads.hpp" />
     <ClInclude Include="GameReads\ObjectReads.hpp" />
@@ -754,6 +761,7 @@
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\NoteJudgedHook.hpp" />
     <ClInclude Include="Mods\NoteJudgedLogMod.hpp" />
+    <ClInclude Include="Mods\GuitarInputMod.hpp" />
     <ClInclude Include="Mods\NoteJudgedQueue.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
     <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp" />
@@ -784,6 +792,7 @@
     <ClInclude Include="Framework\Framework.hpp" />
     <ClInclude Include="Framework\DrawRegistry.hpp" />
     <ClInclude Include="Framework\AudioInput.hpp" />
+    <ClInclude Include="Framework\GuitarFeed.hpp" />
     <ClInclude Include="Framework\DeviceEvents.hpp" />
     <ClInclude Include="Framework\CacheFile.hpp" />
     <ClInclude Include="Framework\UpdateNotice.hpp" />

@@ -34,6 +34,7 @@
   <ItemGroup>
     <!-- Every framework source, as BuildAndRun.sh compiles them, plus the host-agnostic metronome parts. -->
     <ClCompile Include="$(RepoDll)Framework\AudioInput.cpp" />
+    <ClCompile Include="$(RepoDll)Framework\GuitarFeed.cpp" />
     <ClCompile Include="$(RepoDll)Framework\CommandCollisionDiagnostics.cpp" />
     <ClCompile Include="$(RepoDll)Framework\CommandRouter.cpp" />
     <ClCompile Include="$(RepoDll)Framework\DetectionReference.cpp" />

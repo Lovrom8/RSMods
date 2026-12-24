@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Framework {
@@ -13,6 +14,9 @@ namespace Framework {
 	// the index; Rocksmith's capture streams map to it by player (0 = player 1, 1 = player 2).
 	inline constexpr std::uint32_t kMaxAudioInputs = 2;
 	inline constexpr std::uint32_t kMaxInputChannels = 8;
+
+	// What a mod claims to be the tap, since two would run the same processors from two threads.
+	inline constexpr std::string_view kInputTapClaim = "audio-input-tap";
 
 	struct CaptureFormat {
 		std::uint32_t sampleRate = 0;
@@ -65,6 +69,9 @@ namespace Framework {
 		// Fault or shutdown. Before the tap prepares the owner's processors are dropped; after, they stay in the
 		// chain inactive, keeping their latency.
 		void RemoveMod(const IMod* owner);
+
+		// Whether there is no processor to feed.
+		[[nodiscard]] bool Empty() const;
 
 		// MainThread: which owners are Active, i.e. what each processor's `active` is.
 		void PublishActive(const std::function<bool(const IMod*)>& isActive);

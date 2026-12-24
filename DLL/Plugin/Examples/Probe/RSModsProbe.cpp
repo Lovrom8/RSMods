@@ -2,6 +2,7 @@
 // plugin ABI. It is also the SDK's example. README.md beside it says how to build and run it.
 #include "../../include/RSModsSdkMain.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -36,6 +37,8 @@ namespace {
 	// Shared with DetectionMod, which is a mod of its own because of the claim it needs. MainThread only.
 	Probe::Report g_report;
 	int g_wantedCents = 0;
+	// Read on the audio thread.
+	std::atomic<bool> g_quietGuitar{ false };
 
 	// --- The game's code ---
 
@@ -70,7 +73,7 @@ namespace {
 
 	// --- Sound ---
 
-	// Counts what it hears and changes nothing.
+	// Counts what it hears. It only changes the guitar, while that has to be quiet.
 	class Listener final : public RSModsSdk::PlaybackProcessor, public RSModsSdk::InputProcessor {
 	public:
 		std::atomic<std::uint32_t> musicBlocks{ 0 };
@@ -87,9 +90,15 @@ namespace {
 			return false;
 		}
 
-		bool Process(std::uint32_t, float* const*, std::uint32_t, std::uint32_t, bool) noexcept override {
+		bool Process(std::uint32_t, float* const* channels, std::uint32_t channelCount, std::uint32_t frames,
+			bool active) noexcept override {
 			++inputBlocks;
-			return false;
+			if (!active || !g_quietGuitar)
+				return false;
+
+			for (std::uint32_t channel = 0; channel < channelCount; ++channel)
+				std::fill_n(channels[channel], frames, 0.0f);
+			return true;
 		}
 	};
 
@@ -133,7 +142,7 @@ namespace {
 		float pausedAt_ = 0.0f;
 		float soughtFrom_ = 0.0f;
 
-		static const std::array<Step, 11> kSteps;
+		static const std::array<Step, 13> kSteps;
 
 		// The first call only asks the game for its objects, and two seconds without one end the answers.
 		void AskForObjects(Context& ctx) {
@@ -193,12 +202,15 @@ namespace {
 			g_wantedCents = 0;
 		}
 
+		void QuietGuitar(Context&) { g_quietGuitar = true; }
+		void GuitarBack(Context&) { g_quietGuitar = false; }
+
 		void Finish(Context& ctx) {
 			ctx.Log("The song tests are over; press the probe's key to answer its questions");
 		}
 	};
 
-	const std::array<SongTests::Step, 11> SongTests::kSteps{ {
+	const std::array<SongTests::Step, 13> SongTests::kSteps{ {
 		{ 9, &SongTests::GrowObjects },
 		{ 11, &SongTests::AskForObjects },
 		{ 12, &SongTests::RestoreObjects },
@@ -209,7 +221,9 @@ namespace {
 		{ 23, &SongTests::CheckSeek },
 		{ 25, &SongTests::Shift },
 		{ 27, &SongTests::CheckShift },
-		{ 28, &SongTests::Finish },
+		{ 28, &SongTests::QuietGuitar },
+		{ 31, &SongTests::GuitarBack },
+		{ 32, &SongTests::Finish },
 	} };
 
 	// --- The mods ---
@@ -224,7 +238,7 @@ namespace {
 					.Hint("Uses every plugin interface once and reports what worked."),
 				SettingDef::KeyBind(kKey, "Show or hide the probe", "VK_F8").Ini(kSection, "Key"),
 				SettingDef::Toggle(kSongTests, "Test in a song").Default("on").Ini(kSection, "SongTests")
-					.Hint("In the first Learn a Song song it resizes things, fades the picture, pauses and jumps back."),
+					.Hint("In the first Learn a Song song it resizes things, fades the picture, pauses, jumps back and mutes the guitar."),
 				SettingDef::Numeric(kRuns, "Times it has run").Range(0, 1000000).Default("0").Ini(kSection, "Runs"),
 			};
 		}
@@ -309,6 +323,7 @@ namespace {
 
 		void OnSongExit(Context&) override {
 			g_wantedCents = 0;
+			g_quietGuitar = false;
 			window_.SetOpen(true);
 		}
 

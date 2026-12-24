@@ -222,6 +222,11 @@ namespace Framework {
 		}
 	}
 
+	bool AudioInputChain::Empty() const {
+		std::lock_guard lock(impl->mutex);
+		return impl->entries.empty();
+	}
+
 	void AudioInputChain::PublishActive(const std::function<bool(const IMod*)>& isActive) {
 		std::lock_guard lock(impl->mutex);
 

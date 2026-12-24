@@ -13,7 +13,8 @@ audio driver. Built for DropPedal and similar audio mods (`droppedal-port.md`, "
   }
   ```
 
-- **The tap** (one mod that hooks the audio input): feeds the chain, one call set per capture stream.
+- **The tap** (one mod that reads the audio input): feeds the chain, one call set per capture stream. RSMods brings its own,
+  below, so most mods never need this side.
 
   ```cpp
   // Stream `input` opened or changed format:
@@ -25,10 +26,24 @@ audio driver. Built for DropPedal and similar audio mods (`droppedal-port.md`, "
   Framework::AudioInput().ReleaseTap(input);
   ```
 
-The framework doesn't hook any audio driver itself. Where the tap sits (ASIO `createBuffers`, the game's
-capture stream `GetBuffer`), how it gets loaded before RS_ASIO, and sample-format conversion all stay in
-the mod that provides the tap. That keeps RSMods out of RS_ASIO support. A tap mod should claim
-`"audio-input-tap"` so two taps never run together.
+## RSMods' own tap
+
+`GuitarInputMod` hooks one function of the game: the callback PortAudio hands each capture packet to. Every packet passes
+it once, before anything else in the game sees it, whichever audio system delivered it.
+
+- **The game's input object comes with each packet.** It says whose guitar it is and in what format, so nothing has to be
+  matched up or converted: the game asks PortAudio for mono float. A microphone, or any other format, is left alone.
+- **The game gets a changed packet as a copy.** The packet itself may lie in the audio driver's memory.
+- **Nothing is hooked until a processor is added,** so a game without such a mod runs as it always did.
+- **`Framework::GuitarFeed` opens and closes the streams.** MainThread prepares an input once packets arrive, so up to a
+  quarter of a second passes unprocessed. It closes the input when none came for two seconds.
+- **A processor that crashes costs the guitar processing, not the game.** From then on every packet passes untouched, until
+  the game restarts.
+
+The input trim of Measured Input Calibration comes later, in Wwise's source, so it measures the changed signal.
+
+A mod that knows its input better, such as one that reads an ASIO driver itself, claims `"audio-input-tap"`. RSMods' tap
+holds the same claim at the lowest priority, so it makes way for any other, and two never run together.
 
 ## Buffers
 

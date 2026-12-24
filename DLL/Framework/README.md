@@ -224,6 +224,9 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   mod's own section, `[Plugin.<Id>]`. Keep the saver and use it from any thread, such as a window drawn through
   `rsmods.imgui`. The new value and `OnSettingsChanged` arrive with the next tick. Every call writes the file, so save
   when a slider is let go, not while it moves.
+- The guitar goes through an `RSModsSdk::InputProcessor` before the game hears it, mono and per player. RSMods reads it for
+  every plugin, so several can process it one after another. Outside Disconnected mode it arrives as soon as the game
+  listens to the guitar.
 - What the game plays goes through a class derived from `RSModsSdk::PlaybackProcessor`: `ProcessMusic` gets every
   decoded stream before the mixer, `ProcessMix` the final mix. `ctx.PauseSong` and `ctx.RestartSong` act on the song
   that is playing. `ctx.SongTime()` says how many seconds in it is, and `ctx.SeekSong(seconds)` jumps back, in Learn a
@@ -581,7 +584,7 @@ in-game `RS Mods` window renders it behind an opt-in `Mod status` toggle. See [`
 
 - **In-game overlays (`ctx.Menu().RegisterOverlay`):** an ImGui drawer that runs every frame while the mod is active, menu open or not, for anything beyond a HUD text line; `RegisterFonts` adds atlas fonts for it. See [`docs/menu-registry.md`](docs/menu-registry.md).
 - **Draw interception and render-thread callbacks (`ctx.Draw()`):** per-draw interceptors (optionally changing device state for one draw via `ctx.AfterDraw`), plus per-frame, before-reset and device-reset callbacks for mods with render-side state. See [`docs/draw-registry.md`](docs/draw-registry.md).
-- **Audio input (`ctx.Audio()`):** processors that edit the guitar signal before pitch detection, fed by a mod that hooks the audio input, per capture stream (player). See [`docs/audio-input.md`](docs/audio-input.md).
+- **Audio input (`ctx.Audio()`):** processors that edit the guitar signal before pitch detection, per capture stream (player). RSMods reads the guitar for them. See [`docs/audio-input.md`](docs/audio-input.md).
 
 > For the history of the retired render-hook subsystem, and why the frame/reset callbacks don't need its
 > machinery, see [`docs/render-hooks.md`](docs/render-hooks.md).

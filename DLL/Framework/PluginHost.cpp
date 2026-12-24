@@ -818,8 +818,6 @@ namespace Framework::PluginHost {
 			});
 		}
 
-		constexpr std::string_view kInputTapClaim = "audio-input-tap";
-
 		// Why `mod` may not prepare `input`, or nullptr when it may.
 		const char* TapRefusal(const PluginMod& mod, std::uint32_t input) {
 			if (!mod.Claims(kInputTapClaim))

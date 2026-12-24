@@ -233,9 +233,9 @@ namespace RSModsSdk {
 		virtual bool ProcessMix(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) noexcept { return false; }
 	};
 
-	// A mod's side of feeding the guitar input through the chain, for a mod that claims "audio-input-tap". Unlike
-	// Context it carries no hook context, so copy it out of a hook and use it from the capture threads for as long as
-	// the game runs. The mod serialises its own Prepare and Release of one input.
+	// Feeds the guitar input through the chain in place of RSMods' own tap, for a mod that reads the guitar another way and
+	// claims "audio-input-tap". Unlike Context it carries no hook context, so copy it out of a hook and use it from the
+	// capture threads for as long as the game runs. The mod serialises its own Prepare and Release of one input.
 	class InputTap {
 	public:
 		InputTap() = default;

@@ -38,6 +38,7 @@ namespace Probe {
 		SawObjects,
 		SawFade,
 		SawPause,
+		HeardQuiet,
 		Count
 	};
 
@@ -78,10 +79,11 @@ namespace Probe {
 		{ "playback: pause", "play a song in Learn a Song" },
 		{ "playback: seek", "play a song in Learn a Song" },
 		{ "detection: shift", "play a song in Learn a Song with a guitar connected" },
-		{ "audio: guitar input", "needs a plugin that feeds it" },
+		{ "audio: guitar input", "by itself, with a guitar connected" },
 		{ "Did the fret numbers double in size?", "answer after the song" },
 		{ "Did the picture fade to grey and back?", "answer after the song" },
 		{ "Did the song stop for a second, then jump back?", "answer after the song" },
+		{ "Did your guitar go quiet for three seconds?", "keep playing in the song, answer after it" },
 	} };
 
 	inline bool IsQuestion(Check check) {
