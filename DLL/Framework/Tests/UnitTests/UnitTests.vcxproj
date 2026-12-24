@@ -44,6 +44,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="FakeGameMemory.h" />
+    <ClInclude Include="ManifestSettings.h" />
     <ClInclude Include="Pch.h" />
     <ClInclude Include="TestHelpers.h" />
 
@@ -127,6 +128,7 @@
     <ClCompile Include="Cases\NoteJudgedTests.cpp" />
     <ClCompile Include="Cases\ShaderScanTests.cpp" />
     <ClCompile Include="Cases\ShowCurrentNoteTests.cpp" />
+    <ClCompile Include="Cases\ShowSongTimerTests.cpp" />
     <ClCompile Include="Cases\SongKeyPolicyTests.cpp" />
     <ClCompile Include="Cases\SongFollowerTests.cpp" />
     <ClCompile Include="Cases\SongSessionReadsTests.cpp" />

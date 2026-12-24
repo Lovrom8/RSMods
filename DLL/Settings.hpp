@@ -40,10 +40,6 @@ namespace Settings {
 		inline constexpr char RemoveHeadstockEnabled[]  = "RemoveHeadstockEnabled";
 		inline constexpr char RemoveHeadstockWhen[]     = "RemoveHeadstockWhen";
 
-		// Show Song Timer
-		inline constexpr char ShowSongTimerEnabled[]    = "ShowSongTimerEnabled";
-		inline constexpr char ShowSongTimerWhen[]       = "ShowSongTimerWhen";
-
 		// Enumeration
 		inline constexpr char ForceReEnumerationEnabled[] = "ForceReEnumerationEnabled";
 		inline constexpr char CheckForNewSongsInterval[]  = "CheckForNewSongsInterval";
@@ -168,7 +164,6 @@ namespace Settings {
 		// default, by the mod that binds it (SettingDef::KeyBind).
 		namespace Key {
 			inline constexpr char ToggleLoft[]           = "ToggleLoftKey";
-			inline constexpr char ShowSongTimer[]        = "ShowSongTimerKey";
 			inline constexpr char ForceReEnumeration[]   = "ForceReEnumerationKey";
 			inline constexpr char RainbowStrings[]       = "RainbowStringsKey";
 			inline constexpr char RainbowNotes[]         = "RainbowNotesKey";

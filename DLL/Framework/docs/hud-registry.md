@@ -60,8 +60,8 @@ show flag is a private member. The port surfaced one lifecycle wrinkle worth kno
   **enabled**, in both modes; automatic-vs-manual is a member it consults on the song edges (and on a
   mode flip in `OnSettingsChanged`), and the key binding became `Availability::Active`. Rule of thumb:
   **a mod that owns a HUD element must be Active for as long as the element can be visible.**
-- The `h:m:s` formatter moved from `D3DHooks` to `SongTimer::FormatTime`, so the mod includes only
-  `Framework.hpp` + `SongTimer.hpp` — no D3D headers, same template shape as `VolumeDisplayMod`.
+- The `h:m:s` formatter moved from `D3DHooks` to `SongTimer::FormatTime`. The mod has since moved to the
+  plugin SDK and writes its own times, so it includes nothing of RSMods' but the SDK.
 
 The mod also owns all of its **state**. The channel table, the selected-channel index, and the
 show/expiry flags used to live as `GameOverlay::` globals that the mod reached back into; they are now

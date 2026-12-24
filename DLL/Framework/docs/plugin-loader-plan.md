@@ -1014,7 +1014,20 @@ A read of the headers, the host and the game-side code for what can't be correct
 
 **Still to do on Windows:** refresh `PluginConformance/v1/` and rebuild the conformance plugins, since the headers changed.
 
-`PluginHostTests` and `PluginSdkTests` cover the fixes.
+`PluginHostTests`, `PluginSdkTests`, `HookGroupsTests`, `DetectionReferenceTests` and `HeardNoteReadsTests` cover the fixes.
+
+### 41. Show Song Timer on the SDK
+
+The second of RSMods' own mods to move, after step 34. It has what the first didn't: a key, a choice between two modes, and
+state that follows the song. Its settings are the same in the manifest.
+
+What the interfaces lacked:
+- **The song's time outside the song phase.** `songTime` refuses there, while the mod read the player's clock wherever the game
+  had one. With the key in manual mode it could also show a time in lessons and Session Mode, which it no longer does.
+- **A line in the log for a key press.** `RSKeyBinding` has `logMessage`, but the SDK's `KeyOptions` doesn't pass one on. The mod
+  logs from its action instead.
+
+`ShowSongTimerTests` runs it through the host and compares its settings with `mods.manifest.json`. Not tried in the game yet.
 
 ## Platforms, scripting and RSMods' own mods
 

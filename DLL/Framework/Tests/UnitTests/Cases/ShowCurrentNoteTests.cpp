@@ -8,11 +8,9 @@
 #include "Framework/SettingsStore.hpp"
 #include "Mods/ShowCurrentNoteMod.hpp"
 
-#include "../TestPaths.h"
+#include "../ManifestSettings.h"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 
-#include <algorithm>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <vector>
@@ -63,14 +61,6 @@ namespace {
 
 	using Shown = std::vector<std::string>;
 
-	nlohmann::json SettingsOf(const nlohmann::json& manifest, std::string_view mod) {
-		nlohmann::json settings = nlohmann::json::array();
-		std::ranges::copy_if(manifest, std::back_inserter(settings), [&](const nlohmann::json& entry) {
-			return entry["mod"].is_string() && entry["mod"].get<std::string>() == mod;
-		});
-		return settings;
-	}
-
 	class ShowCurrentNoteIsolated : public testing::Test {
 	protected:
 		static void TearDownTestSuite() {
@@ -86,10 +76,9 @@ TEST_F(ShowCurrentNoteIsolated, KeepsItsSettings) {
 	Registry().InstantiatePending();
 	EXPECT_EQ(log.Take().find("WARNING"), std::string::npos) << "a mod of RSMods' own may use RSMods' sections";
 
-	std::ifstream file(TestPaths::RepoRoot() / "mods.manifest.json");
-	const nlohmann::json committed = SettingsOf(nlohmann::json::parse(file), "ShowCurrentNoteMod");
+	const nlohmann::json committed = ManifestSettings::Committed("ShowCurrentNoteMod");
 	EXPECT_EQ(committed.size(), 3u);
-	EXPECT_EQ(SettingsOf(nlohmann::json::parse(SettingsSchema().DumpManifestJson()), "ShowCurrentNoteMod"), committed);
+	EXPECT_EQ(ManifestSettings::Declared("ShowCurrentNoteMod"), committed);
 }
 
 // 2. Startup, then what it shows in the menus and in a song.
