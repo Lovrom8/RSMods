@@ -506,7 +506,9 @@ namespace RSModsSdk {
 			if (!host_.chart || host_.chart->info(ctx_, player, &info) != RSOk)
 				return std::nullopt;
 
-			Chart chart{ .number = info.number, .length = info.length };
+			Chart chart;
+			chart.number = info.number;
+			chart.length = info.length;
 			const bool whole = ReadList(host_.chart->beats, player, chart.beats)
 				&& ReadList(host_.chart->sections, player, chart.sections)
 				&& ReadList(host_.chart->phrases, player, chart.phrases)
