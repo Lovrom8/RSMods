@@ -168,6 +168,7 @@ namespace Framework {
 			Menus().RemoveMod(mod);
 			Draw().RemoveMod(mod);
 			AudioInput().RemoveMod(mod);
+			Playback().Stop(mod);
 			Objects().RemoveMod(mod);
 			watchdog.Forget(mod);
 		}

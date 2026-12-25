@@ -282,7 +282,7 @@ namespace RSModsSdk {
 
 		// Asked once, by AddProcessor. How long both go on being called once the mod has stopped being Active, with the
 		// block's `active` at 0, so that the sound can glide back to the game's own instead of jumping there with a click. At
-		// most 5000. What they use must then last beyond OnDisabled.
+		// most 5000. What they use must then last beyond OnDisabled. A mod that faulted gets no fade-out.
 		virtual std::uint32_t FadeOutMs() const noexcept { return 0; }
 	};
 

@@ -67,7 +67,8 @@ namespace Framework {
 		// out. One may still be running.
 		void Deactivate(const IMod* owner);
 
-		// MainThread: skips every processor at once, without a fade-out.
+		// MainThread: skips `owner`'s processors at once, without a fade-out, until the next PublishActive.
+		void Stop(const IMod* owner);
 		void StopAll();
 
 		// MainThread: whose processors crashed since the last call. They stay skipped until their owner adds them again.
@@ -99,6 +100,7 @@ namespace Framework {
 		enum class Use { Skipped, Active, FadingOut };
 
 		void SetActive(Slot& slot, bool active) const;
+		static void Stop(Slot& slot);
 		Use UseOf(const Slot& slot) const noexcept;
 		bool AnyInUse() const noexcept;
 		bool RunAll(Step step, const PlaybackBlock& block, float* const* channels) noexcept;

@@ -216,6 +216,20 @@ TEST(PlaybackChain, AModThatComesBackEndsItsFadeOut) {
 	EXPECT_FALSE(half.mix.back().active);
 }
 
+TEST(PlaybackChain, StopEndsOneOwnersFadeOut) {
+	PlaybackChain chain(&TestNow);
+	Gain stopped(0.5f);
+	Gain fading(0.25f);
+	stopped.fadeOut = fading.fadeOut = 100ms;
+	ASSERT_TRUE(chain.Add(Owner(0), stopped) && chain.Add(Owner(1), fading));
+
+	ActivateAll(chain);
+	chain.Deactivate(Owner(0));
+	chain.Deactivate(Owner(1));
+	chain.Stop(Owner(0));
+	EXPECT_EQ(MixOf(chain), 0.25f);
+}
+
 TEST(PlaybackChain, StopAllLeavesNoFadeOut) {
 	PlaybackChain chain(&TestNow);
 	Gain half(0.5f);

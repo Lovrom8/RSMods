@@ -1112,7 +1112,8 @@ these:
 | Nothing says which stream is the song's | Documented, see below |
 
 - **The fade-out is asked for,** not given to every processor. A plugin that frees something in `onDisabled` must be able to
-  rely on not being called much longer. A mod switched off while the song is paused gets none, since the time runs on.
+  rely on not being called much longer. A mod switched off while the song is paused gets none, since the time runs on. Neither
+  does one that faulted: it no longer runs, and a retry would initialize it while its processor is still being called.
 - **A resume goes to the event that was paused.** The host used to name the current song's, which is another one as soon as a
   song list has played the next preview.
 - **No flag for the song's stream.** The host could compare each stream with the chart and the song's time, as the metronome

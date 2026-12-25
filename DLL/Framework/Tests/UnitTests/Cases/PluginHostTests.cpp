@@ -2779,7 +2779,14 @@ TEST_F(PluginHostIsolated, AProcessorFadesOutAfterItsMod) {
 	g_script = { .enabled = true };
 	Pass(GamePhase::Menu);
 	EXPECT_EQ(FaderActiveInMusic(), true);
+
+	g_script.onTick = [](Context&) { throw std::runtime_error("tick failed"); };
+	Pass(GamePhase::Menu);
+	ASSERT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Faulted);
+	EXPECT_EQ(FaderActiveInMusic(), std::nullopt) << "a faulted mod no longer runs, and a retry initializes it again";
+
 	g_script = {};
+	Registry().RequestRetryFaulted();
 	Pass(GamePhase::Menu);
 }
 

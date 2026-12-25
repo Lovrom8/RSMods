@@ -42,7 +42,8 @@ typedef struct {
 	int32_t (RSCALL *mix)(void* self, const RSPlaybackBlock* block, float* const* channels);
 	/* How long the calls go on once the mod has stopped being Active, with the block's `active` at 0, so that the sound can
 	 * glide back to the game's own instead of jumping there with a click. At most 5000; 0 for none. What the functions use
-	 * must then last beyond onDisabled. A song that is paused longer than this gets no fade-out. */
+	 * must then last beyond onDisabled. A song that is paused longer than this gets no fade-out, and neither does a mod that
+	 * faulted. */
 	uint32_t fadeOutMs;
 } RSPlaybackProcessor;
 

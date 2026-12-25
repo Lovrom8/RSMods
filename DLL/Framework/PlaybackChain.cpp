@@ -96,12 +96,23 @@ namespace Framework {
 		}
 	}
 
-	void PlaybackChain::StopAll() {
+	void PlaybackChain::Stop(const IMod* owner) {
 		const std::uint32_t count = count_.load(std::memory_order_relaxed);
 		for (std::uint32_t i = 0; i < count; ++i) {
-			slots_[i].fadesUntil.store(Clock::time_point::min(), std::memory_order_release);
-			slots_[i].active.store(false, std::memory_order_release);
+			if (slots_[i].owner == owner)
+				Stop(slots_[i]);
 		}
+	}
+
+	void PlaybackChain::StopAll() {
+		const std::uint32_t count = count_.load(std::memory_order_relaxed);
+		for (std::uint32_t i = 0; i < count; ++i)
+			Stop(slots_[i]);
+	}
+
+	void PlaybackChain::Stop(Slot& slot) {
+		slot.fadesUntil.store(Clock::time_point::min(), std::memory_order_release);
+		slot.active.store(false, std::memory_order_release);
 	}
 
 	// The end of the fade-out goes out first, so an audio thread that sees the owner gone sees that too.
