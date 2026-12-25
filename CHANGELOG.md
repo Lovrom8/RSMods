@@ -1,10 +1,95 @@
 RSMods Version History
 ----------------------
 
-2.0:
+2.1:
 
-Added independent MIDI Auto Tune settings for Player 2. Each player
-can use their own pedal, MIDI output and tuning offset in multiplayer.
+Added independent MIDI Auto Tune settings for Player 2.  Each
+player can use their own pedal, MIDI output and tuning offset in
+multiplayer.
+
+Added an input mode for each player in multiplayer, including
+Direct Connect.  To add it, apply "Direct Connect mode" on the
+"Game assets mods" page.
+
+Added a "Custom Nonstop Play Limits" option that lets you choose
+the times on the PLAY TIME slider, including no limit.
+
+Added an "Ask to Tune in Disconnected Mode" option that offers the
+tuner before a song in a new tuning.
+
+Added a "Show Tuning Notes and Capo Fret" option that shows the
+notes of a custom tuning and the fret for the capo in the song
+menus.
+
+Added support for displays taller than 16:9, such as 16:10.
+
+Added your total playing time and time in Learn a Song to
+"Statistics".
+
+Improved multiplayer support.  "Song Accuracy" shows both players
+and "Remove Headstock" and "Missed Note Dots" work for both.
+
+Improved Extended Range to apply its colors as soon as the tuner
+opens and to work in songs, lessons, multiplayer and Disconnected
+mode.
+
+Improved Learn & Play support.  "Metronome", "Score Attack Speed
+Integrity", "Fix Clamped Input Gain" and "Group Custom Songs by
+Author in SOURCE" now work there.
+
+Changed the mute keys for Player 1 and Player 2 to have no default
+and to work only during songs with "Volume Control" on.  A message
+shows each change.  Keys you already have set are kept.
+
+Changed Score Attack and Learn a Song to return you to the song
+options you came from when you switch between them.
+
+Changed "Fix Broken Tones" to be always on and removed its option.
+
+Changed "Update Notice" to appear only at the main menu and for a
+few seconds.
+
+Reduced the size of the installer from 188 MB to 110 MB.
+
+Fixed crashes and very long loading times with songs that have
+huge charts or more than 100 phrases.
+
+Fixed a crash that could occur when changing the difficulty in
+Riff Repeater in multiplayer.
+
+Fixed problems where "Ultrafast Load" could leave the main menu
+stuck or the buttons on a controller not working.
+
+Fixed a problem where custom guitar inlays could be missing because
+Rocksmith loaded your profile before they were installed.
+
+Fixed a problem where some mods weren't applied on certain Windows
+systems.
+
+Fixed a problem where "Missed Note Dots" didn't draw any dots.
+
+Fixed "Song Accuracy" and "Missed Note Dots" leaving out chords in
+Score Attack.
+
+Fixed a problem where white, grey and black custom string colors
+could show a random color.
+
+Fixed the position of menus on ultrawide displays when the game is
+scaled, and a multiplayer view that could disappear.
+
+Fixed problems switching out of exclusive fullscreen with Alt+Tab,
+and the size of the game window on scaled displays.
+
+Fixed a problem where the mouse could control Rocksmith while it
+was over the RSMods menu.
+
+Fixed "Game assets mods" and finding your saves when the
+configurator runs under Wine on Linux.
+
+Fixed search results in the configurator not scrolling to the
+right place.
+
+2.0:
 
 Added an "Ultrafast Load" option that shortens the time it takes
 to start Rocksmith and scan for songs, especially if you have a
