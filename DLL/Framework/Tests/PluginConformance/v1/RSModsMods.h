@@ -28,11 +28,13 @@ typedef RSResult (RSCALL *RSHookFn)(void* self, RSCtx ctx);
 
 typedef struct {
 	uint32_t structSize;
-	RSStr id;                  /* Unique: logs, duplicate detection and the conflict tie-break */
+	/* Unique, 1 to 64 letters, digits, _ and -: logs, duplicate detection, the conflict tie-break and its ini section */
+	RSStr id;
 	int32_t priority;          /* Higher wins a claimed resource; ties go to the smaller id */
 	const RSStr* claims;       /* ClaimsExclusive: losing any of these suppresses the mod */
 	uint32_t claimCount;
-	RSStr settingsJson;        /* JSON array of setting declarations; empty for none */
+	/* JSON array of setting declarations, each kept in the ini section Plugin.<id>; empty for none */
+	RSStr settingsJson;
 
 	/* Cheap and side-effect free; NULL = always enabled. 1 = enabled, 0 = disabled, -1 = failed, which faults the
 	 * mod as RSErr from a hook does. */
@@ -58,7 +60,7 @@ typedef struct {
 typedef struct {
 	RSInterfaceHeader hdr;
 	/* From RSModsPluginMain only. Copies `desc` and what it points to; `self` goes back to every hook.
-	 * NULL when the id is taken or the settings JSON is rejected; the host logs why. */
+	 * NULL when the id is taken or isn't a valid one, or the settings JSON is rejected; the host logs why. */
 	RSMod (RSCALL *registerMod)(const RSModDesc* desc, void* self);
 	/* Any thread, as information. A NULL mod logs for the plugin as a whole. */
 	void (RSCALL *log)(RSMod mod, RSStr message);

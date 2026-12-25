@@ -8,6 +8,8 @@
  * - Zero is the old behaviour: a field an older side doesn't have reads as zero. The exception is a struct the host
  *   passes to a plugin's function, such as RSNoteJudged: it ends at its structSize, so compare that with
  *   RS_SIZE_THROUGH(Type, field) before reading a field appended after v1 was released.
+ * - Set structSize to sizeof(Type) before passing a struct that has one. In one the host fills, or the first of a list
+ *   it fills, more than 64 KiB counts as never set, and the call returns RSErr.
  * - Strings are borrowed for one call. Handles (RSMod, RSCtx) are opaque, and an RSCtx is valid only during
  *   the call that received it.
  * - Every function states the thread it runs on. One that takes an RSCtx is MainThread's, as are registerMod and

@@ -326,7 +326,6 @@ namespace {
 		PluginHost::ProvideNotes({ &Available });
 		PluginHost::ProvideObjects({ &Available });
 		PluginHost::ProvideScreen({ &Available });
-		PluginHost::ProvideDevices({ &Available });
 	}
 
 	// The render thread's part of a frame.
@@ -357,8 +356,8 @@ namespace {
 		EXPECT_EQ(hooked(41), 42) << "its hook answers for the game's function";
 	}
 
-	// The plugin draws a part of the game's draw, and gives the game other sound devices.
-	void CheckDrawAndDevices() {
+	// The plugin draws a part of the game's draw.
+	void CheckDraw() {
 		static DrawCall drawn;
 		DrawContext::SetOriginalDraw([](IDirect3DDevice9*, DrawPath, const DrawCall& call) -> long {
 			drawn = call;
@@ -376,9 +375,6 @@ namespace {
 		EXPECT_EQ(Draw().Intercept(active->front(), draw).outcome, DrawOutcome::Hide);
 		EXPECT_TRUE(drawn.startIndex == 6 && drawn.primitiveCount == 4) << "it draws a part itself";
 		DrawContext::SetOriginalDraw(nullptr);
-
-		char devices[2]{};
-		EXPECT_EQ(PluginHost::DevicesInPlaceOf(&devices[0]), &devices[1]) << "the game gets its devices";
 	}
 
 	void CheckPlayback() {
@@ -435,11 +431,11 @@ namespace {
 			<< "its patch and hook go in on the build it knows";
 		EXPECT_EQ(HudLine("reads", HudAnchor::TopRight), "followed=1 value=1234 refused=1 menus=0 held=1 on=0")
 			<< "it reads the game's memory and holds a feature off";
-		EXPECT_EQ(HudLine("others", HudAnchor::TopRight), "shared=1:42.5 refused=1 draws=0 replaces=1")
+		EXPECT_EQ(HudLine("others", HudAnchor::TopRight), "shared=1:42.5 refused=1 draws=0")
 			<< "it publishes a value and reads it back";
 		CheckGameCode();
 		CheckPlayback();
-		CheckDrawAndDevices();
+		CheckDraw();
 
 		DrawOverlays();
 		EXPECT_TRUE(Input().OverlayWantsInput()) << "its overlay claims the input";

@@ -283,14 +283,11 @@ namespace {
 
 		void OnMainMenu(Context&) override {
 			g_report.Settle(Check::MainMenu, true);
-			if (devicesAsked_ == 0)
-				g_report.Settle(Check::Devices, State::Failed, "not asked, or before the probe was switched on");
 		}
 
 		void OnEnabled(Context& ctx) override {
 			CheckFeatures(ctx);
 			CheckShared(ctx);
-			WatchDevices(ctx);
 			if (ctx.Build() == RSBuildUnknown) {
 				g_report.Settle(Check::Patch, State::Skipped, "an unknown game build");
 				g_report.Settle(Check::Hook, State::Skipped, "an unknown game build");
@@ -356,10 +353,7 @@ namespace {
 		Probe::ChordCheck chordCheck_;
 		std::uint32_t mixBlocksAtCrash_ = 0;
 		std::atomic<std::uint32_t> hookCalls_{ 0 };
-		std::chrono::steady_clock::time_point enabledAt_;
-		// Each of these pairs is written on a thread of the game's, the one that says it is there last.
-		std::atomic<float> devicesAskedAfter_{ 0.0f };
-		std::atomic<std::uint32_t> devicesAsked_{ 0 };
+		// Written on the render thread, `repeated_` last.
 		std::atomic<bool> repeatWorked_{ false };
 		std::atomic<bool> repeated_{ false };
 		std::filesystem::path reportFile_;
@@ -423,19 +417,6 @@ namespace {
 			const bool published = ctx.Publish("answer", 42.5);
 			const bool readBack = ctx.Published(Id(), "answer") == 42.5;
 			g_report.Settle(Check::Shared, published && readBack, published ? "" : "refused");
-		}
-
-		// Leaves the game its own devices. When it asks shows whether a plugin that replaces them would be in time.
-		void WatchDevices(Context& ctx) {
-			enabledAt_ = std::chrono::steady_clock::now();
-			const bool watching = ctx.ReplaceSoundDevices([this](IMMDeviceEnumerator*) -> IMMDeviceEnumerator* {
-				if (devicesAsked_ == 0)
-					devicesAskedAfter_ = std::chrono::duration<float>(std::chrono::steady_clock::now() - enabledAt_).count();
-				++devicesAsked_;
-				return nullptr;
-			});
-			if (!watching)
-				g_report.Settle(Check::Devices, State::Failed, "refused");
 		}
 
 		// Render thread. Repeats one draw that comes from the game's code; everything else is drawn as it was.
@@ -537,8 +518,6 @@ namespace {
 				g_report.Settle(Check::GuitarInput, State::Passed);
 			if (repeated_)
 				g_report.Settle(Check::Draw, repeatWorked_, repeatWorked_ ? "" : "Direct3D refused the repeated draw");
-			if (devicesAsked_ > 0)
-				g_report.Settle(Check::Devices, State::Passed, std::to_string(devicesAskedAfter_) + " s after the probe was switched on");
 		}
 
 		// CrashMod crashes once on the audio device's thread. The probe's own processor has to go on hearing the mix.

@@ -1062,26 +1062,31 @@ through `rsmods.draw`.
 - **The caller is written as addresses in `rsmods.hooks` are,** so one constant per build works in both.
 - **Left out until someone needs it:** replacing a texture, which the device does already, and the events around the draws.
 
-`PluginHostTests` and `DrawRegistryTests` cover it. Not tried in the game yet.
+`PluginHostTests` and `DrawRegistryTests` cover it. In the game the probe repeated a draw on September 2022 (2026-12-25). Not
+tried on Learn & Play.
 
-### 44. The game's sound devices: `rsmods.devices`
+### 44. The game's sound devices, left out of 2.1
 
 Audio Bridge gives the game sound devices of its own, which play through the player's real ones with less delay. To do that it
-changes the game's call for Windows' device list and wraps the function that opens a stream.
+changes the game's call for Windows' device list and wraps the function that opens a stream. `rsmods.devices` was built for it
+and taken out again: no plugin has replaced the devices with it, and a released interface can't be corrected. Adding it later
+breaks nothing, and until then Audio Bridge can keep its own patch there. The commit "Let plugins replace the game's sound
+devices" has the code.
 
-- **RSMods owns the call.** The copy protection rewrote it, so `rsmods.hooks` can't take it (`plugin-hooks.md`), and RS_ASIO
-  changes the same bytes. `GameSoundDevices` replaces it once, on top of RS_ASIO when that is there. Without a plugin it does what
-  it did.
+On September 2022 the game did ask the probe, 0.6 seconds after the probe was switched on (2026-12-25). The probe left it the
+devices it had, so that shows a plugin is in time there, without much to spare, and not that the game plays through its devices.
+
+- **RSMods has to own the call.** The copy protection rewrote it, so `rsmods.hooks` can't take it (`plugin-hooks.md`), and RS_ASIO
+  changes the same bytes, so RSMods' change goes on top of that one.
 - **One call, not two.** RS_ASIO and Audio Bridge change a second one, but that one asks for Windows' management service. A third,
   Wwise's, only listens for device changes. Both were read in the images of the two editions.
 - **Opening a stream needs nothing new.** `rsmods.hooks` can wrap that function. Only its rule against waiting was in the way,
   and that now depends on the site.
 - **One provider at a time,** since two sound engines can't both be the game's devices.
+- **To prove first:** that a plugin is there before the game asks, on Learn & Play too and over repeated starts, and that the
+  game plays through what it is given, with and without RS_ASIO.
 
-**Not tried in the game yet.** `PluginHostTests` covers the host. The probe checks that the game asks, and how long after the
-probe was switched on, which says whether a plugin is in time.
-
-`ConformanceGame` and the probe use the interfaces of steps 42 to 44 too.
+`ConformanceGame` and the probe use the interfaces of steps 42 and 43.
 
 ### 45. A plugin needs what it names
 

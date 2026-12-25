@@ -168,7 +168,7 @@ A mod in its own repo can reach players two ways:
 - **Binary** (a plugin): it is a DLL of its own that the official RSMods loads. You and RSMods release
   independently, and a player can run several plugins at once. It gets only the C interfaces: `rsmods.mods`,
   `settings`, `commands`, `hud`, `audio`, `playback`, `game`, `notes`, `objects`, `screen`, `detection`, `patch`, `hooks`,
-  `memory`, `features`, `chart`, `shared`, `draw`, `devices` and an optional `imgui`.
+  `memory`, `features`, `chart`, `shared`, `draw` and an optional `imgui`.
 
 Pick the plugin unless it needs what only the source route has.
 
@@ -487,30 +487,6 @@ void OnInitialize(Context& ctx) override {
 - **For something new on the screen,** use an overlay (`rsmods.imgui`), not this.
 
 The contract is `Plugin/include/RSModsDraw.h`.
-
-### Bringing your own sound engine
-
-A plugin that plays the game's sound itself, or reads the guitar from a device of its own, can give the game other sound
-devices than Windows':
-
-```cpp
-void OnEnabled(Context& ctx) override {
-	const bool replaced = ctx.ReplaceSoundDevices([this](IMMDeviceEnumerator* windows) { return engine_.Wrap(windows); });
-	if (!replaced)
-		throw std::runtime_error("the game's sound devices can't be replaced");
-}
-```
-
-- **You return an `IMMDeviceEnumerator` of your own,** holding a reference for the game, or `nullptr` to leave it Windows'. The
-  game's sound goes through whatever its devices do, so this is a whole audio backend's work. To change what is heard, use
-  `rsmods.playback` or `rsmods.audio`.
-- **It runs on the game's thread while the game waits,** so it may open devices and take its time.
-- **Do it in `OnEnabled`.** The game asks while it starts.
-- **RS_ASIO comes first when it is installed:** you are given its list.
-- **What you gave the game stays with it** after your mod is switched off, so keep it working until the game exits.
-- **One plugin at a time.** A second one gets false.
-
-The contract is `Plugin/include/RSModsDevices.h`.
 
 ### Sharing values between plugins
 

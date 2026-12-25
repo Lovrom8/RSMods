@@ -63,15 +63,16 @@ typedef struct {
 /* Render thread, for every draw on the paths asked for, which is thousands of times a frame: decide from `call` and
  * `context` first and return RSDrawPass for everything else. Must not allocate, lock or log, and gets no RSCtx: exchange
  * values with onTick through atomics. `device` is the game's IDirect3DDevice9, not AddRef'd. Put back any state changed on
- * it before returning, unless the change is meant for this draw and everything after it. */
+ * it before returning, unless the change is meant for this draw and everything after it. What the callback draws on `device`
+ * itself goes straight to Direct3D, past every interceptor. */
 typedef RSDrawOutcome (RSCALL *RSDrawFn)(void* user, void* device, const RSDrawCall* call, const RSDrawContext* context);
 
 typedef struct {
 	RSInterfaceHeader hdr;
 	/* From onInitialize only. `paths` is one or more RSDrawPath flags. Interceptors with a lower `priority` run first;
 	 * RSMods' own are below 100, so one that draws should use 100 or more to get their textures. It runs while the mod is
-	 * Active. `user` must outlive the plugin, which is never unloaded. RSErr for no path or an
-	 * unknown one. */
+	 * Active; a last call may overlap onDisabled. `user` must outlive the plugin, which is never unloaded. RSErr for no
+	 * path or an unknown one. */
 	RSResult (RSCALL *intercept)(RSCtx ctx, uint32_t paths, int32_t priority, RSDrawFn fn, void* user);
 	/* Only inside an RSDrawFn, on its thread. Draws now, past every interceptor: the game's call with NULL, or a changed
 	 * copy of it, such as a range of its indices. As often as needed; return RSDrawHide afterwards, or the game's draw

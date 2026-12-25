@@ -1043,11 +1043,11 @@ TEST_F(PluginHostIsolated, Loading) {
 	Registry().InstantiatePending();
 	const bool accepted = PluginHost::RunPluginMain(&TestPluginMain, "TestPlugin", "RSMods test host", "/game/Plugins/TestPlugin");
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
-	constexpr std::array<std::string_view, 19> kOffered{
+	constexpr std::array<std::string_view, 18> kOffered{
 		RS_MODS_INTERFACE, RS_SETTINGS_INTERFACE, RS_COMMANDS_INTERFACE, RS_HUD_INTERFACE, RS_AUDIO_INTERFACE,
 		RS_GAME_INTERFACE, RS_DETECTION_INTERFACE, RS_PATCH_INTERFACE, RS_PLAYBACK_INTERFACE, RS_HOOKS_INTERFACE,
 		RS_NOTES_INTERFACE, RS_OBJECTS_INTERFACE, RS_SCREEN_INTERFACE, RS_MEMORY_INTERFACE, RS_FEATURES_INTERFACE,
-		RS_CHART_INTERFACE, RS_SHARED_INTERFACE, RS_DRAW_INTERFACE, RS_DEVICES_INTERFACE };
+		RS_CHART_INTERFACE, RS_SHARED_INTERFACE, RS_DRAW_INTERFACE };
 	EXPECT_TRUE(std::ranges::all_of(kOffered, [](std::string_view name) { return PluginHost::Offers(name, 1); }));
 	EXPECT_TRUE(Granted(RS_MODS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
 		&& PluginHost::LastGranted().size() == 3) << "only what its mods need is recorded, which their settings are part of";
@@ -1377,7 +1377,6 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 	const auto* shared = TableOf<RSSharedV1>(RS_SHARED_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(shared->publish) && RefusesOtherThreads(shared->read));
 	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSDrawV1>(RS_DRAW_INTERFACE)->intercept));
-	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSDevicesV1>(RS_DEVICES_INTERFACE)->replace));
 
 	// Some of them answer RSErr to a null context anyway, so each has to be named in the log too.
 	TestHelpers::CerrCapture log;
@@ -1390,7 +1389,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 			"playback.addProcessor", "playback.pauseSong", "playback.restartSong", "playback.songTime", "playback.seekSong",
 			"notes.addListener", "objects.change", "objects.restore", "objects.list", "screen.fade", "chart.info", "chart.beats",
 			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "chart.levels", "chart.shownNotes", "features.hold", "features.release",
-			"shared.publish", "shared.read", "draw.intercept", "devices.replace" })
+			"shared.publish", "shared.read", "draw.intercept" })
 		EXPECT_NE(lines.find("Test.dll called " + std::string(function) + " "), std::string::npos) << function;
 }
 
@@ -2100,72 +2099,6 @@ TEST_F(PluginHostIsolated, ReadMemory) {
 	EXPECT_TRUE(!memory.Read<float>(kImageBase + 0xD8) && !memory.Follow(kGlobal, { 0x4 }) && !memory.Locate(kGlobal, 0xC0))
 		<< "outside the game, as when a plugin's settings are dumped";
 	ProvideImage(GameVersion::Build::September2022);
-}
-
-// Sound devices: one mod at a time stands between the game and Windows, for as long as it runs.
-TEST_F(PluginHostIsolated, SoundDevices) {
-	static bool callHooked = false;
-	PluginHost::ProvideDevices({ [] { return callHooked; } });
-	auto* const windows = reinterpret_cast<IMMDeviceEnumerator*>(0x1000);
-	auto* const plugins = reinterpret_cast<IMMDeviceEnumerator*>(0x2000);
-	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr) << "nobody replaces them yet";
-
-	IMMDeviceEnumerator* given = nullptr;
-	IMMDeviceEnumerator* answer = plugins;
-	bool replaces = false;
-	g_script = { .enabled = true };
-	g_script.onTick = [&](Context& ctx) {
-		replaces = ctx.ReplaceSoundDevices([&](IMMDeviceEnumerator* enumerator) {
-			given = enumerator;
-			return answer;
-		});
-	};
-	Pass(GamePhase::Menu);
-	EXPECT_FALSE(replaces) << "the game's call isn't hooked";
-
-	callHooked = true;
-	Pass(GamePhase::Menu);
-	EXPECT_TRUE(replaces);
-	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), plugins);
-	EXPECT_EQ(given, windows);
-	answer = nullptr;
-	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr) << "the plugin leaves the game its own";
-
-	bool secondReplaces = true;
-	g_objects.enabled = true;
-	g_objects.onTick = [&](Context& ctx) { secondReplaces = ctx.ReplaceSoundDevices([&](auto*) { return plugins; }); };
-	Pass(GamePhase::Menu);
-	EXPECT_FALSE(secondReplaces) << "one mod at a time";
-	g_objects.enabled = false;
-
-	answer = plugins;
-	g_script.enabled = false;
-	Pass(GamePhase::Menu);
-	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr) << "it isn't asked once its mod is off";
-	g_script = {};
-}
-
-// A failure on the game's thread costs the mod, and the game keeps its own devices.
-TEST_F(PluginHostIsolated, SoundDevicesThatFail) {
-	auto* const windows = reinterpret_cast<IMMDeviceEnumerator*>(0x1000);
-	int asked = 0;
-	g_objects.enabled = true;
-	g_objects.onTick = [&](Context& ctx) {
-		ctx.ReplaceSoundDevices([&](IMMDeviceEnumerator*) -> IMMDeviceEnumerator* {
-			++asked;
-			throw std::runtime_error("no device");
-		});
-	};
-	Pass(GamePhase::Menu);
-	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr);
-	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr);
-	EXPECT_EQ(asked, 1) << "it isn't asked again";
-
-	Pass(GamePhase::Menu);
-	EXPECT_EQ(StatusOf("ObjectsMod"), ModStatusKind::Faulted);
-	g_objects.enabled = false;
-	Registry().RequestRetryFaulted();
-	Pass(GamePhase::Menu);
 }
 
 // Shared values: read by the publishing mod's id, for as long as that mod runs.
@@ -2922,8 +2855,8 @@ namespace {
 	}
 
 	// What ScriptedMod's callbacks on the game's threads share with the test. Each fails once `failing` is its own.
-	enum class Failing { Nothing, Hook, Draw, Devices };
-	constexpr std::array kFailures{ Failing::Hook, Failing::Draw, Failing::Devices };
+	enum class Failing { Nothing, Hook, Draw };
+	constexpr std::array kFailures{ Failing::Hook, Failing::Draw };
 	std::atomic<Failing> g_failing = Failing::Nothing;
 
 	bool TakesTheFailure(Failing kind) {
@@ -2951,9 +2884,6 @@ TEST_F(PluginHostIsolated, AModComesAndGoesWhileTheGameRuns) {
 		ctx.PlaceHooks({ .name = "threads", .september2022 = {
 			{ .address = kImageBase + 0xD0, .expected = "CC CC CC CC CC", .run = { reached, nullptr } },
 		} });
-		ctx.ReplaceSoundDevices([](IMMDeviceEnumerator* windows) -> IMMDeviceEnumerator* {
-			return TakesTheFailure(Failing::Devices) ? throw std::runtime_error("no device") : windows;
-		});
 	};
 	g_script.onTick = [size = 0.0f](Context& ctx) mutable {
 		ctx.ChangeObjects("Number1", RSObjectSize, { size += 1.0f });
@@ -2995,7 +2925,6 @@ TEST_F(PluginHostIsolated, AModComesAndGoesWhileTheGameRuns) {
 		HookFrame registers{};
 		RunHook(point, registers, [](HookBinding& binding, RSHookRegisters& read) { return binding.callback(binding.user, &read); });
 	});
-	threads.emplace_back([] { (void)PluginHost::DevicesInPlaceOf(reinterpret_cast<IMMDeviceEnumerator*>(0x1000)); });
 	const auto everyThreadRan = [&] {
 		return std::ranges::all_of(threads, [](const GameThread& thread) { return thread.Rounds() >= 200; });
 	};

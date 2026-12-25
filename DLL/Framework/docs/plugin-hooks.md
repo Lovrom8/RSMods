@@ -120,7 +120,7 @@ written to the game's memory stays written.
 - **Waiting in a callback is up to the site.** The stub holds no lock, but the game may. It is safe where the game's own code
   waits too, as in PortAudio's function that opens a stream.
 - **Not at the calls the copy protection rewrote.** Those return past a filler byte, so they can't be moved into a gateway.
-  Where RSMods needs one it replaces the whole call, as `GameSoundDevices.cpp` does.
+  Whoever needs one has to replace the whole call, filler byte included.
 - **Compiled plugins only.** A script can't be a callback: its engine would have to lock, or allocate, on a game thread.
 - **Every call has a cost.** `PluginHookIsolated.CostOfACall` prints it. On an x86 PC, over three runs, a call took 88 to 96 ns
   against 1 ns for the bare function, and 72 to 120 ns with the hook's mod off, since the registers are saved either way.
