@@ -2504,8 +2504,9 @@ namespace {
 		return 0;
 	}
 
-	// What the plugin's interceptor answers to one draw, called from `returnAddress`.
-	std::optional<Framework::DrawOutcome> AskForDraw(Framework::DrawPath path, std::uintptr_t returnAddress = 0) {
+	// What `owner`'s interceptor answers to one draw, called from `returnAddress`.
+	std::optional<Framework::DrawOutcome> AskForDraw(Framework::DrawPath path, std::uintptr_t returnAddress = 0,
+		std::string_view owner = "ObjectsMod") {
 		const Mesh mesh;
 		const ThiccMesh thicc;
 		Framework::DrawContext draw(reinterpret_cast<IDirect3DDevice9*>(0x1000), mesh, thicc, path, true);
@@ -2516,7 +2517,7 @@ namespace {
 
 		const auto active = Framework::Draw().ActiveSnapshot(path);
 		for (const auto& entry : *active) {
-			if (entry.ownerId == "ObjectsMod")
+			if (entry.ownerId == owner)
 				return Framework::Draw().Intercept(entry, draw).outcome;
 		}
 		return std::nullopt;
@@ -2707,6 +2708,26 @@ TEST_F(PluginHostIsolated, AProcessorAddedTooLateIsRefused) {
 	EXPECT_EQ(late, RSErr);
 
 	g_script = {};
+	Pass(GamePhase::Menu);
+}
+
+// A plugin mustn't let an exception out, but one that does may not leave `draw` with a draw that is over.
+TEST_F(PluginHostIsolated, ADrawEndsWithAnException) {
+	RetryScriptedMod([](Context& ctx) {
+		const RSDrawFn thrower = [](void*, void*, const RSDrawCall*, const RSDrawContext*) -> RSDrawOutcome {
+			throw std::runtime_error("out of the plugin");
+		};
+		ctx.Host().draw->intercept(ctx.Raw(), RSDrawIndexed, 0, thrower, nullptr);
+	});
+	Framework::DrawContext::SetOriginalDraw(&RecordDraw);
+	EXPECT_EQ(AskForDraw(Framework::DrawPath::Indexed, 0, "ScriptedMod"), Framework::DrawOutcome::Pass);
+	EXPECT_EQ(TableOf<RSDrawV1>(RS_DRAW_INTERFACE)->draw(nullptr), RSErr);
+	Framework::DrawContext::SetOriginalDraw(nullptr);
+
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Faulted);
+	g_script = {};
+	Registry().RequestRetryFaulted();
 	Pass(GamePhase::Menu);
 }
 

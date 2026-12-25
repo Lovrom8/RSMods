@@ -1689,6 +1689,23 @@ namespace Framework::PluginHost {
 		// The draw a plugin is deciding about on this thread.
 		thread_local const DrawContext* g_drawing = nullptr;
 
+		// Restores the draw it replaced, since one the plugin makes on the device itself comes back through here.
+		class DecidingScope {
+		public:
+			explicit DecidingScope(const DrawContext& draw)
+				: outer_(std::exchange(g_drawing, &draw)) {}
+
+			~DecidingScope() {
+				g_drawing = outer_;
+			}
+
+			DecidingScope(const DecidingScope&) = delete;
+			DecidingScope& operator=(const DecidingScope&) = delete;
+
+		private:
+			const DrawContext* outer_;
+		};
+
 		// The UP functions take their vertices from the call, not from stream 0.
 		bool BringsItsVertices(DrawPath path) {
 			return path == DrawPath::IndexedUP || path == DrawPath::PrimitiveUP;
@@ -1758,12 +1775,8 @@ namespace Framework::PluginHost {
 			const RSDrawContext context = ToDrawContext(draw);
 			const PluginRunScope drawing(run, PluginStage::Drawing);
 
-			// Restored rather than cleared: a draw the plugin makes on the device itself comes back through here.
-			const DrawContext* outer = std::exchange(g_drawing, &draw);
-			const RSDrawOutcome outcome = fn(user, draw.device, &call, &context);
-			g_drawing = outer;
-
-			return ToDrawResult(outcome);
+			const DecidingScope deciding(draw);
+			return ToDrawResult(fn(user, draw.device, &call, &context));
 		}
 
 		RSResult RSCALL InterceptDraws(RSCtx ctx, uint32_t paths, int32_t priority, RSDrawFn fn, void* user) {
