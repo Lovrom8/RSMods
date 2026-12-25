@@ -150,9 +150,10 @@ namespace Framework {
 		const IMod* mod;
 
 		// From OnInitialize. Runs `processor` on the guitar input before pitch detection, once a mod hooking the audio
-		// driver starts the tap. `processor` must outlive the mod's registration (make it a member).
-		void AddInputProcessor(IInputProcessor& processor, int order = 0) const {
-			audio.Add(mod, processor, order);
+		// driver starts the tap. `processor` must outlive the mod's registration (make it a member). False when the tap
+		// started without it, so it won't run.
+		bool AddInputProcessor(IInputProcessor& processor, int order = 0) const {
+			return audio.Add(mod, processor, order);
 		}
 
 		[[nodiscard]] bool InputTapLive() const { return audio.TapLive(); }

@@ -2694,6 +2694,22 @@ TEST_F(PluginHostIsolated, NoCallbackStartsOnceItsModIsOff) {
 	Pass(GamePhase::Menu);
 }
 
+// The input chain is fixed once a tap has prepared, so a processor added after that would never run.
+TEST_F(PluginHostIsolated, AProcessorAddedTooLateIsRefused) {
+	RSResult again = RSErr;
+	RSResult late = RSOk;
+	RetryScriptedMod([&](Context& ctx) {
+		const RSAudioV1* audio = ctx.Host().audio;
+		again = audio->addProcessor(ctx.Raw(), &kGuitarCounter<0>, nullptr, 0);
+		late = audio->addProcessor(ctx.Raw(), &kGuitarCounter<0>, &late, 0);
+	});
+	EXPECT_EQ(again, RSOk) << "one that is already in the chain stays";
+	EXPECT_EQ(late, RSErr);
+
+	g_script = {};
+	Pass(GamePhase::Menu);
+}
+
 // 35. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
 TEST_F(PluginHostIsolated, AFeatureHeldByAModThatFailsToEnable) {
 	g_objects.failOnEnabled = true;

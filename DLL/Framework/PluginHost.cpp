@@ -1020,8 +1020,7 @@ namespace Framework::PluginHost {
 					return RSErr;
 
 				auto& processor = ProcessorFor<PluginInputProcessor>(g_initializing, *vt, self);
-				FromCtx(ctx).Audio().AddInputProcessor(processor, order);
-				return RSOk;
+				return FromCtx(ctx).Audio().AddInputProcessor(processor, order) ? RSOk : RSErr;
 			});
 		}
 

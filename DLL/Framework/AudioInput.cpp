@@ -225,7 +225,7 @@ namespace Framework {
 	AudioInputChain::AudioInputChain() : impl(std::make_unique<Impl>()) {}
 	AudioInputChain::~AudioInputChain() = default;
 
-	void AudioInputChain::Add(const IMod* owner, IInputProcessor& processor, int order) {
+	bool AudioInputChain::Add(const IMod* owner, IInputProcessor& processor, int order) {
 		std::lock_guard lock(impl->mutex);
 
 		for (auto& entry : impl->entries) {
@@ -234,14 +234,14 @@ namespace Framework {
 				entry->crashed.store(false, std::memory_order_relaxed);
 				if (!impl->fixed.load()) entry->order = order;
 
-				return;
+				return true;
 			}
 		}
 
 		if (impl->fixed.load()) {
 			LOG_WARNING("[Framework] " << OwnerName(owner)
 				<< " added an audio input processor after the audio tap started; it won't run" << std::endl);
-			return;
+			return false;
 		}
 
 		auto entry = std::make_unique<Entry>();
@@ -249,6 +249,7 @@ namespace Framework {
 		entry->processor = &processor;
 		entry->order = order;
 		impl->entries.push_back(std::move(entry));
+		return true;
 	}
 
 	void AudioInputChain::RemoveMod(const IMod* owner) {

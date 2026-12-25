@@ -71,8 +71,8 @@ namespace Framework {
 		AudioInputChain& operator=(const AudioInputChain&) = delete;
 
 		// MainThread. Lower `order` runs first; ties go by owner Id. Once the tap has prepared, a new processor is
-		// logged and ignored. Adding one that's already in, as a retried mod does, gives it another chance after a crash.
-		void Add(const IMod* owner, IInputProcessor& processor, int order);
+		// logged and refused. Adding one that's already in, as a retried mod does, gives it another chance after a crash.
+		bool Add(const IMod* owner, IInputProcessor& processor, int order);
 
 		// Fault or shutdown. Before the tap prepares the owner's processors are dropped; after, they stay in the
 		// chain inactive, keeping their latency.
