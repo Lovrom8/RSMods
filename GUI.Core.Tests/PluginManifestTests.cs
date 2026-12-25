@@ -227,6 +227,30 @@ public sealed class PluginManifestTests
     }
 
     [Theory]
+    [InlineData(""" "ini": {} """)]
+    [InlineData(""" "ini": { "section": null, "name": "Enabled" } """)]
+    [InlineData(""" "ini": { "section": "Plugin.Broken" } """)]
+    [InlineData(""" "default": null """)]
+    [InlineData(""" "label": null """)]
+    [InlineData(""" "migratesFrom": {} """)]
+    [InlineData(""" "visibleWhen": { "key": "BrokenEnabled" } """)]
+    [InlineData(""" "visibleWhen": { "equals": "on" } """)]
+    [InlineData(""" "choices": ["a", null] """)]
+    [InlineData(""" "valueLabels": [null] """)]
+    [InlineData(""" "valueLabels": [{ "value": 1 }] """)]
+    public void AFragmentWithAnUnfinishedSettingIsLeftOut(string field)
+    {
+        using var game = new TemporaryDirectory();
+        AddPlugin(game, "Broken", Setting("BrokenEnabled", $", {field}"));
+        SwitchOn(game, "Broken");
+
+        var manifest = new ManifestService(Core, game.Path);
+
+        Assert.Null(manifest.Find("BrokenEnabled"));
+        Assert.Contains("BrokenEnabled", Assert.Single(manifest.PluginProblems));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("not json")]
     [InlineData("[{}]")]

@@ -85,9 +85,12 @@ public static class PluginManifests
             return $"{id}.manifest.json can't be read: {ex.Message}";
         }
 
-        bool complete = fragment.All(d => d is { Key.Length: > 0, Ini: not null });
-        if (!complete)
-            return $"{id}.manifest.json has a setting without a key or an ini location.";
+        if (fragment.Any(d => d is not { Key.Length: > 0 }))
+            return $"{id}.manifest.json has a setting without a key.";
+
+        var unfinished = fragment.FirstOrDefault(d => !IsComplete(d));
+        if (unfinished != null)
+            return $"{id}'s setting {unfinished.Key} is missing a value it needs, so its settings are left out.";
 
         // The configurator's own editors are for its built-in mods; a plugin brings its own program instead.
         var withEditor = fragment.FirstOrDefault(d => !string.IsNullOrEmpty(d.EditedBy)
@@ -108,4 +111,18 @@ public static class PluginManifests
 
         return null;
     }
+
+    // The parser leaves a missing or null value null, whatever the property's type says. The game refuses the same ones.
+    private static bool IsComplete(SettingDescriptor setting)
+    {
+        bool described = setting is { Default: not null, Label: not null };
+        bool stored = HasLocation(setting.Ini) && (setting.MigratesFrom is null || HasLocation(setting.MigratesFrom));
+        bool conditionNamed = setting.VisibleWhen is null or { Key: not null, ExpectedValue: not null };
+        bool choicesNamed = setting.Choices?.All(choice => choice is not null) ?? true;
+        bool valuesNamed = setting.ValueLabels?.All(value => value is { Label: not null }) ?? true;
+
+        return described && stored && conditionNamed && choicesNamed && valuesNamed;
+    }
+
+    private static bool HasLocation(IniLocation? location) => location is { Section: not null, Name: not null };
 }
