@@ -18,7 +18,8 @@ Not in v1:
 
 - **Unloading or reloading a plugin.** A plugin loads once per game run, like in-tree mods (sketch, "Problems",
   #2).
-- **Draw interceptors (`Draw()`).** They hand out reverse-engineered game structs; they stay in-tree.
+- **All of `Draw()`.** It hands out reverse-engineered game structs, so it stays in-tree. Step 43 has since added the draw calls
+  themselves.
 - **The configurator's own editors** (a named `editor`, `editedBy`). A plugin's own setup program
   (`editor: "exe:Setup.exe"`) is allowed, and the configurator starts it from the plugin's folder.
 - **Plugin views in the configurator** (a plugin assembly with its own view and view model). They would tie every
@@ -302,7 +303,7 @@ Decided while building it:
 Left out, each until a plugin asks:
 - **A mode-changed hook.** A plugin compares `state` from one tick to the next. A hook would be an appended
   `RSModDesc` field, a minor change.
-- **An event bus** (`rsmods.events` in the sketch), for plugin-to-plugin messages.
+- **An event bus** (`rsmods.events` in the sketch), for plugin-to-plugin messages. Step 42 has since added shared numbers.
 - **Notes, chords and the score.** These are per-note game structs that change between game updates, the same
   reason `Draw()` stays in-tree. Step 19 has since added the judged notes, copied out of those structs.
 - **The song's title and artist.** The key identifies the song; the names need a read of the song's manifest.
@@ -1065,6 +1066,25 @@ through `rsmods.draw`.
 
 `PluginHostTests` and `DrawRegistryTests` cover it. Not tried in the game yet.
 
+### 44. The game's sound devices: `rsmods.devices`
+
+Audio Bridge gives the game sound devices of its own, which play through the player's real ones with less delay. To do that it
+changes the game's call for Windows' device list and wraps the function that opens a stream.
+
+- **RSMods owns the call.** The copy protection rewrote it, so `rsmods.hooks` can't take it (`plugin-hooks.md`), and RS_ASIO
+  changes the same bytes. `GameSoundDevices` replaces it once, on top of RS_ASIO when that is there. Without a plugin it does what
+  it did.
+- **One call, not two.** RS_ASIO and Audio Bridge change a second one, but that one asks for Windows' management service. A third,
+  Wwise's, only listens for device changes. Both were read in the images of the two editions.
+- **Opening a stream needs nothing new.** `rsmods.hooks` can wrap that function. Only its rule against waiting was in the way,
+  and that now depends on the site.
+- **One provider at a time,** since two sound engines can't both be the game's devices.
+
+**Not tried in the game yet.** `PluginHostTests` covers the host. The probe checks that the game asks, and how long after the
+probe was switched on, which says whether a plugin is in time.
+
+`ConformanceGame` and the probe use the interfaces of steps 42 to 44 too.
+
 ## Platforms, scripting and RSMods' own mods
 
 Three questions keep coming up about the public interfaces: whether mods can work on macOS without a Mac build, whether
@@ -1089,7 +1109,7 @@ in `DLL/Mods`, by what their own source files use (2026-12-23):
 | Mods | Need | Interface |
 |---|---|---|
 | 17 | patch or hook game code | `rsmods.patch` for byte patches (step 15); `rsmods.hooks` for hooks (step 17) |
-| 13 | replace the game's draw calls | none, on purpose: `Draw()` stays in-tree |
+| 13 | replace the game's draw calls | `rsmods.draw` (step 43), without our mesh and texture helpers |
 | 5 | read game memory directly | `rsmods.game` as it grows; `rsmods.memory` for the rest (step 25) |
 | 16 | none of these | mostly what v1 has; some use in-tree helpers that do |
 

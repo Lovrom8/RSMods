@@ -506,6 +506,7 @@
     <ClCompile Include="GameObjectChanges.cpp" />
     <ClCompile Include="GamePlayback.cpp" />
     <ClCompile Include="GameScreenFades.cpp" />
+    <ClCompile Include="GameSoundDevices.cpp" />
     <ClCompile Include="ReferenceBuilderStub.cpp" />
     <ClCompile Include="PluginPatchWriter.cpp" />
     <ClCompile Include="PluginHookStub.cpp" />
@@ -847,6 +848,7 @@
     <ClInclude Include="GameObjectChanges.hpp" />
     <ClInclude Include="GamePlayback.hpp" />
     <ClInclude Include="GameScreenFades.hpp" />
+    <ClInclude Include="GameSoundDevices.hpp" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="Tests.hpp" />
     <ClInclude Include="Tuning.h" />

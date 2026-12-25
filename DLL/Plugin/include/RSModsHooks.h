@@ -40,8 +40,9 @@ typedef struct {
 	void* original; /* At a function's first instruction: calling it runs the function without the hook */
 } RSHookRegisters;
 
-/* Whichever game thread reaches the site, several at once if they do. Must not allocate, lock, log, block or fail, and
- * gets no RSCtx: leave results in atomics and act on them in onTick. One that crashes counts as RSHookFailed. The game
+/* Whichever game thread reaches the site, several at once if they do. The game may be on its audio thread there, or hold a
+ * lock such as its allocator's, so don't allocate, lock, log or block, except at a function that does so itself, such as
+ * one that opens a device. Gets no RSCtx: leave results in atomics and act on them in onTick. One that crashes counts as RSHookFailed. The game
  * must not throw a C++ exception through it, which it could from `original`. */
 typedef RSHookNext (RSCALL *RSHookCallback)(void* user, RSHookRegisters* regs);
 

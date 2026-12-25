@@ -1002,8 +1002,8 @@ TEST_F(PluginHostIsolated, Loading) {
 		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
 		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1)
 		&& Granted(RS_FEATURES_INTERFACE, 1) && Granted(RS_CHART_INTERFACE, 1) && Granted(RS_SHARED_INTERFACE, 1)
-		&& Granted(RS_DRAW_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 18) << "what the plugin was given is recorded";
+		&& Granted(RS_DRAW_INTERFACE, 1) && Granted(RS_DEVICES_INTERFACE, 1);
+	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 19) << "what the plugin was given is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -1300,6 +1300,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 	const auto* shared = TableOf<RSSharedV1>(RS_SHARED_INTERFACE);
 	EXPECT_TRUE(RefusesOtherThreads(shared->publish) && RefusesOtherThreads(shared->read));
 	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSDrawV1>(RS_DRAW_INTERFACE)->intercept));
+	EXPECT_TRUE(RefusesOtherThreads(TableOf<RSDevicesV1>(RS_DEVICES_INTERFACE)->replace));
 
 	// Some of them answer RSErr to a null context anyway, so each has to be named in the log too.
 	TestHelpers::CerrCapture log;
@@ -1312,7 +1313,7 @@ TEST_F(PluginHostIsolated, OtherThreadsAreRefused) {
 			"playback.addProcessor", "playback.pauseSong", "playback.restartSong", "playback.songTime", "playback.seekSong",
 			"notes.addListener", "objects.change", "objects.restore", "objects.list", "screen.fade", "chart.info", "chart.beats",
 			"chart.sections", "chart.phrases", "chart.notes", "chart.chords", "chart.levels", "chart.shownNotes", "features.hold", "features.release",
-			"shared.publish", "shared.read", "draw.intercept" })
+			"shared.publish", "shared.read", "draw.intercept", "devices.replace" })
 		EXPECT_NE(lines.find("Test.dll called " + std::string(function) + " "), std::string::npos) << function;
 }
 
@@ -2022,6 +2023,72 @@ TEST_F(PluginHostIsolated, ReadMemory) {
 	EXPECT_TRUE(!memory.Read<float>(kImageBase + 0xD8) && !memory.Follow(kGlobal, { 0x4 }) && !memory.Locate(kGlobal, 0xC0))
 		<< "outside the game, as when a plugin's settings are dumped";
 	ProvideImage(GameVersion::Build::September2022);
+}
+
+// Sound devices: one mod at a time stands between the game and Windows, for as long as it runs.
+TEST_F(PluginHostIsolated, SoundDevices) {
+	static bool callHooked = false;
+	PluginHost::ProvideDevices({ [] { return callHooked; } });
+	auto* const windows = reinterpret_cast<IMMDeviceEnumerator*>(0x1000);
+	auto* const plugins = reinterpret_cast<IMMDeviceEnumerator*>(0x2000);
+	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr) << "nobody replaces them yet";
+
+	IMMDeviceEnumerator* given = nullptr;
+	IMMDeviceEnumerator* answer = plugins;
+	bool replaces = false;
+	g_script = { .enabled = true };
+	g_script.onTick = [&](Context& ctx) {
+		replaces = ctx.ReplaceSoundDevices([&](IMMDeviceEnumerator* enumerator) {
+			given = enumerator;
+			return answer;
+		});
+	};
+	Pass(GamePhase::Menu);
+	EXPECT_FALSE(replaces) << "the game's call isn't hooked";
+
+	callHooked = true;
+	Pass(GamePhase::Menu);
+	EXPECT_TRUE(replaces);
+	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), plugins);
+	EXPECT_EQ(given, windows);
+	answer = nullptr;
+	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr) << "the plugin leaves the game its own";
+
+	bool secondReplaces = true;
+	g_objects.enabled = true;
+	g_objects.onTick = [&](Context& ctx) { secondReplaces = ctx.ReplaceSoundDevices([&](auto*) { return plugins; }); };
+	Pass(GamePhase::Menu);
+	EXPECT_FALSE(secondReplaces) << "one mod at a time";
+	g_objects.enabled = false;
+
+	answer = plugins;
+	g_script.enabled = false;
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr) << "it isn't asked once its mod is off";
+	g_script = {};
+}
+
+// A failure on the game's thread costs the mod, and the game keeps its own devices.
+TEST_F(PluginHostIsolated, SoundDevicesThatFail) {
+	auto* const windows = reinterpret_cast<IMMDeviceEnumerator*>(0x1000);
+	int asked = 0;
+	g_objects.enabled = true;
+	g_objects.onTick = [&](Context& ctx) {
+		ctx.ReplaceSoundDevices([&](IMMDeviceEnumerator*) -> IMMDeviceEnumerator* {
+			++asked;
+			throw std::runtime_error("no device");
+		});
+	};
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr);
+	EXPECT_EQ(PluginHost::DevicesInPlaceOf(windows), nullptr);
+	EXPECT_EQ(asked, 1) << "it isn't asked again";
+
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(StatusOf("ObjectsMod"), ModStatusKind::Faulted);
+	g_objects.enabled = false;
+	Registry().RequestRetryFaulted();
+	Pass(GamePhase::Menu);
 }
 
 // Shared values: read by the publishing mod's id, for as long as that mod runs.

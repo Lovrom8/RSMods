@@ -47,6 +47,8 @@ namespace LnpSites {
 
 	// Bug prevention hooks: each span starts at the stolen bytes and runs on into the code the hook returns to.
 	inline constexpr Span kAdvancedDisplayCrash = { 0x51E343, "8A 51 04 57 8B 7E 0C 88 10 2B 01 33 D2 F7 F7 FE 41 05 88 41 04" };
+	// PortAudio creating its IMMDeviceEnumerator: a filler byte the call skips, then the call. See GameSoundDevices.cpp.
+	inline constexpr Span kSoundDeviceList = { 0xA742A8, "56 E8 0E 16 94 00" };
 	inline constexpr Span kPortAudioInCrash = { 0x842C25, "83 7B 0C 01 0F 8C 75 02 00 00 8B 85 C8 FE FF FF 80 B8 DF 1B 00 00 00 75 0B" };
 	inline constexpr Span kInvalidInputTreeCheck = { 0x570130, "85 DB 0F 84 98 00 00 00 8B 4D 0C 8B 41 10 8B 51 14 56 57 89 45 F4 89 55 F8" };
 	// Starts before the jump-back address, so the span is an identity instead of a bare epilogue that

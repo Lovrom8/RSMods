@@ -356,7 +356,7 @@ visible, reviewed change.
 | `Hud()` | `rsmods.hud` | Already a copyable snapshot. |
 | `Audio()` | `rsmods.audio` | Already float buffers and a three-method interface. The audio-thread rules carry over unchanged. |
 | `Menu()` / overlays | `rsmods.imgui` (optional) | Version-pinned to the host's ImGui; a mismatch costs only the windows. |
-| `Draw()` (interceptors, texture lifecycle, device events) | None | `DrawContext` hands out `Mesh`/`ThiccMesh`, which are reverse-engineered game structs, plus `AfterDraw` restore closures. The D3D9 pointer itself is COM and would cross fine; the game-side data around it is what keeps changing. Stays in-tree; a later `rsmods.draw` can add it without touching anything above. |
+| `Draw()` (interceptors, texture lifecycle, device events) | `rsmods.draw` for the draw calls | Built in step 43 of the plan, from the call's own arguments. The rest stays in-tree: `DrawContext` hands out `Mesh`/`ThiccMesh`, which are reverse-engineered game structs, plus `AfterDraw` restore closures. The D3D9 pointer itself is COM and would cross fine; the game-side data around it is what keeps changing. |
 | Byte patches of the game's code | `rsmods.patch` | Built in step 15 of the plan. The host checks, writes and reverts them. |
 | Hooks in the game's code | `rsmods.hooks` | Built in step 17 of the plan. The host places the jump and saves the registers. |
 | Hooks on what the game plays | `rsmods.playback` | Built in step 16 of the plan. The host's one set of hooks serves the metronome and every plugin. |
@@ -367,6 +367,8 @@ visible, reviewed change.
 | The metronome's beats and the chart mods' records | `rsmods.chart` | Built in step 30 of the plan. A copy of the loaded arrangement. |
 | `GuitarSpeak::GetCurrentNote()` | `rsmods.detection` | Built in step 32 of the plan. The note that sounds, and when a string was picked. |
 | None: in-tree mods read each other's settings | `rsmods.features` | Built in step 26 of the plan. Holds an on/off setting over the player's value. |
+| None: in-tree mods read each other's state | `rsmods.shared` | Built in step 42 of the plan. Named numbers, gone when their mod stops. |
+| The game's sound devices | `rsmods.devices` | Built in step 44 of the plan. The host owns the game's one call for them. |
 | A mod's own game-function hooks | Not in the ABI | A plugin can install Detours itself, same as in-tree mods (README "Hooking game functions"). The loader can't see or stop that, which is the trust point in `plugin-distribution.md` #3. |
 
 ## Later, when a consumer asks

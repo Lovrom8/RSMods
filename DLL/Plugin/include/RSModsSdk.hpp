@@ -47,10 +47,12 @@
 #include "RSModsFeatures.h"
 #include "RSModsShared.h"
 #include "RSModsDraw.h"
+#include "RSModsDevices.h"
 #include "RSModsChart.h"
 #include "../../Framework/SettingJson.hpp"
 
 struct IDirect3DDevice9;
+struct IMMDeviceEnumerator;
 
 namespace RSModsSdk {
 	using Framework::SettingDef;
@@ -90,6 +92,7 @@ namespace RSModsSdk {
 		const RSFeaturesV1* features = nullptr;
 		const RSSharedV1* shared = nullptr;
 		const RSDrawV1* draw = nullptr;
+		const RSDevicesV1* devices = nullptr;
 		const RSChartV1* chart = nullptr;
 	};
 
@@ -612,6 +615,11 @@ namespace RSModsSdk {
 		// the mod. False when the host refuses. RSModsDraw.h says what `priority` to use.
 		bool InterceptDraws(std::uint32_t paths, std::int32_t priority, std::function<RSDrawOutcome(const GameDraw&)> decide) const;
 
+		// From OnEnabled. For a sound engine of your own: `provide` runs on the game's thread when the game asks Windows for its
+		// sound devices, with the list it would get. Return another one holding a reference for the game, or nullptr to leave
+		// it. An exception from it faults the mod. False when the host refuses, as when another mod does this already.
+		bool ReplaceSoundDevices(std::function<IMMDeviceEnumerator*(IMMDeviceEnumerator*)> provide) const;
+
 		// From OnEnabled, or while the mod is Active. A number other mods can read, by this mod's id and `name`, until this
 		// mod stops. Say in your documentation what it means. False when the host can't take it.
 		bool Publish(std::string_view name, double value) const {
@@ -850,6 +858,7 @@ namespace RSModsSdk {
 			interfaces.chart = Fetch<RSChartV1>(host, RS_CHART_INTERFACE, RS_CHART_VERSION);
 			interfaces.shared = Fetch<RSSharedV1>(host, RS_SHARED_INTERFACE, RS_SHARED_VERSION);
 			interfaces.draw = Fetch<RSDrawV1>(host, RS_DRAW_INTERFACE, RS_DRAW_VERSION);
+			interfaces.devices = Fetch<RSDevicesV1>(host, RS_DEVICES_INTERFACE, RS_DEVICES_VERSION);
 			return interfaces;
 		}
 
@@ -934,6 +943,35 @@ namespace RSModsSdk {
 			catch (...) {
 				LogException(*entry.host, entry.mod, "A draw interceptor", "an unknown exception");
 				return RSDrawFailed;
+			}
+		}
+
+		// What gives the game its sound devices. The host keeps the pointer for the game's lifetime, so these are never freed.
+		struct DeviceSource {
+			std::function<IMMDeviceEnumerator*(IMMDeviceEnumerator*)> provide;
+			const Interfaces* host;
+			RSMod mod;
+		};
+
+		inline std::deque<DeviceSource>& DeviceSources() {
+			static auto& sources = *new std::deque<DeviceSource>();
+			return sources;
+		}
+
+		inline RSDevicesAnswer RSCALL CallDeviceSource(void* user, void* enumerator, void** replacement) {
+			const DeviceSource& entry = *static_cast<DeviceSource*>(user);
+
+			try {
+				*replacement = entry.provide(static_cast<IMMDeviceEnumerator*>(enumerator));
+				return *replacement ? RSDevicesReplace : RSDevicesKeep;
+			}
+			catch (const std::exception& e) {
+				LogException(*entry.host, entry.mod, "Replacing the sound devices", e.what());
+				return RSDevicesFailed;
+			}
+			catch (...) {
+				LogException(*entry.host, entry.mod, "Replacing the sound devices", "an unknown exception");
+				return RSDevicesFailed;
 			}
 		}
 
@@ -1211,6 +1249,14 @@ namespace RSModsSdk {
 
 		Detail::DrawListener& entry = Detail::DrawListeners().emplace_back(Detail::DrawListener{ std::move(decide), &host_, mod_ });
 		return host_.draw->intercept(ctx_, paths, priority, &Detail::CallDrawListener, &entry) == RSOk;
+	}
+
+	inline bool Context::ReplaceSoundDevices(std::function<IMMDeviceEnumerator*(IMMDeviceEnumerator*)> provide) const {
+		if (!host_.devices)
+			return false;
+
+		Detail::DeviceSource& entry = Detail::DeviceSources().emplace_back(Detail::DeviceSource{ std::move(provide), &host_, mod_ });
+		return host_.devices->replace(ctx_, &Detail::CallDeviceSource, &entry) == RSOk;
 	}
 
 	inline std::filesystem::path Context::Folder() const {

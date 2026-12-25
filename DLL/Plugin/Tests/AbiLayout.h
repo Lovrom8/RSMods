@@ -26,6 +26,7 @@
 #include "../include/RSModsChart.h"
 #include "../include/RSModsShared.h"
 #include "../include/RSModsDraw.h"
+#include "../include/RSModsDevices.h"
 
 #ifdef __cplusplus
 #define RS_LAYOUT(cond) static_assert(cond, #cond)
@@ -71,6 +72,7 @@ RS_LAYOUT(offsetof(RSFeaturesV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSChartV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSSharedV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSDrawV1, hdr) == 0);
+RS_LAYOUT(offsetof(RSDevicesV1, hdr) == 0);
 RS_LAYOUT(offsetof(RSDrawCall, structSize) == 0);
 RS_LAYOUT(offsetof(RSDrawContext, structSize) == 0);
 RS_LAYOUT(offsetof(RSChartInfo, structSize) == 0);
@@ -383,6 +385,9 @@ RS_LAYOUT(offsetof(RSDrawContext, stream0Stride) == 24);
 RS_LAYOUT(sizeof(RSDrawV1) == 16);
 RS_LAYOUT(offsetof(RSDrawV1, intercept) == 8);
 RS_LAYOUT(offsetof(RSDrawV1, draw) == 12);
+
+RS_LAYOUT(sizeof(RSDevicesV1) == 12);
+RS_LAYOUT(offsetof(RSDevicesV1, replace) == 8);
 
 RS_LAYOUT(sizeof(RSChartInfo) == 16);
 RS_LAYOUT(offsetof(RSChartInfo, number) == 4);

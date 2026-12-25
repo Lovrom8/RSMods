@@ -25,6 +25,7 @@
 #include "GameObjectChanges.hpp"
 #include "GamePlayback.hpp"
 #include "GameScreenFades.hpp"
+#include "GameSoundDevices.hpp"
 #include "PluginLoader.hpp"
 #include "PluginHookWriter.hpp"
 #include "PluginPatchWriter.hpp"
@@ -395,6 +396,7 @@ static void LoadPlugins() {
 	Framework::PluginHost::ProvideNotes({ &NoteJudgedHook::Install });
 	Framework::PluginHost::ProvideObjects({ &GameObjectChanges::Available });
 	Framework::PluginHost::ProvideScreen({ &GameScreenFades::Available });
+	Framework::PluginHost::ProvideDevices({ &GameSoundDevices::Install });
 	PluginLoader::LoadEnabled(PathNextToGame(L"RSMods\\Plugins"), RSModsIniPath(), "RSMods " RSMODS_BUILD_VERSION_STRING);
 }
 

@@ -542,6 +542,9 @@
     <ClCompile Include="GameScreenFades.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameSoundDevices.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="GamePlayback.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1319,6 +1322,9 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="GameScreenFades.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GameSoundDevices.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="GamePlayback.hpp">

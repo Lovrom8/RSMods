@@ -120,6 +120,19 @@ namespace Framework::PluginHost {
 	// MainThread, before any plugin runs.
 	void ProvideScreen(const ScreenAccess& access);
 
+	// The DLL's side of rsmods.devices. Until it is provided, or while install fails, every plugin is refused.
+	struct DevicesAccess {
+		// MainThread. Takes over the game's call for its sound devices on its first call; returns whether it is taken over.
+		bool (*install)() = nullptr;
+	};
+
+	// MainThread, before any plugin runs.
+	void ProvideDevices(const DevicesAccess& access);
+
+	// Any thread. The IMMDeviceEnumerator a plugin gives the game in place of `enumerator`, with a reference for the game, or
+	// nullptr to leave the game the one it has.
+	void* DevicesInPlaceOf(void* enumerator);
+
 	// The file name of the module `address` is in; empty when it is in none.
 	using ModuleNameAt = std::string (*)(const void* address);
 

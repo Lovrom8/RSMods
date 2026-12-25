@@ -2,7 +2,7 @@
 
 Mods that live in their own repos and compile into RSMods' own DLL. A mod can instead ship as a plugin, a DLL of
 its own that the official RSMods loads, so players don't need a custom build and you release on your own schedule.
-Prefer that unless the mod needs draw interceptors, one of the configurator's built-in editors or other
+Prefer that unless the mod needs our mesh and texture helpers, one of the configurator's built-in editors or other
 internals the plugin interfaces don't offer; `../Framework/README.md`, "Plugins", compares the two.
 
 Clone or submodule each mod into its own folder here:

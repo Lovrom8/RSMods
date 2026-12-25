@@ -35,6 +35,7 @@
 #include "../Plugin/include/RSModsGame.h"
 #include "../Plugin/include/RSModsChart.h"
 #include "../Plugin/include/RSModsDetection.h"
+#include "../Plugin/include/RSModsDevices.h"
 #include "../Plugin/include/RSModsDraw.h"
 #include "../Plugin/include/RSModsFeatures.h"
 #include "../Plugin/include/RSModsShared.h"
@@ -48,6 +49,7 @@
 // Every build of the host checks the layout plugins are built against; the DLL's Win32 build checks the offsets.
 #include "../Plugin/Tests/AbiLayout.h"
 #include "AudioInput.hpp"
+#include "CrashGuard.hpp"
 #include "DetectionReference.hpp"
 #include "GameMemory.hpp"
 #include "InputCapture.hpp"
@@ -308,6 +310,39 @@ namespace Framework::PluginHost {
 		// By mod id, then name. MainThread.
 		std::map<std::string, std::map<std::string, double, std::less<>>, std::less<>> g_sharedValues;
 
+		// --- rsmods.devices ---
+
+		constexpr const char* kDevicesFailure = " crashed or failed when the game asked for its sound devices";
+
+		// Never freed: the game's thread may still be asking it after its mod let go.
+		struct DeviceProvider {
+			const IMod* mod = nullptr;
+			RSDevicesFn fn = nullptr;
+			void* user = nullptr;
+			// Set by the game's thread, collected on MainThread.
+			std::atomic<bool> failed{ false };
+		};
+
+		DevicesAccess g_devicesAccess;
+		std::atomic<DeviceProvider*> g_deviceProvider{ nullptr };
+
+		bool ProvidesDevices(const IMod& mod) {
+			const DeviceProvider* provider = g_deviceProvider.load();
+			return provider && provider->mod == &mod;
+		}
+
+		// Stops asking `mod`, and says whether its function had failed.
+		bool StopProvidingDevices(const IMod& mod) {
+			if (!ProvidesDevices(mod))
+				return false;
+
+			return g_deviceProvider.exchange(nullptr)->failed;
+		}
+
+		bool DevicesFailed(const IMod& mod) {
+			return ProvidesDevices(mod) && g_deviceProvider.load()->failed;
+		}
+
 		// --- rsmods.patch and rsmods.hooks groups ---
 
 		GameSites g_gameSites;
@@ -413,6 +448,7 @@ namespace Framework::PluginHost {
 					g_patches.RevertAll(*this);
 					ReleaseHoldsOf(*this);
 					g_sharedValues.erase(id_);
+					StopProvidingDevices(*this);
 					throw;
 				}
 			}
@@ -427,6 +463,7 @@ namespace Framework::PluginHost {
 				ResumeSongPausedBy(this);
 				ReleaseHoldsOf(*this);
 				g_sharedValues.erase(id_);
+				const bool devicesFailed = StopProvidingDevices(*this);
 				const auto hookFailure = g_hooks.TakeFailure(*this);
 				g_hooks.RemoveAll(*this);
 				const bool patchesReverted = g_patches.RevertAll(*this);
@@ -436,12 +473,16 @@ namespace Framework::PluginHost {
 					throw PluginFailure(id_ + " left a patch in the game that couldn't be reverted");
 				if (hookFailure)
 					throw PluginFailure(id_ + "'s " + *hookFailure);
+				if (devicesFailed)
+					throw PluginFailure(id_ + kDevicesFailure);
 			}
 
 			// A hook that failed has already stopped running. Its mod faults here, since it failed on a thread of the game's.
 			void OnTick(ModContext& ctx) override {
 				if (const auto failure = g_hooks.TakeFailure(*this))
 					throw PluginFailure(id_ + "'s " + *failure);
+				if (DevicesFailed(*this))
+					throw PluginFailure(id_ + kDevicesFailure);
 
 				DeliverNotes(ctx);
 				if (g_mainMenuReached && !std::exchange(toldMainMenu_, true))
@@ -1739,6 +1780,42 @@ namespace Framework::PluginHost {
 			return g_drawing->DrawOriginal(FromDrawCall(call, g_drawing->path)) >= 0 ? RSOk : RSErr;
 		}
 
+		// --- rsmods.devices calls ---
+
+		// Why `mod` can't replace the devices, or nullopt.
+		std::optional<std::string> DevicesRefusal(const IMod* mod) {
+			if (!MayChangeGame(mod))
+				return "the mod isn't Active";
+
+			const DeviceProvider* provider = g_deviceProvider.load();
+			if (provider && provider->mod != mod)
+				return std::string(provider->mod->Id()) + " replaces them already";
+			if (!g_devicesAccess.install || !g_devicesAccess.install())
+				return "the game's call for them can't be hooked";
+
+			return std::nullopt;
+		}
+
+		RSResult RSCALL ReplaceDevices(RSCtx ctx, RSDevicesFn fn, void* user) {
+			return Guarded("devices.replace", RSErr, [&] {
+				if (!fn)
+					return RSErr;
+
+				const IMod* mod = FromCtx(ctx).currentMod;
+				if (const auto refusal = DevicesRefusal(mod)) {
+					LOG_WARNING("[Plugins] " << (mod ? mod->Id() : "A mod") << " can't replace the sound devices: " << *refusal << std::endl);
+					return RSErr;
+				}
+
+				auto* provider = new DeviceProvider;
+				provider->mod = mod;
+				provider->fn = fn;
+				provider->user = user;
+				g_deviceProvider = provider;
+				return RSOk;
+			});
+		}
+
 		// --- rsmods.memory ---
 
 		// The running game, through the DLL's checked read. Set before any plugin runs.
@@ -2013,6 +2090,7 @@ namespace Framework::PluginHost {
 		const RSSharedV1 kShared{ { sizeof(RSSharedV1), RS_SHARED_VERSION },
 			OnMainThread<"shared.publish", &PublishValue>, OnMainThread<"shared.read", &ReadValue> };
 		const RSDrawV1 kDraw{ { sizeof(RSDrawV1), RS_DRAW_VERSION }, OnMainThread<"draw.intercept", &InterceptDraws>, &DrawNow };
+		const RSDevicesV1 kDevices{ { sizeof(RSDevicesV1), RS_DEVICES_VERSION }, OnMainThread<"devices.replace", &ReplaceDevices> };
 
 		// Set only while RSModsPluginMain runs, to the thread running it; g_granted is touched only from that thread.
 		std::atomic<std::thread::id> g_recordingThread{};
@@ -2020,7 +2098,7 @@ namespace Framework::PluginHost {
 
 		const RSInterfaceHeader* Find(std::string_view wanted, std::uint32_t version) {
 			const RSInterfaceHeader* imgui = g_imgui.context ? &g_imguiTable.hdr : nullptr;
-			const std::array<InterfaceEntry, 19> interfaces = { {
+			const std::array<InterfaceEntry, 20> interfaces = { {
 				{ RS_MODS_INTERFACE, RS_MODS_VERSION, &kMods.hdr },
 				{ RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION, &kSettings.hdr },
 				{ RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION, &kCommands.hdr },
@@ -2040,6 +2118,7 @@ namespace Framework::PluginHost {
 				{ RS_CHART_INTERFACE, RS_CHART_VERSION, &kChart.hdr },
 				{ RS_SHARED_INTERFACE, RS_SHARED_VERSION, &kShared.hdr },
 				{ RS_DRAW_INTERFACE, RS_DRAW_VERSION, &kDraw.hdr },
+				{ RS_DEVICES_INTERFACE, RS_DEVICES_VERSION, &kDevices.hdr },
 			} };
 
 			for (const InterfaceEntry& entry : interfaces) {
@@ -2137,6 +2216,27 @@ namespace Framework::PluginHost {
 
 	void ProvideScreen(const ScreenAccess& access) {
 		g_screenAccess = access;
+	}
+
+	void ProvideDevices(const DevicesAccess& access) {
+		g_devicesAccess = access;
+	}
+
+	void* DevicesInPlaceOf(void* enumerator) {
+		DeviceProvider* provider = g_deviceProvider.load();
+		if (!provider || provider->failed)
+			return nullptr;
+
+		RSDevicesAnswer answer = RSDevicesFailed;
+		void* replacement = nullptr;
+		const bool finished = RanWithoutCrash([&] { answer = provider->fn(provider->user, enumerator, &replacement); });
+		if (finished && answer == RSDevicesKeep)
+			return nullptr;
+		if (finished && answer == RSDevicesReplace && replacement)
+			return replacement;
+
+		provider->failed = true;
+		return nullptr;
 	}
 
 	void LogRefusedCalls(ModuleNameAt moduleNameAt) {
