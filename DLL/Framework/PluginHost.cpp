@@ -665,6 +665,11 @@ namespace Framework::PluginHost {
 				}
 
 				const std::string id(View(desc->id));
+				if (!IsPlainId(id)) {
+					LOG_ERROR("[Plugins] " << *g_loadingPlugin << ": the mod id '" << id
+						<< "' isn't up to 64 letters, digits, _ and -, so the mod is left out" << std::endl);
+					return nullptr;
+				}
 				if (desc->claimCount > 0 && !desc->claims) {
 					LOG_ERROR("[Plugins] " << id << ": claimCount is " << desc->claimCount << ", but claims is NULL" << std::endl);
 					return nullptr;
@@ -2297,6 +2302,16 @@ namespace Framework::PluginHost {
 		if (!accepted)
 			LOG_WARNING("[Plugins] " << name << " refused to load; any mods it registered first stay registered" << std::endl);
 		return accepted != 0;
+	}
+
+	bool IsPlainId(std::string_view id) {
+		constexpr std::size_t kMaxLength = 64;
+		const auto isPlain = [](char c) {
+			const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+			const bool digit = c >= '0' && c <= '9';
+			return letter || digit || c == '_' || c == '-';
+		};
+		return !id.empty() && id.size() <= kMaxLength && std::ranges::all_of(id, isPlain);
 	}
 
 	bool RunPluginMain(RSPluginMainFn main, std::string_view pluginName, std::string_view hostVersion,

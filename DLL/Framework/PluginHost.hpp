@@ -194,6 +194,10 @@ namespace Framework::PluginHost {
 	// only once it is provided.
 	bool Offers(std::string_view name, std::uint32_t version, std::uint32_t minSize = 0);
 
+	// Whether `id` can name a plugin or one of its mods: 1 to 64 letters, digits, _ and -. It becomes an ini key and part of
+	// a section's name, and a plugin's is a folder's too.
+	bool IsPlainId(std::string_view id);
+
 	// Calls a plugin's RSModsPluginMain, the only time its mods may register. MainThread, after
 	// Registry().InstantiatePending() and before the settings are first read, so a plugin's settings load with every
 	// other mod's. `folder` is the plugin's own, absolute and in UTF-8. `run` records when its mods run from here on, so

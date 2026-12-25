@@ -740,6 +740,7 @@ namespace RSModsSdk {
 	public:
 		virtual ~Mod() = default;
 
+		// Unique among all mods: 1 to 64 letters, digits, _ and -. The host leaves out a mod with any other.
 		virtual std::string_view Id() const = 0;
 		virtual SettingDefs Settings() const { return {}; }
 		virtual std::vector<std::string_view> ClaimsExclusive() const { return {}; }

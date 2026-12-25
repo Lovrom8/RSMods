@@ -210,6 +210,7 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 - **When to act:** `OnInitialize` runs while the game still boots, `OnEnabled` whenever the mod becomes Active, which may be
   then too, and `OnMainMenu` once the game has reached its main menu. Use that one for a patch or a read that needs the
   game to be up. It comes once per activation, so a mod the player switches on later gets it as well.
+- A mod's `Id()` is 1 to 64 letters, digits, `-` and `_`, as a plugin's is. RSMods leaves out a mod with any other.
 - Prefix setting keys with the plugin's id. A key another mod already has gets that mod refused in the game,
   and the configurator then leaves out all of the plugin's settings.
 - For a setup program of its own, give a setting `.WithEditor("exe:Setup.exe")` and ship `Setup.exe` in the

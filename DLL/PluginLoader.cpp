@@ -35,24 +35,16 @@ namespace PluginLoader {
 		// The plugin builds reviewed for this release. Verified means "this exact binary was reviewed".
 		constexpr std::array<ReviewedBuild, 0> kReviewedBuilds{};
 
-		// Plugin ids name an ini key and a settings section, so they stay plain.
-		constexpr std::size_t kMaxIdLength = 64;
-
-		bool IsIdCharacter(wchar_t c) {
-			const bool letter = (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z');
-			const bool digit = c >= L'0' && c <= L'9';
-			return letter || digit || c == L'_' || c == L'-';
-		}
-
 		std::optional<std::string> PluginId(const std::wstring& folderName) {
-			const bool plain = !folderName.empty() && folderName.size() <= kMaxIdLength
-				&& std::ranges::all_of(folderName, IsIdCharacter);
-			if (!plain)
-				return std::nullopt;
-
 			std::string id;
-			for (wchar_t c : folderName)
+			for (const wchar_t c : folderName) {
+				if (c > 0x7F)
+					return std::nullopt;
 				id.push_back(static_cast<char>(c));
+			}
+
+			if (!Framework::PluginHost::IsPlainId(id))
+				return std::nullopt;
 			return id;
 		}
 

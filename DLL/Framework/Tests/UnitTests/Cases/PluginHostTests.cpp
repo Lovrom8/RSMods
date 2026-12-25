@@ -635,6 +635,23 @@ namespace {
 		mods->registerMod(&desc, nullptr);
 	}
 
+	// The first can't be in the manifest, which is JSON.
+	void RegisterModsWithRefusedIds(const RSHost* host) {
+		const auto* mods = reinterpret_cast<const RSModsV1*>(host->getInterface(RS_STR(RS_MODS_INTERFACE), RS_MODS_VERSION));
+		RSModDesc desc{};
+		desc.structSize = sizeof(desc);
+		desc.id = RS_STR("Unreadable\xFFMod");
+		desc.settingsJson = RS_STR(R"([{ "key": "UnreadableEnabled", "ini": { "section": "Plugin.Unreadable", "name": "Enabled" },
+			"type": "Bool", "default": "off", "label": "Unreadable" }])");
+		EXPECT_EQ(mods->registerMod(&desc, nullptr), nullptr);
+
+		desc.id = RS_STR("Spaced Mod");
+		desc.settingsJson = {};
+		TestHelpers::CerrCapture log;
+		EXPECT_EQ(mods->registerMod(&desc, nullptr), nullptr);
+		EXPECT_NE(log.Take().find("the mod id 'Spaced Mod' isn't up to 64 letters, digits, _ and -"), std::string::npos);
+	}
+
 	class FailingEnabledMod final : public RSModsSdk::Mod {
 	public:
 		std::string_view Id() const override { return "FailingEnabledMod"; }
@@ -882,6 +899,7 @@ namespace {
 		RegisterModWithNewHeading(host);
 		RegisterModsWithShortDescs(host);
 		RegisterModWithoutItsClaims(host);
+		RegisterModsWithRefusedIds(host);
 		return started ? 1 : 0;
 	}
 
@@ -1029,11 +1047,23 @@ TEST_F(PluginHostIsolated, Loading) {
 	EXPECT_TRUE(SettingsSchema().Has("PluginHostedEnabled") && SettingsSchema().Has("PluginHostedKey"))
 		<< "its settings reach the schema";
 
+	EXPECT_FALSE(SettingsSchema().Has("UnreadableEnabled")) << "a mod whose id isn't plain is refused";
+	EXPECT_NO_THROW(SettingsSchema().DumpManifestJson());
+
 	const Framework::SettingDef* newHeading = SettingsSchema().Find("NewHeadingEnabled");
 	EXPECT_TRUE(newHeading && !newHeading->heading) << "a setting under a heading this host doesn't know is kept, without one";
 
 	const Framework::SettingDef* enabled = SettingsSchema().Find("PluginHostedEnabled");
 	EXPECT_TRUE(enabled && enabled->ini.section == "Plugin.PluginHostedMod") << "in the plugin's own INI section";
+}
+
+TEST(PluginHost, PlainIds) {
+	const std::string longest(64, 'a');
+	for (const std::string_view id : { "DropPedal", "lua-song_seek2", "7", longest.c_str() })
+		EXPECT_TRUE(PluginHost::IsPlainId(id)) << id;
+	for (const std::string& id : { std::string(), longest + "a", std::string("a b"), std::string("a.b"), std::string("a]"),
+		std::string("a\nb"), std::string("\xC3\xA9"), std::string("a\0b", 3) })
+		EXPECT_FALSE(PluginHost::IsPlainId(id)) << id;
 }
 
 // 2. registerMod only works from RSModsPluginMain, and an unknown interface or major is NULL.
