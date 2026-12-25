@@ -38,8 +38,8 @@ it.
   a part in Riff Repeater doesn't count twice, and one with a loud finale goes by its loud parts.
 - **A gain belongs to its stream.** It glides to every new value, stays while the game fades a song out into a menu, and
   carries over a jump in Riff Repeater. Only a stream's very beginning takes it without a glide.
-- **Switching the mod off** fades the gain out first. RSMods stops calling a plugin's audio code the moment its mod is off,
-  so `IsEnabled` says yes for another 1.2 seconds.
+- **Switching the mod off** fades the gain out: RSMods goes on calling the audio code for the 1.2 seconds it asks for in
+  `FadeOutMs`.
 - **Threads:** the two audio threads and the drawing thread get everything through `Latest`, which takes no locks.
   Everything else runs in the mod's hooks, except writing the file, which has a thread of its own.
 
@@ -55,7 +55,8 @@ it.
 ## Limits
 
 - Ambience that lasts longer than the song would be taken for the song. `RSMods_debug.txt` has a line for each song with the
-  stream it went by and the longest other one.
+  stream it went by and the longest other one, and one with the length of the song's chart.
+- A song that is paused while the mod is switched off goes on at its own volume without a fade.
 - A boost rounds off peaks above -1 dBFS, as the original does. A song that is loud at its peaks and quiet otherwise can sound
   rough with a high `Max Boost`.
 - A guitar louder than the song for most of its first 20 seconds makes the song seem louder, so it ends up too quiet. `H`

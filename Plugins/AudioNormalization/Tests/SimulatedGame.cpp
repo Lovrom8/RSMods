@@ -9,6 +9,7 @@
 #include "Framework/PluginHost.hpp"
 #include "Framework/SettingsStore.hpp"
 #include "Lib/ImGUI/imgui.h"
+#include "Lib/ImGUI/imgui_internal.h"
 #include "TestHelpers.h"
 
 #include <algorithm>
@@ -118,7 +119,8 @@ void SimulatedGame::Boot(const std::filesystem::path& folder, const std::map<std
 	settings_ = settings;
 
 	Registry().InstantiatePending();
-	PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &ImGuiContextForPlugins, &ImGuiAllocators });
+	PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &ImGuiContextForPlugins, &ImGuiAllocators, nullptr,
+		sizeof(ImGuiContext), sizeof(ImDrawVert), sizeof(ImDrawIdx) });
 	PluginHost::ProvidePlayback({ &Install, &PauseSong, &RestartSong });
 	PluginHost::RunPluginMain(&RSModsPluginMain, "AudioNormalization", "Simulated game", folder.string());
 

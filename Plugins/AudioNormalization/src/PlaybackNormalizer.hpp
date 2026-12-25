@@ -24,8 +24,6 @@ namespace AudioNorm {
 	};
 
 	enum class Mode {
-		// Everything goes back to its own volume.
-		Off,
 		// Nothing to level, except a song the game is still fading out.
 		Menu,
 		Song,
@@ -68,6 +66,7 @@ namespace AudioNorm {
 		float secondLufs = kSilentLufs;
 		std::uint32_t sampleRate = 0;
 		std::uint32_t channelCount = 0;
+		std::uint32_t channelMask = 0;
 		std::uint32_t frames = 0;
 	};
 
@@ -126,7 +125,7 @@ namespace AudioNorm {
 
 		void SetMode(Mode mode);
 
-		// The song glides to it. It keeps its last gain until it ends, in a menu too, unless the mode is Off.
+		// The song glides to it. It keeps its last gain until it ends, in a menu too, unless the mod is switched off.
 		void SetSongGain(float gainDb);
 
 		// Starts a new measurement of the song, which begins at `gainDb`. When it comes `rightAfterAnother`, what has been
@@ -154,10 +153,13 @@ namespace AudioNorm {
 		bool ProcessMusic(const RSPlaybackBlock& block, float* const* channels) override;
 		bool ProcessMix(const RSPlaybackBlock& block, float* const* channels) override;
 
+		// Long enough for the largest cut of a preview to be undone.
+		std::uint32_t FadeOutMs() const noexcept override { return 1200; }
+
 	private:
 		// What MainThread asks for. Both audio threads get a copy.
 		struct Orders {
-			Mode mode = Mode::Off;
+			Mode mode = Mode::Menu;
 			std::uint32_t songRun = 0;
 			bool rightAfterAnother = false;
 			float songGainDb = 0.0f;

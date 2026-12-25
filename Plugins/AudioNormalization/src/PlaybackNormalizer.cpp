@@ -109,10 +109,10 @@ namespace AudioNorm {
 		const Orders& orders = musicOrders_.Read();
 		Stream& stream = Track(block);
 
-		if (orders.mode == Mode::Song && IsTheSong(orders, stream, block))
+		if (block.active && orders.mode == Mode::Song && IsTheSong(orders, stream, block))
 			return LevelSong(orders, stream, block, channels);
 
-		if (orders.mode == Mode::Previews)
+		if (block.active && orders.mode == Mode::Previews)
 			FollowPreview(orders.preview, stream, block);
 		return LevelOther(orders, stream, block, channels);
 	}
@@ -199,10 +199,10 @@ namespace AudioNorm {
 	}
 
 	// The last song keeps its gain while the game fades it out. Ambience that was taken for the song, until the song
-	// itself started, gets its own volume back.
+	// itself started, gets its own volume back, and so does everything once the mod is off.
 	bool PlaybackNormalizer::LevelOther(const Orders& orders, Stream& stream, const RSPlaybackBlock& block, float* const* channels) {
 		const bool wasMistaken = orders.mode == Mode::Song && stream.songRun == songRun_;
-		if (orders.mode == Mode::Off || wasMistaken)
+		if (!block.active || wasMistaken)
 			stream.gainDb = 0.0f;
 		if (orders.mode == Mode::Song)
 			otherSeconds_ = std::max(otherSeconds_, block.length / block.sampleRate);
@@ -310,14 +310,14 @@ namespace AudioNorm {
 		}
 
 		if (mixSecond_.Feed(left, right, block.frames, block.sampleRate) && mixSecond_.Ready())
-			mixReading_.Write(MixReading{ mixRun_, mixSecond_.Lufs(), block.sampleRate, block.channelCount, block.frames });
+			mixReading_.Write(MixReading{ mixRun_, mixSecond_.Lufs(), block.sampleRate, block.channelCount, block.channelMask, block.frames });
 	}
 
 	// Moves previewGainDb_ to where the preview needs it. False while none is playing.
 	bool PlaybackNormalizer::LevelPreview(const Orders& orders, const RSPlaybackBlock& block, const float* left, const float* right) {
 		const std::uint32_t heard = previewRunHeard_.load(std::memory_order_acquire);
 		const bool stopped = PlayedMs() - previewHeardMs_.load(std::memory_order_relaxed) >= kStoppedMs;
-		if (orders.mode != Mode::Previews || heard == 0 || stopped)
+		if (!block.active || orders.mode != Mode::Previews || heard == 0 || stopped)
 			return false;
 
 		// The last preview is fading out before the next one starts, so its gain holds.

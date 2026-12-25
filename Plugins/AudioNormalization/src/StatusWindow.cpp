@@ -4,7 +4,7 @@
 #include <cmath>
 #include <string_view>
 
-#include "Lib/ImGUI/imgui.h"
+#include "RSModsSdkImGui.hpp"
 
 namespace AudioNorm {
 	namespace {
@@ -60,7 +60,7 @@ namespace AudioNorm {
 
 	bool StatusWindow::Register(const RSModsSdk::Context& ctx) {
 		const RSImGuiV1* host = ctx.Host().imgui;
-		if (!host || host->imguiVersionNum != IMGUI_VERSION_NUM)
+		if (!RSModsSdk::ImGuiMatches(host))
 			return false;
 
 		imgui_ = host;
@@ -90,20 +90,10 @@ namespace AudioNorm {
 			&& host->registerOverlay(ctx.Raw(), &question) == RSOk;
 	}
 
-	// The plugin has its own copy of ImGui's code, which has to work on the host's state.
-	void StatusWindow::EnterHostImGui() const {
-		void* allocate = nullptr;
-		void* release = nullptr;
-		void* user = nullptr;
-		imgui_->allocators(&allocate, &release, &user);
-		ImGui::SetAllocatorFunctions(reinterpret_cast<ImGuiMemAllocFunc>(allocate), reinterpret_cast<ImGuiMemFreeFunc>(release), user);
-		ImGui::SetCurrentContext(static_cast<ImGuiContext*>(imgui_->context()));
-	}
-
 	template <void (StatusWindow::*Draw)()>
 	RSResult RSCALL StatusWindow::Call(void* self) {
 		auto& window = *static_cast<StatusWindow*>(self);
-		window.EnterHostImGui();
+		RSModsSdk::UseHostImGui(*window.imgui_);
 		(window.*Draw)();
 		return RSOk;
 	}

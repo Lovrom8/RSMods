@@ -217,7 +217,7 @@ namespace AudioNorm {
 			return "no song stream heard";
 
 		const MixReading& mix = playback_.ReadMix();
-		return std::format("song stream of {} s at {} Hz, longest other {} s, played at {} Hz on {} channels in blocks of {}",
-			song.seconds, song.sampleRate, song.otherSeconds, mix.sampleRate, mix.channelCount, mix.frames);
+		return std::format("song stream of {} s at {} Hz, longest other {} s, played at {} Hz on {} channels ({:#x}) in blocks of {}",
+			song.seconds, song.sampleRate, song.otherSeconds, mix.sampleRate, mix.channelCount, mix.channelMask, mix.frames);
 	}
 }

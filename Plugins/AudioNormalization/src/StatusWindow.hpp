@@ -71,7 +71,6 @@ namespace AudioNorm {
 
 		template <void (StatusWindow::*Draw)()>
 		static RSResult RSCALL Call(void* self);
-		void EnterHostImGui() const;
 
 		void DrawMenu();
 		void DrawOverlay();

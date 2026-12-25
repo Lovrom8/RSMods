@@ -1,6 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,7 +34,6 @@ namespace AudioNorm {
 
 	private:
 		void OpenLibrary(RSModsSdk::Context& ctx);
-		void Stop(RSModsSdk::Context& ctx);
 
 		void OnLouderKey(RSModsSdk::Context& ctx);
 		void OnQuieterKey(RSModsSdk::Context& ctx);
@@ -43,6 +44,7 @@ namespace AudioNorm {
 		void UpdatePreview(RSModsSdk::Context& ctx);
 		void StartSong(const RSModsSdk::Context& ctx, const std::string& songKey);
 		void LogSources(const RSModsSdk::Context& ctx) const;
+		void LogChart(const RSModsSdk::Context& ctx);
 		void Nudge(RSModsSdk::Context& ctx, float db);
 		void AskToReset(RSModsSdk::Context& ctx);
 		void StopAsking(RSModsSdk::Context& ctx);
@@ -58,12 +60,9 @@ namespace AudioNorm {
 		PreviewSession preview_{ playback_, library_ };
 		StatusWindow window_{ playback_ };
 
-		// The player's switch as of the last settings change. The mod goes on for a moment after it is switched off.
-		bool switchedOn_ = false;
-		std::chrono::steady_clock::time_point fadedOutAt_;
-
 		bool hasWindows_ = false;
 		bool askingToReset_ = false;
+		std::optional<std::uint32_t> chartNumber_;
 
 		std::string message_;
 		std::chrono::steady_clock::time_point messageUntil_;

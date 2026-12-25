@@ -59,10 +59,10 @@ TEST(PlaybackNormalizer, RunsOnFourThreads) {
 
 	std::thread music = audioThread([&](std::uint32_t block, float* const* channels) {
 		constexpr std::uint32_t length = 30 * 48000;
-		playback.ProcessMusic({ sizeof(RSPlaybackBlock), 48000, 2, frames, 1 + block / 3000, block * frames % length, length }, channels);
+		playback.ProcessMusic({ sizeof(RSPlaybackBlock), 48000, 2, frames, 1 + block / 3000, block * frames % length, length, 0x3, 1 }, channels);
 	});
 	std::thread mix = audioThread([&](std::uint32_t, float* const* channels) {
-		playback.ProcessMix({ sizeof(RSPlaybackBlock), 48000, 2, frames, 0, 0, 0 }, channels);
+		playback.ProcessMix({ sizeof(RSPlaybackBlock), 48000, 2, frames, 0, 0, 0, 0x3, 1 }, channels);
 	});
 	std::thread draw([&] {
 		while (!done)

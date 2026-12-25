@@ -28,9 +28,6 @@ namespace AudioNorm {
 
 		constexpr auto kMessageTime = std::chrono::seconds(4);
 
-		// Long enough for the largest cut of a preview to be undone.
-		constexpr auto kFadeOutTime = std::chrono::milliseconds(1200);
-
 		SettingDef Toggle(std::string_view key, std::string_view label, std::string_view fallback) {
 			return Framework::Toggle(key, label).Ini(kSection, key).Default(fallback);
 		}
@@ -111,15 +108,13 @@ namespace AudioNorm {
 		};
 	}
 
-	// Without the settings it would stay off, and only the game's state says which song is playing.
+	// Only the game's state says which song is playing.
 	std::vector<std::string_view> AudioNormalizationMod::Needs() const {
-		return { RS_PLAYBACK_INTERFACE, RS_GAME_INTERFACE, RS_SETTINGS_INTERFACE };
+		return { RS_PLAYBACK_INTERFACE, RS_GAME_INTERFACE };
 	}
 
-	// RSMods stops calling the audio code the moment a mod is off, and the volume would jump back with a click. So it
-	// stays on until its gain has faded out.
 	bool AudioNormalizationMod::IsEnabled(const Context& ctx) const {
-		return ctx.IsOn(kEnabled) || std::chrono::steady_clock::now() < fadedOutAt_;
+		return ctx.IsOn(kEnabled);
 	}
 
 	// --- Starting and stopping ---
@@ -128,11 +123,10 @@ namespace AudioNorm {
 		if (!ctx.AddProcessor(playback_))
 			throw std::runtime_error("RSMods can't get at the game's playback, so volumes stay as they are");
 
-		switchedOn_ = ctx.IsOn(kEnabled);
 		OpenLibrary(ctx);
 		hasWindows_ = window_.Register(ctx);
 		if (!hasWindows_)
-			ctx.Log("This RSMods has another version of ImGui, so there is no volume graph and the reset key doesn't ask", RSLogWarning);
+			ctx.Log("This RSMods has another build of ImGui, so there is no volume graph and the reset key doesn't ask", RSLogWarning);
 
 		ctx.BindKey(kLouderKey, [this](Context& context) { OnLouderKey(context); });
 		ctx.BindKey(kQuieterKey, [this](Context& context) { OnQuieterKey(context); });
@@ -156,38 +150,22 @@ namespace AudioNorm {
 		library_.Close();
 	}
 
-	void AudioNormalizationMod::OnDisabled(Context& ctx) {
-		Stop(ctx);
-	}
-
-	void AudioNormalizationMod::Stop(Context& ctx) {
-		StopAsking(ctx);
+	// RSMods has already resumed the song if it was waiting for an answer.
+	void AudioNormalizationMod::OnDisabled(Context&) {
+		askingToReset_ = false;
 		song_.Leave();
 		preview_.Leave();
-		playback_.SetMode(Mode::Off);
+		playback_.SetMode(Mode::Menu);
 		message_.clear();
-		ShowMessage(ctx);
-		ShowStatus(ctx);
 	}
 
 	void AudioNormalizationMod::OnSettingsChanged(Context& ctx) {
-		const bool wasOn = std::exchange(switchedOn_, ctx.IsOn(kEnabled));
-		if (switchedOn_) {
-			fadedOutAt_ = {};
-			song_.SetRange(SongRange(ctx));
-		}
-		else if (wasOn) {
-			fadedOutAt_ = std::chrono::steady_clock::now() + kFadeOutTime;
-			Stop(ctx);
-		}
+		song_.SetRange(SongRange(ctx));
 	}
 
 	// --- Menus ---
 
 	void AudioNormalizationMod::OnMenuTick(Context& ctx) {
-		if (!switchedOn_)
-			return;
-
 		if (!ctx.IsOn(kPreviews)) {
 			preview_.Leave();
 			playback_.SetMode(Mode::Menu);
@@ -217,20 +195,15 @@ namespace AudioNorm {
 	// --- Songs ---
 
 	void AudioNormalizationMod::OnSongEnter(Context&) {
-		if (!switchedOn_)
-			return;
-
 		preview_.Leave();
 		song_.Enter();
 	}
 
 	void AudioNormalizationMod::OnSongTick(Context& ctx) {
-		if (!switchedOn_)
-			return;
-
 		const std::string songKey = CurrentSongKey(ctx);
 		if (!songKey.empty() && songKey != song_.SongKey())
 			StartSong(ctx, songKey);
+		LogChart(ctx);
 
 		if (song_.Update(SongRange(ctx))) {
 			Say(std::format("Volume: {:+.1f} dB (saved)", song_.GainDb()));
@@ -255,8 +228,9 @@ namespace AudioNorm {
 			Say(std::format("Volume: {:+.1f} dB, {}% measured", song_.GainDb(), song_.Percent()));
 	}
 
+	// As in OnDisabled, the song no longer waits.
 	void AudioNormalizationMod::OnSongExit(Context& ctx) {
-		StopAsking(ctx);
+		askingToReset_ = false;
 		LogSources(ctx);
 		song_.Leave();
 		playback_.SetMode(Mode::Menu);
@@ -267,6 +241,17 @@ namespace AudioNorm {
 	void AudioNormalizationMod::LogSources(const Context& ctx) const {
 		if (song_.Playing())
 			ctx.Log(std::format("{}: {}% measured, {}", song_.SongKey(), song_.Percent(), song_.Sources()));
+	}
+
+	// The song's stream is about as long.
+	void AudioNormalizationMod::LogChart(const Context& ctx) {
+		const auto number = ctx.ChartNumber();
+		if (!number || number == chartNumber_)
+			return;
+
+		chartNumber_ = number;
+		if (const auto chart = ctx.ReadChart())
+			ctx.Log(std::format("The chart of {} is {:.0f} s long", CurrentSongKey(ctx), chart->length));
 	}
 
 	// --- Keys and buttons ---
