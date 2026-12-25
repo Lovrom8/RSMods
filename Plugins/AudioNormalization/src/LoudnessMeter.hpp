@@ -183,7 +183,6 @@ namespace AudioNorm {
 		}
 
 		[[nodiscard]] bool Ready() const { return blocks_ >= window_.size(); }
-		[[nodiscard]] std::uint32_t Blocks() const { return blocks_; }
 
 		[[nodiscard]] float Lufs() const {
 			double sum = 0.0;

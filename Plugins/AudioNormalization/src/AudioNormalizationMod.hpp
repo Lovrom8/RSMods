@@ -3,6 +3,7 @@
 #include <chrono>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "PlaybackNormalizer.hpp"
 #include "PreviewSession.hpp"
@@ -17,6 +18,7 @@ namespace AudioNorm {
 	public:
 		std::string_view Id() const override { return "AudioNormalization"; }
 		RSModsSdk::SettingDefs Settings() const override;
+		std::vector<std::string_view> Needs() const override;
 		bool IsEnabled(const RSModsSdk::Context& ctx) const override;
 
 		void OnInitialize(RSModsSdk::Context& ctx) override;
@@ -30,6 +32,7 @@ namespace AudioNorm {
 
 	private:
 		void OpenLibrary(RSModsSdk::Context& ctx);
+		void Stop(RSModsSdk::Context& ctx);
 
 		void OnLouderKey(RSModsSdk::Context& ctx);
 		void OnQuieterKey(RSModsSdk::Context& ctx);
@@ -37,7 +40,9 @@ namespace AudioNorm {
 		void HandleButton(RSModsSdk::Context& ctx);
 		[[nodiscard]] bool CanAdjust(const RSModsSdk::Context& ctx) const;
 
-		void StartSong(RSModsSdk::Context& ctx, const std::string& songKey);
+		void UpdatePreview(RSModsSdk::Context& ctx);
+		void StartSong(const RSModsSdk::Context& ctx, const std::string& songKey);
+		void LogSources(const RSModsSdk::Context& ctx) const;
 		void Nudge(RSModsSdk::Context& ctx, float db);
 		void AskToReset(RSModsSdk::Context& ctx);
 		void StopAsking(RSModsSdk::Context& ctx);
@@ -52,6 +57,10 @@ namespace AudioNorm {
 		SongSession song_{ playback_, library_ };
 		PreviewSession preview_{ playback_, library_ };
 		StatusWindow window_{ playback_ };
+
+		// The player's switch as of the last settings change. The mod goes on for a moment after it is switched off.
+		bool switchedOn_ = false;
+		std::chrono::steady_clock::time_point fadedOutAt_;
 
 		bool hasWindows_ = false;
 		bool askingToReset_ = false;

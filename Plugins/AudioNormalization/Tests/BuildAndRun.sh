@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the plugin together with RSMods' real plugin host and runs its tests, with g++ or clang++ (CXX picks one).
-# It needs no Windows and no game: SimulatedGame.cpp stands in for it.
+# It needs no Windows and no game: SimulatedGame.cpp stands in for it. OUT picks another output folder, so that builds with
+# different CXXFLAGS, such as -fsanitize=thread, can run side by side.
 
 set -eu
 
@@ -10,7 +11,7 @@ repo="$(cd "$tests/../../.." && pwd)"
 dll="$repo/DLL"
 host="$dll/Framework/Tests/UnitTests"
 gtest="$repo/Deps/googletest/googletest"
-out="$tests/bin"
+out="${OUT:-$tests/bin}"
 mkdir -p "$out"
 rm -f "${out:?}"/*.o
 

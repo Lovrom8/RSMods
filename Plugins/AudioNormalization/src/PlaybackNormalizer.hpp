@@ -23,7 +23,14 @@ namespace AudioNorm {
 		}
 	};
 
-	enum class Mode { Off, Song, Previews };
+	enum class Mode {
+		// Everything goes back to its own volume.
+		Off,
+		// Nothing to level, except a song the game is still fading out.
+		Menu,
+		Song,
+		Previews
+	};
 
 	// What is known about a preview before it plays.
 	struct PreviewPlan {
@@ -45,16 +52,23 @@ namespace AudioNorm {
 		float lufs = kSilentLufs;
 		float integratedLufs = kSilentLufs;
 		float loudPartsLufs = kSilentLufs;
-		// The last second with the gain applied, to compare with the final mix. No blocks until a second is in.
-		std::uint32_t secondBlocks = 0;
+		// The last second with the gain applied, to compare with the final mix, once a whole one has played on end.
+		bool hasSecond = false;
 		float secondLufs = kSilentLufs;
+
+		// For the log: the song's stream, and the longest other one that could have been taken for it.
+		std::uint32_t sampleRate = 0;
+		std::uint32_t seconds = 0;
+		std::uint32_t otherSeconds = 0;
 	};
 
-	// The final mix during a song: its last second.
+	// The final mix during a song: its last second, and the format it is played in.
 	struct MixReading {
 		std::uint32_t run = 0;
-		std::uint32_t secondBlocks = 0;
 		float secondLufs = kSilentLufs;
+		std::uint32_t sampleRate = 0;
+		std::uint32_t channelCount = 0;
+		std::uint32_t frames = 0;
 	};
 
 	struct PreviewReading {
@@ -66,6 +80,8 @@ namespace AudioNorm {
 		float lufs = kSilentLufs;
 		// This visit measured more than earlier ones had.
 		bool learned = false;
+		// For the log: how long it had been playing when MainThread announced it.
+		std::uint32_t noticedAfterMs = 0;
 	};
 
 	// For the graph on screen.
@@ -110,11 +126,12 @@ namespace AudioNorm {
 
 		void SetMode(Mode mode);
 
-		// `atOnce` skips the glide, for a song that is only just starting.
-		void SetSongGain(float gainDb, bool atOnce);
+		// The song glides to it. It keeps its last gain until it ends, in a menu too, unless the mode is Off.
+		void SetSongGain(float gainDb);
 
-		// Starts a new measurement of the song. Readings from it carry the number this returns.
-		std::uint32_t MeasureSong();
+		// Starts a new measurement of the song, which begins at `gainDb`. When it comes `rightAfterAnother`, what has been
+		// playing for a while is the last song's end. Readings of it carry the number this returns.
+		std::uint32_t MeasureSong(float gainDb, bool rightAfterAnother);
 
 		void SetPreviewRange(const GainRange& range);
 
@@ -142,8 +159,8 @@ namespace AudioNorm {
 		struct Orders {
 			Mode mode = Mode::Off;
 			std::uint32_t songRun = 0;
+			bool rightAfterAnother = false;
 			float songGainDb = 0.0f;
-			std::uint32_t songSnap = 0;
 			PreviewPlan preview;
 			GainRange previewRange;
 		};
@@ -155,15 +172,24 @@ namespace AudioNorm {
 			std::uint32_t startedMs = 0;
 			std::uint32_t lastMs = 0;
 			bool inUse = false;
+			// This block doesn't continue the last one: the stream started, or went on after a pause or a jump back.
+			bool starts = false;
+
+			// The last measurement that took it for the song.
+			std::uint32_t songRun = 0;
+			float gainDb = 0.0f;
+			SmoothGain gain{ 0.06 };
 		};
 
 		void Send();
 
 		// The music's thread.
-		const Stream& Track(const RSPlaybackBlock& block);
-		bool LevelSong(const Orders& orders, const RSPlaybackBlock& block, float* const* channels);
-		bool IsTheSong(const Orders& orders, const RSPlaybackBlock& block);
-		void PublishSong();
+		Stream& Track(const RSPlaybackBlock& block);
+		bool IsTheSong(const Orders& orders, const Stream& stream, const RSPlaybackBlock& block);
+		bool LevelSong(const Orders& orders, Stream& stream, const RSPlaybackBlock& block, float* const* channels);
+		bool LevelOther(const Orders& orders, Stream& stream, const RSPlaybackBlock& block, float* const* channels);
+		static bool ApplyGain(Stream& stream, const RSPlaybackBlock& block, float* const* channels);
+		void PublishSong(const RSPlaybackBlock& block);
 		void FollowPreview(const PreviewPlan& plan, const Stream& stream, const RSPlaybackBlock& block);
 		bool IsPlannedPreview(const PreviewPlan& plan, const Stream& stream, const RSPlaybackBlock& block) const;
 
@@ -193,6 +219,7 @@ namespace AudioNorm {
 		std::atomic<std::uint32_t> previewRunHeard_{ 0 };
 		std::atomic<std::uint32_t> previewHeardMs_{ 0 };
 		std::atomic<std::uint32_t> previewNeededBlocks_{ kPreviewCompleteBlocks };
+		std::atomic<std::uint32_t> previewNoticedAfterMs_{ 0 };
 
 		// And what it did to the song.
 		std::atomic<float> songGainDb_{ 0.0f };
@@ -202,10 +229,10 @@ namespace AudioNorm {
 		std::array<Stream, 8> streams_{};
 		SongMeter songMeter_;
 		SecondMeter songSecond_;
-		SmoothGain songGain_{ 0.06 };
 		std::uint32_t songRun_ = 0;
+		std::uint32_t songRunMs_ = 0;
 		std::uint32_t songLength_ = 0;
-		std::uint32_t songSnap_ = 0;
+		std::uint32_t otherSeconds_ = 0;
 		std::uint32_t planSeen_ = 0;
 		std::uint32_t planSeenMs_ = 0;
 		std::uint32_t previewStartedMs_ = 0;

@@ -160,3 +160,29 @@ TEST_F(PreviewsIsolated, SwitchedOffPreviewsKeepTheirVolume) {
 	game.Change("Previews", "on");
 	game.Run(1.0);
 }
+
+TEST_F(PreviewsIsolated, SwitchingTheModOffFadesTheGainOut) {
+	Select("Known", SimulatedGame::Steady(30.0, -10.0));
+	game.Run(2.0);
+	game.Change("Enabled", "off");
+	game.Run(2.0);
+	EXPECT_LT(game.Click(2.0), 0.002);
+	EXPECT_NEAR(game.Heard(0.5), -10.0, 0.05);
+	game.Change("Enabled", "on");
+	game.Run(1.0);
+	EXPECT_LT(game.Click(1.0), 0.002);
+}
+
+TEST_F(PreviewsIsolated, AnySampleRateAndBufferWorks) {
+	game.Stop(preview);
+	const SimulatedGame::Format formats[] = { { 44100, 1024, 48000, 256, 2 }, { 48000, 1024, 192000, 4096, 8 }, { 48000, 480, 44100, 32, 1 } };
+	for (const SimulatedGame::Format& format : formats) {
+		SCOPED_TRACE(testing::Message() << "played at " << format.deviceRate << " Hz in " << format.deviceFrames);
+		game.Use(format);
+		Select("Preview" + std::to_string(format.deviceRate), SimulatedGame::Steady(30.0, -12.0));
+		game.Run(3.0);
+		EXPECT_NEAR(game.Heard(0.5), -28.0, 0.5);
+		game.Stop(preview);
+	}
+	game.Use({});
+}

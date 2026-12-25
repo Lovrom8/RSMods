@@ -36,6 +36,10 @@ it.
   starts when the game names another song.
 - **Loudness** follows ITU-R BS.1770-4 (`LoudnessMeter.hpp`). A song is averaged by hundredths of its timeline, so repeating
   a part in Riff Repeater doesn't count twice, and one with a loud finale goes by its loud parts.
+- **A gain belongs to its stream.** It glides to every new value, stays while the game fades a song out into a menu, and
+  carries over a jump in Riff Repeater. Only a stream's very beginning takes it without a glide.
+- **Switching the mod off** fades the gain out first. RSMods stops calling a plugin's audio code the moment its mod is off,
+  so `IsEnabled` says yes for another 1.2 seconds.
 - **Threads:** the two audio threads and the drawing thread get everything through `Latest`, which takes no locks.
   Everything else runs in the mod's hooks, except writing the file, which has a thread of its own.
 
@@ -44,11 +48,16 @@ it.
 - It hooks nothing itself. RSMods feeds it the music and the mix, and pauses and restarts the song for it.
 - It knows a preview by its stream, not by a list of menu names, so menu music is left alone.
 - In a song it adjusts only the longest stream; venue ambience through the same decoder keeps its volume.
+- Switching it off or leaving a song no longer makes the volume jump, and a pause doesn't disturb the measurement.
 - `Max Cut` below 4 dB limits an unmeasured preview too. The original's limits crossed over there.
 - Files from before its cache v4 aren't converted. They are renamed to `.old`.
 
 ## Limits
 
+- Ambience that lasts longer than the song would be taken for the song. `RSMods_debug.txt` has a line for each song with the
+  stream it went by and the longest other one.
+- A boost rounds off peaks above -1 dBFS, as the original does. A song that is loud at its peaks and quiet otherwise can sound
+  rough with a high `Max Boost`.
 - A guitar louder than the song for most of its first 20 seconds makes the song seem louder, so it ends up too quiet. `H`
   measures it again.
 - Without a key change there is no new preview: the song that was selected when the plugin is switched on is adjusted
@@ -65,4 +74,5 @@ This writes `bin\Release\AudioNormalization.rsmod`, the file players install on 
 builds against this checkout; `/p:RSModsSdk=<folder>\` points it at an unpacked plugin SDK instead.
 
 `sh Tests/BuildAndRun.sh` builds the plugin with RSMods' real plugin host and plays it songs and previews. It needs neither
-Windows nor the game.
+Windows nor the game. The meter is checked against the test signals of EBU Tech 3341 and the filters printed in
+ITU-R BS.1770-4.

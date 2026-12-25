@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 namespace AudioNorm {
 	namespace {
@@ -46,13 +47,12 @@ namespace AudioNorm {
 		songKey_.clear();
 		levels_ = {};
 		gainDb_ = 0.0f;
-		playback_.SetSongGain(0.0f, true);
 		playback_.SetMode(Mode::Song);
-		Measure();
+		Measure(false);
 	}
 
-	void SongSession::Measure() {
-		run_ = playback_.MeasureSong();
+	void SongSession::Measure(bool rightAfterAnother) {
+		run_ = playback_.MeasureSong(gainDb_, rightAfterAnother);
 		activeBlocks_ = 0;
 		heardPercent_ = 0;
 		comparedBlocks_ = 0;
@@ -61,6 +61,9 @@ namespace AudioNorm {
 	}
 
 	void SongSession::Start(const std::string& songKey, const GainRange& range) {
+		const bool rightAfterAnother = Playing();
+		Leave();
+
 		songKey_ = songKey;
 		levels_ = library_.Find(songKey);
 		knownPercent_ = levels_.songPercent;
@@ -77,8 +80,8 @@ namespace AudioNorm {
 			levels_.songLufs = range.targetLufs;
 		}
 
-		playback_.SetSongGain(gainDb_, true);
-		Measure();
+		playback_.SetMode(Mode::Song);
+		Measure(rightAfterAnother);
 	}
 
 	float SongSession::GainFor(const GainRange& range) const {
@@ -91,13 +94,13 @@ namespace AudioNorm {
 
 	void SongSession::CompareWithMix(const SongReading& reading) {
 		const MixReading& mix = playback_.ReadMix();
-		const bool bothReady = mix.run == run_ && mix.secondBlocks > 0 && reading.secondBlocks > 0;
+		const bool bothReady = mix.run == run_ && reading.hasSecond;
 		const bool bothAudible = mix.secondLufs > kQuietestComparedLufs && reading.secondLufs > kQuietestComparedLufs;
-		if (!bothReady || !bothAudible || reading.secondBlocks < comparedBlocks_ + kBlocksBetweenSamples)
+		if (!bothReady || !bothAudible || reading.activeBlocks < comparedBlocks_ + kBlocksBetweenSamples)
 			return;
 
 		mixer_.Add(mix.secondLufs - reading.secondLufs);
-		comparedBlocks_ = reading.secondBlocks;
+		comparedBlocks_ = reading.activeBlocks;
 	}
 
 	float SongSession::MeasuredLufs(const SongReading& reading) const {
@@ -144,7 +147,7 @@ namespace AudioNorm {
 		gainDb_ += std::clamp(wanted - gainDb_, -kCutPerSecond * seconds, kBoostPerSecond * seconds);
 		if (Complete())
 			gainDb_ = wanted;
-		playback_.SetSongGain(gainDb_, false);
+		playback_.SetSongGain(gainDb_);
 
 		const bool worthKeeping = levels_.songPercent >= keptPercent_ + kKeepEveryPercent && mixer_.Reliable()
 			&& reading.activeBlocks >= kBlocksToKeep;
@@ -159,7 +162,7 @@ namespace AudioNorm {
 			return;
 
 		gainDb_ = GainFor(range);
-		playback_.SetSongGain(gainDb_, false);
+		playback_.SetSongGain(gainDb_);
 	}
 
 	// The preview's level belongs to the library's entry, which may have moved on since the song started.
@@ -181,7 +184,6 @@ namespace AudioNorm {
 		songKey_.clear();
 		levels_ = {};
 		gainDb_ = 0.0f;
-		playback_.SetSongGain(0.0f, true);
 	}
 
 	bool SongSession::Nudge(float db, const GainRange& range) {
@@ -190,7 +192,7 @@ namespace AudioNorm {
 		levels_.trimDb = std::clamp(gainDb_ - (range.targetLufs - levels_.songLufs), -36.0f, 36.0f);
 		levels_.songPercent = 100;
 
-		playback_.SetSongGain(gainDb_, false);
+		playback_.SetSongGain(gainDb_);
 		Keep();
 		return std::abs(gainDb_ - before) > 0.01f;
 	}
@@ -206,7 +208,16 @@ namespace AudioNorm {
 		knownPercent_ = 0;
 		keptPercent_ = 0;
 		gainDb_ = 0.0f;
-		playback_.SetSongGain(0.0f, true);
-		Measure();
+		Measure(false);
+	}
+
+	std::string SongSession::Sources() const {
+		const SongReading& song = playback_.ReadSong();
+		if (song.run != run_)
+			return "no song stream heard";
+
+		const MixReading& mix = playback_.ReadMix();
+		return std::format("song stream of {} s at {} Hz, longest other {} s, played at {} Hz on {} channels in blocks of {}",
+			song.seconds, song.sampleRate, song.otherSeconds, mix.sampleRate, mix.channelCount, mix.frames);
 	}
 }

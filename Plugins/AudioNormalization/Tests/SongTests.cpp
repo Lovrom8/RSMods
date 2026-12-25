@@ -16,6 +16,8 @@ namespace {
 			std::ofstream(folder->Path() / "AudioNormalization_Cache.txt") << "# AudioNormalization cache v4\n"
 				"knownsong\t100\t-6.00\t0.00\t0\t-28.00\n"
 				"halfknown\t60\t-10.00\t0.00\t0\t-28.00\n"
+				"louder\t100\t-6.00\t0.00\t0\t-28.00\n"
+				"quieter\t100\t-26.00\t0.00\t0\t-28.00\n"
 				"loudpreview\t0\t-16.00\t0.00\t500\t-12.00\n";
 			SimulatedGame::Get().Boot(folder->Path());
 			SimulatedGame::Get().Run(1.0);
@@ -43,6 +45,18 @@ namespace {
 			game.paused = false;
 			game.guitarLufs = -100.0;
 			game.Run(1.0);
+		}
+
+		// The game's pause menu, for a second.
+		void PauseBriefly() {
+			game.paused = true;
+			game.Run(1.0);
+			game.paused = false;
+		}
+
+		// The mod runs on for a moment after it is switched off, by the clock rather than by the game's sound.
+		static void WaitForFadeOut() {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1300));
 		}
 
 		// What the plugin remembers, read back from its file.
@@ -215,7 +229,164 @@ TEST_F(SongsIsolated, SwitchedOffItChangesNothing) {
 	game.Change("Enabled", "off");
 	game.Run(1.0);
 	EXPECT_NEAR(game.Heard(0.4), -6.0, 0.05);
+
+	WaitForFadeOut();
+	game.Run(1.0);
+	EXPECT_EQ(game.Status(), Framework::ModStatusKind::Disabled);
+	game.Change("MaxCutDb", "17");
+	game.Run(1.0);
+	EXPECT_EQ(game.Status(), Framework::ModStatusKind::Disabled) << "another setting doesn't wake it";
+	EXPECT_NEAR(game.Heard(1.5), -6.0, 0.05);
+	EXPECT_LT(game.Click(2.0), 0.002);
+
 	game.Change("Enabled", "on");
 	game.Run(1.5);
 	EXPECT_NEAR(game.Heard(0.4), -16.0, 0.3) << "and back on in the middle of the song";
+	EXPECT_LT(game.Click(1.5), 0.002);
+	game.Change("MaxCutDb", "18");
+	game.Run(0.5);
+}
+
+// It has never heard this stream, so it can't know that it has been playing at full level.
+TEST_F(SongsIsolated, SwitchedOnInTheMiddleOfASongItFadesIn) {
+	game.Change("Enabled", "off");
+	game.Run(0.5);
+	WaitForFadeOut();
+	game.Run(0.5);
+	Enter("KnownSong", SimulatedGame::Steady(75.0, -6.0));
+	game.Run(3.0);
+	EXPECT_EQ(game.Status(), Framework::ModStatusKind::Disabled);
+
+	game.Change("Enabled", "on");
+	game.Run(1.0);
+	EXPECT_LT(game.Click(1.0), 0.002);
+	EXPECT_NEAR(game.Heard(0.4), -16.0, 0.3);
+}
+
+TEST_F(SongsIsolated, SwitchingItOffAnswersTheQuestion) {
+	Enter("KnownSong", SimulatedGame::Steady(60.0, -6.0));
+	game.Run(1.0);
+	game.Press("H");
+	EXPECT_TRUE(game.paused);
+	game.Change("Enabled", "off");
+	game.Run(0.5);
+	EXPECT_FALSE(game.paused) << "the song doesn't wait for an answer that can't come any more";
+	EXPECT_EQ(game.OnScreen(), "");
+	EXPECT_EQ(Saved("knownsong").songPercent, 100u);
+	game.Change("Enabled", "on");
+	game.Run(0.5);
+}
+
+// A jump from this song's -10 dB to 0 dB would give 0.2.
+TEST_F(SongsIsolated, NoGainChangeClicks) {
+	Enter("KnownSong", SimulatedGame::Steady(120.0, -10.0));
+	game.Run(1.0);
+
+	game.Press("K");
+	game.Run(1.0);
+	EXPECT_LT(game.Click(1.0), 0.002) << "a key";
+	game.Press("J");
+	game.Change("TargetLufs", "-24");
+	game.Run(1.0);
+	EXPECT_LT(game.Click(1.0), 0.002) << "another target";
+	game.Change("TargetLufs", "-16");
+	game.Run(1.0);
+
+	game.Change("Enabled", "off");
+	game.Run(1.0);
+	EXPECT_LT(game.Click(1.0), 0.002) << "switched off";
+	EXPECT_NEAR(game.Heard(0.4), -10.0, 0.05);
+	game.Change("Enabled", "on");
+	game.Run(1.0);
+	EXPECT_LT(game.Click(1.0), 0.002) << "and on again";
+	EXPECT_NEAR(game.Heard(0.4), -20.0, 0.3);
+}
+
+// Leaving a song or finishing one, the game shows a menu while the music fades out.
+TEST_F(SongsIsolated, KeepsItsLevelWhileTheGameFadesItOut) {
+	Enter("KnownSong", SimulatedGame::Steady(60.0, -6.0));
+	game.Run(5.0);
+	game.phase = GamePhase::Menu;
+	game.Run(2.0);
+	EXPECT_NEAR(game.Heard(1.5), -16.0, 0.1);
+	EXPECT_LT(game.Click(2.0), 0.002);
+}
+
+TEST_F(SongsIsolated, PausingDoesntSkewTheMeasurement) {
+	Enter("Paused", SimulatedGame::Steady(100.0, -10.0, -3.0));
+	for (int pause = 0; pause < 4; ++pause) {
+		game.Run(2.2);
+		PauseBriefly();
+	}
+	Leave();
+	EXPECT_NEAR(Saved("paused").songLufs, -13.0f, 0.3f);
+}
+
+// The next song starts without a menu in between, while the last one still fades out.
+TEST_F(SongsIsolated, NonstopPlayMovesOnToAShorterSong) {
+	Enter("Louder", SimulatedGame::Steady(120.0, -6.0));
+	game.Run(20.0);
+	const std::uint32_t last = game.songDecoder;
+	Enter("Quieter", SimulatedGame::Steady(60.0, -26.0));
+	game.Run(0.5);
+	EXPECT_LT(game.Heard(0.4), -9.5) << "the last song keeps its own gain, or it would be 20 dB louder";
+	EXPECT_LT(game.Peak(0.4), 0.35);
+	game.Stop(last);
+	game.Run(2.0);
+	EXPECT_NEAR(game.Heard(0.5), -16.0, 0.3);
+}
+
+// A loop that is already playing may be the longest stream for a moment.
+TEST_F(SongsIsolated, AmbienceBeforeASongGetsItsVolumeBack) {
+	const auto ambience = game.Play(SimulatedGame::Steady(30.0, -20.0));
+	game.songKey = "KnownSong";
+	game.phase = GamePhase::Song;
+	game.Run(3.0);
+	Enter("KnownSong", SimulatedGame::Steady(60.0, -100.0));
+	game.Run(2.0);
+	EXPECT_NEAR(game.Heard(1.0), -20.0, 0.1);
+	EXPECT_LT(game.Click(2.0), 0.002);
+	game.Stop(ambience);
+}
+
+TEST_F(SongsIsolated, LoopingAPartKeepsItsLevel) {
+	Enter("KnownSong", SimulatedGame::Steady(60.0, -6.0));
+	game.Run(20.0);
+	for (int loop = 0; loop < 20; ++loop) {
+		game.Seek(game.songDecoder, 15.0);
+		game.Run(0.75);
+	}
+	EXPECT_LT(game.BiggestStep(15.0), 0.1);
+	EXPECT_NEAR(game.Heard(15.0), -16.0, 0.1);
+
+	for (int loop = 0; loop < 5; ++loop) {
+		game.Stop(game.songDecoder);
+		game.songDecoder = game.Play(SimulatedGame::Steady(60.0, -6.0), 15.0);
+		game.Run(1.0);
+	}
+	EXPECT_LT(game.BiggestStep(4.5), 0.1) << "with a new decoder for every jump, too";
+}
+
+TEST_F(SongsIsolated, AnySampleRateAndBufferWorks) {
+	const SimulatedGame::Format formats[] = {
+		{ 44100, 1024, 48000, 256, 2 },
+		{ 48000, 1024, 44100, 441, 2 },
+		{ 48000, 64, 192000, 4096, 8 },
+		{ 22050, 4096, 48000, 2048, 6 },
+		{ 48000, 1000, 96000, 32, 1 },
+	};
+	for (const SimulatedGame::Format& format : formats) {
+		SCOPED_TRACE(testing::Message() << format.musicRate << " Hz in " << format.musicFrames << ", played at " << format.deviceRate
+			<< " Hz in " << format.deviceFrames << " on " << format.deviceChannels);
+		const std::string key = "Song" + std::to_string(format.deviceRate) + "x" + std::to_string(format.deviceFrames);
+		game.Use(format);
+		Enter(key, SimulatedGame::Steady(60.0, -9.0, -3.0));
+		game.Run(10.0);
+		EXPECT_NEAR(game.Heard(1.0), -16.0, 0.6);
+		game.Run(48.0);
+		EXPECT_NEAR(game.Heard(2.0), -16.0, 0.3);
+		EXPECT_NEAR(Saved(key).songLufs, -12.0f, 0.3f);
+		Leave();
+	}
+	game.Use({});
 }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <stdexcept>
 #include <utility>
 
 using RSModsSdk::Context;
@@ -26,6 +27,9 @@ namespace AudioNorm {
 		constexpr char kResetKey[] = "AudioNormalizationResetKey";
 
 		constexpr auto kMessageTime = std::chrono::seconds(4);
+
+		// Long enough for the largest cut of a preview to be undone.
+		constexpr auto kFadeOutTime = std::chrono::milliseconds(1200);
 
 		SettingDef Toggle(std::string_view key, std::string_view label, std::string_view fallback) {
 			return Framework::Toggle(key, label).Ini(kSection, key).Default(fallback);
@@ -86,7 +90,7 @@ namespace AudioNorm {
 				.Hint("How loud songs are after normalization. Closer to 0 is louder: -20 is about as loud as the game's own songs, "
 					"-16 as loud as a YouTube video."),
 			Number(kMaxBoostDb, "Max Boost (dB)", "12", 0, 18)
-				.Hint("How far a quiet song may be turned up. Peaks are limited, so it doesn't distort."),
+				.Hint("How far a quiet song may be turned up. Peaks that would clip are rounded off."),
 			Number(kMaxCutDb, "Max Cut (dB)", "18", 0, 24)
 				.Hint("How far a loud song may be turned down."),
 			Toggle(kPreviews, "Normalize Song Previews", "on")
@@ -107,16 +111,24 @@ namespace AudioNorm {
 		};
 	}
 
+	// Without the settings it would stay off, and only the game's state says which song is playing.
+	std::vector<std::string_view> AudioNormalizationMod::Needs() const {
+		return { RS_PLAYBACK_INTERFACE, RS_GAME_INTERFACE, RS_SETTINGS_INTERFACE };
+	}
+
+	// RSMods stops calling the audio code the moment a mod is off, and the volume would jump back with a click. So it
+	// stays on until its gain has faded out.
 	bool AudioNormalizationMod::IsEnabled(const Context& ctx) const {
-		return ctx.IsOn(kEnabled);
+		return ctx.IsOn(kEnabled) || std::chrono::steady_clock::now() < fadedOutAt_;
 	}
 
 	// --- Starting and stopping ---
 
 	void AudioNormalizationMod::OnInitialize(Context& ctx) {
 		if (!ctx.AddProcessor(playback_))
-			ctx.Log("Couldn't get at the game's playback, so volumes stay as they are", RSLogError);
+			throw std::runtime_error("RSMods can't get at the game's playback, so volumes stay as they are");
 
+		switchedOn_ = ctx.IsOn(kEnabled);
 		OpenLibrary(ctx);
 		hasWindows_ = window_.Register(ctx);
 		if (!hasWindows_)
@@ -145,28 +157,45 @@ namespace AudioNorm {
 	}
 
 	void AudioNormalizationMod::OnDisabled(Context& ctx) {
+		Stop(ctx);
+	}
+
+	void AudioNormalizationMod::Stop(Context& ctx) {
 		StopAsking(ctx);
 		song_.Leave();
 		preview_.Leave();
 		playback_.SetMode(Mode::Off);
 		message_.clear();
+		ShowMessage(ctx);
+		ShowStatus(ctx);
 	}
 
 	void AudioNormalizationMod::OnSettingsChanged(Context& ctx) {
-		song_.SetRange(SongRange(ctx));
+		const bool wasOn = std::exchange(switchedOn_, ctx.IsOn(kEnabled));
+		if (switchedOn_) {
+			fadedOutAt_ = {};
+			song_.SetRange(SongRange(ctx));
+		}
+		else if (wasOn) {
+			fadedOutAt_ = std::chrono::steady_clock::now() + kFadeOutTime;
+			Stop(ctx);
+		}
 	}
 
 	// --- Menus ---
 
 	void AudioNormalizationMod::OnMenuTick(Context& ctx) {
+		if (!switchedOn_)
+			return;
+
 		if (!ctx.IsOn(kPreviews)) {
 			preview_.Leave();
-			playback_.SetMode(Mode::Off);
+			playback_.SetMode(Mode::Menu);
 		}
 		else if (ctx.State()) {
 			// A preview starts within a moment of its song being selected.
 			ctx.RequestFastTick();
-			preview_.Update(CurrentSongKey(ctx), PreviewRange(ctx));
+			UpdatePreview(ctx);
 		}
 
 		HandleButton(ctx);
@@ -174,14 +203,31 @@ namespace AudioNorm {
 		ShowStatus(ctx);
 	}
 
+	void AudioNormalizationMod::UpdatePreview(Context& ctx) {
+		const std::string songKey = CurrentSongKey(ctx);
+		const GainRange range = PreviewRange(ctx);
+		if (!preview_.Update(songKey, range))
+			return;
+
+		const PreviewReading& reading = preview_.Reading();
+		ctx.Log(std::format("{}: preview of {:.1f} LUFS, so {:+.1f} dB from now on. It was noticed {} ms after it started", songKey,
+			reading.lufs, range.GainFor(reading.lufs), reading.noticedAfterMs));
+	}
+
 	// --- Songs ---
 
 	void AudioNormalizationMod::OnSongEnter(Context&) {
+		if (!switchedOn_)
+			return;
+
 		preview_.Leave();
 		song_.Enter();
 	}
 
 	void AudioNormalizationMod::OnSongTick(Context& ctx) {
+		if (!switchedOn_)
+			return;
+
 		const std::string songKey = CurrentSongKey(ctx);
 		if (!songKey.empty() && songKey != song_.SongKey())
 			StartSong(ctx, songKey);
@@ -197,8 +243,8 @@ namespace AudioNorm {
 		ShowStatus(ctx);
 	}
 
-	void AudioNormalizationMod::StartSong(Context& ctx, const std::string& songKey) {
-		song_.Leave();
+	void AudioNormalizationMod::StartSong(const Context& ctx, const std::string& songKey) {
+		LogSources(ctx);
 		song_.Start(songKey, SongRange(ctx));
 
 		if (song_.Percent() == 0)
@@ -211,9 +257,16 @@ namespace AudioNorm {
 
 	void AudioNormalizationMod::OnSongExit(Context& ctx) {
 		StopAsking(ctx);
+		LogSources(ctx);
 		song_.Leave();
-		playback_.SetMode(Mode::Off);
+		playback_.SetMode(Mode::Menu);
 		message_.clear();
+	}
+
+	// A song that stays too loud or too quiet may have been taken for another stream.
+	void AudioNormalizationMod::LogSources(const Context& ctx) const {
+		if (song_.Playing())
+			ctx.Log(std::format("{}: {}% measured, {}", song_.SongKey(), song_.Percent(), song_.Sources()));
 	}
 
 	// --- Keys and buttons ---

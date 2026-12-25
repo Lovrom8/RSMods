@@ -13,7 +13,8 @@ namespace AudioNorm {
 			: playback_(playback), library_(library) {}
 
 		// Every tick in the menus, with the song whose preview the game played last. A preview starts when that changes.
-		void Update(const std::string& songKey, const GainRange& range);
+		// True when this tick completes the preview's measurement.
+		bool Update(const std::string& songKey, const GainRange& range);
 
 		// The menus are gone, or the mod stops. Saves what was learned.
 		void Leave();
@@ -28,7 +29,8 @@ namespace AudioNorm {
 
 	private:
 		void Start(const GainRange& range, bool alreadyPlaying);
-		void TakeReading(const PreviewReading& reading);
+		// Returns whether it completes the measurement.
+		bool TakeReading(const PreviewReading& reading);
 		void Save();
 
 		PlaybackNormalizer& playback_;

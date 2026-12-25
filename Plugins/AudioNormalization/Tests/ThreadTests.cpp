@@ -75,9 +75,9 @@ TEST(PlaybackNormalizer, RunsOnFourThreads) {
 		const bool song = round / 40 % 2 == 0;
 		playback.SetMode(song ? Mode::Song : Mode::Previews);
 		playback.SetPreviewRange({ -28.0f, 20.0f, 26.0f });
-		playback.SetSongGain(static_cast<float>(round % 10) - 5.0f, round % 7 == 0);
+		playback.SetSongGain(static_cast<float>(round % 10) - 5.0f);
 		if (round % 40 == 0) {
-			playback.MeasureSong();
+			playback.MeasureSong(0.0f, round % 80 == 0);
 			playback.StartPreview({});
 		}
 

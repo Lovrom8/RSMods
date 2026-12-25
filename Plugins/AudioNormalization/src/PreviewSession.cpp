@@ -28,7 +28,7 @@ namespace AudioNorm {
 		}
 	}
 
-	void PreviewSession::Update(const std::string& songKey, const GainRange& range) {
+	bool PreviewSession::Update(const std::string& songKey, const GainRange& range) {
 		playback_.SetPreviewRange(range);
 		playback_.SetMode(Mode::Previews);
 
@@ -47,8 +47,7 @@ namespace AudioNorm {
 		}
 
 		const PreviewReading& reading = playback_.ReadPreview();
-		if (run_ != 0 && reading.run == run_)
-			TakeReading(reading);
+		return run_ != 0 && reading.run == run_ && TakeReading(reading);
 	}
 
 	void PreviewSession::Start(const GainRange& range, bool alreadyPlaying) {
@@ -58,11 +57,11 @@ namespace AudioNorm {
 		reading_ = {};
 	}
 
-	void PreviewSession::TakeReading(const PreviewReading& reading) {
+	bool PreviewSession::TakeReading(const PreviewReading& reading) {
 		reading_ = reading;
 		SongLevels levels = library_.Find(songKey_);
 		if (!reading.learned || reading.blocks <= levels.previewBlocks)
-			return;
+			return false;
 
 		levels.previewBlocks = reading.blocks;
 		levels.previewLufs = reading.lufs;
@@ -70,6 +69,7 @@ namespace AudioNorm {
 		unsaved_ = true;
 		if (Complete())
 			Save();
+		return Complete();
 	}
 
 	void PreviewSession::Save() {

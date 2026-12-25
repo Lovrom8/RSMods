@@ -124,3 +124,17 @@ TEST_F(WindowsIsolated, ShowThePreview) {
 	Watch(3.0, false);
 	EXPECT_FALSE(Shown(kGraph)) << "gone a moment after the preview";
 }
+
+// On a game RSMods doesn't know.
+TEST(NoPlaybackIsolated, TheModStopsAndSaysSo) {
+	const TestHelpers::TempDir folder("AudioNormalization-no-playback-");
+	SimulatedGame& game = SimulatedGame::Get();
+	game.playbackHooked = false;
+	game.Boot(folder.Path());
+	game.phase = GamePhase::Song;
+	game.songKey = "Song";
+	game.Run(1.0);
+	EXPECT_EQ(game.Status(), Framework::ModStatusKind::Faulted);
+	EXPECT_EQ(game.OnScreen(), "") << "nothing claims to be measuring";
+	game.Shutdown();
+}

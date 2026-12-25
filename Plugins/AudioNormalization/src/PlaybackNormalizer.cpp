@@ -5,8 +5,8 @@ namespace AudioNorm {
 		// A stream that hasn't been decoded for this long has stopped.
 		constexpr std::uint32_t kStoppedMs = 350;
 
-		// How far apart a preview's stream and MainThread's notice of it can be, whichever comes first.
-		constexpr std::uint32_t kPreviewNoticeMs = 500;
+		// How far apart a stream's start and MainThread's notice of it can be, whichever comes first.
+		constexpr std::uint32_t kNoticeMs = 500;
 
 		// The last preview's fade-out is still in the mix for this long.
 		constexpr double kPreviewHoldSeconds = 0.18;
@@ -78,15 +78,15 @@ namespace AudioNorm {
 		Send();
 	}
 
-	void PlaybackNormalizer::SetSongGain(float gainDb, bool atOnce) {
+	void PlaybackNormalizer::SetSongGain(float gainDb) {
 		orders_.songGainDb = gainDb;
-		if (atOnce)
-			++orders_.songSnap;
 		Send();
 	}
 
-	std::uint32_t PlaybackNormalizer::MeasureSong() {
+	std::uint32_t PlaybackNormalizer::MeasureSong(float gainDb, bool rightAfterAnother) {
 		++orders_.songRun;
+		orders_.songGainDb = gainDb;
+		orders_.rightAfterAnother = rightAfterAnother;
 		Send();
 		return orders_.songRun;
 	}
@@ -107,29 +107,30 @@ namespace AudioNorm {
 
 	bool PlaybackNormalizer::ProcessMusic(const RSPlaybackBlock& block, float* const* channels) {
 		const Orders& orders = musicOrders_.Read();
-		const Stream& stream = Track(block);
+		Stream& stream = Track(block);
 
-		if (orders.mode == Mode::Song)
-			return LevelSong(orders, block, channels);
+		if (orders.mode == Mode::Song && IsTheSong(orders, stream, block))
+			return LevelSong(orders, stream, block, channels);
 
-		songGain_.Snap(0.0);
 		if (orders.mode == Mode::Previews)
 			FollowPreview(orders.preview, stream, block);
-		return false;
+		return LevelOther(orders, stream, block, channels);
 	}
 
-	// The entry for the block's stream. It is a new one when that stream wasn't playing a moment ago, or starts over: the
-	// next stream may get the number, and even the length, of one that just ended.
-	const PlaybackNormalizer::Stream& PlaybackNormalizer::Track(const RSPlaybackBlock& block) {
+	// The entry for the block's stream. It starts when that stream wasn't playing a moment ago, or goes back: the next
+	// stream may get the number, and even the length, of one that just ended. The game may also give a stream another
+	// number after a jump, so one of the same length passes on its gain.
+	PlaybackNormalizer::Stream& PlaybackNormalizer::Track(const RSPlaybackBlock& block) {
 		const std::uint32_t now = PlayedMs();
+		Stream* entry = nullptr;
 		Stream* oldest = &streams_[0];
+		const Stream* sameLength = nullptr;
 		for (Stream& stream : streams_) {
-			const bool same = stream.inUse && stream.id == block.stream && stream.length == block.length;
-			const bool goesOn = now - stream.lastMs < kStoppedMs && block.position >= stream.position;
-			if (same && goesOn) {
-				stream.position = block.position;
-				stream.lastMs = now;
-				return stream;
+			if (stream.inUse && stream.length == block.length) {
+				if (stream.id == block.stream)
+					entry = &stream;
+				if (!sameLength || now - stream.lastMs < now - sameLength->lastMs)
+					sameLength = &stream;
 			}
 
 			const bool older = oldest->inUse && (!stream.inUse || now - stream.lastMs > now - oldest->lastMs);
@@ -137,47 +138,88 @@ namespace AudioNorm {
 				oldest = &stream;
 		}
 
-		*oldest = Stream{ block.stream, block.length, block.position, now, now, true };
-		return *oldest;
+		if (!entry) {
+			const Stream before = sameLength ? *sameLength : Stream{};
+			entry = oldest;
+			*entry = before;
+			entry->inUse = false;
+		}
+
+		const bool goesOn = entry->inUse && now - entry->lastMs < kStoppedMs && block.position >= entry->position;
+		entry->id = block.stream;
+		entry->length = block.length;
+		entry->position = block.position;
+		entry->lastMs = now;
+		entry->inUse = true;
+		entry->starts = !goesOn;
+		if (entry->starts)
+			entry->startedMs = now;
+		return *entry;
 	}
 
 	// Ambience comes through the same decoder, so the song is the longest stream since the measurement began.
-	bool PlaybackNormalizer::IsTheSong(const Orders& orders, const RSPlaybackBlock& block) {
+	bool PlaybackNormalizer::IsTheSong(const Orders& orders, const Stream& stream, const RSPlaybackBlock& block) {
 		if (orders.songRun != songRun_) {
 			songRun_ = orders.songRun;
+			songRunMs_ = PlayedMs();
 			songLength_ = 0;
+			otherSeconds_ = 0;
 		}
 
-		const bool longEnough = block.length / block.sampleRate >= kMinSongSeconds;
-		if (longEnough && block.length > songLength_) {
+		const std::uint32_t streamAge = PlayedMs() - stream.startedMs;
+		const std::uint32_t runAge = PlayedMs() - songRunMs_;
+		const bool lastSong = orders.rightAfterAnother && streamAge > runAge + kNoticeMs;
+		if (lastSong || block.length / block.sampleRate < kMinSongSeconds)
+			return false;
+
+		if (block.length > songLength_) {
 			songLength_ = block.length;
 			songMeter_.Reset();
 			songSecond_.Reset();
 		}
 
-		return longEnough && block.length == songLength_;
+		return block.length == songLength_;
 	}
 
-	bool PlaybackNormalizer::LevelSong(const Orders& orders, const RSPlaybackBlock& block, float* const* channels) {
-		if (!IsTheSong(orders, block))
-			return false;
-
+	bool PlaybackNormalizer::LevelSong(const Orders& orders, Stream& stream, const RSPlaybackBlock& block, float* const* channels) {
 		songMeter_.Feed(channels[0], channels[1], block.frames, block.sampleRate, block.position, block.length);
 
-		if (orders.songSnap != songSnap_) {
-			songSnap_ = orders.songSnap;
-			songGain_.Snap(orders.songGainDb);
-		}
-		const bool changed = songGain_.Apply(orders.songGainDb, channels, 2, block.frames, block.sampleRate);
-		songGainDb_.store(songGain_.GainDb(), std::memory_order_relaxed);
-		songLimiterDb_.store(songGain_.LimiterDb(), std::memory_order_relaxed);
+		stream.songRun = songRun_;
+		stream.gainDb = orders.songGainDb;
+		const bool changed = ApplyGain(stream, block, channels);
+		songGainDb_.store(stream.gain.GainDb(), std::memory_order_relaxed);
+		songLimiterDb_.store(stream.gain.LimiterDb(), std::memory_order_relaxed);
 
+		// The mix was silent during a pause, so a second from both sides of it would compare different sound.
+		if (stream.starts)
+			songSecond_.Reset();
 		songSecond_.Feed(channels[0], channels[1], block.frames, block.sampleRate);
-		PublishSong();
+		PublishSong(block);
 		return changed;
 	}
 
-	void PlaybackNormalizer::PublishSong() {
+	// The last song keeps its gain while the game fades it out. Ambience that was taken for the song, until the song
+	// itself started, gets its own volume back.
+	bool PlaybackNormalizer::LevelOther(const Orders& orders, Stream& stream, const RSPlaybackBlock& block, float* const* channels) {
+		const bool wasMistaken = orders.mode == Mode::Song && stream.songRun == songRun_;
+		if (orders.mode == Mode::Off || wasMistaken)
+			stream.gainDb = 0.0f;
+		if (orders.mode == Mode::Song)
+			otherSeconds_ = std::max(otherSeconds_, block.length / block.sampleRate);
+
+		return ApplyGain(stream, block, channels);
+	}
+
+	// Glides to the stream's gain, except from its very beginning. Later it may have been playing without the gain.
+	bool PlaybackNormalizer::ApplyGain(Stream& stream, const RSPlaybackBlock& block, float* const* channels) {
+		const bool begins = stream.starts && block.position < block.sampleRate;
+		if (begins)
+			stream.gain.Snap(stream.gainDb);
+
+		return stream.gain.Apply(stream.gainDb, channels, 2, block.frames, block.sampleRate);
+	}
+
+	void PlaybackNormalizer::PublishSong(const RSPlaybackBlock& block) {
 		SongReading reading;
 		reading.run = songRun_;
 		reading.activeBlocks = songMeter_.ActiveBlocks();
@@ -185,10 +227,11 @@ namespace AudioNorm {
 		reading.lufs = songMeter_.Lufs();
 		reading.integratedLufs = songMeter_.IntegratedLufs();
 		reading.loudPartsLufs = songMeter_.LoudPartsLufs();
-		if (songSecond_.Ready()) {
-			reading.secondBlocks = songSecond_.Blocks();
-			reading.secondLufs = songSecond_.Lufs();
-		}
+		reading.hasSecond = songSecond_.Ready();
+		reading.secondLufs = songSecond_.Lufs();
+		reading.sampleRate = block.sampleRate;
+		reading.seconds = block.length / block.sampleRate;
+		reading.otherSeconds = otherSeconds_;
 		songReading_.Write(reading);
 	}
 
@@ -205,6 +248,7 @@ namespace AudioNorm {
 			previewLength_ = block.length;
 			previewStartedMs_ = stream.startedMs;
 			previewNeededBlocks_.store(NeededBlocks(block), std::memory_order_relaxed);
+			previewNoticedAfterMs_.store(std::max(stream.startedMs, planSeenMs_) - stream.startedMs, std::memory_order_relaxed);
 		}
 
 		if (block.length != previewLength_)
@@ -229,11 +273,11 @@ namespace AudioNorm {
 		const std::uint32_t planAge = PlayedMs() - planSeenMs_;
 		const std::uint32_t streamAge = PlayedMs() - stream.startedMs;
 		if (waiting)
-			return streamAge <= planAge + kPreviewNoticeMs;
+			return streamAge <= planAge + kNoticeMs;
 
 		// The first stream may have been the last preview, if the player moved on quickly.
 		const bool newer = streamAge < PlayedMs() - previewStartedMs_;
-		return newer && planAge < kPreviewNoticeMs;
+		return newer && planAge < kNoticeMs;
 	}
 
 	// --- The device's thread ---
@@ -266,7 +310,7 @@ namespace AudioNorm {
 		}
 
 		if (mixSecond_.Feed(left, right, block.frames, block.sampleRate) && mixSecond_.Ready())
-			mixReading_.Write(MixReading{ mixRun_, mixSecond_.Blocks(), mixSecond_.Lufs() });
+			mixReading_.Write(MixReading{ mixRun_, mixSecond_.Lufs(), block.sampleRate, block.channelCount, block.frames });
 	}
 
 	// Moves previewGainDb_ to where the preview needs it. False while none is playing.
@@ -331,6 +375,7 @@ namespace AudioNorm {
 		reading.blocks = previewComplete_ ? kPreviewCompleteBlocks : std::max(plan.knownBlocks, previewMeter_.Blocks());
 		reading.neededBlocks = previewNeededBlocks_.load(std::memory_order_relaxed);
 		reading.lufs = previewLufs_;
+		reading.noticedAfterMs = previewNoticedAfterMs_.load(std::memory_order_relaxed);
 		reading.learned = measured && (previewComplete_ || previewMeter_.Blocks() >= worthKeeping);
 		previewReading_.Write(reading);
 	}

@@ -35,6 +35,7 @@ namespace AudioNorm {
 
 		// A song is loading; Start follows once its key is known.
 		void Enter();
+		// Ends the last song first, when there is one: Nonstop Play goes on without a menu between.
 		void Start(const std::string& songKey, const GainRange& range);
 
 		// Every tick of the song. True when this one completes the measurement.
@@ -62,8 +63,11 @@ namespace AudioNorm {
 		[[nodiscard]] float GainDb() const { return gainDb_; }
 		[[nodiscard]] const MixerGain& Mixer() const { return mixer_; }
 
+		// Which streams the measurement comes from, for the log.
+		[[nodiscard]] std::string Sources() const;
+
 	private:
-		void Measure();
+		void Measure(bool rightAfterAnother);
 		void CompareWithMix(const SongReading& reading);
 		[[nodiscard]] float MeasuredLufs(const SongReading& reading) const;
 		// Takes in what this playthrough measured. False while there is nothing to go by.
