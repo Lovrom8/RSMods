@@ -376,6 +376,8 @@ namespace SongTuning {
 			}
 			if (!ReadNumber(tuning, "CentOffset", &out->cents))
 				out->cents = 0.0;
+			double capo = 0.0;
+			out->capo = (ReadNumber(tuning, "CapoFret", &capo) && std::isfinite(capo)) ? static_cast<int>(capo) : 0;
 			tuning->vtable->release(tuning);
 		}
 		__except (EXCEPTION_EXECUTE_HANDLER) {

@@ -87,6 +87,7 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> func_resolveCurrentTuning;
 	inline VersioningStruct<uintptr_t> func_hasCentsOffsetChanged;
 	inline VersioningStruct<uintptr_t> func_resolvePreviousTuning;
+	inline VersioningStruct<uintptr_t> func_needsTuner;
 	extern std::vector<unsigned int> ptr_tuningTextOffsets;
 
 	// Current Note (Midi value: https://djip.co/w/wp-content/uploads/drupal/blog/logic-midi-note-numbers.png | 0 - 96 are used in Rocksmith).

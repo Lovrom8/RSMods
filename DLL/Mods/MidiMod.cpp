@@ -123,7 +123,7 @@ SettingDefs MidiMod::Settings() const {
 		Framework::KeyBind(Setting::Key::ManualMidiAutoTune, "Tune MIDI Pedal", ""),
 	};
 	const auto firstCount = defs.size();
-	defs.reserve(firstCount * 2 + 1);
+	defs.reserve(firstCount * 2 + 2);
 	for (size_t i = 0; i < firstCount; ++i) {
 		auto second = defs[i];
 		second.key += "P2";
@@ -151,16 +151,22 @@ SettingDefs MidiMod::Settings() const {
 		.Default("0")
 		.Range(0, 15)
 		.WithVisibleWhen("AutoTuneForSongP2"));
+	defs.push_back(Toggle("AutoTuneSkipDropTuner", "Skip Tuner for Standard & Drop")
+		.Default("off")
+		.Hint("Skips the pre-song tuner when moving between standard or drop tunings (including the first song after launch). Useful with a D-Tuna or Tone Vise.")
+		.WithVisibleWhen(Setting::AutoTuneForSong));
 	return defs;
 }
 
 namespace {
 	std::atomic<bool> gateActive = false;
+	std::atomic<bool> skipDropTunings = false;
+	std::atomic<bool> skippedNeedsTunerLog = false;
 	std::atomic<int> gateOffset = 0;
 	std::atomic<bool> multiplayerFlow = false;
 
 	// The game's functions, through their Detours trampolines.
-	uintptr_t hasTuningChanged = 0, hasCentsOffsetChanged = 0;
+	uintptr_t hasTuningChanged = 0, hasCentsOffsetChanged = 0, needsTuner = 0;
 
 	using SongTuning::GameTuning;
 	using SongTuning::ReadTuning;
@@ -170,29 +176,37 @@ namespace {
 		return cents == 0.0 || cents == kOctaveDownCents;
 	}
 
-	bool PedalPlaysCurrentTuning(unsigned player, GameTuning* current) {
-		if (!gateActive || player != 0 || multiplayerFlow || GameState::IsMultiplayer())
-			return false;
-		if (!ReadTuning(player, false, current))
-			return false;
-
-		const int strings = SongTuning::IsOnBassPath() ? 4 : 6;
-		for (int i = 1; i < strings; ++i) {
-			if (current->offsets[i] != current->offsets[0])
-				return false;
-		}
-
-		return std::abs(current->offsets[0] + gateOffset.load()) <= 12;
+	bool PedalCoversStandardOrDrop(const GameTuning& tuning, bool bass, int offset) {
+		return tuning.capo == 0
+			&& IsOctaveReference(tuning.cents)
+			&& MidiTuning::StandardOrDropInRange(tuning.offsets, bass, offset);
 	}
 
 	// Preserve the native result if the previous tuning is unknown or needs a manual change.
 	bool __cdecl PedalPlaysTuningChange(unsigned player) {
-		GameTuning current, previous;
-		if (!PedalPlaysCurrentTuning(player, &current))
+		if (!gateActive || player != 0 || multiplayerFlow || GameState::IsMultiplayer())
 			return false;
 
-		const int* prior = ReadTuning(player, true, &previous) ? previous.offsets : nullptr;
-		return MidiTuning::UniformChange(prior, current.offsets, SongTuning::IsOnBassPath())
+		GameTuning current, previous;
+		if (!ReadTuning(player, false, &current) || !ReadTuning(player, true, &previous))
+			return false;
+
+		const bool bass = SongTuning::IsOnBassPath();
+		const int offset = gateOffset.load();
+		if (skipDropTunings.load(std::memory_order_relaxed)) {
+			return PedalCoversStandardOrDrop(current, bass, offset)
+				&& PedalCoversStandardOrDrop(previous, bass, offset);
+		}
+
+		const int strings = bass ? 4 : 6;
+		for (int i = 1; i < strings; ++i) {
+			if (current.offsets[i] != current.offsets[0])
+				return false;
+		}
+		if (std::abs(current.offsets[0] + offset) > 12)
+			return false;
+
+		return MidiTuning::UniformChange(previous.offsets, current.offsets, bass)
 			&& IsOctaveReference(current.cents) && IsOctaveReference(previous.cents);
 	}
 
@@ -226,6 +240,46 @@ namespace {
 		done:
 			ret
 		}
+	}
+
+	bool __cdecl PedalSkipsNeedsTuner(unsigned player) {
+		if (!skipDropTunings.load(std::memory_order_relaxed))
+			return false;
+		if (!PedalPlaysTuningChange(player))
+			return false;
+		skippedNeedsTunerLog.store(true, std::memory_order_relaxed);
+		return true;
+	}
+
+	__declspec(naked) void NeedsTuner() {
+		__asm {
+			push eax
+			call dword ptr [needsTuner]
+			pop ecx
+			test al, al
+			jz done
+			push ecx
+			call PedalSkipsNeedsTuner
+			add esp, 4
+			xor al, 1
+			movzx eax, al
+		done:
+			ret
+		}
+	}
+
+	bool MatchesNeedsTunerPrologue(uintptr_t addr) {
+		if (GameVersion::IsLearnAndPlay()) {
+			static constexpr unsigned char prefix[] = { 0x56, 0x8B, 0xF0, 0x56, 0xE8 };
+			static constexpr unsigned char suffix[] = { 0x83, 0xC4, 0x04, 0x3C, 0x02 };
+			return MemUtil::MatchesBytes(addr, prefix) && MemUtil::MatchesBytes(addr + 9, suffix);
+		}
+		if (GameVersion::IsSeptember2022()) {
+			static constexpr unsigned char prefix[] = { 0x56, 0x8B, 0xF0, 0xE8 };
+			static constexpr unsigned char suffix[] = { 0x3C, 0x02 };
+			return MemUtil::MatchesBytes(addr, prefix) && MemUtil::MatchesBytes(addr + 8, suffix);
+		}
+		return false;
 	}
 
 	uintptr_t Hook(uintptr_t target, void* hook) {
@@ -265,6 +319,22 @@ namespace {
 		}
 
 		LOG_INFO("(MIDI) Tuner skip installed" << std::endl);
+
+		const uintptr_t needsTunerAddr = Offsets::func_needsTuner.GetValue();
+		if (!needsTunerAddr) {
+			LOG_WARNING("(MIDI) First-song tuner skip not installed: offset not ported for this version" << std::endl);
+			return;
+		}
+		if (!MatchesNeedsTunerPrologue(needsTunerAddr)) {
+			LOG_WARNING("(MIDI) First-song tuner skip not installed: unexpected bytes at NeedsTuner" << std::endl);
+			return;
+		}
+		needsTuner = Hook(needsTunerAddr, &NeedsTuner);
+		if (!needsTuner) {
+			LOG_WARNING("(MIDI) First-song tuner skip not installed: hooking NeedsTuner failed" << std::endl);
+			return;
+		}
+		LOG_INFO("(MIDI) First-song tuner skip installed" << std::endl);
 	}
 }
 
@@ -378,6 +448,7 @@ void MidiMod::OnSettingsChanged(ModContext& c) {
 			LOG_WARNING("(MIDI) Player 2 output overlaps Player 1. Choose a different port or MIDI channel." << std::endl);
 	}
 	sharedChannel = overlap && seats[1].enabled;
+	skipDropTunings = c.IsOn("AutoTuneSkipDropTuner");
 	RefreshGate();
 }
 
@@ -396,6 +467,9 @@ void MidiMod::OnEnabled(ModContext& c) {
 void MidiMod::OnTick(ModContext& c) {
 	if (c.phase == Framework::GamePhase::Loading)
 		return;
+
+	if (skippedNeedsTunerLog.exchange(false, std::memory_order_relaxed))
+		LOG_INFO("(MIDI) Skipped pre-song tuner for Standard/Drop tuning" << std::endl);
 
 	const auto& menu = GameState::currentMenu;
 	multiplayer = MultiplayerHere();
@@ -525,6 +599,8 @@ void MidiMod::FinishSong(Seat& seat) {
 void MidiMod::OnDisabled(ModContext&) {
 	active = false;
 	gateActive = false;
+	skipDropTunings = false;
+	skippedNeedsTunerLog = false;
 	multiplayer = false;
 	wasInTuner = false;
 	nonstop = false;
