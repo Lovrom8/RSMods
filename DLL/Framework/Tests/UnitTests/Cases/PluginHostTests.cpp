@@ -25,6 +25,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <list>
 #include <utility>
 #include <memory>
 #include <optional>
@@ -820,6 +821,12 @@ namespace {
 		}
 
 		ObjectChanges::Clock::time_point now_{ std::chrono::hours(1) };
+	};
+
+	class RecordingScreen final : public GameScreen {
+	public:
+		std::vector<ScreenFade> started;
+		void Start(const ScreenFade& fade) override { started.push_back(fade); }
 	};
 
 	bool FakeNotesInstall() {
@@ -1919,12 +1926,6 @@ TEST_F(PluginHostIsolated, GameObjects) {
 
 // 24. Fades of the whole picture: what is refused, and what the game gets.
 TEST_F(PluginHostIsolated, ScreenFades) {
-	class RecordingScreen final : public GameScreen {
-	public:
-		std::vector<ScreenFade> started;
-		void Start(const ScreenFade& fade) override { started.push_back(fade); }
-	};
-
 	g_objects.enabled = true;
 	g_objects.available = false;
 	bool faded = true;
@@ -2758,6 +2759,151 @@ TEST_F(PluginHostIsolated, ADrawEndsWithAnException) {
 	g_script = {};
 	Registry().RequestRetryFaulted();
 	Pass(GamePhase::Menu);
+}
+
+// Runs `step` over and over on a thread of its own until it goes.
+namespace {
+	class GameThread {
+	public:
+		explicit GameThread(std::function<void()> step)
+			: thread_([this, step = std::move(step)] {
+				while (!stop_) {
+					step();
+					++rounds_;
+				}
+			}) {}
+
+		~GameThread() {
+			stop_ = true;
+			thread_.join();
+		}
+
+		int Rounds() const { return rounds_; }
+
+	private:
+		std::atomic<bool> stop_ = false;
+		std::atomic<int> rounds_ = 0;
+		std::thread thread_;
+	};
+
+	// Calls everything ScriptedMod draws with, as a frame of the game does.
+	void RenderFrame(int& frame) {
+		constexpr std::array paths{ Framework::DrawPath::Indexed, Framework::DrawPath::Primitive };
+		(void)AskForDraw(paths[static_cast<std::size_t>(++frame % 2)], 0, "ScriptedMod");
+		for (const MenuEntry& entry : Menus().GetEntries()) {
+			if (entry.id == "ScriptedOverlay")
+				entry.drawFn();
+		}
+		(void)Hud().SnapshotVisible();
+		(void)Registry().StatusSnapshot();
+	}
+
+	// What ScriptedMod's callbacks on the game's threads share with the test. Each fails once `failing` is its own.
+	enum class Failing { Nothing, Hook, Draw, Devices };
+	constexpr std::array kFailures{ Failing::Hook, Failing::Draw, Failing::Devices };
+	std::atomic<Failing> g_failing = Failing::Nothing;
+
+	bool TakesTheFailure(Failing kind) {
+		return g_failing.compare_exchange_strong(kind, Failing::Nothing);
+	}
+}
+
+// Every thread of the game's that reaches plugins keeps going while a mod is switched, fails on each of them and is
+// retried. -fsanitize=thread then checks what those threads share with MainThread.
+TEST_F(PluginHostIsolated, AModComesAndGoesWhileTheGameRuns) {
+	RetryScriptedMod([](Context& ctx) {
+		RSMenuDesc overlay{};
+		overlay.structSize = sizeof(overlay);
+		overlay.id = RS_STR("ScriptedOverlay");
+		overlay.draw = [](void*) { return RSOk; };
+		TableOf<RSImGuiV1>(RS_IMGUI_INTERFACE)->registerOverlay(ctx.Raw(), &overlay);
+		ctx.InterceptDraws(RSDrawIndexed | RSDrawPrimitive, 0, [](const RSModsSdk::GameDraw&) {
+			return TakesTheFailure(Failing::Draw) ? RSDrawFailed : RSDrawHide;
+		});
+	});
+	g_script.onEnabled = [](Context& ctx) {
+		const RSHookCallback reached = [](void*, RSHookRegisters*) -> RSHookNext {
+			return TakesTheFailure(Failing::Hook) ? RSHookFailed : RSHookRun;
+		};
+		ctx.PlaceHooks({ .name = "threads", .september2022 = {
+			{ .address = kImageBase + 0xD0, .expected = "CC CC CC CC CC", .run = { reached, nullptr } },
+		} });
+		ctx.ReplaceSoundDevices([](IMMDeviceEnumerator* windows) -> IMMDeviceEnumerator* {
+			return TakesTheFailure(Failing::Devices) ? throw std::runtime_error("no device") : windows;
+		});
+	};
+	g_script.onTick = [size = 0.0f](Context& ctx) mutable {
+		ctx.ChangeObjects("Number1", RSObjectSize, { size += 1.0f });
+		(void)ctx.Objects("Number1");
+		ctx.FadeScreen(RSScreenSaturation, { 0 }, 0, 0, 0);
+	};
+	g_objects.available = true;
+	g_script.enabled = false;
+	Pass(GamePhase::Song);
+	g_script.enabled = true;
+	Pass(GamePhase::Song);
+	HookPoint& point = *g_points.back();
+	ASSERT_NE(point.binding.load(), nullptr);
+	AudioInput().PrepareTap(0, { 48000, 1, 4 });
+
+	int frame = 0;
+	PlaybackBlock block;
+	block.sampleRate = 48000;
+	block.channelCount = 2;
+	block.frames = 2;
+	std::array<std::int16_t, 4> music{};
+	std::array<std::int16_t, 4> mix{};
+	std::array<float, 4> guitar{};
+	OneObject object;
+	RecordingScreen screen;
+	std::list<GameThread> threads;
+	threads.emplace_back([&] { Playback().ProcessMusic(music.data(), SampleFormat::Int16, block); });
+	threads.emplace_back([&] { Playback().ProcessMix(mix.data(), SampleFormat::Int16, block); });
+	threads.emplace_back([&] {
+		float* channels[] = { guitar.data() };
+		(void)AudioInput().ProcessTap(0, channels, 1, 4);
+	});
+	threads.emplace_back([&] { RenderFrame(frame); });
+	threads.emplace_back([&] {
+		object.Frame();
+		Screen().Apply(screen);
+	});
+	threads.emplace_back([&] {
+		HookFrame registers{};
+		RunHook(point, registers, [](HookBinding& binding, RSHookRegisters& read) { return binding.callback(binding.user, &read); });
+	});
+	threads.emplace_back([] { (void)PluginHost::DevicesInPlaceOf(reinterpret_cast<IMMDeviceEnumerator*>(0x1000)); });
+	const auto everyThreadRan = [&] {
+		return std::ranges::all_of(threads, [](const GameThread& thread) { return thread.Rounds() >= 200; });
+	};
+
+	int faults = 0;
+	for (int pass = 0; pass < 200 || faults < 5 || !everyThreadRan(); ++pass) {
+		g_script.enabled = pass % 5 != 0;
+		if (pass % 4 == 0)
+			g_failing = kFailures[static_cast<std::size_t>(pass / 4) % kFailures.size()];
+
+		Pass(pass % 7 == 0 ? GamePhase::Menu : GamePhase::Song);
+		if (StatusOf("ScriptedMod") == ModStatusKind::Faulted) {
+			++faults;
+			Registry().RequestRetryFaulted();
+		}
+	}
+	g_script.enabled = false;
+	Pass(GamePhase::Song);
+	threads.clear();
+
+	EXPECT_EQ(point.binding.load(), nullptr);
+	object.Frame();
+	EXPECT_EQ(object.size, ObjectValue{ 2 }) << "the game's own size again";
+	EXPECT_FALSE(screen.started.empty());
+
+	g_failing = Failing::Nothing;
+	g_script = {};
+	g_objects.available = false;
+	Registry().RequestRetryFaulted();
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Disabled);
 }
 
 // 35. Last, since it leaves ObjectsMod faulted: the registry doesn't disable a mod that failed to enable.
