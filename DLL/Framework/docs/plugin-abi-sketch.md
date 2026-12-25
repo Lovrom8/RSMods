@@ -110,7 +110,7 @@ typedef RSResult (RSCALL *RSHookFn)(void* self, RSCtx ctx);
 
 typedef struct {
 	uint32_t     structSize;
-	RSStr        id;              // Unique; logs, duplicate detection, conflict tie-break
+	RSStr        id;              // Unique, 1-64 letters, digits, _ and -; logs, duplicate detection, conflict tie-break
 	int32_t      priority;
 	const RSStr* claims; uint32_t claimCount;          // ClaimsExclusive
 	RSStr        settingsJson;   // JSON array of setting objects, see "Settings schema"; empty = none
@@ -125,7 +125,7 @@ typedef struct {
 typedef struct {
 	RSInterfaceHeader hdr;
 	// From RSModsPluginMain only. Copies `desc` and everything it points to; `self` goes back to each hook.
-	// NULL when the id is taken or the settings JSON is rejected (the reason is logged).
+	// NULL when the id is taken or invalid, or the settings JSON is rejected (the reason is logged).
 	RSMod       (RSCALL *registerMod)(const RSModDesc* desc, void* self);
 	void        (RSCALL *log)(RSMod mod, RSStr message);  // Any thread
 	RSGamePhase (RSCALL *phase)(RSCtx ctx);               // MainThread

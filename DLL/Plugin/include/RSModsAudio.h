@@ -37,7 +37,8 @@ typedef struct {
 
 typedef struct {
 	RSInterfaceHeader hdr;
-	/* From onInitialize only. `vt` and `self` must outlive the plugin, which is never unloaded. */
+	/* From onInitialize only. `vt` and `self` must outlive the plugin, which is never unloaded. RSErr once an input is
+	 * prepared, since the latency Rocksmith calibrated can't change any more. */
 	RSResult (RSCALL *addProcessor)(RSCtx ctx, const RSInputProcessor* vt, void* self, int32_t order);
 	/* Any thread. Whether the tap feeds `input`; -1 = any input. */
 	int32_t (RSCALL *tapLive)(int32_t input);

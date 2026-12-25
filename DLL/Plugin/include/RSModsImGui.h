@@ -49,7 +49,8 @@ typedef struct {
 	void (RSCALL *allocators)(void** allocFn, void** freeFn, void** user);
 	/* From onInitialize only. */
 	RSResult (RSCALL *registerMenu)(RSCtx ctx, const RSMenuDesc* menu);
-	/* From onInitialize only. Drawn every frame while the mod is Active, menu open or not. */
+	/* From onInitialize only. Drawn every frame while the mod is Active, menu open or not; a last call may overlap
+	 * onDisabled. */
 	RSResult (RSCALL *registerOverlay)(RSCtx ctx, const RSMenuDesc* overlay);
 	/* From onInitialize only. Runs once for the game's lifetime. */
 	RSResult (RSCALL *registerFonts)(RSCtx ctx, RSFontLoadFn addFonts, void* user);

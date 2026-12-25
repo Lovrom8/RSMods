@@ -465,7 +465,8 @@ namespace RSModsSdk {
 		// can't, as for an anchor newer than the host.
 		bool SetHud(std::string_view id, const HudText& text) const;
 
-		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it.
+		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it, as it does once
+		// the guitar's stream is open.
 		bool AddProcessor(InputProcessor& processor, int order = 0) const;
 
 		// From OnInitialize only. `processor` must live as long as the game. False when the host refuses it, as it does
@@ -617,8 +618,9 @@ namespace RSModsSdk {
 		}
 
 		// OnInitialize only. `decide` runs on the render thread for each of the game's draws on `paths` (RSDrawPath flags)
-		// while the mod is Active, thousands of times a frame: see RSDrawFn for what it may do. An exception from it faults
-		// the mod. False when the host refuses. RSModsDraw.h says what `priority` to use.
+		// while the mod is Active, thousands of times a frame: see RSDrawFn for what it may do. A last call may overlap
+		// OnDisabled. An exception from it faults the mod. False when the host refuses. RSModsDraw.h says what `priority` to
+		// use.
 		bool InterceptDraws(std::uint32_t paths, std::int32_t priority, std::function<RSDrawOutcome(const GameDraw&)> decide) const;
 
 		// From OnEnabled. For a sound engine of your own: `provide` runs on the game's thread when the game asks Windows for its
