@@ -737,6 +737,11 @@ namespace RSModsSdk {
 		virtual std::string_view Id() const = 0;
 		virtual SettingDefs Settings() const { return {}; }
 		virtual std::vector<std::string_view> ClaimsExclusive() const { return {}; }
+
+		// The interfaces the mod is no use without, such as RS_DRAW_INTERFACE. An RSMods that lacks one leaves the whole plugin
+		// out, and the Plugins page says why. Calls through any other do nothing where it is missing. Not for rsmods.imgui,
+		// which any RSMods may run without.
+		virtual std::vector<std::string_view> Needs() const { return {}; }
 		virtual int Priority() const { return 0; }
 
 		// Cheap and side-effect free.
@@ -826,39 +831,45 @@ namespace RSModsSdk {
 			}
 		}
 
-		template <typename Table>
-		const Table* Fetch(const RSHost& host, std::string_view name, std::uint32_t version) {
-			return reinterpret_cast<const Table*>(host.getInterface(Str(name), version));
-		}
-
-		// For an interface the SDK copes without, so it isn't recorded as one the plugin needs.
-		template <typename Table>
-		const Table* FetchOptional(const RSHost& host, std::string_view name, std::uint32_t version) {
-			return reinterpret_cast<const Table*>(host.queryInterface(Str(name), version));
-		}
-
-		inline Interfaces FetchInterfaces(const RSHost& host) {
+		// Leaves in `needs` what the host doesn't offer. The rest of `needs` is recorded in the plugin's requires.json, so an
+		// RSMods without it leaves the plugin out. An interface nobody needs is null where the host has none.
+		inline Interfaces FetchInterfaces(const RSHost& host, std::vector<std::string_view>& needs) {
 			Interfaces interfaces;
-			interfaces.mods = Fetch<RSModsV1>(host, RS_MODS_INTERFACE, RS_MODS_VERSION);
-			interfaces.settings = Fetch<RSSettingsV1>(host, RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION);
-			interfaces.commands = Fetch<RSCommandsV1>(host, RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION);
-			interfaces.hud = Fetch<RSHudV1>(host, RS_HUD_INTERFACE, RS_HUD_VERSION);
-			interfaces.audio = Fetch<RSAudioV1>(host, RS_AUDIO_INTERFACE, RS_AUDIO_VERSION);
-			interfaces.imgui = FetchOptional<RSImGuiV1>(host, RS_IMGUI_INTERFACE, RS_IMGUI_VERSION);
-			interfaces.game = Fetch<RSGameV1>(host, RS_GAME_INTERFACE, RS_GAME_VERSION);
-			interfaces.detection = Fetch<RSDetectionV1>(host, RS_DETECTION_INTERFACE, RS_DETECTION_VERSION);
-			interfaces.patch = Fetch<RSPatchV1>(host, RS_PATCH_INTERFACE, RS_PATCH_VERSION);
-			interfaces.hooks = Fetch<RSHooksV1>(host, RS_HOOKS_INTERFACE, RS_HOOKS_VERSION);
-			interfaces.playback = Fetch<RSPlaybackV1>(host, RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION);
-			interfaces.notes = Fetch<RSNotesV1>(host, RS_NOTES_INTERFACE, RS_NOTES_VERSION);
-			interfaces.objects = Fetch<RSObjectsV1>(host, RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION);
-			interfaces.screen = Fetch<RSScreenV1>(host, RS_SCREEN_INTERFACE, RS_SCREEN_VERSION);
-			interfaces.memory = Fetch<RSMemoryV1>(host, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
-			interfaces.features = Fetch<RSFeaturesV1>(host, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
-			interfaces.chart = Fetch<RSChartV1>(host, RS_CHART_INTERFACE, RS_CHART_VERSION);
-			interfaces.shared = Fetch<RSSharedV1>(host, RS_SHARED_INTERFACE, RS_SHARED_VERSION);
-			interfaces.draw = Fetch<RSDrawV1>(host, RS_DRAW_INTERFACE, RS_DRAW_VERSION);
-			interfaces.devices = Fetch<RSDevicesV1>(host, RS_DEVICES_INTERFACE, RS_DEVICES_VERSION);
+			std::string absent;
+			const auto fetch = [&]<typename Table>(const Table*& table, std::string_view name, std::uint32_t version) {
+				const bool needed = std::ranges::find(needs, name) != needs.end();
+				const auto ask = needed ? host.getInterface : host.queryInterface;
+				table = reinterpret_cast<const Table*>(ask(Str(name), version));
+
+				if (table)
+					std::erase(needs, name);
+				else if (!needed && name != RS_IMGUI_INTERFACE)
+					absent.append(absent.empty() ? "" : ", ").append(name);
+			};
+
+			fetch(interfaces.mods, RS_MODS_INTERFACE, RS_MODS_VERSION);
+			fetch(interfaces.settings, RS_SETTINGS_INTERFACE, RS_SETTINGS_VERSION);
+			fetch(interfaces.commands, RS_COMMANDS_INTERFACE, RS_COMMANDS_VERSION);
+			fetch(interfaces.hud, RS_HUD_INTERFACE, RS_HUD_VERSION);
+			fetch(interfaces.audio, RS_AUDIO_INTERFACE, RS_AUDIO_VERSION);
+			fetch(interfaces.imgui, RS_IMGUI_INTERFACE, RS_IMGUI_VERSION);
+			fetch(interfaces.game, RS_GAME_INTERFACE, RS_GAME_VERSION);
+			fetch(interfaces.detection, RS_DETECTION_INTERFACE, RS_DETECTION_VERSION);
+			fetch(interfaces.patch, RS_PATCH_INTERFACE, RS_PATCH_VERSION);
+			fetch(interfaces.hooks, RS_HOOKS_INTERFACE, RS_HOOKS_VERSION);
+			fetch(interfaces.playback, RS_PLAYBACK_INTERFACE, RS_PLAYBACK_VERSION);
+			fetch(interfaces.notes, RS_NOTES_INTERFACE, RS_NOTES_VERSION);
+			fetch(interfaces.objects, RS_OBJECTS_INTERFACE, RS_OBJECTS_VERSION);
+			fetch(interfaces.screen, RS_SCREEN_INTERFACE, RS_SCREEN_VERSION);
+			fetch(interfaces.memory, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
+			fetch(interfaces.features, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
+			fetch(interfaces.chart, RS_CHART_INTERFACE, RS_CHART_VERSION);
+			fetch(interfaces.shared, RS_SHARED_INTERFACE, RS_SHARED_VERSION);
+			fetch(interfaces.draw, RS_DRAW_INTERFACE, RS_DRAW_VERSION);
+			fetch(interfaces.devices, RS_DEVICES_INTERFACE, RS_DEVICES_VERSION);
+
+			if (interfaces.mods && !absent.empty())
+				Log(interfaces, nullptr, RSLogInfo, "This RSMods doesn't offer " + absent + ". What the plugin does with that has no effect");
 			return interfaces;
 		}
 
@@ -1292,13 +1303,24 @@ namespace RSModsSdk {
 	}
 
 	// Fetches the host's interfaces and registers `mods`, which must live as long as the game. A mod the host refuses
-	// is logged and the others still load. False only when the host doesn't offer rsmods.mods v1, in which case
-	// RSModsPluginMain should return 0.
+	// is logged and the others still load. False when the host doesn't offer rsmods.mods v1 or something a mod needs, in
+	// which case RSModsPluginMain should return 0.
 	inline bool Start(const RSHost* host, const std::vector<Mod*>& mods) {
+		std::vector<std::string_view> needs{ RS_MODS_INTERFACE };
+		for (const Mod* mod : mods) {
+			const std::vector<std::string_view> ofMod = mod->Needs();
+			needs.insert(needs.end(), ofMod.begin(), ofMod.end());
+		}
+
 		static Interfaces interfaces;
-		interfaces = Detail::FetchInterfaces(*host);
+		interfaces = Detail::FetchInterfaces(*host, needs);
 		if (!interfaces.mods)
 			return false;
+
+		if (!needs.empty()) {
+			Detail::Log(interfaces, nullptr, RSLogError, "The plugin needs " + std::string(needs.front()) + ", which this RSMods doesn't offer");
+			return false;
+		}
 
 		for (Mod* mod : mods) {
 			try {

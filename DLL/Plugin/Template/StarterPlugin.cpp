@@ -26,6 +26,9 @@ namespace {
 	public:
 		std::string_view Id() const override { return "StarterPlugin"; }
 
+		// An RSMods without these leaves the plugin out, and the Plugins page says why.
+		std::vector<std::string_view> Needs() const override { return { RS_PLAYBACK_INTERFACE, RS_HUD_INTERFACE }; }
+
 		// The configurator and the in-game settings window show these.
 		RSModsSdk::SettingDefs Settings() const override {
 			return {

@@ -337,10 +337,8 @@ Optional interfaces and fallbacks:
   that can fall back from `hud` v2 queries v2 and asks for v1 through `getInterface`, so it is recorded as needing
   v1 only. Recording the last major asked for wouldn't do: dumped against a host with v2, such a plugin never asks
   for v1. `RSHost` gained it before v1 shipped, so no plugin has to check for it.
-- **The SDK queries `rsmods.imgui`,** which it copes without, and asks for the rest of the v1 set. Every host with
-  `rsmods.mods` v1 has all of that set, since it ships in one release, so recording it costs nothing.
-- **An interface the SDK wraps after v1** goes through `queryInterface`, with a way for the plugin to name the ones
-  it needs. That waits until there is such an interface.
+- **The SDK queries everything but `rsmods.mods`,** and asks through `getInterface` for what a mod names in `Needs()`. Until
+  step 45 it asked for the whole v1 set.
 
 ### 11. Moving note detection's reference: `rsmods.detection`
 
@@ -1084,6 +1082,17 @@ changes the game's call for Windows' device list and wraps the function that ope
 probe was switched on, which says whether a plugin is in time.
 
 `ConformanceGame` and the probe use the interfaces of steps 42 to 44 too.
+
+### 45. A plugin needs what it names
+
+The SDK asked for every interface, so each plugin was recorded as needing all of them. Retiring one would have shut out every
+plugin built with that SDK, and rebuilding with a newer one shut out older hosts.
+
+- **`Needs()` on a mod,** in the style of `ClaimsExclusive()`. The SDK queries the rest, and its calls already cope with a
+  missing interface. This had to come before v1, since the SDK is compiled into each plugin.
+- **Forgetting it is the risk.** Such a plugin loads on a host without the interface and does nothing there, where it used to be
+  left out. So the SDK logs, once at load, which interfaces the host doesn't offer.
+- **The interfaces and the host didn't change.** A C plugin always had the choice.
 
 ## Platforms, scripting and RSMods' own mods
 

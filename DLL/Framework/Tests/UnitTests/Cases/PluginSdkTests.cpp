@@ -388,6 +388,16 @@ namespace {
 		SettingDefs Settings() const override { throw std::runtime_error("bad settings"); }
 	};
 
+	class NeedyMod final : public RSModsSdk::Mod {
+	public:
+		explicit NeedyMod(std::string_view need) : need_(need) {}
+		std::string_view Id() const override { return "NeedyMod"; }
+		std::vector<std::string_view> Needs() const override { return { need_ }; }
+
+	private:
+		std::string_view need_;
+	};
+
 	class RefusedMod final : public RSModsSdk::Mod {
 	public:
 		std::string_view Id() const override { return "RefusedMod"; }
@@ -398,6 +408,12 @@ namespace {
 	public:
 		MOD_ID(ManifestOwner)
 	};
+
+	// What a plugin whose mods need nothing gets.
+	RSModsSdk::Interfaces FetchInterfaces() {
+		std::vector<std::string_view> needs;
+		return RSModsSdk::Detail::FetchInterfaces(kHost, needs);
+	}
 
 	const RegisteredMod* FindRegistered(std::string_view id) {
 		for (const RegisteredMod& mod : g_host.registered) {
@@ -539,7 +555,7 @@ TEST(PluginSdk, HookExceptionsStopAtTheBoundary) {
 
 // 5. The key, HUD and audio wrappers hand the host plain C, and an exception stops at the boundary.
 TEST(PluginSdk, WrappersHandTheHostPlainC) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
 
 	const bool bound = ctx.BindKey("TestKey", [](RSModsSdk::Context&) { throw std::runtime_error("key boom"); },
@@ -638,6 +654,26 @@ TEST(PluginSdk, StartFailsWithoutMods) {
 	g_host.offerMods = true;
 }
 
+TEST(PluginSdk, StartFailsWithoutWhatAModNeeds) {
+	NeedyMod offered(RS_HUD_INTERFACE);
+	EXPECT_TRUE(RSModsSdk::Start(&kHost, { &offered }));
+
+	g_host.log.clear();
+	const std::size_t registered = g_host.registered.size();
+	NeedyMod missing(RS_DRAW_INTERFACE);
+	EXPECT_FALSE(RSModsSdk::Start(&kHost, { &g_testMod, &missing }));
+	EXPECT_EQ(g_host.registered.size(), registered) << "none of its mods is registered";
+	EXPECT_TRUE(LogContains("The plugin needs rsmods.draw"));
+}
+
+TEST(PluginSdk, AnInterfaceNoModNeedsIsLoggedWhenItIsMissing) {
+	g_host.log.clear();
+	EXPECT_TRUE(RSModsSdk::Start(&kHost, { &g_testMod })) << "the plugin loads";
+	EXPECT_TRUE(LogContains("This RSMods doesn't offer ") && LogContains("rsmods.draw"));
+	EXPECT_FALSE(LogContains("rsmods.hud")) << "one it has isn't named";
+	EXPECT_FALSE(LogContains("rsmods.imgui")) << "nor is ImGui, which can come later";
+}
+
 // 8. RSModsSdkMain.hpp's export registers what PluginMods lists, and refuses to load when it throws.
 TEST(PluginSdk, ExportRegistersPluginMods) {
 	EXPECT_EQ(RSModsPluginMain(&kHost), 1) << "the export accepts the host";
@@ -650,7 +686,7 @@ TEST(PluginSdk, ExportRegistersPluginMods) {
 
 // 9. State and Song copy rsmods.game's readings into C++ values, and are empty when there is nothing to read.
 TEST(PluginSdk, StateAndSongCopyTheGameReadings) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
 	const auto state = ctx.State();
 	EXPECT_TRUE(state && state->mode == RSModeSession && !state->paused && state->multiplayer) << "the state is read";
@@ -663,27 +699,27 @@ TEST(PluginSdk, StateAndSongCopyTheGameReadings) {
 	EXPECT_FALSE(ctx.Song()) << "no song outside one";
 
 	g_host.offerGame = false;
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
 	EXPECT_TRUE(!olderCtx.State() && !olderCtx.Song()) << "a host without rsmods.game has neither";
 	EXPECT_EQ(olderCtx.Build(), RSBuildUnknown) << "nor a build";
 }
 
 TEST(PluginSdk, HeardCopiesWhatAPlayerPlays) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
 	const auto heard = ctx.Heard();
 	EXPECT_TRUE(heard && heard->note == 45 && heard->pick == 7 && heard->pickedAgo == 0.25f);
 	EXPECT_FALSE(ctx.Heard(1)) << "nobody plays as player 2";
 
 	g_host.detectionStructSize = offsetof(RSDetectionV1, heard);
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	EXPECT_FALSE(RSModsSdk::Context(FakeContext(), older, nullptr).Heard()) << "an older host can't say";
 	g_host.detectionStructSize = sizeof(RSDetectionV1);
 }
 
 TEST(PluginSdk, PatchesReachTheHostWithTheirSites) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
 
 	const RSModsSdk::PatchGroup group{
@@ -709,7 +745,7 @@ TEST(PluginSdk, PatchesReachTheHostWithTheirSites) {
 
 TEST(PluginSdk, AHostWithoutPatchesRefusesThem) {
 	g_host.offerPatch = false;
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), older, nullptr);
 
 	EXPECT_FALSE(ctx.ApplyPatch({ .name = "no-fade", .september2022 = { { 0x401000, "74", { 0xEB } } } }));
@@ -741,7 +777,7 @@ namespace {
 }
 
 TEST(PluginSdk, HooksReachTheHostWithTheirFunctions) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
 
 	SampleRate mod;
@@ -789,7 +825,7 @@ TEST(PluginSdk, AHookFunctionOfABaseGetsItsObject) {
 
 TEST(PluginSdk, AHostWithoutHooksRefusesThem) {
 	g_host.offerHooks = false;
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), older, nullptr);
 
 	EXPECT_FALSE(ctx.PlaceHooks({ .name = "rate" }));
@@ -798,7 +834,7 @@ TEST(PluginSdk, AHostWithoutHooksRefusesThem) {
 
 // A line's level and a save reach the host with the mod's handle, and an older host without them is coped with.
 TEST(PluginSdk, ANoteListenerGetsNotesAndItsThrowStopsAtTheBoundary) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
 	int chord = 0;
 	const bool added = ctx.OnNoteJudged([&chord](RSModsSdk::Context&, const RSNoteJudged& note) {
@@ -820,7 +856,7 @@ TEST(PluginSdk, ANoteListenerGetsNotesAndItsThrowStopsAtTheBoundary) {
 	EXPECT_TRUE(LogContains("missed")) << "the reason is logged";
 
 	g_host.offerNotes = false;
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
 	EXPECT_FALSE(olderCtx.OnNoteJudged([](RSModsSdk::Context&, const RSNoteJudged&) {})) << "a host without rsmods.notes";
 	g_host.offerNotes = true;
@@ -828,7 +864,7 @@ TEST(PluginSdk, ANoteListenerGetsNotesAndItsThrowStopsAtTheBoundary) {
 
 TEST(PluginSdk, LevelsAndSavesNeedAHostThatHasThem) {
 	const auto mod = reinterpret_cast<RSMod>(static_cast<std::uintptr_t>(7));
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), interfaces, mod);
 
 	ctx.Log("plain");
@@ -845,7 +881,7 @@ TEST(PluginSdk, LevelsAndSavesNeedAHostThatHasThem) {
 
 	g_host.modsStructSize = offsetof(RSModsV1, logAt);
 	g_host.settingsStructSize = offsetof(RSSettingsV1, save);
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	const RSModsSdk::Context olderCtx(FakeContext(), older, mod);
 	const std::size_t levels = g_host.logLevels.size();
 	olderCtx.Log("still there", RSLogError);
@@ -855,12 +891,12 @@ TEST(PluginSdk, LevelsAndSavesNeedAHostThatHasThem) {
 
 	g_host.modsStructSize = sizeof(RSModsV1);
 	g_host.settingsStructSize = sizeof(RSSettingsV1);
-	RSModsSdk::Detail::FetchInterfaces(kHost);
+	FetchInterfaces();
 }
 
 // The reader outlives the hook it came from, and a failed call leaves no value.
 TEST(PluginSdk, AMemoryReaderReturnsWhatTheHostReads) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::MemoryReader memory = RSModsSdk::Context(FakeContext(), interfaces, nullptr).Memory();
 
 	EXPECT_EQ(memory.Locate(0x401000, 0x1000), 0x401000u);
@@ -872,7 +908,7 @@ TEST(PluginSdk, AMemoryReaderReturnsWhatTheHostReads) {
 	EXPECT_FALSE(memory.Read<float>(kReadable + 4));
 
 	g_host.offerMemory = false;
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	const RSModsSdk::MemoryReader missing = RSModsSdk::Context(FakeContext(), older, nullptr).Memory();
 	EXPECT_TRUE(!missing.Locate(0x401000, 0x1000) && !missing.Follow(0x401000, { 0x10 }) && !missing.Read<float>(kReadable))
 		<< "an older host reads nothing";
@@ -880,14 +916,14 @@ TEST(PluginSdk, AMemoryReaderReturnsWhatTheHostReads) {
 }
 
 TEST(PluginSdk, FeaturesAreHeldThroughTheHost) {
-	const RSModsSdk::Interfaces interfaces = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces interfaces = FetchInterfaces();
 	const RSModsSdk::Context ctx(FakeContext(), interfaces, nullptr);
 	EXPECT_TRUE(ctx.HoldFeature("AllowLooping", false) && g_host.lastFeature == "AllowLooping=off");
 	EXPECT_TRUE(ctx.HoldFeature("AllowLooping", true) && g_host.lastFeature == "AllowLooping=on");
 	EXPECT_TRUE(ctx.ReleaseFeature("AllowLooping") && g_host.lastFeature == "AllowLooping released");
 
 	g_host.offerFeatures = false;
-	const RSModsSdk::Interfaces older = RSModsSdk::Detail::FetchInterfaces(kHost);
+	const RSModsSdk::Interfaces older = FetchInterfaces();
 	const RSModsSdk::Context olderCtx(FakeContext(), older, nullptr);
 	EXPECT_TRUE(!olderCtx.HoldFeature("AllowLooping", false) && !olderCtx.ReleaseFeature("AllowLooping"));
 	g_host.offerFeatures = true;

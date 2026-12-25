@@ -579,8 +579,15 @@ What only one plugin needs usually stays in that plugin, as a memory read or a h
 "Changing the interfaces" below has the rules.
 
 Once it is there, build against the new SDK. On an older RSMods a function added to an interface you already use returns false
-or empty, and `RSModsSdk::Has` tells whether it exists. A whole new interface is different: the SDK asks for it when the
-plugin loads, so that build needs the newer RSMods, and the Plugins page says so.
+or empty, and `RSModsSdk::Has` tells whether it exists. Calls through a whole new interface do nothing there either, and the
+log names it when the plugin loads. When a mod is no use without an interface, name it:
+
+```cpp
+std::vector<std::string_view> Needs() const override { return { RS_DRAW_INTERFACE }; }
+```
+
+An RSMods without it then leaves the plugin out, and the Plugins page says it needs a newer one. Name only what you can't do
+without: a plugin also stops loading if RSMods ever retires an interface it needs.
 
 ### Shipping one
 
@@ -610,10 +617,10 @@ packing, use the 32-bit rundll32:
 %WINDIR%\SysWOW64\rundll32.exe <RSMods>\xinput1_3.dll,DumpPluginManifest <build>\DropPedal.dll
 ```
 
-It writes `DropPedal.manifest.json` beside the DLL, and `DropPedal.requires.json`: every interface and major the
-plugin was given while `RSModsPluginMain` ran. Ship both. RSMods skips a plugin that needs an interface it doesn't
-have, and the Plugins page says it needs a newer RSMods. `rsmods.imgui` is never recorded, since the dump runs
-without ImGui. RSMods logs a warning at load when a fragment is missing or no longer matches the DLL.
+It writes `DropPedal.manifest.json` beside the DLL, and `DropPedal.requires.json`: the interfaces the plugin needs, which are
+`rsmods.mods` and what its mods name in `Needs()`. In a plugin written in C they are the ones it asked `getInterface` for
+while `RSModsPluginMain` ran. Ship both. Don't name `rsmods.imgui`, since the dump runs without ImGui. RSMods logs a warning
+at load when a fragment is missing or no longer matches the DLL.
 
 The player switches a plugin on in the configurator's Plugins page (`[Plugins] <Id> = on` in `RSMods.ini`);
 installing it or copying it in isn't enough. The page marks a plugin verified when its SHA-256 is one the RSMods team

@@ -22,6 +22,7 @@
 #include "Framework/SettingsStore.hpp"
 #include "Framework/Tests/UnitTests/TestHelpers.h"
 #include "Framework/Tests/UnitTests/TestPaths.h"
+#include "Plugin/include/RSModsHud.h"
 #include "Plugin/include/RSModsImGui.h"
 #include "Plugin/include/RSModsMods.h"
 
@@ -142,6 +143,8 @@ namespace {
 
 	void CheckSdk(const fs::path& dll) {
 		ASSERT_TRUE(LoadAndStart(dll)) << "it loads and accepts the host";
+		const std::vector<PluginHost::InterfaceVersion> needed{ { RS_MODS_INTERFACE, 1 }, { RS_HUD_INTERFACE, 1 } };
+		EXPECT_EQ(PluginHost::LastGranted(), needed) << "it requires only what it names";
 		const SettingDef* count = SettingsSchema().Find("ConformanceSdkCount");
 		EXPECT_TRUE(SettingsSchema().Has("ConformanceSdkEnabled") && count
 			&& count->ini.section == "Plugin.ConformanceSdkMod" && SettingsSchema().Has("ConformanceSdkKey"))

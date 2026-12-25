@@ -117,6 +117,7 @@ namespace {
 	class PluginHostedMod final : public RSModsSdk::Mod {
 	public:
 		std::string_view Id() const override { return "PluginHostedMod"; }
+		std::vector<std::string_view> Needs() const override { return { RS_HUD_INTERFACE }; }
 
 		SettingDefs Settings() const override {
 			return {
@@ -995,15 +996,14 @@ TEST_F(PluginHostIsolated, Loading) {
 	Registry().InstantiatePending();
 	const bool accepted = PluginHost::RunPluginMain(&TestPluginMain, "TestPlugin", "RSMods test host", "/game/Plugins/TestPlugin");
 	EXPECT_TRUE(accepted) << "RSModsPluginMain accepts the host";
-	const bool everyTable = Granted(RS_MODS_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
-		&& Granted(RS_COMMANDS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_AUDIO_INTERFACE, 1)
-		&& Granted(RS_GAME_INTERFACE, 1) && Granted(RS_DETECTION_INTERFACE, 1) && Granted(RS_PATCH_INTERFACE, 1)
-		&& Granted(RS_PLAYBACK_INTERFACE, 1) && Granted(RS_HOOKS_INTERFACE, 1)
-		&& Granted(RS_NOTES_INTERFACE, 1) && Granted(RS_OBJECTS_INTERFACE, 1)
-		&& Granted(RS_SCREEN_INTERFACE, 1) && Granted(RS_MEMORY_INTERFACE, 1)
-		&& Granted(RS_FEATURES_INTERFACE, 1) && Granted(RS_CHART_INTERFACE, 1) && Granted(RS_SHARED_INTERFACE, 1)
-		&& Granted(RS_DRAW_INTERFACE, 1) && Granted(RS_DEVICES_INTERFACE, 1);
-	EXPECT_TRUE(everyTable && PluginHost::LastGranted().size() == 19) << "what the plugin was given is recorded";
+	constexpr std::array<std::string_view, 19> kOffered{
+		RS_MODS_INTERFACE, RS_SETTINGS_INTERFACE, RS_COMMANDS_INTERFACE, RS_HUD_INTERFACE, RS_AUDIO_INTERFACE,
+		RS_GAME_INTERFACE, RS_DETECTION_INTERFACE, RS_PATCH_INTERFACE, RS_PLAYBACK_INTERFACE, RS_HOOKS_INTERFACE,
+		RS_NOTES_INTERFACE, RS_OBJECTS_INTERFACE, RS_SCREEN_INTERFACE, RS_MEMORY_INTERFACE, RS_FEATURES_INTERFACE,
+		RS_CHART_INTERFACE, RS_SHARED_INTERFACE, RS_DRAW_INTERFACE, RS_DEVICES_INTERFACE };
+	EXPECT_TRUE(std::ranges::all_of(kOffered, [](std::string_view name) { return PluginHost::Offers(name, 1); }));
+	EXPECT_TRUE(Granted(RS_MODS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && PluginHost::LastGranted().size() == 2)
+		<< "only what its mods need is recorded";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")

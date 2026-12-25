@@ -11,6 +11,8 @@ namespace {
 	public:
 		std::string_view Id() const override { return "ConformanceSdkMod"; }
 
+		std::vector<std::string_view> Needs() const override { return { RS_HUD_INTERFACE }; }
+
 		RSModsSdk::SettingDefs Settings() const override {
 			using RSModsSdk::SettingDef;
 			return {
