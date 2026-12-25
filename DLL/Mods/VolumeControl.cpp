@@ -49,8 +49,6 @@ namespace {
 	}
 }
 
-namespace Setting = Settings::Setting;
-
 /// <summary>
 /// Increase Volume of Mixer's Backend
 /// </summary>
@@ -114,6 +112,17 @@ float VolumeControl::CurrentVolume(const char* mixer) {
 }
 
 /// <summary>
+/// Sets the live Wwise volume (0-100) of a mixer channel.
+/// </summary>
+/// <param name="mixer"> - Name of the Mixer Value (see Settings::Setting::Channel).</param>
+void VolumeControl::SetVolume(const char* mixer, float volume) {
+	Wwise::SoundEngine::SetRTPCValue(mixer, volume, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
+	Wwise::SoundEngine::SetRTPCValue(mixer, volume, 0x1234, 0, AkCurveInterpolation_Linear);
+
+	LOG_INFO("Set volume of " << mixer << " to " << volume << std::endl);
+}
+
+/// <summary>
 /// Disables the song previews when hovering over a song.
 /// </summary>
 MemUtil::PatchResult VolumeControl::DisableSongPreviewAudio() {
@@ -124,49 +133,6 @@ MemUtil::PatchResult VolumeControl::DisableSongPreviewAudio() {
 	if (result == MemUtil::PatchResult::Installed)
 		disabledSongPreviewAudio = true;
 	return result;
-}
-
-void VolumeControl::MutePlayer(bool player2) {
-	RTPCValue_type type = RTPCValue_GameObject;
-
-	const char* mixer = player2 ? Setting::Channel::Player2 : Setting::Channel::Player1;
-
-	// Save current volume.
-	if (player2)
-	{
-		Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &player2VolumeBeforeMute, &type);
-		player2Muted = true;
-	}
-	else {
-		Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &player1VolumeBeforeMute, &type);
-		player1Muted = true;
-	}
-
-	// Mute (set volume to 0).
-	Wwise::SoundEngine::SetRTPCValue(mixer, 0.f, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-	Wwise::SoundEngine::SetRTPCValue(mixer, 0.f, 0x1234, 0, AkCurveInterpolation_Linear);
-
-	LOG_INFO("Muted " << mixer << std::endl);
-}
-
-void VolumeControl::UnmutePlayer(bool player2)
-{
-	const char* mixer = player2 ? Setting::Channel::Player2 : Setting::Channel::Player1;
-
-	// Unmute
-	if (player2)
-	{
-		Wwise::SoundEngine::SetRTPCValue(mixer, player2VolumeBeforeMute, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-		Wwise::SoundEngine::SetRTPCValue(mixer, player2VolumeBeforeMute, 0x1234, 0, AkCurveInterpolation_Linear);
-		player2Muted = false;
-	}
-	else {
-		Wwise::SoundEngine::SetRTPCValue(mixer, player1VolumeBeforeMute, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-		Wwise::SoundEngine::SetRTPCValue(mixer, player1VolumeBeforeMute, 0x1234, 0, AkCurveInterpolation_Linear);
-		player1Muted = false;
-	}
-
-	LOG_INFO("Unmuted " << mixer << std::endl);
 }
 
 /// <summary>

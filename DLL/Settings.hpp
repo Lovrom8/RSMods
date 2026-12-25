@@ -116,6 +116,7 @@ namespace Settings {
 		inline constexpr char ShowCurrentNoteOnScreen[] = "ShowCurrentNoteOnScreen";
 		inline constexpr char DisplayCurrentAccuracy[]  = "DisplayCurrentAccuracy";
 		inline constexpr char LoopingLeadUp[]           = "LoopingLeadUp";
+		inline constexpr char LoopingAlternateMute[]    = "LoopingAlternateMute";
 
 		// Guitar Speak
 		inline constexpr char GuitarSpeakWhileTuning[] = "GuitarSpeakWhileTuning";
@@ -191,9 +192,21 @@ namespace Settings {
 			inline constexpr char MicrophoneVolume[]     = "MicrophoneVolumeKey";
 			inline constexpr char VoiceOverVolume[]      = "VoiceOverVolumeKey";
 			inline constexpr char SFXVolume[]            = "SFXVolumeKey";
+			inline constexpr char MasterVolumeDown[]     = "MasterVolumeDownKey";
+			inline constexpr char SongVolumeDown[]       = "SongVolumeDownKey";
+			inline constexpr char Player1VolumeDown[]    = "Player1VolumeDownKey";
+			inline constexpr char Player2VolumeDown[]    = "Player2VolumeDownKey";
+			inline constexpr char MicrophoneVolumeDown[] = "MicrophoneVolumeDownKey";
+			inline constexpr char VoiceOverVolumeDown[]  = "VoiceOverVolumeDownKey";
+			inline constexpr char SFXVolumeDown[]        = "SFXVolumeDownKey";
 			inline constexpr char DisplayMixer[]         = "DisplayMixerKey";
+			inline constexpr char MuteMaster[]               = "MuteMasterKey";
+			inline constexpr char MuteSong[]                 = "MuteSongKey";
 			inline constexpr char MutePlayer1[]              = "MutePlayer1Key";
 			inline constexpr char MutePlayer2[]              = "MutePlayer2Key";
+			inline constexpr char MuteMicrophone[]           = "MuteMicrophoneKey";
+			inline constexpr char MuteVoiceOver[]            = "MuteVoiceOverKey";
+			inline constexpr char MuteSFX[]                  = "MuteSFXKey";
 			inline constexpr char ChangedSelectedVolume[]    = "ChangedSelectedVolumeKey";
 		}
 
