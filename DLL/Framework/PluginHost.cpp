@@ -141,9 +141,16 @@ namespace Framework::PluginHost {
 			std::memcpy(out, &size, sizeof(size));
 		}
 
+		// No struct gets near this size, so a larger one was never set.
+		constexpr std::uint32_t kMaxStructSize = 64 * 1024;
+
+		bool IsStructSize(std::uint32_t size) {
+			return size >= sizeof(std::uint32_t) && size <= kMaxStructSize;
+		}
+
 		template <typename Struct>
 		RSResult CopyOut(const Struct& filled, Struct* out) {
-			if (!out || out->structSize < sizeof(std::uint32_t))
+			if (!out || !IsStructSize(out->structSize))
 				return RSErr;
 
 			FillSized(filled, out->structSize, out);
@@ -154,7 +161,7 @@ namespace Framework::PluginHost {
 		// many there are.
 		template <typename Element>
 		RSResult CopyList(const std::vector<Element>& list, Element* elements, std::uint32_t capacity, std::uint32_t* count) {
-			const bool described = capacity == 0 || (elements && elements->structSize >= sizeof(std::uint32_t));
+			const bool described = capacity == 0 || (elements && IsStructSize(elements->structSize));
 			if (!count || !described)
 				return RSErr;
 

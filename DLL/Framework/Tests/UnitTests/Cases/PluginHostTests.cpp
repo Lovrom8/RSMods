@@ -1417,6 +1417,10 @@ TEST_F(PluginHostIsolated, Game) {
 	EXPECT_TRUE(newerRead && newer.known.paused == 1 && newer.known.structSize == sizeof(newer));
 	EXPECT_EQ(newer.added, 0) << "a field this host doesn't know reads as zero";
 
+	RSGameState unset{};
+	unset.structSize = 0xCCCCCCCC;
+	EXPECT_EQ(game->state(nullptr, &unset), RSErr) << "a size the plugin never set";
+
 	PluginHost::PublishGame(PluginHost::GameReading{}, std::nullopt);
 	EXPECT_EQ(game->song(nullptr, &song), RSErr) << "the song goes with it";
 }
@@ -2363,6 +2367,8 @@ TEST_F(PluginHostIsolated, ChartElementSizes) {
 	EXPECT_EQ(table->beats(nullptr, 0, reinterpret_cast<RSChartBeat*>(shorter.data()), 1, &count), RSOk);
 	EXPECT_TRUE(count == 2 && shorter[0].time == 1.0f && shorter[1].time == 0.0f) << "one asked for, one filled";
 
+	RSChartBeat unset{ 0xCCCCCCCC };
+	EXPECT_EQ(table->beats(nullptr, 0, &unset, 1, &count), RSErr) << "a size the plugin never set";
 	EXPECT_EQ(table->beats(nullptr, 0, nullptr, 1, &count), RSErr) << "nowhere to put it";
 	EXPECT_EQ(table->beats(nullptr, 0, &longer[0].beat, 1, nullptr), RSErr);
 	PluginHost::PublishChart(0, nullptr, {});
