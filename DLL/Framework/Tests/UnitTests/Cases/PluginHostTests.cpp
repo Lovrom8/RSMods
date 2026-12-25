@@ -583,6 +583,20 @@ namespace {
 		}
 	};
 
+	// Its author forgot .Ini() on two settings, which leaves them in RSMods' own sections.
+	class StrayMod final : public RSModsSdk::Mod {
+	public:
+		std::string_view Id() const override { return "StrayMod"; }
+
+		SettingDefs Settings() const override {
+			return {
+				Toggle("StrayOwn", "Own").Ini("Plugin.StrayMod", "Own"),
+				Toggle("StrayToggle", "Toggle"),
+				KeyBind("StrayKey", "Key", "VK_F7"),
+			};
+		}
+	};
+
 	// A plugin's own setup program is allowed.
 	class SetupProgramMod final : public RSModsSdk::Mod {
 	public:
@@ -679,7 +693,6 @@ namespace {
 				SettingDef::Enum("SavingTuning", "Tuning").Ini("Plugin.SavingMod", "Tuning").Choices({ "E", "Eb" }, "E"),
 				KeyBind("SavingKey", "Key", "VK_F8").Ini("Plugin.SavingMod", "Key"),
 				String("SavingName", "Name").Ini("Plugin.SavingMod", "Name"),
-				Toggle("SavingElsewhere", "Elsewhere").Ini("Toggle Switches", "SongTimer"),
 			};
 		}
 
@@ -1064,6 +1077,22 @@ TEST(PluginHost, PlainIds) {
 	for (const std::string& id : { std::string(), longest + "a", std::string("a b"), std::string("a.b"), std::string("a]"),
 		std::string("a\nb"), std::string("\xC3\xA9"), std::string("a\0b", 3) })
 		EXPECT_FALSE(PluginHost::IsPlainId(id)) << id;
+}
+
+// Such a mod could change RSMods' settings or another mod's. The log says how to move each one.
+TEST_F(PluginHostIsolated, SettingsOutsideTheModsSection) {
+	static StrayMod stray;
+	const RSPluginMainFn main = [](const RSHost* host) -> int32_t { return RSModsSdk::Start(host, { &stray }) ? 1 : 0; };
+	{
+		TestHelpers::CerrCapture log;
+		PluginHost::RunPluginMain(main, "StrayPlugin", "RSMods test host");
+		const std::string lines = log.Take();
+		EXPECT_NE(lines.find("StrayToggle is in [Toggle Switches]"), std::string::npos) << lines;
+		EXPECT_NE(lines.find(".Ini(\"Plugin.StrayMod\", \"StrayToggle\")"), std::string::npos) << lines;
+		EXPECT_NE(lines.find(".Ini(\"Plugin.StrayMod\", \"StrayKey\")"), std::string::npos) << "each is named at once";
+		EXPECT_EQ(lines.find("StrayOwn"), std::string::npos);
+	}
+	EXPECT_FALSE(SettingsSchema().Has("StrayOwn") || SettingsSchema().Has("StrayToggle")) << "the mod is left out";
 }
 
 // 2. registerMod only works from RSModsPluginMain, and an unknown interface or major is NULL.
@@ -1849,8 +1878,7 @@ TEST_F(PluginHostIsolated, RefusedSaves) {
 		std::string_view value;
 	};
 	const Refusal refusals[] = {
-		{ "PluginHostedEnabled", "on" }, { "SavingElsewhere", "on" }, { "Nothing", "on" }, { "SavingShow", "1" },
-		{ "SavingShow", "yes" },
+		{ "PluginHostedEnabled", "on" }, { "Nothing", "on" }, { "SavingShow", "1" }, { "SavingShow", "yes" },
 		{ "SavingLevel", "11" }, { "SavingLevel", "-6" }, { "SavingLevel", "3.5" }, { "SavingLevel", "" },
 		{ "SavingLevel", "99999999999" }, { "SavingTuning", "eb" }, { "SavingTuning", "D" }, { "SavingKey", "VK_NOTHING" },
 		{ "SavingName", "two\nlines" }, { "SavingName", "one\r" }, { "SavingName", " spaced" }, { "SavingName", "spaced\t" },

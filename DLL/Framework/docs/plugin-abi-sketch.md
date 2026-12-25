@@ -315,8 +315,8 @@ The C++ SDK wraps that check as `RSModsSdk::Has(hud, &RSHudV1::newField)`.
 - **Growth costs no ABI change.** A new schema field is a new JSON key. An older host ignores keys it doesn't
   know and logs them once; a plugin that omits a newer key gets the default, as in-tree mods do.
 - **Plugin-only rules:** `editor` and `editedBy` are rejected, since they name GUI controls only core can
-  ship. Duplicate keys are already rejected by `SettingsSchemaRegistry::Register`. Plugins should keep their
-  INI entries in their own section (`"Plugin.<Id>"`), and the loader warns when they don't.
+  ship. Duplicate keys are already rejected by `SettingsSchemaRegistry::Register`. A plugin's INI entries belong in
+  their mod's own section (`"Plugin.<Id>"`), and the loader refuses a mod with one anywhere else.
 - **The C++ SDK keeps the builders.** Plugin authors still write `Toggle("X", "Label").Hint(...)`; the SDK
   serializes it with the same code as `DumpManifestJson`. Nobody writes the JSON by hand.
 

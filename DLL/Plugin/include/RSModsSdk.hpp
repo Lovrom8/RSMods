@@ -742,6 +742,9 @@ namespace RSModsSdk {
 
 		// Unique among all mods: 1 to 64 letters, digits, _ and -. The host leaves out a mod with any other.
 		virtual std::string_view Id() const = 0;
+
+		// Give each one .Ini("Plugin.<Id>", name), as they start out in RSMods' own sections. The host leaves out a mod with a
+		// setting anywhere else.
 		virtual SettingDefs Settings() const { return {}; }
 		virtual std::vector<std::string_view> ClaimsExclusive() const { return {}; }
 

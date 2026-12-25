@@ -95,7 +95,7 @@ Where the headers differ from the sketch:
   `Menu()`).
 - Settings: the adapter parses `settingsJson` into `SettingDefs` and registers them through
   `ModRegistry::Register`, the path in-tree mods use. It rejects `editedBy` and any `editor` but an `exe:`
-  setup program, and warns when keys sit outside the plugin's own `Plugin.<Id>` section.
+  setup program, and refuses a mod with keys outside its own `Plugin.<Id>` section.
 - Portable tests drive a fake plugin compiled into the test, without `LoadLibrary`: hook order, `RSErr` to
   `Faulted`, settings round trip, ownership in the HUD, command and audio registries.
 

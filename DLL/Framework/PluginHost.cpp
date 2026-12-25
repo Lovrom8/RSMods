@@ -600,17 +600,28 @@ namespace Framework::PluginHost {
 				return std::nullopt;
 			}
 
-			const std::string ownSection = OwnSection(id);
 			const std::string heading = SettingJsonDetail::StringOrEmpty(item, "heading");
 			if (!heading.empty() && !setting.heading)
 				LOG_WARNING("[Plugins] " << id << ": ignoring the heading '" << heading << "' of setting " << setting.key
 					<< ", which this RSMods doesn't know" << std::endl);
 
-			if (setting.ini.section != ownSection && !g_loadingBuiltIn)
-				LOG_WARNING("[Plugins] " << id << ": setting " << setting.key << " is in [" << setting.ini.section
-					<< "]; keep plugin settings in [" << ownSection << "]" << std::endl);
-
 			return setting;
+		}
+
+		// Whether every setting is in its mod's own section, where it can't change another mod's. Logs how to move each other one.
+		bool AreInOwnSection(std::string_view id, const SettingDefs& settings) {
+			const std::string ownSection = OwnSection(id);
+			bool allOwn = true;
+			for (const SettingDef& setting : settings) {
+				if (setting.ini.section == ownSection)
+					continue;
+
+				LOG_ERROR("[Plugins] " << id << ": the setting " << setting.key << " is in [" << setting.ini.section
+					<< "], so the mod is left out. A plugin's settings belong in [" << ownSection << "]: add .Ini(\"" << ownSection
+					<< "\", \"" << setting.ini.name << "\") to it" << std::endl);
+				allOwn = false;
+			}
+			return allOwn;
 		}
 
 		// nullopt when the declarations are rejected, so the mod isn't registered.
@@ -631,6 +642,9 @@ namespace Framework::PluginHost {
 					return std::nullopt;
 				settings.push_back(std::move(*setting));
 			}
+
+			if (!g_loadingBuiltIn && !AreInOwnSection(id, settings))
+				return std::nullopt;
 
 			LogUnknownFields(id, items);
 			return settings;
@@ -788,11 +802,9 @@ namespace Framework::PluginHost {
 		}
 
 		// Why `value` can't be saved for `setting`, or nullptr when it can.
-		const char* SaveRefusal(const PluginMod& mod, const SettingDef* setting, std::string_view value) {
+		const char* SaveRefusal(const SettingDef* setting, std::string_view value) {
 			if (!setting)
 				return "the mod didn't declare it";
-			if (setting->ini.section != OwnSection(mod.Id()))
-				return "it isn't in the mod's own section";
 			if (!g_settings.save)
 				return "this host doesn't save settings";
 			if (!FitsOnItsLine(value))
@@ -821,7 +833,7 @@ namespace Framework::PluginHost {
 
 				const auto& mod = *reinterpret_cast<const PluginMod*>(handle);
 				const SettingDef* setting = mod.FindSetting(View(key));
-				if (const char* refusal = SaveRefusal(mod, setting, View(value))) {
+				if (const char* refusal = SaveRefusal(setting, View(value))) {
 					LOG_ERROR("[Plugins] " << mod.Id() << " can't save " << View(key) << ": " << refusal << std::endl);
 					return RSErr;
 				}

@@ -33,7 +33,8 @@ typedef struct {
 	int32_t priority;          /* Higher wins a claimed resource; ties go to the smaller id */
 	const RSStr* claims;       /* ClaimsExclusive: losing any of these suppresses the mod */
 	uint32_t claimCount;
-	RSStr settingsJson;        /* JSON array of setting declarations; empty for none */
+	/* JSON array of setting declarations, each kept in the ini section Plugin.<id>; empty for none */
+	RSStr settingsJson;
 
 	/* Cheap and side-effect free; NULL = always enabled. 1 = enabled, 0 = disabled, -1 = failed, which faults the
 	 * mod as RSErr from a hook does. */

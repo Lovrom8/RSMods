@@ -211,6 +211,8 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   then too, and `OnMainMenu` once the game has reached its main menu. Use that one for a patch or a read that needs the
   game to be up. It comes once per activation, so a mod the player switches on later gets it as well.
 - A mod's `Id()` is 1 to 64 letters, digits, `-` and `_`, as a plugin's is. RSMods leaves out a mod with any other.
+- Give every setting `.Ini("Plugin.<Id>", "Name")` with its mod's id. RSMods leaves out a mod with a setting in another
+  section, and the log names each one with the line to add. To take over a value from an older place, use `.MigratesFrom`.
 - Prefix setting keys with the plugin's id. A key another mod already has gets that mod refused in the game,
   and the configurator then leaves out all of the plugin's settings.
 - For a setup program of its own, give a setting `.WithEditor("exe:Setup.exe")` and ship `Setup.exe` in the
@@ -230,10 +232,9 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
 - `ctx.Log("text")` writes to `RSMods_debug.txt`, and `ctx.Log("text", RSLogWarning)` or `RSLogError` marks the line as
   one.
 - `ctx.Saver()` saves the mod's own settings: `saver.Save("DropPedalTuning", "Eb")` takes the value as `RSMods.ini`
-  stores it, checks it against the declaration and refuses anything else, as well as a setting declared outside the
-  mod's own section, `[Plugin.<Id>]`. Keep the saver and use it from any thread, such as a window drawn through
-  `rsmods.imgui`. The new value and `OnSettingsChanged` arrive with the next tick. Every call writes the file, so save
-  when a slider is let go, not while it moves.
+  stores it, checks it against the declaration and refuses anything else. Keep the saver and use it from any thread, such
+  as a window drawn through `rsmods.imgui`. The new value and `OnSettingsChanged` arrive with the next tick. Every call
+  writes the file, so save when a slider is let go, not while it moves.
 - The guitar goes through an `RSModsSdk::InputProcessor` before the game hears it, mono and per player. RSMods reads it for
   every plugin, so several can process it one after another. Outside Disconnected mode it arrives as soon as the game
   listens to the guitar.
