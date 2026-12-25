@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdlib>
+
 #include <chrono>
 #include <optional>
 #include <thread>
@@ -20,6 +22,21 @@ namespace MidiTuning {
 				return false;
 		}
 		return true;
+	}
+
+	// Standard or drop tuning on strings 0..N-1 within the pedal's +/-12 semitone range.
+	inline bool StandardOrDropInRange(const int* offsets, bool bass, int tuningOffset) {
+		if (!offsets)
+			return false;
+		const int strings = bass ? 4 : 6;
+		const int base = offsets[1];
+		for (int i = 2; i < strings; ++i) {
+			if (offsets[i] != base)
+				return false;
+		}
+		if (offsets[0] != base && offsets[0] != base - 2)
+			return false;
+		return std::abs(base + tuningOffset) <= 12;
 	}
 
 	// The multiplayer options screen appears before a split-screen game exists.

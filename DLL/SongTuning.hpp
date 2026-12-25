@@ -10,6 +10,7 @@ namespace SongTuning {
 	struct GameTuning {
 		int offsets[6] = {};
 		double cents = 0.0;
+		int capo = 0;
 	};
 
 	struct SelectedTuning {

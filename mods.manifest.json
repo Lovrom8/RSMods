@@ -2953,6 +2953,33 @@
     "entryTitle": null
   },
   {
+    "key": "AutoTuneSkipDropTuner",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AutoTuneSkipDropTuner"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Skip Tuner for Standard & Drop",
+    "hint": "Skips the pre-song tuner when moving between standard or drop tunings (including the first song after launch). Useful with a D-Tuna or Tone Vise.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AutoTuneForSong",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MidiMod",
+    "entry": "AutoTuneForSong",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "OverrideInputVolumeEnabled",
     "ini": {
       "section": "Toggle Switches",
