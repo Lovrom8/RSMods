@@ -138,7 +138,8 @@ public sealed class PluginPackage : IDisposable
             using ZipArchive inner = ZipFile.OpenRead(package);
             return UnpackPlugin(inner, staging);
         }
-        catch (InvalidDataException ex)
+        // ArgumentException is a file name with a character no path can have.
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
         {
             throw new PluginPackageException("This isn't an RSMods plugin package, or the file is damaged. Try downloading it again.", ex);
         }

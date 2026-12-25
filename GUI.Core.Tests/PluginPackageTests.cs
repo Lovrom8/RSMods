@@ -256,6 +256,14 @@ public sealed class PluginPackageTests
     }
 
     [Fact]
+    public void AFileWithANameNoFileCanHaveIsRejected()
+    {
+        using var game = new TemporaryDirectory();
+
+        AssertRejected(game, Pack(game, ("Pedal/Pedal.dll", PluginDll), ("Pedal/read\0me.txt", Text("a NUL in its name"))), "damaged");
+    }
+
+    [Fact]
     public void APackageWithoutItsDllIsRejected()
     {
         using var game = new TemporaryDirectory();
