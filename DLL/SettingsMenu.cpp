@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include "Framework/AtomicSharedPtr.hpp"
+#include <memory>
 #include <unordered_map>
 
 using Framework::SettingDef;
@@ -35,6 +37,23 @@ namespace SettingsMenu {
 		std::unordered_map<std::string, bool> g_editingText;
 		std::unordered_map<std::string, int> g_textDrawnFrame;      // ImGui frame each text field was last drawn in
 		char g_filter[64] = {};
+
+		struct SettingButton {
+			std::string label;
+			std::function<void()> onClick;
+			bool requireEnabled = true;
+		};
+		struct SettingNotice {
+			std::string text;
+			std::function<bool()> visibleWhen;
+		};
+		struct ExtrasSnapshot {
+			std::unordered_map<std::string, SettingButton> buttons;
+			std::unordered_map<std::string, SettingNotice> notices;
+		};
+		// Mutated only on MainThread during init; render thread reads immutable snapshots lock-free.
+		ExtrasSnapshot g_extrasStaging;
+		Framework::AtomicSharedPtr<const ExtrasSnapshot> g_extrasSnapshot;
 
 		bool ContainsNoCase(std::string_view haystack, std::string_view needle) {
 			return std::ranges::search(haystack, needle, [](char a, char b) {
@@ -219,6 +238,30 @@ namespace SettingsMenu {
 
 			if (!def.hint.empty() && ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s", def.hint.c_str());
+
+			if (const auto extras = g_extrasSnapshot.load(std::memory_order_acquire)) {
+				if (const auto it = extras->buttons.find(def.key); it != extras->buttons.end()) {
+					const auto& btn = it->second;
+					bool showBtn = true;
+					if (btn.requireEnabled && def.type == SettingType::Bool) {
+						const bool numeric = IsNumericBool(def, value);
+						showBtn = (value == (numeric ? "1" : "on"));
+					}
+					if (showBtn && btn.onClick) {
+						ImGui::SameLine();
+						if (ImGui::SmallButton(btn.label.c_str()))
+							btn.onClick();
+					}
+				}
+				if (const auto it = extras->notices.find(def.key); it != extras->notices.end()) {
+					const auto& notice = it->second;
+					if (!notice.text.empty() && (!notice.visibleWhen || notice.visibleWhen())) {
+						ImGui::Indent();
+						ImGui::TextColored(kErrorColor, "%s", notice.text.c_str());
+						ImGui::Unindent();
+					}
+				}
+			}
 			ImGui::PopID();
 		}
 
@@ -268,6 +311,16 @@ namespace SettingsMenu {
 				}
 			}
 		}
+	}
+
+	void RegisterSettingNotice(std::string settingKey, std::string text, std::function<bool()> visibleWhen) {
+		g_extrasStaging.notices[std::move(settingKey)] = SettingNotice{ std::move(text), std::move(visibleWhen) };
+		g_extrasSnapshot.store(std::make_shared<const ExtrasSnapshot>(g_extrasStaging), std::memory_order_release);
+	}
+
+	void RegisterSettingButton(std::string settingKey, std::string buttonLabel, std::function<void()> onClick, bool requireEnabled) {
+		g_extrasStaging.buttons[std::move(settingKey)] = SettingButton{ std::move(buttonLabel), std::move(onClick), requireEnabled };
+		g_extrasSnapshot.store(std::make_shared<const ExtrasSnapshot>(g_extrasStaging), std::memory_order_release);
 	}
 
 	void Register() {

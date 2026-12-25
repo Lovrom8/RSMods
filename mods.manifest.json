@@ -4218,6 +4218,219 @@
     "entryTitle": null
   },
   {
+    "key": "BetterScrollbarEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "BetterScrollbarEnabled"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Better Scrollbar",
+    "hint": "Fixes the song-list scrollbar so you can click anywhere on the track to jump and drag smoothly without getting stuck. Restart the game after toggling.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": "Game & Window",
+    "entryTitle": "Better Scrollbar"
+  },
+  {
+    "key": "BetterScrollbarCustomEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "BetterScrollbarCustomEnabled"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Custom Scrollbar",
+    "hint": "Lets you customize the song-list scrollbar's width, color, gradients, and animations.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BetterScrollbarEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "BetterScrollbarWidthPx",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "BetterScrollbarWidthPx"
+    },
+    "type": "Int",
+    "default": "20",
+    "label": "Width",
+    "hint": "",
+    "category": "Mod Settings",
+    "min": 8,
+    "max": 27,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BetterScrollbarEnabled",
+      "equals": "__internal__"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "BetterScrollbarStyle",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "BetterScrollbarStyle"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Style",
+    "hint": "",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 2,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BetterScrollbarEnabled",
+      "equals": "__internal__"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "BetterScrollbarThumbUpColor",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "BetterScrollbarThumbUpColor"
+    },
+    "type": "String",
+    "default": "DEFAULT",
+    "label": "Color",
+    "hint": "",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BetterScrollbarEnabled",
+      "equals": "__internal__"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "BetterScrollbarThumbColor2",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "BetterScrollbarThumbColor2"
+    },
+    "type": "String",
+    "default": "FF00D1FF",
+    "label": "Color 2",
+    "hint": "",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BetterScrollbarEnabled",
+      "equals": "__internal__"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "BetterScrollbarAnimate",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "BetterScrollbarAnimate"
+    },
+    "type": "Int",
+    "default": "0",
+    "label": "Animate",
+    "hint": "",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 1,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BetterScrollbarEnabled",
+      "equals": "__internal__"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "BetterScrollbarAnimSpeed",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "BetterScrollbarAnimSpeed"
+    },
+    "type": "Int",
+    "default": "4",
+    "label": "Speed",
+    "hint": "",
+    "category": "Mod Settings",
+    "min": 1,
+    "max": 10,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BetterScrollbarEnabled",
+      "equals": "__internal__"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BetterScrollbarMod",
+    "entry": "BetterScrollbarEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "ForceReEnumerationEnabled",
     "ini": {
       "section": "Toggle Switches",

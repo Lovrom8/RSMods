@@ -1,24 +1,15 @@
 #include "../stdafx.h"
 #include "TitleFade.hpp"
 #include "TitleFadeBytes.hpp"
+#include "GfxReadHook.hpp"
 #include "UltrafastLoadMod.hpp"
 
 #include <atomic>
 
 namespace {
-	uintptr_t kFileOpenEx = 0;
-	uintptr_t kFileRead = 0;
-	// push ebp; mov ebp,esp; push esi; mov esi,ecx; cmp dword ptr [esi+8],0, the same on both builds.
-	constexpr size_t kFileReadStolenBytes = 10;
 	constexpr uintptr_t kFileNameOffset = 0x0C;
 	constexpr char kTitleFileToken[] = "titlescreen";
 	constexpr char kMainMenuFileToken[] = "\\mainmenu.gfx";
-	using FileReadFn = int(__thiscall*)(void* file, void* buffer, int length);
-	using TellFn = int64_t(__thiscall*)(void*);
-	using LengthFn = int(__thiscall*)(void*);
-	using SeekFn = int(__thiscall*)(void*, int, int);
-	uintptr_t g_fileTell = 0, g_fileLength = 0, g_fileSeek = 0;
-	uintptr_t g_fileReadTrampoline = 0;
 	std::atomic<unsigned int> g_patchedMask = 0;
 	std::atomic<unsigned int> g_mainMenuPatchedMask = 0;
 	std::atomic<unsigned int> g_titleOutPatchedMask = 0;
@@ -69,9 +60,9 @@ namespace {
 
 	bool ReadPosition(void* file, const GfxDurationBytes::Site& site, int64_t& position) {
 		__try {
-			if (reinterpret_cast<LengthFn>(g_fileLength)(file) != static_cast<int>(site.fileSize))
+			if (GfxReadHook::Length(file) != static_cast<int>(site.fileSize))
 				return false;
-			position = reinterpret_cast<TellFn>(g_fileTell)(file);
+			position = GfxReadHook::Tell(file);
 			return position >= 0 && position <= site.fileSize;
 		}
 		__except (EXCEPTION_EXECUTE_HANDLER) {
@@ -85,18 +76,18 @@ namespace {
 		std::array<unsigned char, GfxDurationBytes::kActionSize>& action) {
 		bool read = false, restored = false;
 		__try {
-			if (reinterpret_cast<TellFn>(g_fileTell)(file) != end)
+			if (GfxReadHook::Tell(file) != end)
 				return SourceActionResult::PositionLost;
 			__try {
-				if (reinterpret_cast<SeekFn>(g_fileSeek)(file, static_cast<int>(site.actionOffset), 0) == 1
-					&& reinterpret_cast<TellFn>(g_fileTell)(file) == site.actionOffset) {
-					read = reinterpret_cast<FileReadFn>(g_fileReadTrampoline)(file,
+				if (GfxReadHook::Seek(file, static_cast<int>(site.actionOffset), 0) == 1
+					&& GfxReadHook::Tell(file) == site.actionOffset) {
+					read = GfxReadHook::OriginalRead(file,
 						action.data(), static_cast<int>(action.size())) == static_cast<int>(action.size());
 				}
 			}
 			__finally {
-				restored = reinterpret_cast<SeekFn>(g_fileSeek)(file, static_cast<int>(end), 0) == 1
-					&& reinterpret_cast<TellFn>(g_fileTell)(file) == end;
+				restored = GfxReadHook::Seek(file, static_cast<int>(end), 0) == 1
+					&& GfxReadHook::Tell(file) == end;
 			}
 		}
 		__except (EXCEPTION_EXECUTE_HANDLER) {
@@ -109,15 +100,13 @@ namespace {
 
 
 
-	int __fastcall FileRead(void* file, void*, void* buffer, int length) {
+	int OnGfxRead(void* file, void* buffer, int /*length*/, int result) {
 		const GfxDurationBytes::Site* site = MovieSite(reinterpret_cast<uintptr_t>(file));
 		const bool titleFile = site == &TitleFadeBytes::kSite;
 		const bool mainMenuFile = site == &MainMenuFadeBytes::kSite;
-		int64_t start = -1;
-		const bool positioned = site && ReadPosition(file, *site, start);
-		const int result = reinterpret_cast<FileReadFn>(g_fileReadTrampoline)(file, buffer, length);
-		if (result <= 0 || result > length)
-			return result;
+		int64_t endPos = -1;
+		const bool positioned = site && ReadPosition(file, *site, endPos) && endPos >= result;
+		const int64_t start = positioned ? (endPos - result) : -1;
 
 		if (!positioned || start + result > site->fileSize)
 			return result;
@@ -173,27 +162,14 @@ namespace {
 
 void TitleFade::Install() {
 	if (!UltrafastLoad::Enabled())
-        return;
-    const bool supported = GameVersion::IsLearnAndPlay() || GameVersion::IsSeptember2022();
-    if (!supported) {
-        LOG_INFO("(TITLE FADE) Disabled on this build" << std::endl);
-        return;
-    }
-    kFileOpenEx = GameVersion::CheckedSite("TITLE FADE", "GFX OpenEx", SeptSites::kGfxOpenEx, LnpSites::kGfxOpenEx);
-    kFileRead = GameVersion::CheckedSite("TITLE FADE", "GFX Read", SeptSites::kGfxRead, LnpSites::kGfxRead);
-    g_fileTell = GameVersion::CheckedSite("TITLE FADE", "GFX Tell", SeptSites::kGfxTell, LnpSites::kGfxTell);
-    g_fileLength = GameVersion::CheckedSite("TITLE FADE", "GFX Length", SeptSites::kGfxLength, LnpSites::kGfxLength);
-    g_fileSeek = GameVersion::CheckedSite("TITLE FADE", "GFX Seek", SeptSites::kGfxSeek, LnpSites::kGfxSeek);
-    const bool allFound = kFileOpenEx && kFileRead && g_fileTell && g_fileLength && g_fileSeek;
-    if (!allFound) {
-        MemUtil::FailBootPatchBundle();
-        return;
-    }
-
-	g_fileReadTrampoline = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(
-		reinterpret_cast<PBYTE>(kFileRead), reinterpret_cast<PBYTE>(&FileRead), kFileReadStolenBytes));
-	if (!g_fileReadTrampoline) {
-		LOG_WARNING("(TITLE FADE) GFX read hook could not be installed" << std::endl);
+		return;
+	const bool supported = GameVersion::IsLearnAndPlay() || GameVersion::IsSeptember2022();
+	if (!supported) {
+		LOG_INFO("(TITLE FADE) Disabled on this build" << std::endl);
+		return;
+	}
+	if (!GfxReadHook::Register("TITLE FADE", &OnGfxRead, true)) {
+		MemUtil::FailBootPatchBundle();
 		return;
 	}
 	LOG_INFO("(TITLE FADE) GFX read hook installed; validating source action for chunked reads" << std::endl);

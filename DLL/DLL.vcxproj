@@ -230,6 +230,8 @@
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="Mods\BootLoft.cpp"><PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile></ClCompile>
+    <ClCompile Include="Mods\BetterScrollbarMod.cpp"><PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile></ClCompile>
+    <ClCompile Include="Mods\GfxReadHook.cpp"><PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile></ClCompile>
     <ClCompile Include="Mods\TitleFade.cpp"><PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile></ClCompile>
     <ClCompile Include="Mods\MissingFileLog.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
@@ -614,6 +616,8 @@
     <ClInclude Include="Mods\EnumerationWatchPolicy.hpp" />
     <ClInclude Include="Mods\NativeBegin.hpp" />
     <ClInclude Include="Mods\BootLoft.hpp" />
+    <ClInclude Include="Mods\BetterScrollbarMod.hpp" />
+    <ClInclude Include="Mods\GfxReadHook.hpp" />
     <ClInclude Include="Mods\TitleFade.hpp" />
     <ClInclude Include="Mods\TitleFadeBytes.hpp" />
     <ClInclude Include="Mods\MissingFileLog.hpp" />
