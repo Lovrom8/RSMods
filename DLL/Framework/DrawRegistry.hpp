@@ -221,7 +221,8 @@ namespace Framework {
 		DeviceChannels& Device();
 
 		// Render thread: lock-free load of the immutable, priority-sorted active list for one path
-		// (Indexed, Primitive, IndexedUP or PrimitiveUP; a combined value returns an empty list).
+		// (Indexed, Primitive, IndexedUP or PrimitiveUP; a combined value returns an empty list). Empty inside an
+		// interceptor too, so what it draws on the device itself isn't intercepted again.
 		[[nodiscard]] std::shared_ptr<const std::vector<ActiveEntry>> ActiveSnapshot(DrawPath path) const;
 
 		// Render thread: run one interceptor from ActiveSnapshot. If it throws, its owner stops running and is

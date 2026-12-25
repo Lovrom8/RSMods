@@ -96,6 +96,9 @@ namespace Framework {
 			return -1;
 		}
 
+		// Whether an interceptor is running on this thread.
+		thread_local bool t_intercepting = false;
+
 		template <typename Fn>
 		struct OwnedCallback {
 			const IMod* owner = nullptr;
@@ -353,7 +356,7 @@ namespace Framework {
 
 	std::shared_ptr<const std::vector<ActiveEntry>> DrawRegistry::ActiveSnapshot(DrawPath path) const {
 		const int slot = PathSlot(path);
-		if (slot < 0) {
+		if (slot < 0 || t_intercepting) {
 			static const auto empty = std::make_shared<const std::vector<ActiveEntry>>();
 			return empty;
 		}
@@ -362,7 +365,9 @@ namespace Framework {
 
 	DrawResult DrawRegistry::Intercept(const ActiveEntry& entry, DrawContext& ctx) {
 		DrawResult result{ DrawOutcome::Pass };
+		const bool outer = std::exchange(t_intercepting, true);
 		impl->Guarded(entry.owner, "draw interceptor", [&] { result = entry.fn(ctx); });
+		t_intercepting = outer;
 		return result;
 	}
 

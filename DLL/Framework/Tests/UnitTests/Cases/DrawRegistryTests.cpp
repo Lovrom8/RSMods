@@ -480,6 +480,30 @@ TEST(DrawRegistry, EmptyInterceptorFiltered) {
 }
 
 
+// The device hooks ask for the snapshot, so a draw an interceptor makes on the device itself finds nobody to ask.
+TEST(DrawRegistry, DrawsInsideAnInterceptorAreNotIntercepted) {
+	DrawRegistry reg;
+	std::vector<std::size_t> seenInside;
+	reg.Register(&modA, "draws", 0, DrawPath::All, [&](DrawContext&) {
+		for (const DrawPath path : { DrawPath::Indexed, DrawPath::Primitive, DrawPath::IndexedUP, DrawPath::PrimitiveUP })
+			seenInside.push_back(reg.ActiveSnapshot(path)->size());
+		return DrawResult{ DrawOutcome::Hide };
+	});
+	reg.Register(&modB, "boom", 1, DrawPath::Indexed, [](DrawContext&) -> DrawResult { throw std::runtime_error("boom"); });
+	reg.RebuildActive([](const IMod*) { return true; });
+
+	DrawContext ctx(nullptr, dummyMesh, dummyThicc, DrawPath::Indexed, false);
+	const auto active = reg.ActiveSnapshot(DrawPath::Indexed);
+	ASSERT_EQ(active->size(), 2u);
+	reg.Intercept((*active)[0], ctx);
+	EXPECT_EQ(seenInside, (std::vector<std::size_t>{ 0, 0, 0, 0 }));
+	EXPECT_EQ(reg.ActiveSnapshot(DrawPath::Indexed)->size(), 2u) << "the game's next draw is intercepted again";
+
+	reg.Intercept((*active)[1], ctx);
+	EXPECT_EQ(reg.ActiveSnapshot(DrawPath::Indexed)->size(), 1u) << "and so is the one after an interceptor that threw";
+}
+
+
 // A throwing interceptor passes the draw, is unpublished, reported once and kept out until RemoveMod.
 TEST(DrawRegistry, ThrowingInterceptor) {
 	DrawRegistry reg;

@@ -479,8 +479,8 @@ void OnInitialize(Context& ctx) override {
   says which function it was, where it came from and what is bound. To draw with something else bound, set it on the device.
 - **Tell draws apart** by stride and counts, and where those are the same, by `caller`: the place in the game's code, as a
   disassembler shows it on September 2022 and as an RVA on Learn & Play.
-- **`Draw()` draws past every interceptor.** Return `RSDrawHide` afterwards. For other device state in one draw, set it, call
-  `Draw()` and put it back.
+- **`Draw()` draws past every interceptor,** and so does what you draw on the device yourself in there. Return `RSDrawHide`
+  afterwards. For other device state in one draw, set it, call `Draw()` and put it back.
 - **Use a priority of 100 or more** to run after RSMods' own mods, so that what you draw has the player's colours.
 - **For something new on the screen,** use an overlay (`rsmods.imgui`), not this.
 

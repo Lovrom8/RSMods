@@ -1692,21 +1692,18 @@ namespace Framework::PluginHost {
 		// The draw a plugin is deciding about on this thread.
 		thread_local const DrawContext* g_drawing = nullptr;
 
-		// Restores the draw it replaced, since one the plugin makes on the device itself comes back through here.
 		class DecidingScope {
 		public:
-			explicit DecidingScope(const DrawContext& draw)
-				: outer_(std::exchange(g_drawing, &draw)) {}
+			explicit DecidingScope(const DrawContext& draw) {
+				g_drawing = &draw;
+			}
 
 			~DecidingScope() {
-				g_drawing = outer_;
+				g_drawing = nullptr;
 			}
 
 			DecidingScope(const DecidingScope&) = delete;
 			DecidingScope& operator=(const DecidingScope&) = delete;
-
-		private:
-			const DrawContext* outer_;
 		};
 
 		// The UP functions take their vertices from the call, not from stream 0.
