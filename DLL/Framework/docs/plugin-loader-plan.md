@@ -1093,6 +1093,36 @@ plugin built with that SDK, and rebuilding with a newer one shut out older hosts
 - **Forgetting it is the risk.** Such a plugin loads on a host without the interface and does nothing there, where it used to be
   left out. So the SDK logs, once at load, which interfaces the host doesn't offer.
 - **The interfaces and the host didn't change.** A C plugin always had the choice.
+- **Settings are the exception.** The SDK adds `rsmods.settings` for a mod that declares any. Without it such a mod reads its
+  own switch as off, and nobody would know why (step 46).
+
+### 46. What bringing the Audio Normalization plugin up to date showed
+
+The plugin from step 16 was moved onto the finished interfaces and tested against a simulated game. It worked, but around
+these:
+
+| What was awkward | Now |
+|---|---|
+| A mod that stops takes its processor with it at once, so its gain jumps back with a click | `fadeOutMs`: the host goes on calling it for that long, with `active` at 0 in the block |
+| A mod couldn't resume the song it had paused from `onSongExit`, where the song is already over | The pause ends with the song, before `onSongExit` |
+| `IMGUI_CHECKVERSION()` compares a plugin's ImGui with itself | The host's struct sizes are in `rsmods.imgui` |
+| Every plugin with windows repeated the code that enters the host's ImGui | `RSModsSdkImGui.hpp` |
+| A plugin that forgot to name `rsmods.settings` stayed off without a word on a host that lacks it | The SDK adds it for a mod with settings |
+| The mix on a surround device doesn't say which channel is which | `channelMask` in the block |
+| Nothing says which stream is the song's | Documented, see below |
+
+- **The fade-out is asked for,** not given to every processor. A plugin that frees something in `onDisabled` must be able to
+  rely on not being called much longer. A mod switched off while the song is paused gets none, since the time runs on.
+- **A resume goes to the event that was paused.** The host used to name the current song's, which is another one as soon as a
+  song list has played the next preview.
+- **No flag for the song's stream.** The host could compare each stream with the chart and the song's time, as the metronome
+  does, but it knows neither until about a tick into the song. A plugin that sets the volume by such a flag would start every
+  song at the wrong one. Knowing it from the first sample means following Wwise from the event to the decoder, which needs work
+  in the game. A field can be appended to the block for it later.
+
+`PlaybackChainTests`, `PluginHostTests`, `PluginSdkTests`, `PluginSdkImGuiTests` and the plugin's own tests cover this, and
+`ConformanceGame` uses the new fields. The speaker mask and the resumed event are read and used in `GamePlayback.cpp`, which
+only the game can test. None of it has run there yet.
 
 ## Platforms, scripting and RSMods' own mods
 

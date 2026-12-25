@@ -46,6 +46,7 @@ namespace {
 		std::uint32_t modsStructSize = sizeof(RSModsV1);
 		std::vector<RSLogLevel> logLevels;
 		std::uint32_t settingsStructSize = sizeof(RSSettingsV1);
+		bool offerSettings = true;
 		RSResult saveResult = RSOk;
 		std::string lastSaved;
 		RSKeyBinding lastBinding{};
@@ -295,7 +296,7 @@ namespace {
 			g_mods.hdr.structSize = g_host.modsStructSize;
 			return &g_mods.hdr;
 		}
-		if (wantsSettings) {
+		if (wantsSettings && g_host.offerSettings) {
 			g_settings.hdr.structSize = g_host.settingsStructSize;
 			return &g_settings.hdr;
 		}
@@ -625,8 +626,10 @@ TEST(PluginSdk, WrappersHandTheHostPlainC) {
 	struct Thrower final : RSModsSdk::PlaybackProcessor {
 		bool ProcessMusic(const RSPlaybackBlock&, float* const*) override { throw std::runtime_error("no music"); }
 		bool ProcessMix(const RSPlaybackBlock&, float* const*) override { throw 1; }
+		std::uint32_t FadeOutMs() const noexcept override { return 250; }
 	} thrower;
-	const RSPlaybackProcessor& playback = RSModsSdk::Detail::kPlaybackTable;
+	const RSPlaybackProcessor playback = RSModsSdk::Detail::PlaybackTable(thrower);
+	EXPECT_EQ(playback.fadeOutMs, 250u);
 	auto* self = static_cast<RSModsSdk::PlaybackProcessor*>(&thrower);
 	const RSPlaybackBlock block{};
 	EXPECT_EQ(playback.music(self, &block, channels), RSAudioFailed) << "so has music processing that throws";
@@ -664,6 +667,17 @@ TEST(PluginSdk, StartFailsWithoutWhatAModNeeds) {
 	EXPECT_FALSE(RSModsSdk::Start(&kHost, { &g_testMod, &missing }));
 	EXPECT_EQ(g_host.registered.size(), registered) << "none of its mods is registered";
 	EXPECT_TRUE(LogContains("The plugin needs rsmods.draw"));
+}
+
+TEST(PluginSdk, AModWithSettingsNeedsThem) {
+	g_host.offerSettings = false;
+	g_host.log.clear();
+	EXPECT_FALSE(RSModsSdk::Start(&kHost, { &g_testMod })) << "one that couldn't read its settings isn't left off in silence";
+	EXPECT_TRUE(LogContains("The plugin needs rsmods.settings"));
+
+	NeedyMod without(RS_HUD_INTERFACE);
+	EXPECT_TRUE(RSModsSdk::Start(&kHost, { &without }));
+	g_host.offerSettings = true;
 }
 
 TEST(PluginSdk, AnInterfaceNoModNeedsIsLoggedWhenItIsMissing) {

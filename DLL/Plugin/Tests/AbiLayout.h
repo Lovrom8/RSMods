@@ -202,7 +202,7 @@ RS_LAYOUT(offsetof(RSMenuDesc, user) == 28);
 RS_LAYOUT(offsetof(RSMenuDesc, availability) == 32);
 RS_LAYOUT(offsetof(RSMenuDesc, flags) == 36);
 
-RS_LAYOUT(sizeof(RSImGuiV1) == 40);
+RS_LAYOUT(sizeof(RSImGuiV1) == 52);
 RS_LAYOUT(offsetof(RSImGuiV1, imguiVersionNum) == 8);
 RS_LAYOUT(offsetof(RSImGuiV1, context) == 12);
 RS_LAYOUT(offsetof(RSImGuiV1, allocators) == 16);
@@ -211,6 +211,9 @@ RS_LAYOUT(offsetof(RSImGuiV1, registerOverlay) == 24);
 RS_LAYOUT(offsetof(RSImGuiV1, registerFonts) == 28);
 RS_LAYOUT(offsetof(RSImGuiV1, claimInput) == 32);
 RS_LAYOUT(offsetof(RSImGuiV1, device) == 36);
+RS_LAYOUT(offsetof(RSImGuiV1, contextSize) == 40);
+RS_LAYOUT(offsetof(RSImGuiV1, drawVertSize) == 44);
+RS_LAYOUT(offsetof(RSImGuiV1, drawIdxSize) == 48);
 
 RS_LAYOUT(sizeof(RSGameState) == 24);
 RS_LAYOUT(offsetof(RSGameState, mode) == 4);
@@ -290,17 +293,20 @@ RS_LAYOUT(sizeof(RSHooksV1) == 16);
 RS_LAYOUT(offsetof(RSHooksV1, place) == 8);
 RS_LAYOUT(offsetof(RSHooksV1, remove) == 12);
 
-RS_LAYOUT(sizeof(RSPlaybackBlock) == 28);
+RS_LAYOUT(sizeof(RSPlaybackBlock) == 36);
 RS_LAYOUT(offsetof(RSPlaybackBlock, sampleRate) == 4);
 RS_LAYOUT(offsetof(RSPlaybackBlock, channelCount) == 8);
 RS_LAYOUT(offsetof(RSPlaybackBlock, frames) == 12);
 RS_LAYOUT(offsetof(RSPlaybackBlock, stream) == 16);
 RS_LAYOUT(offsetof(RSPlaybackBlock, position) == 20);
 RS_LAYOUT(offsetof(RSPlaybackBlock, length) == 24);
+RS_LAYOUT(offsetof(RSPlaybackBlock, channelMask) == 28);
+RS_LAYOUT(offsetof(RSPlaybackBlock, active) == 32);
 
-RS_LAYOUT(sizeof(RSPlaybackProcessor) == 12);
+RS_LAYOUT(sizeof(RSPlaybackProcessor) == 16);
 RS_LAYOUT(offsetof(RSPlaybackProcessor, music) == 4);
 RS_LAYOUT(offsetof(RSPlaybackProcessor, mix) == 8);
+RS_LAYOUT(offsetof(RSPlaybackProcessor, fadeOutMs) == 12);
 
 RS_LAYOUT(sizeof(RSPlaybackV1) == 28);
 RS_LAYOUT(offsetof(RSPlaybackV1, addProcessor) == 8);

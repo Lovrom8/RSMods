@@ -6,9 +6,10 @@ Everything a plugin builds against. In the RSMods repository these files are par
 | Path | What it is |
 |---|---|
 | `DLL/Plugin/include/RSModsSdk.hpp`, `RSModsSdkMain.hpp` | The C++20 SDK. Start here |
+| `DLL/Plugin/include/RSModsSdkImGui.hpp` | For a plugin that draws windows with ImGui |
 | `DLL/Plugin/include/RSMods*.h` | The C interfaces under it, which another language can use directly |
 | `DLL/Framework/`, `DLL/Lib/Json/` | What the SDK includes |
-| `DLL/Lib/ImGUI/` | The ImGui a plugin that draws windows compiles in; it has to be the host's version |
+| `DLL/Lib/ImGUI/` | The ImGui a plugin that draws windows compiles in; it has to be the host's version, with the same `imconfig.h` |
 | `Build/New-Plugin.ps1` | Creates a new plugin from `DLL/Plugin/Template/`, with a GitHub workflow that releases it. Run it first |
 | `RSMods/xinput1_3.dll` | The RSMods this SDK belongs to, which packing a plugin needs. Only in the package |
 | `DLL/Plugin/Examples/Probe/` | A plugin that uses all of it |

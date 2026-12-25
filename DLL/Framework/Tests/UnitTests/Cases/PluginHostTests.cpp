@@ -1018,8 +1018,8 @@ TEST_F(PluginHostIsolated, Loading) {
 		RS_NOTES_INTERFACE, RS_OBJECTS_INTERFACE, RS_SCREEN_INTERFACE, RS_MEMORY_INTERFACE, RS_FEATURES_INTERFACE,
 		RS_CHART_INTERFACE, RS_SHARED_INTERFACE, RS_DRAW_INTERFACE, RS_DEVICES_INTERFACE };
 	EXPECT_TRUE(std::ranges::all_of(kOffered, [](std::string_view name) { return PluginHost::Offers(name, 1); }));
-	EXPECT_TRUE(Granted(RS_MODS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && PluginHost::LastGranted().size() == 2)
-		<< "only what its mods need is recorded";
+	EXPECT_TRUE(Granted(RS_MODS_INTERFACE, 1) && Granted(RS_HUD_INTERFACE, 1) && Granted(RS_SETTINGS_INTERFACE, 1)
+		&& PluginHost::LastGranted().size() == 3) << "only what its mods need is recorded, which their settings are part of";
 	EXPECT_FALSE(Granted(RS_IMGUI_INTERFACE, 1)) << "an interface that was NULL isn't";
 	EXPECT_TRUE(g_observed.host
 		&& std::string_view(g_observed.host->hostVersion.ptr, g_observed.host->hostVersion.len) == "RSMods test host")
@@ -1048,11 +1048,13 @@ TEST_F(PluginHostIsolated, Interfaces) {
 	EXPECT_EQ(Interface("rsmods.nothing", 1), nullptr) << "an unknown interface is NULL";
 	EXPECT_EQ(Interface(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION), nullptr) << "rsmods.imgui is NULL until the DLL provides ImGui";
 
-	PluginHost::ProvideImGui({ 19200, &FakeImGuiContext, nullptr, &FakeDevice });
+	PluginHost::ProvideImGui({ 19200, &FakeImGuiContext, nullptr, &FakeDevice, 5000, 20, 2 });
 	const auto* imgui = reinterpret_cast<const RSImGuiV1*>(Interface(RS_IMGUI_INTERFACE, RS_IMGUI_VERSION));
 	EXPECT_TRUE(imgui && imgui->imguiVersionNum == 19200 && imgui->context() == FakeImGuiContext())
 		<< "rsmods.imgui once provided";
 	EXPECT_TRUE(imgui && imgui->device() == FakeDevice());
+	EXPECT_TRUE(imgui && imgui->contextSize == 5000 && imgui->drawVertSize == 20 && imgui->drawIdxSize == 2)
+		<< "with the sizes a plugin compares with its own";
 
 	EXPECT_FALSE(PluginHost::RunPluginMain(&RefusingPluginMain, "RefusingPlugin", "RSMods test host"))
 		<< "a plugin that refuses is reported";
@@ -1468,12 +1470,13 @@ TEST_F(PluginHostIsolated, PlaybackChain) {
 	block.stream = 9;
 	block.position = 5;
 	block.length = 96000;
+	block.channelMask = 3;
 	Playback().ProcessMusic(samples.data(), SampleFormat::Int16, block);
 	const RSPlaybackBlock& seen = g_musicHalver.last;
 	EXPECT_EQ(samples, (std::array<std::int16_t, 4>{ 500, 500, -500, -500 })) << "the processor edits the music";
 	EXPECT_TRUE(seen.structSize == sizeof(RSPlaybackBlock) && seen.sampleRate == 48000 && seen.channelCount == 2
-		&& seen.frames == 2 && seen.stream == 9 && seen.position == 5 && seen.length == 96000)
-		<< "and knows where it is";
+		&& seen.frames == 2 && seen.stream == 9 && seen.position == 5 && seen.length == 96000 && seen.channelMask == 3
+		&& seen.active == 1) << "and knows where it is";
 
 	g_observed.wantPause = true;
 	Pass(GamePhase::Menu);
@@ -2726,6 +2729,56 @@ TEST_F(PluginHostIsolated, NoCallbackStartsOnceItsModIsOff) {
 	EXPECT_TRUE(disabled);
 
 	AudioInput().ReleaseTap(0);
+	g_script = {};
+	Pass(GamePhase::Menu);
+}
+
+// Records what it is told about its mod.
+namespace {
+	class Fader final : public RSModsSdk::PlaybackProcessor {
+	public:
+		bool ProcessMusic(const RSPlaybackBlock& block, float* const*) noexcept override {
+			active = block.active != 0;
+			return false;
+		}
+
+		std::uint32_t FadeOutMs() const noexcept override { return 5000; }
+
+		std::optional<bool> active;
+	} g_fader;
+
+	std::optional<bool> FaderActiveInMusic() {
+		std::array<std::int16_t, 4> music{};
+		PlaybackBlock block;
+		block.sampleRate = 48000;
+		block.channelCount = 2;
+		block.frames = 2;
+		g_fader.active.reset();
+		Playback().ProcessMusic(music.data(), SampleFormat::Int16, block);
+		return g_fader.active;
+	}
+}
+
+TEST_F(PluginHostIsolated, AProcessorFadesOutAfterItsMod) {
+	RSResult tooLong = RSOk;
+	RetryScriptedMod([&](Context& ctx) {
+		ASSERT_TRUE(ctx.AddProcessor(g_fader));
+		RSPlaybackProcessor slow = kMusicCounter<0>;
+		slow.fadeOutMs = 5001;
+		tooLong = ctx.Host().playback->addProcessor(ctx.Raw(), &slow, nullptr);
+	});
+	EXPECT_EQ(tooLong, RSErr);
+	EXPECT_EQ(FaderActiveInMusic(), true);
+
+	std::optional<bool> whileDisabled;
+	g_script = { .onDisabled = [&](Context&) { whileDisabled = FaderActiveInMusic(); } };
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(whileDisabled, false);
+	EXPECT_EQ(FaderActiveInMusic(), false) << "it goes on after the tick too";
+
+	g_script = { .enabled = true };
+	Pass(GamePhase::Menu);
+	EXPECT_EQ(FaderActiveInMusic(), true);
 	g_script = {};
 	Pass(GamePhase::Menu);
 }

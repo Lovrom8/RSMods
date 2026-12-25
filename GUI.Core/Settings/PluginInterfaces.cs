@@ -37,7 +37,7 @@ public static class PluginInterfaces
         new("rsmods.commands", 1, 16),
         new("rsmods.hud", 1, 12),
         new("rsmods.audio", 1, 28),
-        new("rsmods.imgui", 1, 40),
+        new("rsmods.imgui", 1, 52),
         new("rsmods.game", 1, 20),
         new("rsmods.detection", 1, 24),
         new("rsmods.patch", 1, 16),

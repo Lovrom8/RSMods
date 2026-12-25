@@ -1315,6 +1315,8 @@ namespace Framework::PluginHost {
 
 		// --- rsmods.playback ---
 
+		constexpr std::uint32_t kMaxFadeOutMs = 5000;
+
 		// A plugin's processor on the game's playback.
 		class PluginPlaybackProcessor final : public IPlaybackProcessor {
 		public:
@@ -1334,6 +1336,8 @@ namespace Framework::PluginHost {
 				return Run(vt_.mix, block, channels);
 			}
 
+			std::chrono::milliseconds FadeOut() const override { return std::chrono::milliseconds(vt_.fadeOutMs); }
+
 		private:
 			using ProcessFn = decltype(RSPlaybackProcessor::music);
 
@@ -1342,7 +1346,7 @@ namespace Framework::PluginHost {
 					return false;
 
 				const RSPlaybackBlock converted{ sizeof(RSPlaybackBlock), block.sampleRate, block.channelCount,
-					block.frames, block.stream, block.position, block.length };
+					block.frames, block.stream, block.position, block.length, block.channelMask, block.active ? 1 : 0 };
 				return Edited(process(self_, &converted, channels));
 			}
 
@@ -1355,6 +1359,10 @@ namespace Framework::PluginHost {
 			return Guarded("playback.addProcessor", RSErr, [&] {
 				if (!vt || vt->structSize < sizeof(RSPlaybackProcessor)) {
 					LOG_ERROR("[Plugins] playback.addProcessor needs a full processor table" << std::endl);
+					return RSErr;
+				}
+				if (vt->fadeOutMs > kMaxFadeOutMs) {
+					LOG_ERROR("[Plugins] playback.addProcessor takes a fade-out of " << kMaxFadeOutMs << " ms at most, not " << vt->fadeOutMs << std::endl);
 					return RSErr;
 				}
 				if (!InInitialize(ctx, "playback.addProcessor"))
@@ -1976,10 +1984,10 @@ namespace Framework::PluginHost {
 		const RSAudioV1 kAudio{ { sizeof(RSAudioV1), RS_AUDIO_VERSION },
 			OnMainThread<"audio.addProcessor", &AddProcessor>, &TapLive, OnMainThread<"audio.prepareTap", &PrepareTap>,
 			&ProcessTap, &ReleaseTap };
-		// imguiVersionNum is filled in by ProvideImGui.
+		// The version and the sizes are filled in by ProvideImGui.
 		RSImGuiV1 g_imguiTable{ { sizeof(RSImGuiV1), RS_IMGUI_VERSION }, 0, &ImGuiContext, &ImGuiAllocators,
 			OnMainThread<"imgui.registerMenu", &RegisterMenu>, OnMainThread<"imgui.registerOverlay", &RegisterOverlay>,
-			OnMainThread<"imgui.registerFonts", &RegisterFonts>, &ClaimInput, &ImGuiDevice };
+			OnMainThread<"imgui.registerFonts", &RegisterFonts>, &ClaimInput, &ImGuiDevice, 0, 0, 0 };
 
 		struct InterfaceEntry {
 			std::string_view name;
@@ -2194,6 +2202,9 @@ namespace Framework::PluginHost {
 	void ProvideImGui(const ImGuiAccess& access) {
 		g_imgui = access;
 		g_imguiTable.imguiVersionNum = access.versionNum;
+		g_imguiTable.contextSize = access.contextSize;
+		g_imguiTable.drawVertSize = access.drawVertSize;
+		g_imguiTable.drawIdxSize = access.drawIdxSize;
 	}
 
 	void ProvideSettings(const SettingsAccess& access) {

@@ -29,6 +29,7 @@ namespace GamePlayback {
 		std::uint32_t channels = 0;
 		std::uint32_t frameCount = 0;
 		std::uint32_t sampleRate = 0;
+		std::uint32_t channelMask = 0; // SPEAKER_ bits; 0 when the device doesn't say.
 		std::uint32_t ringSlot = 0; // The slot it was copied from.
 	};
 

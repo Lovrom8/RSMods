@@ -684,7 +684,7 @@ namespace Framework {
 	void ModRegistry::Shutdown() {
 		Draw().RebuildActive([](const IMod*) { return false; });
 		AudioInput().PublishActive([](const IMod*) { return false; });
-		Playback().PublishActive([](const IMod*) { return false; });
+		Playback().StopAll();
 		Objects().SetInSong(false);
 
 		for (auto& record : impl->records) {

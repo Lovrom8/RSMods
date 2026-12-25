@@ -268,7 +268,8 @@ namespace RSModsSdk {
 
 	// Hears and edits what the game plays. The music and the mix run on two audio threads, neither of which may
 	// allocate, lock or log: samples are planar float, edited in place, and each returns whether any changed. An
-	// exception counts as in InputProcessor. Called while the mod is Active; a last call may overlap OnDisabled.
+	// exception counts as in InputProcessor. Called while the mod is Active, and then for FadeOutMs; a last call may
+	// overlap OnDisabled.
 	class PlaybackProcessor {
 	public:
 		virtual ~PlaybackProcessor() = default;
@@ -278,6 +279,11 @@ namespace RSModsSdk {
 
 		// Everything the player hears, guitar included, on its way to the audio device.
 		virtual bool ProcessMix(const RSPlaybackBlock& /*block*/, float* const* /*channels*/) { return false; }
+
+		// Asked once, by AddProcessor. How long both go on being called once the mod has stopped being Active, with the
+		// block's `active` at 0, so that the sound can glide back to the game's own instead of jumping there with a click. At
+		// most 5000. What they use must then last beyond OnDisabled.
+		virtual std::uint32_t FadeOutMs() const noexcept { return 0; }
 	};
 
 	// One of the game's draw calls, inside an interceptor and on its thread only.
@@ -703,7 +709,7 @@ namespace RSModsSdk {
 			return host_.hooks && host_.hooks->remove(ctx_, Str(name)) == RSOk;
 		}
 
-		// For rsmods.imgui, which the SDK doesn't wrap: pass Raw() as its RSCtx.
+		// For rsmods.imgui, which RSModsSdkImGui.hpp helps with: pass Raw() as its RSCtx.
 		[[nodiscard]] RSCtx Raw() const { return ctx_; }
 		[[nodiscard]] const Interfaces& Host() const { return host_; }
 
@@ -739,8 +745,8 @@ namespace RSModsSdk {
 		virtual std::vector<std::string_view> ClaimsExclusive() const { return {}; }
 
 		// The interfaces the mod is no use without, such as RS_DRAW_INTERFACE. An RSMods that lacks one leaves the whole plugin
-		// out, and the Plugins page says why. Calls through any other do nothing where it is missing. Not for rsmods.imgui,
-		// which any RSMods may run without.
+		// out, and the Plugins page says why. Calls through any other do nothing where it is missing. A mod with settings needs
+		// rsmods.settings without naming it. Not for rsmods.imgui, which any RSMods may run without.
 		virtual std::vector<std::string_view> Needs() const { return {}; }
 		virtual int Priority() const { return 0; }
 
@@ -829,6 +835,25 @@ namespace RSModsSdk {
 				LogException(*registration.host, registration.handle, "IsEnabled", "an unknown exception");
 				return -1;
 			}
+		}
+
+		// One whose settings throw is refused later, when it is registered.
+		inline bool HasSettings(const Mod& mod) {
+			try {
+				return !mod.Settings().empty();
+			}
+			catch (...) {
+				return false;
+			}
+		}
+
+		// Without rsmods.settings, a mod that asks whether its own switch is on would stay off and nobody would know why.
+		inline std::vector<std::string_view> NeedsOf(const Mod& mod) {
+			std::vector<std::string_view> needs = mod.Needs();
+			if (HasSettings(mod))
+				needs.push_back(RS_SETTINGS_INTERFACE);
+
+			return needs;
 		}
 
 		// Leaves in `needs` what the host doesn't offer. The rest of `needs` is recorded in the plugin's requires.json, so an
@@ -1103,7 +1128,9 @@ namespace RSModsSdk {
 			return AudioResult([&] { return static_cast<PlaybackProcessor*>(self)->ProcessMix(*block, channels); });
 		}
 
-		inline constexpr RSPlaybackProcessor kPlaybackTable{ sizeof(RSPlaybackProcessor), &ProcessMusic, &ProcessMix };
+		inline RSPlaybackProcessor PlaybackTable(const PlaybackProcessor& processor) {
+			return { sizeof(RSPlaybackProcessor), &ProcessMusic, &ProcessMix, processor.FadeOutMs() };
+		}
 
 		// The host copies the description, so the strings only need to live through registerMod.
 		inline RSMod Register(const Interfaces& host, Mod& mod) {
@@ -1242,7 +1269,11 @@ namespace RSModsSdk {
 	}
 
 	inline bool Context::AddProcessor(PlaybackProcessor& processor) const {
-		return host_.playback && host_.playback->addProcessor(ctx_, &Detail::kPlaybackTable, &processor) == RSOk;
+		if (!host_.playback)
+			return false;
+
+		const RSPlaybackProcessor table = Detail::PlaybackTable(processor);
+		return host_.playback->addProcessor(ctx_, &table, &processor) == RSOk;
 	}
 
 	inline bool Context::OnNoteJudged(std::function<void(Context&, const RSNoteJudged&)> listener) const {
@@ -1308,7 +1339,7 @@ namespace RSModsSdk {
 	inline bool Start(const RSHost* host, const std::vector<Mod*>& mods) {
 		std::vector<std::string_view> needs{ RS_MODS_INTERFACE };
 		for (const Mod* mod : mods) {
-			const std::vector<std::string_view> ofMod = mod->Needs();
+			const std::vector<std::string_view> ofMod = Detail::NeedsOf(*mod);
 			needs.insert(needs.end(), ofMod.begin(), ofMod.end());
 		}
 

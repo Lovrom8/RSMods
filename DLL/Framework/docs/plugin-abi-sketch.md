@@ -246,9 +246,9 @@ typedef struct {
 
 ### `rsmods.imgui` v1 — optional (mirrors `MenuBinder`)
 
-`getInterface` returns NULL unless the host was built with ImGui; the plugin then also checks
-`imguiVersionNum` and runs `IMGUI_CHECKVERSION()` (it compares struct sizes) before using it. A plugin that
-gets NULL or a mismatch skips its windows and still loads. An ImGui upgrade in the host is a new major of
+`getInterface` returns NULL unless the host was built with ImGui; the plugin then also compares
+`imguiVersionNum` and the three sizes with its own before using it. `IMGUI_CHECKVERSION()` can't do that: it
+compares the plugin's copy of ImGui with itself. A plugin that gets NULL or a mismatch skips its windows and still loads. An ImGui upgrade in the host is a new major of
 this interface; every other interface is unaffected.
 
 ```c
@@ -281,6 +281,10 @@ typedef struct {
 	RSResult (RSCALL *registerFonts)(RSCtx ctx, RSResult (RSCALL *addFonts)(void* user), void* user);
 	// Render thread, from an overlay's draw, every frame it wants the mouse and keyboard with the menu closed.
 	void     (RSCALL *claimInput)(void);
+	void*    (RSCALL *device)(void);   // Render thread, from a draw or font callback: the IDirect3DDevice9
+	uint32_t contextSize;              // sizeof(ImGuiContext), sizeof(ImDrawVert), sizeof(ImDrawIdx)
+	uint32_t drawVertSize;
+	uint32_t drawIdxSize;
 } RSImGuiV1;
 ```
 

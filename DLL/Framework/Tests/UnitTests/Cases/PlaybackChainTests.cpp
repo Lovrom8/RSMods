@@ -4,12 +4,14 @@
 #include "Framework/PlaybackChain.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <limits>
 #include <optional>
 #include <vector>
 
 using namespace Framework;
+using namespace std::chrono_literals;
 
 namespace {
 	const IMod* Owner(int index) {
@@ -32,6 +34,9 @@ namespace {
 			return Apply(block, channels);
 		}
 
+		std::chrono::milliseconds FadeOut() const override { return fadeOut; }
+
+		std::chrono::milliseconds fadeOut{};
 		std::vector<PlaybackBlock> music;
 		std::vector<PlaybackBlock> mix;
 
@@ -60,6 +65,19 @@ namespace {
 
 	void ActivateAll(PlaybackChain& chain) {
 		chain.PublishActive([](const IMod*) { return true; });
+	}
+
+	PlaybackChain::Clock::time_point g_now;
+
+	PlaybackChain::Clock::time_point TestNow() {
+		return g_now;
+	}
+
+	// Plays one frame of full scale through the mix.
+	float MixOf(PlaybackChain& chain) {
+		std::array<float, 2> samples = { 1.0f, 1.0f };
+		chain.ProcessMix(samples.data(), SampleFormat::Float32, Stereo(1));
+		return samples[0];
 	}
 }
 
@@ -155,6 +173,65 @@ TEST(PlaybackChain, RunsOnlyActiveOwnersInTheOrderAdded) {
 	chain.ProcessMix(samples.data(), SampleFormat::Float32, Stereo(1));
 	EXPECT_EQ(samples[0], 4.5f);
 	EXPECT_EQ(first.mix.size(), 1u);
+}
+
+TEST(PlaybackChain, RunsOnForTheFadeOutItAskedFor) {
+	PlaybackChain chain(&TestNow);
+	Gain sudden(0.5f);
+	Gain gradual(0.25f);
+	gradual.fadeOut = 100ms;
+	ASSERT_TRUE(chain.Add(Owner(0), sudden) && chain.Add(Owner(1), gradual));
+	EXPECT_EQ(MixOf(chain), 1.0f) << "a mod that was never on has nothing to fade out";
+
+	ActivateAll(chain);
+	EXPECT_EQ(MixOf(chain), 0.125f);
+	EXPECT_TRUE(gradual.mix.back().active);
+
+	chain.Deactivate(Owner(0));
+	chain.Deactivate(Owner(1));
+	EXPECT_EQ(MixOf(chain), 0.25f) << "only the one that asked for it goes on";
+	EXPECT_FALSE(gradual.mix.back().active) << "and it is told that its mod is off";
+
+	g_now += 60ms;
+	chain.PublishActive([](const IMod*) { return false; });
+	g_now += 60ms;
+	EXPECT_EQ(MixOf(chain), 1.0f) << "the end of the tick doesn't start the fade-out again";
+}
+
+TEST(PlaybackChain, AModThatComesBackEndsItsFadeOut) {
+	PlaybackChain chain(&TestNow);
+	Gain half(0.5f);
+	half.fadeOut = 100ms;
+	ASSERT_TRUE(chain.Add(Owner(0), half));
+
+	ActivateAll(chain);
+	chain.Deactivate(Owner(0));
+	ActivateAll(chain);
+	g_now += 200ms;
+	EXPECT_EQ(MixOf(chain), 0.5f);
+	EXPECT_TRUE(half.mix.back().active);
+
+	chain.Deactivate(Owner(0));
+	EXPECT_EQ(MixOf(chain), 0.5f) << "the next one is as long as the first";
+	EXPECT_FALSE(half.mix.back().active);
+}
+
+TEST(PlaybackChain, StopAllLeavesNoFadeOut) {
+	PlaybackChain chain(&TestNow);
+	Gain half(0.5f);
+	half.fadeOut = 100ms;
+	ASSERT_TRUE(chain.Add(Owner(0), half));
+
+	ActivateAll(chain);
+	chain.StopAll();
+	EXPECT_EQ(MixOf(chain), 1.0f);
+	chain.Deactivate(Owner(0));
+	EXPECT_EQ(MixOf(chain), 1.0f) << "nor does the mod's own end start one";
+
+	ActivateAll(chain);
+	chain.Deactivate(Owner(0));
+	chain.StopAll();
+	EXPECT_EQ(MixOf(chain), 1.0f) << "one that is under way ends";
 }
 
 TEST(PlaybackChain, LeavesWhatItCantSplitAlone) {

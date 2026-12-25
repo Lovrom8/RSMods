@@ -2,7 +2,7 @@
 
 #include <d3d9.h>
 
-#include "../../../Lib/ImGUI/imgui.h"
+#include "../../include/RSModsSdkImGui.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -23,18 +23,6 @@ namespace Probe {
 			case State::Skipped: return kGrey;
 			default: return kWhite;
 			}
-		}
-
-		// The host's ImGui is a copy of its own, so this one's globals have to point at the host's context and heap.
-		void UseHostContext(const RSImGuiV1& imgui) {
-			void* allocate = nullptr;
-			void* release = nullptr;
-			void* user = nullptr;
-			imgui.allocators(&allocate, &release, &user);
-
-			ImGui::SetAllocatorFunctions(reinterpret_cast<ImGuiMemAllocFunc>(allocate),
-				reinterpret_cast<ImGuiMemFreeFunc>(release), user);
-			ImGui::SetCurrentContext(static_cast<ImGuiContext*>(imgui.context()));
 		}
 
 		// D3DPOOL_MANAGED, so the game's device can still be reset. Null when the device refuses.
@@ -61,8 +49,7 @@ namespace Probe {
 
 	void Window::Register(const RSModsSdk::Context& ctx) {
 		imgui_ = ctx.Host().imgui;
-		const bool usable = RSModsSdk::Has(imgui_, &RSImGuiV1::device) && imgui_->imguiVersionNum == IMGUI_VERSION_NUM;
-		if (!usable) {
+		if (!RSModsSdk::ImGuiMatches(imgui_)) {
 			for (const Check check : { Check::ImGui, Check::Texture, Check::Typing })
 				report_.Settle(check, State::Skipped, "this RSMods has another ImGui");
 			return;
@@ -91,11 +78,7 @@ namespace Probe {
 		if (!open_)
 			return;
 
-		UseHostContext(*imgui_);
-		if (!IMGUI_CHECKVERSION()) {
-			report_.Settle(Check::ImGui, State::Failed, "its ImGui was built differently");
-			return;
-		}
+		RSModsSdk::UseHostImGui(*imgui_);
 		report_.Settle(Check::ImGui, State::Passed);
 
 		// The game keeps the arrow keys and Enter, so they mustn't move through this window as well.

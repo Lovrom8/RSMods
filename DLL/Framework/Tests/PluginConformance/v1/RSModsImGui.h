@@ -1,8 +1,10 @@
 /* rsmods.imgui v1, optional: menus and overlays. Mirrors Framework::MenuBinder.
  *
- * getInterface returns NULL unless the host was built with ImGui. A plugin then also compares imguiVersionNum with
- * its own and runs IMGUI_CHECKVERSION() before using it. On NULL or a mismatch it skips its windows and still
- * loads. An ImGui upgrade in the host is a new major of this interface only. */
+ * getInterface returns NULL unless the host was built with ImGui. A plugin compiles in an ImGui of its own, which works on
+ * the host's data, so the two have to be the same version built with the same imconfig.h, as the SDK's is. Before using
+ * the interface it compares imguiVersionNum, contextSize, drawVertSize and drawIdxSize with its own. IMGUI_CHECKVERSION()
+ * can't tell: it compares the plugin with itself. On NULL or a mismatch the plugin skips its windows and still loads. In
+ * C++, RSModsSdkImGui.hpp does this. An ImGui upgrade in the host is a new major of this interface only. */
 #ifndef RSMODS_IMGUI_H
 #define RSMODS_IMGUI_H
 
@@ -62,6 +64,10 @@ typedef struct {
 	 * return, so release a texture only from a later frame's callback. Don't draw with the device or change its
 	 * state. */
 	void* (RSCALL *device)(void);
+	/* sizeof(ImGuiContext), sizeof(ImDrawVert) and sizeof(ImDrawIdx) in the host. */
+	uint32_t contextSize;
+	uint32_t drawVertSize;
+	uint32_t drawIdxSize;
 } RSImGuiV1;
 
 #ifdef __cplusplus

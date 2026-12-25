@@ -81,7 +81,7 @@ static RSResult ShowLine(RSCtx ctx, RSStr id, const char* line, int length, int 
 	return g_hud->set(ctx, id, &text);
 }
 
-/* Halves the music and doubles the mix. */
+/* Halves the music, and takes it to 0.75 while it fades out. Doubles the mix on a stereo device. */
 static int32_t Scale(const RSPlaybackBlock* block, float* const* channels, float factor) {
 	for (uint32_t channel = 0; channel < block->channelCount; ++channel) {
 		for (uint32_t frame = 0; frame < block->frames; ++frame)
@@ -92,15 +92,15 @@ static int32_t Scale(const RSPlaybackBlock* block, float* const* channels, float
 
 static int32_t RSCALL HalveMusic(void* self, const RSPlaybackBlock* block, float* const* channels) {
 	(void)self;
-	return Scale(block, channels, 0.5f);
+	return Scale(block, channels, block->active ? 0.5f : 0.75f);
 }
 
 static int32_t RSCALL DoubleMix(void* self, const RSPlaybackBlock* block, float* const* channels) {
 	(void)self;
-	return Scale(block, channels, 2.0f);
+	return Scale(block, channels, block->channelMask == 0x3 ? 2.0f : 1.0f);
 }
 
-static const RSPlaybackProcessor kScaler = { sizeof(RSPlaybackProcessor), &HalveMusic, &DoubleMix };
+static const RSPlaybackProcessor kScaler = { sizeof(RSPlaybackProcessor), &HalveMusic, &DoubleMix, 1000 };
 
 static RSResult RSCALL CountNote(void* user, RSCtx ctx, const RSNoteJudged* note) {
 	(void)user;
@@ -114,7 +114,8 @@ static RSResult RSCALL CountNote(void* user, RSCtx ctx, const RSNoteJudged* note
 
 static RSResult RSCALL DrawOverlay(void* user) {
 	(void)user;
-	g_deviceSeen = g_imgui->device() != NULL;
+	const int sizesSeen = g_imgui->contextSize == 11 && g_imgui->drawVertSize == 12 && g_imgui->drawIdxSize == 13;
+	g_deviceSeen = sizesSeen && g_imgui->device() != NULL;
 	g_imgui->claimInput();
 	return RSOk;
 }
@@ -393,7 +394,7 @@ RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
 
 	/* Optional, so only queried. */
 	g_imgui = (const RSImGuiV1*)host->queryInterface(RS_STR(RS_IMGUI_INTERFACE), RS_IMGUI_VERSION);
-	if (!RS_HAS_FIELD(RSImGuiV1, g_imgui, device))
+	if (!RS_HAS_FIELD(RSImGuiV1, g_imgui, drawIdxSize))
 		g_imgui = NULL;
 
 	RSModDesc desc = { 0 };

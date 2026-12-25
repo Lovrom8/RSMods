@@ -25,6 +25,7 @@
 #include "Plugin/include/RSModsHud.h"
 #include "Plugin/include/RSModsImGui.h"
 #include "Plugin/include/RSModsMods.h"
+#include "Plugin/include/RSModsSettings.h"
 
 #include <algorithm>
 #include <array>
@@ -143,8 +144,9 @@ namespace {
 
 	void CheckSdk(const fs::path& dll) {
 		ASSERT_TRUE(LoadAndStart(dll)) << "it loads and accepts the host";
-		const std::vector<PluginHost::InterfaceVersion> needed{ { RS_MODS_INTERFACE, 1 }, { RS_HUD_INTERFACE, 1 } };
-		EXPECT_EQ(PluginHost::LastGranted(), needed) << "it requires only what it names";
+		const std::vector<PluginHost::InterfaceVersion> needed{ { RS_MODS_INTERFACE, 1 }, { RS_SETTINGS_INTERFACE, 1 },
+			{ RS_HUD_INTERFACE, 1 } };
+		EXPECT_EQ(PluginHost::LastGranted(), needed) << "it requires only what it names, and its settings";
 		const SettingDef* count = SettingsSchema().Find("ConformanceSdkCount");
 		EXPECT_TRUE(SettingsSchema().Has("ConformanceSdkEnabled") && count
 			&& count->ini.section == "Plugin.ConformanceSdkMod" && SettingsSchema().Has("ConformanceSdkKey"))
@@ -315,7 +317,7 @@ namespace {
 		const auto base = reinterpret_cast<std::uintptr_t>(GameCode());
 		constexpr auto kBuild = Framework::GameVersion::Build::LearnAndPlayDec2024;
 
-		PluginHost::ProvideImGui({ 1, &ImGuiContextOfHost, &NoAllocators, &DeviceOfHost });
+		PluginHost::ProvideImGui({ 1, &ImGuiContextOfHost, &NoAllocators, &DeviceOfHost, 11, 12, 13 });
 		PluginHost::ProvideSettings({ &SaveSetting });
 		PluginHost::ProvideDetection({ &Available, &HeardNote, &ChordPlayed });
 		PluginHost::ProvideGameBuild(kBuild);
@@ -382,11 +384,18 @@ namespace {
 	void CheckPlayback() {
 		std::array<float, 4> music{ 1, 1, 1, 1 };
 		std::array<float, 4> mix{ 1, 1, 1, 1 };
-		const PlaybackBlock block{ 48000, 2, 2, 1, 0, 100 };
+		const PlaybackBlock block{ 48000, 2, 2, 1, 0, 100, 0x3 };
 		Playback().ProcessMusic(music.data(), SampleFormat::Float32, block);
 		Playback().ProcessMix(mix.data(), SampleFormat::Float32, block);
 		EXPECT_EQ(music[0], 0.5f) << "its processor edits the music";
 		EXPECT_EQ(mix[0], 2.0f) << "its processor edits the mix";
+	}
+
+	void CheckFadeOut() {
+		Playback().PublishActive([](const IMod*) { return false; });
+		std::array<float, 4> music{ 1, 1, 1, 1 };
+		Playback().ProcessMusic(music.data(), SampleFormat::Float32, { 48000, 2, 2, 1, 0, 100, 0x3 });
+		EXPECT_EQ(music[0], 0.75f) << "its processor fades out";
 	}
 
 	void CheckSong() {
@@ -446,6 +455,7 @@ namespace {
 
 		CheckSong();
 		EXPECT_EQ(StatusOf("ConformanceGameMod"), ModStatusKind::Active) << "nothing it did faulted it";
+		CheckFadeOut();
 	}
 
 	class ConformanceHost : public testing::Test {

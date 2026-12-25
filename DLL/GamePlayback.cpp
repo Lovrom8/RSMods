@@ -2,6 +2,7 @@
 #include "GamePlayback.hpp"
 
 #include <atomic>
+#include <bit>
 #include <mmreg.h>
 #include <string>
 
@@ -105,6 +106,7 @@ namespace {
 		block.stream = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(decoder));
 		block.position = output.positionStart;
 		block.length = output.totalFrames;
+		block.channelMask = output.channelMask;
 		Framework::Playback().ProcessMusic(output.samples, SampleFormat::Int16, block);
 	}
 
@@ -143,6 +145,17 @@ namespace {
 		return std::nullopt;
 	}
 
+	// 0 when the format doesn't say, or names another number of speakers than it has channels.
+	uint32_t ChannelMaskOf(const WAVEFORMATEXTENSIBLE& format) {
+		constexpr uint32_t kStereo = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
+		const bool saysSo = format.Format.wFormatTag == kWaveFormatExtensible;
+		if (!saysSo)
+			return format.Format.nChannels == 2 ? kStereo : 0;
+
+		const bool complete = std::popcount(format.dwChannelMask) == format.Format.nChannels;
+		return complete ? format.dwChannelMask : 0;
+	}
+
 	GamePlayback::OutputBlock DescribeOutput(uintptr_t ring, void* output, unsigned long frameCount, uint32_t playedSlot) {
 		const auto* format = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(ring + kRingFormat);
 
@@ -151,6 +164,7 @@ namespace {
 		block.channels = format->Format.nChannels;
 		block.frameCount = frameCount;
 		block.sampleRate = format->Format.nSamplesPerSec;
+		block.channelMask = ChannelMaskOf(*format);
 		block.ringSlot = playedSlot;
 		if (block.channels != 0)
 			block.format = SampleFormatOf(*format);
@@ -168,6 +182,7 @@ namespace {
 		block.sampleRate = output.sampleRate;
 		block.channelCount = output.channels;
 		block.frames = output.frameCount;
+		block.channelMask = output.channelMask;
 		Framework::Playback().ProcessMix(output.samples, *output.format, block);
 	}
 

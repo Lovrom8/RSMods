@@ -222,7 +222,8 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   `ctx.Song()` say which screen is up and what is playing, in which tuning, so a plugin reads no game memory for
   that. The song's `referenceHz` is 0 in Disconnected mode, where the game has none. `ctx.Build()` says which game
   executable runs; a plugin with game addresses of its own checks it and leaves
-  an unknown build alone. Only `rsmods.imgui` is reached through `ctx.Raw()`.
+  an unknown build alone. Only `rsmods.imgui` is reached through `ctx.Raw()`. A plugin with windows compiles in the SDK's
+  ImGui and includes `RSModsSdkImGui.hpp`, which checks that RSMods' is the same build and lets the plugin draw with it.
 - A key action that takes `(Context&, const RSKeyEvent& event)` also learns how the key was pressed: `event.control` is
   set while Ctrl is held.
 - `ctx.Log("text")` writes to `RSMods_debug.txt`, and `ctx.Log("text", RSLogWarning)` or `RSLogError` marks the line as
@@ -239,6 +240,12 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   decoded stream before the mixer, `ProcessMix` the final mix. `ctx.PauseSong` and `ctx.RestartSong` act on the song
   that is playing; RSMods resumes a song you paused when it ends or your mod stops. `ctx.SongTime()` says how many seconds
   in it is, and `ctx.SeekSong(seconds)` jumps back, in Learn a Song only.
+- A processor that changes the volume or the sound returns a time from `FadeOutMs`. RSMods goes on calling it for that long
+  after its mod was switched off, with `block.active` at 0, so that it can glide back. Without that the sound jumps, which is
+  heard as a click.
+- `ProcessMusic` gets songs, previews and ambience alike, and nothing marks the song. Either take the stream that is as long
+  as the chart and within a second of `ctx.SongTime()`, as RSMods' metronome does, which works from about a tick into the
+  song. Or take the longest stream since the song began, which works from its first sample but is a guess.
 - `ctx.ChangeObjects("MeshGuitarNumber*", RSObjectSize, { 2 })` resizes, hides, moves, turns or recolours things in
   the game during a song, and `ctx.Objects(kind)` lists them. The host puts the game's own values back with
   `ctx.RestoreObjects()` or when the mod stops.
@@ -586,8 +593,9 @@ log names it when the plugin loads. When a mod is no use without an interface, n
 std::vector<std::string_view> Needs() const override { return { RS_DRAW_INTERFACE }; }
 ```
 
-An RSMods without it then leaves the plugin out, and the Plugins page says it needs a newer one. Name only what you can't do
-without: a plugin also stops loading if RSMods ever retires an interface it needs.
+An RSMods without it then leaves the plugin out, and the Plugins page says it needs a newer one. The SDK adds
+`rsmods.settings` for a mod that has settings, which couldn't tell whether it is switched on otherwise. Name only what you
+can't do without: a plugin also stops loading if RSMods ever retires an interface it needs.
 
 ### Shipping one
 
@@ -618,7 +626,7 @@ packing, use the 32-bit rundll32:
 ```
 
 It writes `DropPedal.manifest.json` beside the DLL, and `DropPedal.requires.json`: the interfaces the plugin needs, which are
-`rsmods.mods` and what its mods name in `Needs()`. In a plugin written in C they are the ones it asked `getInterface` for
+`rsmods.mods`, what its mods name in `Needs()`, and `rsmods.settings` when one has settings. In a plugin written in C they are the ones it asked `getInterface` for
 while `RSModsPluginMain` ran. Ship both. Don't name `rsmods.imgui`, since the dump runs without ImGui. RSMods logs a warning
 at load when a fragment is missing or no longer matches the DLL.
 

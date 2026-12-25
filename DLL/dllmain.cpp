@@ -38,6 +38,7 @@
 #include "GameReads/HeardChordReads.hpp"
 #include "GameReads/HeardNoteReads.hpp"
 #include "SettingEdits.hpp"
+#include "Lib/ImGUI/imgui_internal.h"
 
 namespace Setting = Settings::Setting;
 
@@ -386,7 +387,8 @@ static std::optional<bool> ChordPlayedForPlugins(std::uint32_t player, std::span
 /// load with every other mod's.
 /// </summary>
 static void LoadPlugins() {
-	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators, &OverlayDevice });
+	Framework::PluginHost::ProvideImGui({ IMGUI_VERSION_NUM, &CurrentImGuiContext, &ImGuiAllocators, &OverlayDevice,
+		sizeof(ImGuiContext), sizeof(ImDrawVert), sizeof(ImDrawIdx) });
 	Framework::PluginHost::ProvideSettings({ &SaveSettingForPlugin });
 	Framework::PluginHost::ProvideDetection({ &ReferenceBuilderHook::Install, &HeardForPlugins, &ChordPlayedForPlugins });
 	Framework::PluginHost::ProvideGameBuild(GameVersion::Current());

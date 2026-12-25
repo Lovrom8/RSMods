@@ -250,8 +250,9 @@ TEST(AudioCrashInNoexcept, IsCaughtToo) {
 TEST(AudioCrashInSdk, ReachesTheGuard) {
 	CrashingSdkMusic crasher;
 	auto* self = static_cast<RSModsSdk::PlaybackProcessor*>(&crasher);
+	const RSPlaybackProcessor table = RSModsSdk::Detail::PlaybackTable(crasher);
 	const RSPlaybackBlock block{};
-	EXPECT_FALSE(RanWithoutCrash([&] { (void)RSModsSdk::Detail::kPlaybackTable.music(self, &block, nullptr); }));
+	EXPECT_FALSE(RanWithoutCrash([&] { (void)table.music(self, &block, nullptr); }));
 }
 
 INSTANTIATE_TEST_SUITE_P(EitherWay, AudioCrash, testing::Values(Failure::Crash, Failure::Throw),

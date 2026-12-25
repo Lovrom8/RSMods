@@ -85,15 +85,32 @@ namespace Framework {
 	void PlaybackChain::PublishActive(const std::function<bool(const IMod*)>& isActive) {
 		const std::uint32_t count = count_.load(std::memory_order_relaxed);
 		for (std::uint32_t i = 0; i < count; ++i)
-			slots_[i].active.store(isActive(slots_[i].owner), std::memory_order_release);
+			SetActive(slots_[i], isActive(slots_[i].owner));
 	}
 
 	void PlaybackChain::Deactivate(const IMod* owner) {
 		const std::uint32_t count = count_.load(std::memory_order_relaxed);
 		for (std::uint32_t i = 0; i < count; ++i) {
 			if (slots_[i].owner == owner)
-				slots_[i].active.store(false, std::memory_order_release);
+				SetActive(slots_[i], false);
 		}
+	}
+
+	void PlaybackChain::StopAll() {
+		const std::uint32_t count = count_.load(std::memory_order_relaxed);
+		for (std::uint32_t i = 0; i < count; ++i) {
+			slots_[i].fadesUntil.store(Clock::time_point::min(), std::memory_order_release);
+			slots_[i].active.store(false, std::memory_order_release);
+		}
+	}
+
+	// The end of the fade-out goes out first, so an audio thread that sees the owner gone sees that too.
+	void PlaybackChain::SetActive(Slot& slot, bool active) const {
+		const bool stops = !active && slot.active.load(std::memory_order_relaxed);
+		if (stops)
+			slot.fadesUntil.store(now_() + slot.processor->FadeOut(), std::memory_order_release);
+
+		slot.active.store(active, std::memory_order_release);
 	}
 
 	std::vector<const IMod*> PlaybackChain::TakeCrashed() {
@@ -114,23 +131,35 @@ namespace Framework {
 		Process(&IPlaybackProcessor::ProcessMix, mix_, samples, format, buffer);
 	}
 
-	bool PlaybackChain::AnyActive() const noexcept {
+	PlaybackChain::Use PlaybackChain::UseOf(const Slot& slot) const noexcept {
+		if (slot.crashed.load(std::memory_order_acquire))
+			return Use::Skipped;
+		if (slot.active.load(std::memory_order_acquire))
+			return Use::Active;
+
+		return now_() < slot.fadesUntil.load(std::memory_order_acquire) ? Use::FadingOut : Use::Skipped;
+	}
+
+	bool PlaybackChain::AnyInUse() const noexcept {
 		const std::uint32_t count = count_.load(std::memory_order_acquire);
-		return std::any_of(slots_.begin(), slots_.begin() + count, [](const Slot& slot) {
-			return slot.active.load(std::memory_order_acquire);
+		return std::any_of(slots_.begin(), slots_.begin() + count, [this](const Slot& slot) {
+			return UseOf(slot) != Use::Skipped;
 		});
 	}
 
-	bool PlaybackChain::RunActive(Step step, const PlaybackBlock& block, float* const* channels) noexcept {
+	bool PlaybackChain::RunAll(Step step, const PlaybackBlock& block, float* const* channels) noexcept {
 		bool changed = false;
 		const std::uint32_t count = count_.load(std::memory_order_acquire);
 		for (std::uint32_t i = 0; i < count; ++i) {
 			Slot& slot = slots_[i];
-			if (!slot.active.load(std::memory_order_acquire) || slot.crashed.load(std::memory_order_acquire))
+			const Use use = UseOf(slot);
+			if (use == Use::Skipped)
 				continue;
 
+			PlaybackBlock its = block;
+			its.active = use == Use::Active;
 			std::optional<bool> edited;
-			const bool ran = RanWithoutCrash([&] { edited = (slot.processor->*step)(block, channels); }) && edited;
+			const bool ran = RanWithoutCrash([&] { edited = (slot.processor->*step)(its, channels); }) && edited;
 			if (!ran) {
 				slot.crashed.store(true, std::memory_order_release);
 				slot.crashUnreported.store(true, std::memory_order_release);
@@ -147,7 +176,7 @@ namespace Framework {
 		const PlaybackBlock& buffer) noexcept {
 		const bool usable = samples && buffer.sampleRate != 0 && buffer.channelCount != 0
 			&& buffer.channelCount <= kMaxPlaybackChannels;
-		if (!usable || !AnyActive())
+		if (!usable || !AnyInUse())
 			return;
 
 		std::array<float*, kMaxPlaybackChannels> channels{};
@@ -163,7 +192,7 @@ namespace Framework {
 
 				auto* start = interleaved + static_cast<std::size_t>(done) * buffer.channelCount;
 				Split(start, channels.data(), block.channelCount, block.frames);
-				if (RunActive(step, block, channels.data()))
+				if (RunAll(step, block, channels.data()))
 					Join(channels.data(), start, block.channelCount, block.frames);
 			}
 		});
