@@ -1121,6 +1121,20 @@ static void TestMultiplayerTransitions() {
 	EXPECT_TRUE(UniformChange(bassFlat, standard, true));
 	EXPECT_TRUE(!UniformChange(bassFlat, standard, false));
 
+	const int dropC[6]{ -4, -2, -2, -2, -2, -2 };
+	const int openG[6]{ -2, -2, 0, 0, 0, -2 };
+	const int bassDropD[6]{ -2, 0, 0, 0, 5, 5 };
+	const int tooLow[6]{ -15, -13, -13, -13, -13, -13 };
+	EXPECT_TRUE(!MidiTuning::StandardOrDropInRange(nullptr, false, 0));
+	EXPECT_TRUE(MidiTuning::StandardOrDropInRange(standard, false, 0));
+	EXPECT_TRUE(MidiTuning::StandardOrDropInRange(dropD, false, 0));
+	EXPECT_TRUE(MidiTuning::StandardOrDropInRange(dropC, false, 0));
+	EXPECT_TRUE(!MidiTuning::StandardOrDropInRange(openG, false, 0));
+	EXPECT_TRUE(MidiTuning::StandardOrDropInRange(bassDropD, true, 0));
+	EXPECT_TRUE(!MidiTuning::StandardOrDropInRange(bassDropD, false, 0));
+	EXPECT_TRUE(!MidiTuning::StandardOrDropInRange(tooLow, false, 0));
+	EXPECT_TRUE(MidiTuning::StandardOrDropInRange(tooLow, false, 1));
+
 	EXPECT_TRUE(IsMultiplayerFlow("MP_Options", false));
 	EXPECT_TRUE(IsMultiplayerFlow("LearnASong_Songs", true));
 	EXPECT_TRUE(IsMultiplayerFlow("LearnASong_PreSongTunerMP", false));
