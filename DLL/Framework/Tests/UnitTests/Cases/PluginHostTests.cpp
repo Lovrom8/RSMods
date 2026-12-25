@@ -82,6 +82,7 @@ namespace {
 		bool restartAccepted = false;
 		bool failPlaybackTick = false;
 		bool songPaused = false;
+		std::optional<bool> pausedAtSongExit;
 		int restarts = 0;
 		std::optional<float> songTime = 30.0f;
 		std::optional<float> songTimeSeen;
@@ -216,6 +217,8 @@ namespace {
 			g_observed.pauseAccepted = ctx.PauseSong(true);
 			g_observed.restartAccepted = ctx.RestartSong();
 		}
+
+		void OnSongExit(Context&) override { g_observed.pausedAtSongExit = g_observed.songPaused; }
 	};
 
 	// Edits the first sample and then throws, once it is told to.
@@ -1495,8 +1498,10 @@ TEST_F(PluginHostIsolated, PlaybackChain) {
 	EXPECT_TRUE(!seek(GamePhase::Song, 20.0f) && !g_observed.soughtTo) << "nor while the time can't be read";
 	EXPECT_EQ(g_observed.songTimeSeen, std::nullopt);
 	g_observed.songTime = 30.0f;
+	ASSERT_TRUE(g_observed.songPaused);
 	EXPECT_TRUE(!seek(GamePhase::Menu, 20.0f) && !g_observed.soughtTo) << "nor in a menu";
 	EXPECT_EQ(g_observed.songTimeSeen, std::nullopt);
+	EXPECT_EQ(g_observed.pausedAtSongExit, false) << "a pause ends with its song, before OnSongExit";
 	g_observed.wantPause = true;
 	Pass(GamePhase::Song);
 

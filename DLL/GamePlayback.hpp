@@ -47,7 +47,8 @@ namespace GamePlayback {
 	// MainThread. What Install returned.
 	bool IsHooked();
 
-	// MainThread. The song that is playing. Each returns whether the game took it.
+	// MainThread. The song that is playing. Each returns whether the game took it. Resuming is for the song that was paused,
+	// whatever is playing now.
 	bool PauseSong(bool paused);
 	bool RestartSong();
 

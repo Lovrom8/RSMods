@@ -81,7 +81,8 @@ namespace Framework::PluginHost {
 	struct PlaybackAccess {
 		// Starts feeding Framework::Playback(), on its first call; returns whether the game's playback is hooked.
 		bool (*install)() = nullptr;
-		// The song that is playing. Each returns whether the game took it.
+		// The song that is playing. Each returns whether the game took it. Resuming is for the song that was paused, also when
+		// it is no longer playing.
 		bool (*pauseSong)(bool paused) = nullptr;
 		bool (*restartSong)() = nullptr;
 		// Seconds into the song. Nullopt while it can't be read.

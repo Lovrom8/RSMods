@@ -237,8 +237,8 @@ std::vector<RSModsSdk::Mod*> RSModsSdk::PluginMods() {
   listens to the guitar.
 - What the game plays goes through a class derived from `RSModsSdk::PlaybackProcessor`: `ProcessMusic` gets every
   decoded stream before the mixer, `ProcessMix` the final mix. `ctx.PauseSong` and `ctx.RestartSong` act on the song
-  that is playing. `ctx.SongTime()` says how many seconds in it is, and `ctx.SeekSong(seconds)` jumps back, in Learn a
-  Song only.
+  that is playing; RSMods resumes a song you paused when it ends or your mod stops. `ctx.SongTime()` says how many seconds
+  in it is, and `ctx.SeekSong(seconds)` jumps back, in Learn a Song only.
 - `ctx.ChangeObjects("MeshGuitarNumber*", RSObjectSize, { 2 })` resizes, hides, moves, turns or recolours things in
   the game during a song, and `ctx.Objects(kind)` lists them. The host puts the game's own values back with
   `ctx.RestoreObjects()` or when the mod stops.

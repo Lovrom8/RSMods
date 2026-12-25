@@ -70,6 +70,9 @@ namespace {
 	std::atomic<uintptr_t> outputRing = 0;
 	bool installed = false;
 
+	// MainThread. The event PauseSong paused; empty when it paused none.
+	std::string pausedEvent;
+
 	std::atomic<bool> listenerFaulted = false;
 	std::atomic<bool> unsupportedFormatReported = false;
 	std::atomic<int> pendingStatus = 0;
@@ -255,13 +258,19 @@ bool GamePlayback::IsHooked() {
 	return installed;
 }
 
+// The song's event changes as soon as a song list plays another preview, so resuming goes to the one that was paused.
 bool GamePlayback::PauseSong(bool paused) {
-	const std::string event = SongEvent();
+	const std::string event = paused || pausedEvent.empty() ? SongEvent() : pausedEvent;
 	if (event.empty())
 		return false;
 
 	const AkActionOnEventType action = paused ? AkActionOnEventType_Pause : AkActionOnEventType_Resume;
-	return Accepted(Wwise::SoundEngine::ExecuteActionOnEvent(event.c_str(), action, kSongGameObject));
+	const bool accepted = Accepted(Wwise::SoundEngine::ExecuteActionOnEvent(event.c_str(), action, kSongGameObject));
+	if (!paused)
+		pausedEvent.clear();
+	else if (accepted)
+		pausedEvent = event;
+	return accepted;
 }
 
 bool GamePlayback::RestartSong() {

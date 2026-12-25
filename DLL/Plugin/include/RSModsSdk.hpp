@@ -467,7 +467,7 @@ namespace RSModsSdk {
 		bool AddProcessor(PlaybackProcessor& processor) const;
 
 		// MainThread, during a song. Pauses its audio or resumes it; it resumes by itself when the mod stops being
-		// Active. False when the host refuses.
+		// Active and when the song ends, before OnSongExit. False when the host refuses.
 		bool PauseSong(bool paused) const {
 			return host_.playback && host_.playback->pauseSong(ctx_, paused ? 1 : 0) == RSOk;
 		}

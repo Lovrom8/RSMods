@@ -509,9 +509,11 @@ namespace Framework::PluginHost {
 			void OnSongEnter(ModContext& ctx) override { Call(desc_.onSongEnter, ctx, "onSongEnter"); }
 			void OnSongTick(ModContext& ctx) override { Call(desc_.onSongTick, ctx, "onSongTick"); }
 
-			// The registry reports a song's end before it ticks, and the song's last notes belong before both.
+			// The registry reports a song's end before it ticks, and the song's last notes belong before both. A pause ends with
+			// its song.
 			void OnSongExit(ModContext& ctx) override {
 				DeliverNotes(ctx);
+				ResumeSongPausedBy(this);
 				Call(desc_.onSongExit, ctx, "onSongExit");
 			}
 
