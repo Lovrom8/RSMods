@@ -1,5 +1,5 @@
 /* As ConformancePlugin, for the interfaces that reach into the game: rsmods.game, detection, patch, hooks, playback,
- * notes, objects, screen, memory, features, chart and imgui, with saving a setting, the main menu event and
+ * notes, objects, screen, memory, features, chart, shared, draw, devices and imgui, with saving a setting, the main menu event and
  * getInterfaceSized. Built once against the frozen v1 headers
  * in v1/. Rebuild it only with Build.ps1, and only when the v1 ABI itself is meant to change. */
 #include "v1/RSModsPlugin.h"
@@ -17,6 +17,9 @@
 #include "v1/RSModsMemory.h"
 #include "v1/RSModsFeatures.h"
 #include "v1/RSModsChart.h"
+#include "v1/RSModsShared.h"
+#include "v1/RSModsDraw.h"
+#include "v1/RSModsDevices.h"
 #include "v1/RSModsImGui.h"
 
 #include <stdio.h>
@@ -44,6 +47,9 @@ static const RSScreenV1* g_screen;
 static const RSMemoryV1* g_memory;
 static const RSFeaturesV1* g_features;
 static const RSChartV1* g_chart;
+static const RSSharedV1* g_shared;
+static const RSDrawV1* g_draw;
+static const RSDevicesV1* g_devices;
 static const RSImGuiV1* g_imgui;
 
 static RSMod g_mod;
@@ -55,6 +61,8 @@ static float g_early;
 static int g_deviceSeen;
 static int g_held;
 static int g_mainMenus;
+static int g_draws;
+static int g_replaces;
 
 /* RS_STR is a compound literal, which C doesn't allow in a static initializer. */
 static const RSStr kClaims[] = { { "tuning-controller", sizeof("tuning-controller") - 1 } };
@@ -119,8 +127,30 @@ static RSHookNext RSCALL AnswerPlusOne(void* user, RSHookRegisters* regs) {
 	return RSHookReturn;
 }
 
+/* Draws the first four primitives of an indexed draw in place of all of them. */
+static RSDrawOutcome RSCALL DrawPart(void* user, void* device, const RSDrawCall* call, const RSDrawContext* context) {
+	RSDrawCall part = *call;
+	part.primitiveCount = 4;
+	const int asExpected = user == &g_draws && device && context->path == RSDrawIndexed && context->caller == 0x200;
+	if (!asExpected || g_draw->draw(&part) != RSOk)
+		return RSDrawFailed;
+
+	++g_draws;
+	return RSDrawHide;
+}
+
+/* The test's stand-in for the plugin's list is right behind the one the game would get. */
+static RSDevicesAnswer RSCALL GiveDevices(void* user, void* enumerator, void** replacement) {
+	(void)user;
+	*replacement = (char*)enumerator + 1;
+	return RSDevicesReplace;
+}
+
 static RSResult RSCALL Initialize(void* self, RSCtx ctx) {
 	(void)self;
+	if (g_draw->intercept(ctx, RSDrawIndexed, 100, &DrawPart, &g_draws) != RSOk)
+		return RSErr;
+
 	const int added = g_playback->addProcessor(ctx, &kScaler, NULL) == RSOk && g_notes->addListener(ctx, &CountNote, NULL) == RSOk;
 	if (!added)
 		return RSErr;
@@ -166,7 +196,8 @@ static RSResult RSCALL Enabled(void* self, RSCtx ctx) {
 
 	/* On/off setting of a mod of the test's, which is on. */
 	g_held = g_features->hold(ctx, RS_STR("HostShine"), 0) == RSOk;
-	return RSOk;
+	g_replaces = g_devices->replace(ctx, &GiveDevices, NULL) == RSOk;
+	return g_shared->publish(ctx, RS_STR("answer"), 42.5);
 }
 
 static RSResult RSCALL MainMenu(void* self, RSCtx ctx) {
@@ -193,6 +224,18 @@ static RSResult ShowReads(RSCtx ctx) {
 	return ShowLine(ctx, RS_STR("reads"), line, length, sizeof(line));
 }
 
+static RSResult ShowOthers(RSCtx ctx) {
+	double answer = 0;
+	double nothing = 0;
+	const int read = g_shared->read(ctx, RS_STR("ConformanceGameMod"), RS_STR("answer"), &answer) == RSOk;
+	const int refused = g_shared->read(ctx, RS_STR("ConformanceGameMod"), RS_STR("question"), &nothing) == RSErr;
+
+	char line[160];
+	const int length = snprintf(line, sizeof(line), "shared=%d:%.1f refused=%d draws=%d replaces=%d", read, answer, refused,
+		g_draws, g_replaces);
+	return ShowLine(ctx, RS_STR("others"), line, length, sizeof(line));
+}
+
 static RSResult RSCALL Tick(void* self, RSCtx ctx) {
 	(void)self;
 	if (!g_saveAsked) {
@@ -204,7 +247,8 @@ static RSResult RSCALL Tick(void* self, RSCtx ctx) {
 	const int length = snprintf(line, sizeof(line), "saved=%d build=%d patched=%d hooked=%d hits=%d early=%.2f device=%d",
 		(int)g_settings->getInt(ctx, RS_STR("ConformanceGameSaved")), (int)g_game->build(), g_patched, g_hooked, g_hits,
 		g_early, g_deviceSeen);
-	return ShowLine(ctx, RS_STR("host"), line, length, sizeof(line)) == RSOk ? ShowReads(ctx) : RSErr;
+	const int shown = ShowLine(ctx, RS_STR("host"), line, length, sizeof(line)) == RSOk && ShowOthers(ctx) == RSOk;
+	return shown ? ShowReads(ctx) : RSErr;
 }
 
 /* What the plugin reads about the song. */
@@ -338,9 +382,12 @@ RS_PLUGIN_EXPORT int32_t RSCALL RSModsPluginMain(const RSHost* host) {
 	g_memory = FETCH(host, RSMemoryV1, RS_MEMORY_INTERFACE, RS_MEMORY_VERSION);
 	g_features = FETCH(host, RSFeaturesV1, RS_FEATURES_INTERFACE, RS_FEATURES_VERSION);
 	g_chart = FETCH(host, RSChartV1, RS_CHART_INTERFACE, RS_CHART_VERSION);
+	g_shared = FETCH(host, RSSharedV1, RS_SHARED_INTERFACE, RS_SHARED_VERSION);
+	g_draw = FETCH(host, RSDrawV1, RS_DRAW_INTERFACE, RS_DRAW_VERSION);
+	g_devices = FETCH(host, RSDevicesV1, RS_DEVICES_INTERFACE, RS_DEVICES_VERSION);
 
 	const int complete = g_mods && g_settings && g_hud && g_game && g_detection && g_patch && g_hooks && g_playback
-		&& g_notes && g_objects && g_screen && g_memory && g_features && g_chart;
+		&& g_notes && g_objects && g_screen && g_memory && g_features && g_chart && g_shared && g_draw && g_devices;
 	if (!complete)
 		return 0;
 

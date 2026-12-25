@@ -321,6 +321,7 @@ namespace {
 		PluginHost::ProvideNotes({ &Available });
 		PluginHost::ProvideObjects({ &Available });
 		PluginHost::ProvideScreen({ &Available });
+		PluginHost::ProvideDevices({ &Available });
 	}
 
 	// The render thread's part of a frame.
@@ -349,6 +350,30 @@ namespace {
 		EXPECT_EQ(GameCode()[kPatchedJump], 0xEB) << "its patch is in the game";
 		const auto hooked = reinterpret_cast<int(__stdcall*)(int)>(GameCode() + kHookedFunction);
 		EXPECT_EQ(hooked(41), 42) << "its hook answers for the game's function";
+	}
+
+	// The plugin draws a part of the game's draw, and gives the game other sound devices.
+	void CheckDrawAndDevices() {
+		static DrawCall drawn;
+		DrawContext::SetOriginalDraw([](IDirect3DDevice9*, DrawPath, const DrawCall& call) -> long {
+			drawn = call;
+			return 0;
+		});
+
+		const Mesh mesh(32, 10, 20);
+		const ThiccMesh thicc(32, 10, 20, 6, 0, 0, 0, 0, 0);
+		DrawContext draw(reinterpret_cast<IDirect3DDevice9*>(0x1000), mesh, thicc, DrawPath::Indexed, true);
+		draw.call.startIndex = 6;
+		draw.call.primitiveCount = 10;
+		draw.call.returnAddress = GameCode() + kHookedFunction;
+		const auto active = Draw().ActiveSnapshot(DrawPath::Indexed);
+		ASSERT_EQ(active->size(), 1u);
+		EXPECT_EQ(Draw().Intercept(active->front(), draw).outcome, DrawOutcome::Hide);
+		EXPECT_TRUE(drawn.startIndex == 6 && drawn.primitiveCount == 4) << "it draws a part itself";
+		DrawContext::SetOriginalDraw(nullptr);
+
+		char devices[2]{};
+		EXPECT_EQ(PluginHost::DevicesInPlaceOf(&devices[0]), &devices[1]) << "the game gets its devices";
 	}
 
 	void CheckPlayback() {
@@ -398,8 +423,11 @@ namespace {
 			<< "its patch and hook go in on the build it knows";
 		EXPECT_EQ(HudLine("reads", HudAnchor::TopRight), "followed=1 value=1234 refused=1 menus=0 held=1 on=0")
 			<< "it reads the game's memory and holds a feature off";
+		EXPECT_EQ(HudLine("others", HudAnchor::TopRight), "shared=1:42.5 refused=1 draws=0 replaces=1")
+			<< "it publishes a value and reads it back";
 		CheckGameCode();
 		CheckPlayback();
+		CheckDrawAndDevices();
 
 		DrawOverlays();
 		EXPECT_TRUE(Input().OverlayWantsInput()) << "its overlay claims the input";

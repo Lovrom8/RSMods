@@ -17,15 +17,24 @@ If Rocksmith stops while a plugin is running, RSMods leaves that
 plugin out the next time and lets you try it again from the
 "Plugins" page.
 
+Added the ability to hide mods you never use from the "Mods" page.
+You can hide any mod that is off.  Search still finds it, and
+switching it on brings it back.
+
+Added independent MIDI Auto Tune settings for Player 2. Each player
+can use their own pedal, MIDI output and tuning offset in multiplayer.
+
 Changed "Show Current Note" to display a note only when it is loud
 and clear enough for Rocksmith to count it.
 
 Changed "Show Song Timer" to display the time only during songs.
 
-2.0:
+Fixed a problem where custom guitar inlays could be missing because
+Rocksmith loaded your profile before they were installed.
 
-Added independent MIDI Auto Tune settings for Player 2. Each player
-can use their own pedal, MIDI output and tuning offset in multiplayer.
+Fixed a problem where the "Metronome" stayed silent in Learn & Play.
+
+2.0:
 
 Added an "Ultrafast Load" option that shortens the time it takes
 to start Rocksmith and scan for songs, especially if you have a
