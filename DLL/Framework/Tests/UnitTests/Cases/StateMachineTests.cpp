@@ -738,7 +738,7 @@ TEST(StateMachineIsolated, AudioFaultFaultsMod) {
 	Framework::AudioInput().PrepareTap(0, { 48000, 1, 16 });
 	float block[16]{};
 	float* channels[] = { block };
-	(void)Framework::AudioInput().ProcessTap(0, channels, 16);
+	(void)Framework::AudioInput().ProcessTap(0, channels, 1, 16);
 
 	reg.Tick(GamePhase::Menu);
 	const auto status = reg.StatusSnapshot();

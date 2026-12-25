@@ -344,16 +344,17 @@ namespace Framework {
 		return total;
 	}
 
-	bool AudioInputChain::ProcessTap(std::uint32_t input, float* const* channels, std::uint32_t frames) noexcept {
+	bool AudioInputChain::ProcessTap(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
+		std::uint32_t frames) noexcept {
 		if (input >= kMaxAudioInputs || !channels) return false;
 
 		StreamState& state = impl->streams[input];
-		state.inFlight.fetch_add(1);
+		const bool alone = state.inFlight.fetch_add(1) == 0;
 		bool changed = false;
 
-		if (state.live.load()) {
+		// The format holds still only once this call counts as in flight.
+		if (alone && state.live.load() && state.format.channelCount == channelCount) {
 			const std::uint32_t maxFrames = state.format.maxFrames;
-			const std::uint32_t channelCount = state.format.channelCount;
 
 			if (frames <= maxFrames) {
 				changed = impl->ProcessBuffer(input, state, channels, frames);

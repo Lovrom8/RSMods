@@ -1513,9 +1513,9 @@ TEST_F(PluginHostIsolated, AnExceptionInAudioCodeFaultsItsMod) {
 	std::array<float, 4> guitar{ 1.0f, 1.0f, 1.0f, 1.0f };
 	float* channels[] = { guitar.data() };
 	AudioInput().PrepareTap(0, { 48000, 1, 4 });
-	EXPECT_TRUE(AudioInput().ProcessTap(0, channels, 4)) << "the guitar stays as the processor left it";
+	EXPECT_TRUE(AudioInput().ProcessTap(0, channels, 1, 4)) << "the guitar stays as the processor left it";
 	guitar.fill(1.0f);
-	EXPECT_TRUE(!AudioInput().ProcessTap(0, channels, 4) && guitar[0] == 1.0f) << "the next packet passes untouched";
+	EXPECT_TRUE(!AudioInput().ProcessTap(0, channels, 1, 4) && guitar[0] == 1.0f) << "the next packet passes untouched";
 	EXPECT_EQ(g_throwingGuitar.failures, 1) << "it isn't called again";
 	AudioInput().ReleaseTap(0);
 
@@ -2391,7 +2391,7 @@ TEST_F(PluginHostIsolated, ProcessorsWithoutASelf) {
 	std::array<float, 4> guitar{};
 	float* channels[] = { guitar.data() };
 	AudioInput().PrepareTap(0, { 48000, 1, 4 });
-	(void)AudioInput().ProcessTap(0, channels, 4);
+	(void)AudioInput().ProcessTap(0, channels, 1, 4);
 	AudioInput().ReleaseTap(0);
 	EXPECT_EQ(g_guitarRuns, (std::array<int, 2>{ 1, 1 }));
 
@@ -2472,6 +2472,35 @@ TEST_F(PluginHostIsolated, AModIsOffOnceItsReleaseIsThrough) {
 	g_onGuitarPacket = nullptr;
 	g_script = {};
 	Pass(GamePhase::Menu);
+}
+
+// The audio thread may still be on its way in with the old format's channels when its input is prepared for another.
+TEST_F(PluginHostIsolated, APacketNeverRunsInAnotherFormat) {
+	std::atomic<bool> stop = false;
+	std::atomic<int> tapped = 0;
+	RSModsSdk::InputTap tap;
+	std::thread audio;
+	g_script = { .enabled = true };
+	g_script.onTick = [&](Context& ctx) {
+		tap = ctx.Tap();
+		audio = std::thread([&] {
+			std::array<float, 4> guitar{};
+			while (!stop) {
+				const auto channels = std::make_unique<float*>(guitar.data());
+				(void)tap.Process(0, channels.get(), 1, 4);
+				++tapped;
+			}
+		});
+		for (std::uint32_t i = 0; i < 3000 || tapped < 1000; ++i)
+			(void)ctx.Tap().Prepare(0, { 0, 48000, 1 + i % 2, 64 });
+	};
+	Pass(GamePhase::Song);
+	stop = true;
+	audio.join();
+
+	g_script = {};
+	Pass(GamePhase::Menu);
+	EXPECT_FALSE(AudioInput().TapLive(0));
 }
 
 // Leaves ScriptedMod faulted: the registry doesn't disable a mod that failed to enable.
@@ -2667,7 +2696,7 @@ TEST_F(PluginHostIsolated, NoCallbackStartsOnceItsModIsOff) {
 		std::array<float, 4> guitar{};
 		float* channels[] = { guitar.data() };
 		g_guitarActive = false;
-		(void)AudioInput().ProcessTap(0, channels, 4);
+		(void)AudioInput().ProcessTap(0, channels, 1, 4);
 	};
 	AudioInput().PrepareTap(0, { 48000, 1, 4 });
 	playMusic();

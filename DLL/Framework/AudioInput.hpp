@@ -92,8 +92,11 @@ namespace Framework {
 		// latency: a processor that fails or changes latency is bypassed by a delay of the same length.
 		std::uint32_t PrepareTap(std::uint32_t input, const CaptureFormat& format);
 
-		// Tap side, that input's audio thread. Returns whether the buffer changed.
-		[[nodiscard]] bool ProcessTap(std::uint32_t input, float* const* channels, std::uint32_t frames) noexcept;
+		// Tap side, that input's audio thread. Returns whether the buffer changed. It is left alone when it has other
+		// channels than the input was prepared for, or while another thread is still in here for that input, both of
+		// which a tap taking over from another can bring.
+		[[nodiscard]] bool ProcessTap(std::uint32_t input, float* const* channels, std::uint32_t channelCount,
+			std::uint32_t frames) noexcept;
 
 		// Tap side: closes the input's stream.
 		void ReleaseTap(std::uint32_t input);

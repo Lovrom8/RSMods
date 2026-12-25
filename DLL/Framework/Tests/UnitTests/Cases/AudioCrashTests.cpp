@@ -97,7 +97,7 @@ namespace {
 	float FirstSampleAfter(AudioInputChain& chain, std::uint32_t input) {
 		std::array<float, 64> block{};
 		float* channels[] = { block.data() };
-		(void)chain.ProcessTap(input, channels, 64);
+		(void)chain.ProcessTap(input, channels, 1, 64);
 		return block[0];
 	}
 
@@ -169,7 +169,7 @@ TEST_P(AudioCrash, KeepsTheGuitarsDelay) {
 
 	std::array<float, 4> block{ 0.5f };
 	float* channels[] = { block.data() };
-	(void)chain.ProcessTap(0, channels, 4);
+	(void)chain.ProcessTap(0, channels, 1, 4);
 	EXPECT_EQ(block[0], 0.0f);
 	EXPECT_EQ(block[2], 0.5f) << "the game calibrated its latency with the delay in it";
 }

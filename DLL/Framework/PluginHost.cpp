@@ -221,11 +221,10 @@ namespace Framework::PluginHost {
 
 		static_assert(RS_MAX_AUDIO_INPUTS == kMaxAudioInputs);
 
-		// The plugin mod feeding each input and the channel count it prepared. Written on MainThread and by the tap's
-		// own release; read on that input's audio thread.
+		// The plugin mod feeding each input. Written on MainThread and by the tap's own release; read on that input's audio
+		// thread.
 		struct TapHolder {
 			std::atomic<const IMod*> mod{ nullptr };
-			std::atomic<std::uint32_t> channelCount{ 0 };
 			// Held while an input is let go of and closed. Never taken on an audio thread.
 			std::mutex release;
 		};
@@ -1060,8 +1059,7 @@ namespace Framework::PluginHost {
 					return RSErr;
 				}
 
-				// The holder is cleared while the stream re-prepares, so the audio thread never sees the new
-				// channel count with the old stream.
+				// The holder is cleared until the stream has prepared, so a failure leaves the input to nobody.
 				g_tapHolders[input].mod.store(nullptr);
 				const CaptureFormat format{ fmt->sampleRate, fmt->channelCount, fmt->maxFrames };
 				const std::uint32_t latency = AudioInput().PrepareTap(input, format);
@@ -1070,7 +1068,6 @@ namespace Framework::PluginHost {
 					return RSErr;
 				}
 
-				g_tapHolders[input].channelCount.store(fmt->channelCount);
 				g_tapHolders[input].mod.store(mod);
 				*latencyFrames = latency;
 				return RSOk;
@@ -1083,12 +1080,8 @@ namespace Framework::PluginHost {
 			if (input >= kMaxAudioInputs)
 				return 0;
 
-			const TapHolder& holder = g_tapHolders[input];
-			const bool held = handle && holder.mod.load() == reinterpret_cast<const PluginMod*>(handle);
-			if (!held || channelCount != holder.channelCount.load())
-				return 0;
-
-			return AudioInput().ProcessTap(input, channels, frames) ? 1 : 0;
+			const bool held = handle && g_tapHolders[input].mod.load() == reinterpret_cast<const PluginMod*>(handle);
+			return held && AudioInput().ProcessTap(input, channels, channelCount, frames) ? 1 : 0;
 		}
 
 		void RSCALL ReleaseTap(RSMod handle, uint32_t input) {

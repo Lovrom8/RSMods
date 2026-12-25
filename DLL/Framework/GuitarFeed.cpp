@@ -51,7 +51,7 @@ namespace Framework {
 		const std::size_t frames = std::min<std::size_t>(packet.size(), kMaxFrames);
 		std::copy_n(packet.data(), frames, edited.data());
 		float* const channel = edited.data();
-		const bool changed = chain_.ProcessTap(input, &channel, static_cast<std::uint32_t>(frames));
+		const bool changed = chain_.ProcessTap(input, &channel, 1, static_cast<std::uint32_t>(frames));
 
 		stream.busy.store(false, std::memory_order_release);
 		return changed;

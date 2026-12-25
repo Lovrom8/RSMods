@@ -122,7 +122,7 @@ namespace {
 	// One mono block through the chain.
 	bool Tap(AudioInputChain& chain, std::uint32_t input, float* samples, std::uint32_t frames) {
 		float* channels[] = { samples };
-		return chain.ProcessTap(input, channels, frames);
+		return chain.ProcessTap(input, channels, 1, frames);
 	}
 
 	auto AllActive = [](const IMod*) { return true; };
@@ -323,6 +323,27 @@ TEST_F(AudioInput, ReprepareWaitsForInFlightBlock) {
 	audio.join();
 	main.join();
 	EXPECT_TRUE(prepared && gate.prepareCount[0] == 2 && chain.TapLive(0)) << "then prepares";
+}
+
+// A tap that takes over from another can meet its last packet, on the other's thread and in the other's format.
+TEST_F(AudioInput, OnePacketAtATimeInThePreparedFormat) {
+	Gate gate(0);
+	chain.Add(&modA, gate, 0);
+	chain.PrepareTap(0, { 48000, 2, 480 });
+
+	float sample = 0;
+	EXPECT_FALSE(Tap(chain, 0, &sample, 1));
+	EXPECT_FALSE(gate.entered) << "one channel where two were prepared";
+
+	chain.PrepareTap(0, kFormat);
+	std::thread audio([&] { Tap(chain, 0, &sample, 1); });
+	while (!gate.entered) std::this_thread::yield();
+	gate.entered = false;
+	EXPECT_FALSE(Tap(chain, 0, &sample, 1));
+	EXPECT_FALSE(gate.entered) << "another thread is still in";
+
+	gate.open = true;
+	audio.join();
 }
 
 // MainThread's PublishActive never waits for an audio block, even while a re-prepare does.

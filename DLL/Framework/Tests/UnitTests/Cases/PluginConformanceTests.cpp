@@ -126,7 +126,7 @@ namespace {
 		std::array<float, 64> samples{};
 		samples.fill(1.0f);
 		float* channels[] = { samples.data() };
-		const bool changed = AudioInput().ProcessTap(0, channels, static_cast<std::uint32_t>(samples.size()));
+		const bool changed = AudioInput().ProcessTap(0, channels, 1, static_cast<std::uint32_t>(samples.size()));
 		EXPECT_TRUE(changed && samples[0] == 0.5f) << "its processor runs on the input";
 		AudioInput().ReleaseTap(0);
 
