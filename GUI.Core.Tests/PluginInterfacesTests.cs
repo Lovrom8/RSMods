@@ -62,6 +62,9 @@ public sealed partial class PluginInterfacesTests
     [InlineData("""{ "interface": "rsmods.game", "version": 1 }""")]
     [InlineData("""[{ "interface": "rsmods.game" }]""")]
     [InlineData("""[{ "interface": "rsmods.game", "version": -1 }]""")]
+    [InlineData("""[{ "interface": "rsmods.game", "version": "2" }]""")]
+    [InlineData("""[{ "interface": "rsmods.game", "version": null }]""")]
+    [InlineData("""[{ "interface": "\ud800", "version": 2 }]""")]
     public void NothingIsMissingWithoutAReadableFileThatNamesSomethingNew(string? requires)
     {
         using var game = new TemporaryDirectory();

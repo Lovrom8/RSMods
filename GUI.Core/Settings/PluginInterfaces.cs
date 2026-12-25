@@ -97,7 +97,8 @@ public static class PluginInterfaces
             }
             return required;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        // InvalidOperationException is a name with an escape that isn't text, such as an unpaired surrogate.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             return [];
         }
@@ -107,15 +108,18 @@ public static class PluginInterfaces
     {
         bool isObject = entry.ValueKind == JsonValueKind.Object;
         bool hasName = isObject && entry.TryGetProperty("interface", out var name) && name.ValueKind == JsonValueKind.String;
-        bool hasVersion = isObject && entry.TryGetProperty("version", out var version) && version.TryGetUInt32(out _);
+        bool hasVersion = isObject && entry.TryGetProperty("version", out var version) && IsUInt32(version);
         if (!hasName || !hasVersion)
             return null;
 
-        uint size = 0;
-        bool sized = entry.TryGetProperty("size", out var declared);
-        if (sized && !(declared.ValueKind == JsonValueKind.Number && declared.TryGetUInt32(out size)))
+        bool sized = entry.TryGetProperty("size", out var size);
+        if (sized && !IsUInt32(size))
             return null;
 
-        return new PluginInterface(entry.GetProperty("interface").GetString()!, entry.GetProperty("version").GetUInt32(), size);
+        return new PluginInterface(
+            entry.GetProperty("interface").GetString()!, entry.GetProperty("version").GetUInt32(), sized ? size.GetUInt32() : 0);
     }
+
+    // TryGetUInt32 throws for anything but a number.
+    private static bool IsUInt32(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetUInt32(out _);
 }
