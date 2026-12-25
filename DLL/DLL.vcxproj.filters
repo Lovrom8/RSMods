@@ -242,6 +242,12 @@
     <ClCompile Include="Mods\MidiMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\AudioNormalization\AudioNormalizationHook.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\AudioNormalization\AudioNormalizationMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\NonStopPlayTimerMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -992,6 +998,15 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\MidiMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\AudioNormalization\AudioNormalizationHook.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\AudioNormalization\AudioNormalizationMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\AudioNormalization\LoudnessMeter.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\NonStopPlayTimerMod.hpp">

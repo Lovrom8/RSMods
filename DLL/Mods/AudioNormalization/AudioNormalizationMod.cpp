@@ -1,6 +1,7 @@
-﻿#include "AudioNormalizationMod.hpp"
+#include "../../stdafx.h"
+#include "AudioNormalizationMod.hpp"
 #include "AudioNormalizationHook.hpp"
-#include "SongTimer.hpp"
+#include "../../SongTimer.hpp"
 
 #include <algorithm>
 #include <cctype>

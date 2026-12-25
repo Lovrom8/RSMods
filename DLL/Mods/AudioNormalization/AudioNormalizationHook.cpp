@@ -1,7 +1,8 @@
-﻿#include "AudioNormalizationHook.hpp"
+#include "../../stdafx.h"
+#include "AudioNormalizationHook.hpp"
 #include "LoudnessMeter.hpp"
-#include "MemUtil.hpp"
-#include "Offsets.hpp"
+#include "../../MemUtil.hpp"
+#include "../../Offsets.hpp"
 
 #include <algorithm>
 #include <array>

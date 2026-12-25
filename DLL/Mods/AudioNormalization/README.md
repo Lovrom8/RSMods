@@ -1,4 +1,4 @@
-﻿# Audio Normalization Mod for RSMods (Rocksmith 2014)
+# Audio Normalization Mod for RSMods (Rocksmith 2014)
 
 Automatically evens out volume across official songs, CDLCs, and song previews so quiet and loud tracks play at a consistent level—without touching your in-game guitar or bass volume.
 

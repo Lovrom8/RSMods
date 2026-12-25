@@ -2004,6 +2004,291 @@
     "entryTitle": null
   },
   {
+    "key": "AudioNormalizationEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AudioNormalizationEnabled"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Audio Normalization",
+    "hint": "Automatically evens out the volume across all songs so quiet and loud tracks play at the same comfortable level, and remembers each song for next time.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": "Audio",
+    "entryTitle": "Audio Normalization"
+  },
+  {
+    "key": "AudioNormalizationTargetLufs",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "AudioNormalizationTargetLufs"
+    },
+    "type": "Int",
+    "default": "-16",
+    "label": "Target Volume",
+    "hint": "How loud songs should be after normalization. Higher numbers (closer to 0) are louder; -16 matches typical YouTube volume, while -20 matches official Rocksmith songs.",
+    "category": "Mod Settings",
+    "min": -30,
+    "max": -8,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AudioNormalizationEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationMaxBoostDb",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "AudioNormalizationMaxBoostDb"
+    },
+    "type": "Int",
+    "default": "12",
+    "label": "Max Boost (dB)",
+    "hint": "The maximum amount quiet songs can be turned up. Built-in limiting keeps boosted songs from distorting.",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 18,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AudioNormalizationEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationMaxCutDb",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "AudioNormalizationMaxCutDb"
+    },
+    "type": "Int",
+    "default": "18",
+    "label": "Max Cut (dB)",
+    "hint": "The maximum amount overly loud songs can be turned down.",
+    "category": "Mod Settings",
+    "min": 0,
+    "max": 24,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AudioNormalizationEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationPreviews",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AudioNormalizationPreviews"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Normalize Song Previews",
+    "hint": "Evens out song preview volume while browsing song lists, and remembers each preview's volume so it starts at the right level next time.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AudioNormalizationEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationPreviewOffsetDb",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "AudioNormalizationPreviewOffsetDb"
+    },
+    "type": "Int",
+    "default": "-12",
+    "label": "Preview Volume Offset (dB)",
+    "hint": "Makes song previews quieter than full songs. 0 matches full song volume; around -12 matches Rocksmith's default preview volume.",
+    "category": "Mod Settings",
+    "min": -24,
+    "max": 0,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AudioNormalizationEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationShowHud",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AudioNormalizationShowHud"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Show Status On Screen",
+    "hint": "Briefly shows the volume adjustment in the bottom-right corner when a song starts, changes, or saves.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AudioNormalizationEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationLiveMeter",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "AudioNormalizationLiveMeter"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Always Show Live Volume Graph",
+    "hint": "Keeps a compact live graph in the bottom-right corner comparing the song's original volume against the normalized output even when the F9 menu is closed.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "AudioNormalizationEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationTrimUpKey",
+    "ini": {
+      "section": "Audio Keybindings",
+      "name": "AudioNormalizationTrimUpKey"
+    },
+    "type": "Key",
+    "default": "K",
+    "label": "Audio Normalization: Louder (+1 dB) / Confirm Reset",
+    "hint": "",
+    "category": "Audio Keybindings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationTrimDownKey",
+    "ini": {
+      "section": "Audio Keybindings",
+      "name": "AudioNormalizationTrimDownKey"
+    },
+    "type": "Key",
+    "default": "J",
+    "label": "Audio Normalization: Quieter (-1 dB) / Cancel Reset",
+    "hint": "",
+    "category": "Audio Keybindings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "AudioNormalizationResetKey",
+    "ini": {
+      "section": "Audio Keybindings",
+      "name": "AudioNormalizationResetKey"
+    },
+    "type": "Key",
+    "default": "H",
+    "label": "Audio Normalization: Reset & Recalibrate Song",
+    "hint": "",
+    "category": "Audio Keybindings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "AudioNormalizationMod",
+    "entry": "AudioNormalizationEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "AutoTuneForSong",
     "ini": {
       "section": "Toggle Switches",

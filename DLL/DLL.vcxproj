@@ -318,6 +318,12 @@
     <ClCompile Include="Mods\MidiMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\AudioNormalization\AudioNormalizationHook.cpp">
+      <PrecompiledHeaderFile>../../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\AudioNormalization\AudioNormalizationMod.cpp">
+      <PrecompiledHeaderFile>../../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\NonStopPlayTimerMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -664,6 +670,9 @@
     <ClInclude Include="Mods\Midi.hpp" />
     <ClInclude Include="Mods\MidiRouting.hpp" />
     <ClInclude Include="Mods\MidiMod.hpp" />
+    <ClInclude Include="Mods\AudioNormalization\AudioNormalizationHook.hpp" />
+    <ClInclude Include="Mods\AudioNormalization\AudioNormalizationMod.hpp" />
+    <ClInclude Include="Mods\AudioNormalization\LoudnessMeter.hpp" />
     <ClInclude Include="Mods\NonStopPlayTimerMod.hpp" />
     <ClInclude Include="Mods\RainbowNotesMod.hpp" />
     <ClInclude Include="Mods\RemoveFingerprintsMod.hpp" />

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <array>
 #include <atomic>
@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "AudioNormalizationHook.hpp"
-#include "Framework/Framework.hpp"
+#include "../../Framework/Framework.hpp"
 
 class AudioNormalizationMod : public Framework::IMod {
 public:
