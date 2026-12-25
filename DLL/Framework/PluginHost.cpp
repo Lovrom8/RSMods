@@ -357,6 +357,14 @@ namespace Framework::PluginHost {
 		// Never destroyed: the game's threads run through its hooks until the process ends.
 		HookGroups& g_hooks = *new HookGroups(g_gameSites);
 
+		// The registry tells the audio and render threads who is Active only once a tick ends, which is after OnDisabled.
+		void StopCallbacksOf(const IMod* mod) {
+			Playback().Deactivate(mod);
+			AudioInput().Deactivate(mod);
+			Draw().Deactivate(mod);
+			Menus().Deactivate(mod);
+		}
+
 		// Marks `mod` as inside one of its hooks while the hook runs.
 		class HookScope {
 		public:
@@ -460,11 +468,12 @@ namespace Framework::PluginHost {
 				}
 			}
 
-			// A tap, a shift, a pause, held features, shared values, hooks and patches stop with their mod, as its HUD lines
-			// do, before the plugin's own hook runs. A patch that can't be taken out faults the mod, and so does a hook that failed since the
-			// last tick.
+			// Callbacks, a tap, a shift, a pause, held features, shared values, hooks and patches stop with their mod, as its
+			// HUD lines do, before the plugin's own hook runs. A patch that can't be taken out faults the mod, and so does a
+			// hook that failed since the last tick.
 			void OnDisabled(ModContext& ctx) override {
 				const HookScope leaving(g_leaving, this);
+				StopCallbacksOf(this);
 				ReleaseTapsHeldBy(this);
 				ResetShiftsOf(this);
 				ResumeSongPausedBy(this);

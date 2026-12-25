@@ -50,6 +50,9 @@ namespace Framework {
 		// MainThread: which owners are Active.
 		void PublishActive(const std::function<bool(const IMod*)>& isActive);
 
+		// MainThread: skips `owner`'s processors until the next PublishActive. One may still be running.
+		void Deactivate(const IMod* owner);
+
 		// MainThread: whose processors crashed since the last call. They stay skipped until their owner adds them again.
 		[[nodiscard]] std::vector<const IMod*> TakeCrashed();
 

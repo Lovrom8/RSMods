@@ -280,6 +280,15 @@ namespace Framework {
 		}
 	}
 
+	void AudioInputChain::Deactivate(const IMod* owner) {
+		std::lock_guard lock(impl->mutex);
+
+		for (auto& entry : impl->entries) {
+			if (entry->owner == owner)
+				entry->active.store(false, std::memory_order_relaxed);
+		}
+	}
+
 	std::uint32_t AudioInputChain::PrepareTap(std::uint32_t input, const CaptureFormat& format) {
 		if (input >= kMaxAudioInputs) {
 			LOG_ERROR("[Framework] audio tap prepared input " << input << ", past the last one ("

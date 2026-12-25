@@ -341,6 +341,11 @@ namespace Framework {
 		impl->activeFrame.store(frames, std::memory_order_release);
 	}
 
+	void DrawRegistry::Deactivate(const IMod* owner) {
+		std::lock_guard<std::mutex> lock(impl->mutex);
+		impl->UnpublishLocked(owner);
+	}
+
 	std::vector<RenderFault> DrawRegistry::TakeFaults() {
 		std::lock_guard<std::mutex> lock(impl->mutex);
 		return std::exchange(impl->pendingFaults, {});

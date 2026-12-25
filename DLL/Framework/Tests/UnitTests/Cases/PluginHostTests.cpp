@@ -492,6 +492,8 @@ namespace {
 	std::array<int, 2> g_musicRuns{};
 	// What the first guitar processor does with a packet besides.
 	std::function<void()> g_onGuitarPacket;
+	// Whether the host said its mod was Active.
+	bool g_guitarActive = false;
 
 	RSResult RSCALL PrepareNothing(void*, uint32_t, const RSCaptureFormat*) {
 		return RSOk;
@@ -502,8 +504,9 @@ namespace {
 	}
 
 	template <std::size_t Which>
-	int32_t RSCALL CountGuitar(void*, uint32_t, float* const*, uint32_t, uint32_t, int32_t) {
+	int32_t RSCALL CountGuitar(void*, uint32_t, float* const*, uint32_t, uint32_t, int32_t active) {
 		++g_guitarRuns[Which];
+		g_guitarActive = active != 0;
 		if constexpr (Which == 0) {
 			if (g_onGuitarPacket)
 				g_onGuitarPacket();
@@ -527,6 +530,8 @@ namespace {
 		using Step = std::function<void(Context&)>;
 
 		bool enabled = false;
+		// Besides adding its processors. Only a retry gets here with a script.
+		Step onInitialize;
 		Step onEnabled;
 		Step onDisabled;
 		Step onTick;
@@ -544,6 +549,7 @@ namespace {
 			host.audio->addProcessor(ctx.Raw(), &kGuitarCounter<1>, nullptr, 1);
 			host.playback->addProcessor(ctx.Raw(), &kMusicCounter<0>, nullptr);
 			host.playback->addProcessor(ctx.Raw(), &kMusicCounter<1>, nullptr);
+			Run(g_script.onInitialize, ctx);
 		}
 
 		void OnEnabled(Context& ctx) override { Run(g_script.onEnabled, ctx); }
@@ -2610,6 +2616,81 @@ TEST_F(PluginHostIsolated, AFailingDrawInterceptor) {
 	g_objects.onDraw = nullptr;
 	g_objects.enabled = false;
 	Registry().RequestRetryFaulted();
+	Pass(GamePhase::Menu);
+}
+
+// Makes ScriptedMod initialize again, with `step` besides.
+namespace {
+	void RetryScriptedMod(Script::Step step) {
+		g_script = { .enabled = true };
+		g_script.onTick = [](Context&) { throw std::runtime_error("retry me"); };
+		Pass(GamePhase::Menu);
+		ASSERT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Faulted);
+
+		g_script = { .enabled = true, .onInitialize = std::move(step) };
+		Registry().RequestRetryFaulted();
+		Pass(GamePhase::Menu);
+		ASSERT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Active);
+	}
+
+	bool ShowsOverlay(std::string_view id) {
+		return std::ranges::any_of(Menus().GetEntries(), [&](const MenuEntry& entry) { return entry.id == id; });
+	}
+}
+
+// The registry publishes who is Active as a tick ends. Nothing of a mod may start between its OnDisabled and that.
+TEST_F(PluginHostIsolated, NoCallbackStartsOnceItsModIsOff) {
+	RetryScriptedMod([](Context& ctx) {
+		RSMenuDesc overlay{};
+		overlay.structSize = sizeof(overlay);
+		overlay.id = RS_STR("ScriptedOverlay");
+		overlay.draw = [](void*) { return RSOk; };
+		TableOf<RSImGuiV1>(RS_IMGUI_INTERFACE)->registerOverlay(ctx.Raw(), &overlay);
+	});
+	g_objects.enabled = true;
+	Pass(GamePhase::Song);
+	ASSERT_EQ(StatusOf("ScriptedMod"), ModStatusKind::Active);
+	ASSERT_TRUE(AskForDraw(Framework::DrawPath::Indexed));
+	ASSERT_TRUE(ShowsOverlay("ScriptedOverlay"));
+
+	const auto playMusic = [] {
+		std::array<std::int16_t, 4> music{};
+		PlaybackBlock block;
+		block.sampleRate = 48000;
+		block.channelCount = 2;
+		block.frames = 2;
+		g_musicRuns = {};
+		Playback().ProcessMusic(music.data(), SampleFormat::Int16, block);
+	};
+	const auto playGuitar = [] {
+		std::array<float, 4> guitar{};
+		float* channels[] = { guitar.data() };
+		g_guitarActive = false;
+		(void)AudioInput().ProcessTap(0, channels, 4);
+	};
+	AudioInput().PrepareTap(0, { 48000, 1, 4 });
+	playMusic();
+	playGuitar();
+	ASSERT_TRUE(g_musicRuns[0] == 1 && g_guitarActive);
+
+	// ObjectsMod is disabled first, so its interceptor is off in here too.
+	bool disabled = false;
+	g_script.onDisabled = [&](Context&) {
+		disabled = true;
+		playMusic();
+		EXPECT_EQ(g_musicRuns, (std::array<int, 2>{ 0, 0 }));
+		playGuitar();
+		EXPECT_FALSE(g_guitarActive);
+		EXPECT_FALSE(AskForDraw(Framework::DrawPath::Indexed));
+		EXPECT_FALSE(ShowsOverlay("ScriptedOverlay"));
+	};
+	g_script.enabled = false;
+	g_objects.enabled = false;
+	Pass(GamePhase::Song);
+	EXPECT_TRUE(disabled);
+
+	AudioInput().ReleaseTap(0);
+	g_script = {};
 	Pass(GamePhase::Menu);
 }
 

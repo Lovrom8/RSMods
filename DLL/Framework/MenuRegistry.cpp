@@ -79,6 +79,14 @@ namespace Framework {
 		impl->hasAvailabilitySnapshot = true;
 	}
 
+	void MenuRegistry::Deactivate(const IMod* owner) {
+		std::lock_guard<std::mutex> lock(impl->mutex);
+
+		const auto found = impl->ownerAvailability.find(owner);
+		if (found != impl->ownerAvailability.end())
+			found->second = Availability::Initialized;
+	}
+
 	std::vector<MenuEntry> MenuRegistry::GetEntries() const {
 		std::vector<MenuEntry> out;
 		{

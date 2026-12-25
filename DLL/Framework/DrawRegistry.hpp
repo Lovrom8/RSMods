@@ -210,6 +210,10 @@ namespace Framework {
 		// callback threw stays out until RemoveMod.
 		void RebuildActive(std::function<bool(const IMod*)> isOwnerEnabled);
 
+		// MainThread: takes `owner`'s interceptors and frame callback out of the active snapshots until the next rebuild.
+		// The render thread may still be in one.
+		void Deactivate(const IMod* owner);
+
 		// MainThread: render-thread callbacks that threw since the last call, oldest first, one per owner.
 		[[nodiscard]] std::vector<RenderFault> TakeFaults();
 

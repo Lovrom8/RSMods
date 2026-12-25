@@ -84,6 +84,9 @@ namespace Framework {
 		// MainThread: which owners are Active, i.e. what each processor's `active` is.
 		void PublishActive(const std::function<bool(const IMod*)>& isActive);
 
+		// MainThread: tells `owner`'s processors that it isn't Active, until the next PublishActive.
+		void Deactivate(const IMod* owner);
+
 		// Tap side, any thread but that input's audio thread. Opens the input's stream, or re-prepares an open one,
 		// and returns its total latency in frames (0 if the index or format is unusable). An open stream keeps its
 		// latency: a processor that fails or changes latency is bypassed by a delay of the same length.

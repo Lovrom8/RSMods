@@ -88,6 +88,14 @@ namespace Framework {
 			slots_[i].active.store(isActive(slots_[i].owner), std::memory_order_release);
 	}
 
+	void PlaybackChain::Deactivate(const IMod* owner) {
+		const std::uint32_t count = count_.load(std::memory_order_relaxed);
+		for (std::uint32_t i = 0; i < count; ++i) {
+			if (slots_[i].owner == owner)
+				slots_[i].active.store(false, std::memory_order_release);
+		}
+	}
+
 	std::vector<const IMod*> PlaybackChain::TakeCrashed() {
 		std::vector<const IMod*> owners;
 		const std::uint32_t count = count_.load(std::memory_order_relaxed);

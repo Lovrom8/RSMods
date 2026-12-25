@@ -65,6 +65,9 @@ namespace Framework {
 		// MainThread: publish snapshot of owner availability.
 		void PublishAvailability(std::unordered_map<const IMod*, Availability> availability);
 
+		// MainThread: hides what `owner` shows only while it is Active, until the next snapshot.
+		void Deactivate(const IMod* owner);
+
 		// Render thread: entries whose owners are available per the last published snapshot (all of them
 		// before the first one), sorted by order asc, then title asc.
 		[[nodiscard]] std::vector<MenuEntry> GetEntries() const;
