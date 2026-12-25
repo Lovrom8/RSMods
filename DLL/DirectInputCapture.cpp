@@ -15,6 +15,8 @@ namespace DirectInputCapture
 		constexpr size_t GET_CAPABILITIES_SLOT = 3;
 		constexpr size_t GET_DEVICE_STATE_SLOT = 9;
 		constexpr size_t GET_DEVICE_DATA_SLOT = 10;
+		constexpr uint32_t kMouseButtonCount = 8;
+		constexpr DWORD kStuckReleaseGraceMs = 25;
 
 		using DirectInput8CreateFunction = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
 		using GetCapabilitiesFunction = HRESULT(STDMETHODCALLTYPE*)(IUnknown*, LPDIDEVCAPS);
@@ -36,6 +38,8 @@ namespace DirectInputCapture
 		// The A and W device classes have their own vtables; the hooks go into both.
 		MemUtil::VTablePatcher patcher;
 		std::atomic<bool> loggedBlock{ false };
+		std::atomic<uint8_t> gameMouseButtonsDown{ 0 };
+		std::atomic<DWORD> lastButtonDownTick[kMouseButtonCount]{};
 
 		// Cached per device object; the game keeps a handful for its whole life. GetCapabilities isn't
 		// patched, so the vtable still holds the real one.
@@ -73,6 +77,41 @@ namespace DirectInputCapture
 				LOG_INFO("[InputCapture] Blocking Rocksmith's DirectInput input under the overlay." << std::endl);
 		}
 
+		bool QueryLiveMouseButtonsMask(IUnknown* self, uint8_t& outMask)
+		{
+			const auto originalState = patcher.Original<GetDeviceStateFunction>(self, GET_DEVICE_STATE_SLOT);
+			if (originalState == nullptr)
+				return false;
+
+			DIMOUSESTATE2 state2{};
+			if (SUCCEEDED(originalState(self, sizeof(state2), &state2)))
+			{
+				uint8_t mask = 0;
+				for (uint32_t i = 0; i < 8; ++i)
+				{
+					if ((state2.rgbButtons[i] & 0x80u) != 0)
+						mask |= static_cast<uint8_t>(1u << i);
+				}
+				outMask = mask;
+				return true;
+			}
+
+			DIMOUSESTATE state1{};
+			if (SUCCEEDED(originalState(self, sizeof(state1), &state1)))
+			{
+				uint8_t mask = 0;
+				for (uint32_t i = 0; i < 4; ++i)
+				{
+					if ((state1.rgbButtons[i] & 0x80u) != 0)
+						mask |= static_cast<uint8_t>(1u << i);
+				}
+				outMask = mask;
+				return true;
+			}
+
+			return false;
+		}
+
 		HRESULT STDMETHODCALLTYPE HookGetDeviceState(IUnknown* self, DWORD size, LPVOID data)
 		{
 			const auto original = patcher.Original<GetDeviceStateFunction>(self, GET_DEVICE_STATE_SLOT);
@@ -99,20 +138,84 @@ namespace DirectInputCapture
 			if (original == nullptr)
 				return DIERR_GENERIC;
 
+			const DWORD capacity = (itemCount != nullptr) ? *itemCount : 0;
 			const HRESULT result = original(self, size, data, itemCount, flags);
 
 			// A null buffer is a peek/flush; leave it alone.
-			const auto& capture = Framework::Input();
-			if (FAILED(result) || data == nullptr
-				|| (!capture.IsMouseCaptured() && !capture.IsKeyboardCaptured()))
+			if (FAILED(result) || data == nullptr || itemCount == nullptr)
 				return result;
 
-			static_assert(sizeof(DWORD) == sizeof(uint32_t));
+			const auto& capture = Framework::Input();
 			const DeviceKind kind = GetDeviceKind(self);
-			if (capture.FilterDeviceData(kind == DeviceKind::Mouse, reinterpret_cast<uint32_t*>(itemCount))
-				|| capture.FilterKeyboardDeviceData(kind == DeviceKind::Keyboard, reinterpret_cast<uint32_t*>(itemCount)))
-				LogFirstBlock();
+			if (capture.IsMouseCaptured() || capture.IsKeyboardCaptured())
+			{
+				static_assert(sizeof(DWORD) == sizeof(uint32_t));
+				if (capture.FilterDeviceData(kind == DeviceKind::Mouse, reinterpret_cast<uint32_t*>(itemCount))
+					|| capture.FilterKeyboardDeviceData(kind == DeviceKind::Keyboard, reinterpret_cast<uint32_t*>(itemCount)))
+				{
+					LogFirstBlock();
+					return result;
+				}
+			}
 
+			if (kind != DeviceKind::Mouse || (flags & DIGDD_PEEK) != 0 || size < sizeof(DIDEVICEOBJECTDATA))
+				return result;
+
+			const DWORD now = GetTickCount();
+			DWORD count = *itemCount;
+			auto* raw = reinterpret_cast<uint8_t*>(data);
+			uint8_t mask = gameMouseButtonsDown.load(std::memory_order_relaxed);
+			for (DWORD i = 0; i < count; ++i)
+			{
+				const auto* entry = reinterpret_cast<const DIDEVICEOBJECTDATA*>(raw + i * size);
+				const DWORD ofs = entry->dwOfs;
+				if (ofs >= DIMOFS_BUTTON0 && ofs <= DIMOFS_BUTTON7)
+				{
+					const uint32_t idx = ofs - DIMOFS_BUTTON0;
+					const uint8_t bit = static_cast<uint8_t>(1u << idx);
+					if ((entry->dwData & 0x80u) != 0)
+					{
+						mask |= bit;
+						lastButtonDownTick[idx].store(now, std::memory_order_relaxed);
+					}
+					else
+					{
+						mask &= static_cast<uint8_t>(~bit);
+					}
+				}
+			}
+
+			// If a release was dropped by DI_BUFFEROVERFLOW during a scene-load freeze, verify against
+			// live GetDeviceState and append the missing release whenever buffer capacity allows.
+			if (mask != 0 && count < capacity)
+			{
+				uint8_t liveMask = 0;
+				if (QueryLiveMouseButtonsMask(self, liveMask))
+				{
+					const uint8_t stuckMask = static_cast<uint8_t>(mask & ~liveMask);
+					for (uint32_t idx = 0; idx < kMouseButtonCount && count < capacity; ++idx)
+					{
+						const uint8_t bit = static_cast<uint8_t>(1u << idx);
+						if ((stuckMask & bit) == 0)
+							continue;
+
+						const DWORD downTick = lastButtonDownTick[idx].load(std::memory_order_relaxed);
+						if (static_cast<DWORD>(now - downTick) < kStuckReleaseGraceMs)
+							continue;
+
+						auto* outEntry = reinterpret_cast<DIDEVICEOBJECTDATA*>(raw + count * size);
+						std::memset(outEntry, 0, size);
+						outEntry->dwOfs = DIMOFS_BUTTON0 + idx;
+						outEntry->dwData = 0;
+						outEntry->dwTimeStamp = now;
+						++count;
+						mask &= static_cast<uint8_t>(~bit);
+					}
+				}
+			}
+
+			gameMouseButtonsDown.store(mask, std::memory_order_relaxed);
+			*itemCount = count;
 			return result;
 		}
 
@@ -179,6 +282,7 @@ namespace DirectInputCapture
 	{
 		Framework::Input().SetMouseCaptured(false);
 		Framework::Input().SetKeyboardCaptured(false);
+		gameMouseButtonsDown.store(0, std::memory_order_relaxed);
 		patcher.RestoreAll();
 	}
 }

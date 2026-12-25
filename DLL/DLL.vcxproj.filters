@@ -151,6 +151,8 @@
       <Filter>Mods</Filter>
     </ClCompile>
     <ClCompile Include="Mods\BootLoft.cpp" />
+    <ClCompile Include="Mods\BetterScrollbarMod.cpp" />
+    <ClCompile Include="Mods\GfxReadHook.cpp" />
     <ClCompile Include="Mods\TitleFade.cpp" />
     <ClCompile Include="Mods\MissingFileLog.cpp">
       <Filter>Mods</Filter>
@@ -848,6 +850,8 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\BootLoft.hpp" />
+    <ClInclude Include="Mods\BetterScrollbarMod.hpp" />
+    <ClInclude Include="Mods\GfxReadHook.hpp" />
     <ClInclude Include="Mods\TitleFade.hpp" />
     <ClInclude Include="Mods\TitleFadeBytes.hpp" />
     <ClInclude Include="Mods\MissingFileLog.hpp">
