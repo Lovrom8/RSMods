@@ -134,6 +134,11 @@ namespace {
 	};
 
 	constexpr SortSlots kSorts[] = {
+		{ Sort::Artist, { {
+			{ { "ARTIST comparator", 0x0119958C, 0x00D9953C }, 0x00729E10, 0x00306B90 },
+			{ { "ARTIST heading branch", 0x00659370, 0x0025A190 }, 0x0065922C, 0x0025A04C },
+			{ { "ARTIST row text branch", 0x00654BDC, 0x002559EC }, 0x00653C36, 0x00254A46 },
+		} } },
 		{ Sort::Source, { {
 			{ { "SOURCE comparator", 0x011995F8, 0x00D995A8 }, 0x00576040, 0x00177670 },
 			{ { "SOURCE heading branch", 0x00659394, 0x0025A1B4 }, 0x006591DF, 0x00259FFF },

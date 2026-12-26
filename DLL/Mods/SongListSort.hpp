@@ -11,7 +11,7 @@
 // own sort. A sort of our own would need the sort table and its jump tables moved, which collides with SongDatesMod.
 namespace SongListSort {
 	// The game's sort ids. They index its sort table and both jump tables.
-	enum class Sort { Source = 10 };
+	enum class Sort { Artist = 1, Source = 10 };
 
 	// Room for any of a row's strings.
 	using Heading = std::array<char, SongRowReads::kMaxText>;

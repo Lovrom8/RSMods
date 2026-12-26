@@ -17,6 +17,13 @@ namespace SongRowReads {
 	inline constexpr GameAddress kSongKey = 0x0;
 	// What the current sort orders by; the game refills it whenever the sort changes.
 	inline constexpr GameAddress kSortKey = 0x18;
+	// The names the game orders by, such as "Beatles" for The Beatles.
+	inline constexpr GameAddress kTitleSort = 0x30;
+	inline constexpr GameAddress kArtistSort = 0x48;
+	inline constexpr GameAddress kAlbumSort = 0x60;
+	// The names the game shows.
+	inline constexpr GameAddress kArtist = 0xB4;
+	inline constexpr GameAddress kAlbum = 0xCC;
 
 	inline constexpr size_t kMaxText = 256;
 

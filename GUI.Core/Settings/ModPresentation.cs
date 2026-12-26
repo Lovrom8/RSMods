@@ -71,6 +71,7 @@ public static class ModPresentation
         new("ScreenShotScoresMod", "Library & Profile", 6, ModPage.Library, 5),
         new("SongSourceAuthorGroupsMod", "Library & Profile", 6, ModPage.Library, 6),
         new("CustomSongBadgeMod", "Library & Profile", 6, ModPage.Library, 7),
+        new("SongAlbumGroupsMod", "Library & Profile", 6, ModPage.Library, 8),
         new("ExtendedRangeMod", "Appearance", 8, ModPage.Appearance, 0),
         new("CustomHighwayColorsMod", "Appearance", 8, ModPage.Appearance, 1),
         new("RainbowNotesMod", "Appearance", 8, ModPage.Appearance, 2),
@@ -213,6 +214,7 @@ public static class ModPresentation
         ["UpdateNoticeMod"] = "Shows a notice in the main menu when a newer RSMods or RS_ASIO release is out.",
         ["SongSourceAuthorGroupsMod"] = "Groups custom songs by their package author in the SOURCE sort. Takes effect after a game restart.",
         ["CustomSongBadgeMod"] = "Shows a CDLC badge on custom songs in the song lists.",
+        ["SongAlbumGroupsMod"] = "Groups each artist's songs by album in Learn a Song's ARTIST sort, with a heading per album.",
         ["InputGainMod"] = "Restores the default input gain at startup if calibration stored the maximum.",
         ["CalibrationMod"] = "Steers input gain from the live detector level and saves a measured noise floor.",
     };

@@ -106,6 +106,7 @@
     <ClCompile Include="Cases\NoteDataTests.cpp" />
     <ClCompile Include="Cases\OfficialSongsTests.cpp" />
     <ClCompile Include="Cases\ShaderScanTests.cpp" />
+    <ClCompile Include="Cases\SongAlbumGroupsTests.cpp" />
     <ClCompile Include="Cases\SongRowReadsTests.cpp" />
     <ClCompile Include="Cases\SongKeyPolicyTests.cpp" />
     <ClCompile Include="Cases\SongSessionReadsTests.cpp" />
