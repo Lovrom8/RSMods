@@ -20,14 +20,14 @@ using Framework::SettingDef;
 using Framework::SettingDefs;
 
 // The song lists sort by a "YYYY-MM-DD hh:mm:ss" release date kept in each song entry. When it is empty the
-// list sorts the song first under DATE RELEASED and labels it "NEW RELEASE". The game fills it with fixed dates
+// list sorts the song first under DATE ADDED and labels it "NEW". The game fills it with fixed dates
 // for disc songs, and for DLC only with dates it downloaded from Ubisoft's servers, so without that download
-// every DLC song ends up "NEW RELEASE".
+// every DLC song ends up "NEW".
 //
 // When the game mounts a DLC package, this mod reads the package's file list (which the game just parsed) for
 // the songs in it and dates each one from SongDatesOfficial.inc, falling back to the date the package file was
 // last modified. The song lists then fill any empty date from that. Dates the game did find are never changed.
-// A song dated within the last N days stays empty, so the game shows it as "NEW RELEASE".
+// A song dated within the last N days stays empty, so the game shows it as "NEW".
 
 namespace {
 	constexpr char kEnabled[] = "SongDatesEnabled";
@@ -137,7 +137,7 @@ namespace {
 			const uint64_t nowTicks = (uint64_t(now.dwHighDateTime) << 32) | now.dwLowDateTime;
 			constexpr uint64_t kTicksPerDay = 24ull * 60 * 60 * 10'000'000;
 			if (modified >= nowTicks || nowTicks - modified < uint64_t(days) * kTicksPerDay)
-				return false; // Recent: stays empty, so the game shows it as "NEW RELEASE".
+				return false; // Recent: stays empty, so the game shows it as "NEW".
 		}
 
 		const FILETIME utc{ static_cast<DWORD>(modified), static_cast<DWORD>(modified >> 32) };
@@ -252,16 +252,16 @@ SettingDefs SongDatesMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, "Release Dates for Songs")
 			.Default("on")
-			.Hint("Gives songs a date for the song list's DATE RELEASED sort when the game has none.\n"
+			.Hint("Gives songs a date for the song list's DATE ADDED sort when the game has none.\n"
 				"Official DLC uses its US release date; any other song falls back to the date its file was last modified.\n"
-				"Songs dated within the last few days stay at the top as NEW RELEASE.\n"
+				"Songs dated within the last few days stay at the top as NEW.\n"
 				"Dates the game already has (from Ubisoft's servers, or for disc songs) are never changed.\n"
 				"Songs are dated as the game loads them, so turning this on takes effect after restarting the game.")
 			.Heading(Framework::SettingHeading::SongsAndProfiles),
 		SettingDef::Numeric(kNewDays, "Days a Song Shows as New")
 			.Range(0, kMaxNewDays)
 			.Default(std::to_string(kDefaultNewDays))
-			.Hint("Songs dated within this many days show as NEW RELEASE at the top of the DATE RELEASED sort. 0 dates every song instead.")
+			.Hint("Songs dated within this many days show as NEW at the top of the DATE ADDED sort. 0 dates every song instead.")
 			.WithVisibleWhen(kEnabled),
 	};
 }

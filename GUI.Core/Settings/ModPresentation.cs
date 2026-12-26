@@ -205,7 +205,7 @@ public static class ModPresentation
         ["ProfileBackupsMod"] = "Backs up player profiles when RSMods opens, and while Rocksmith runs.",
         ["MetronomeMod"] = "Plays a click on every beat of the song. Toggle the clicks in a song with its key.",
         ["UltrafastLoadMod"] = "Starts the game and adds your songs much faster. Turn it off if you see problems at startup or with your song list.",
-        ["SongDatesMod"] = "Gives songs without a release date one, for the song list's Date Released sort.",
+        ["SongDatesMod"] = "Gives songs without a release date one, for the song list's Date Added sort.",
         ["UplayLoginMod"] = "Skips the Uplay sign-in at startup, which no longer works.",
         ["ProfileAutoLoadMod"] = "Loads your profile at startup without the profile screen.",
         ["FpsCounterMod"] = "Shows frame rate, boot time or time since launch in a screen corner.",

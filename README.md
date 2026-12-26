@@ -36,7 +36,7 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
   * Extra song lists (up to 20, added in the configurator under Profiles) can be filled with the in-game Song List Editor, used as a filter in Learn a Song and Song Arcade, and picked in Non-Stop Play. Without RSMods, Non-Stop Play only offers the first 6.
 
 * **Release Dates for Songs** - **On by default**
-  * Makes the DATE RELEASED sort work for songs the game has no date for. Official DLC uses its US release date; any other song falls back to the date its file was last modified. Songs from the last 14 days (you can change that) stay at the top as NEW RELEASE.
+  * Makes the DATE ADDED sort work for songs the game has no date for. Official DLC uses its US release date; any other song falls back to the date its file was last modified. Songs from the last 14 days (you can change that) stay at the top as NEW.
 
 * **Group Custom Songs by Author** - **On by default**
   * The SOURCE sort groups your custom songs by their author, with a heading for each. Official songs are grouped by where they came from (RS:R DLC, RS:R, RS1 DLC, RS1).
@@ -379,7 +379,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `MissedNoteDotsEnabled` | `off` | on/off | White dot under the skyline at each missed note. |
 | `AddAuthorSort` | `on` | on/off | Group custom songs by author in the SOURCE sort. Needs a game restart. |
 | `CustomSongBadge` | `on` | on/off | Show a CDLC badge on custom songs in the song lists. |
-| `SongDatesEnabled` | `on` | on/off | Release dates for the DATE RELEASED sort. Needs a game restart. |
+| `SongDatesEnabled` | `on` | on/off | Release dates for the DATE ADDED sort. Needs a game restart. |
 | `MetronomeEnabled` | `off` | on/off | Metronome clicks on every beat. Needs a game restart. |
 | `FpsCounterEnabled` | `off` | on/off | Show the FPS counter. |
 | `FpsCounterFrameTime` | `off` | on/off | FPS counter: average frame time (ms). |
@@ -432,7 +432,7 @@ Numeric values used by the DLL (`customSettings`). Times are **milliseconds** un
 | `UplayLogin` | `skip` | `skip` / `ask` | Skip the Uplay sign-in, or show the game's own login. |
 | `ProfileAutoLoad` | `on` | on/off | Load a profile at startup without the profile screen (see `ProfileToLoad`). Replaces `ForceProfileLoad`, which is no longer read. |
 | `AutoProfile` | _(empty)_ | profile name | Written for you: the profile you picked last. |
-| `SongDatesNewDays` | `14` | `0`–`365` | Days a song shows as NEW RELEASE. `0` dates every song instead. |
+| `SongDatesNewDays` | `14` | `0`–`365` | Days a song shows as NEW. `0` dates every song instead. |
 | `MetronomeAccentVolume` | `100` | `0`–`300` | Volume of the first click in each measure. |
 | `MetronomeBeatVolume` | `100` | `0`–`300` | Volume of the other clicks. |
 | `MetronomeAccentSound` | _(empty)_ | WAV path | Empty uses the built-in click. |
