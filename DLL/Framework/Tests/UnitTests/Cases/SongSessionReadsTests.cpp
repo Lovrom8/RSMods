@@ -25,6 +25,7 @@ namespace {
 	constexpr Address kMenuType = 0x011E0000;
 	constexpr Address kCountersType = 0x011F0000;
 	constexpr Address kOtherComponentType = 0x011F0100;
+	constexpr Address kTimeStretchType = 0x011F0200;
 
 	const SessionLayout kLayout{ kRoot, kSplitScreenTypes, kSongPlayerTypes };
 
@@ -218,6 +219,42 @@ TEST(SongSessionReads, NoteDataRejectsBrokenVectors) {
 	PutComponents(lowStorage, kPlayerOne, { { 0x54001000, kCountersType, kPlayerOne } });
 	lowStorage.Put(kComponents + 4, std::array<Address, 2>{ 0x8000, 0x8008 });
 	EXPECT_EQ(NoteData(lowStorage, kPlayerOne, kLearnASongPlayer, kCountersType), 0u) << "storage below 64 KB";
+}
+
+TEST(SongSessionReads, RiffRepeaterSpeedReadsTheTimeStretchComponent) {
+	constexpr Address kTimeStretch = 0x54001000;
+
+	for (const Address type : kSongPlayerTypes) {
+		FakeGameMemory game = SinglePlayerSong(type);
+		PutComponents(game, kPlayerOne, {
+			{ 0x54000000, kCountersType, kPlayerOne },
+			{ kTimeStretch, kTimeStretchType, kPlayerOne },
+		});
+		game.Put(kTimeStretch + kTimeStretchSpeed, 80.0f);
+		EXPECT_EQ(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType), 80.0f) << "a slowed song of type " << type;
+
+		game.Put(kTimeStretch + kTimeStretchSpeed, 100.0f);
+		EXPECT_EQ(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType), 100.0f) << "back at normal speed";
+	}
+}
+
+TEST(SongSessionReads, RiffRepeaterSpeedNeedsAReadableComponent) {
+	constexpr Address kTimeStretch = 0x54001000;
+
+	FakeGameMemory game = SinglePlayerSong(kLearnASongPlayer);
+	EXPECT_FALSE(RiffRepeaterSpeed(game, 0, kTimeStretchType)) << "no player";
+
+	PutComponents(game, kPlayerOne, { { kTimeStretch, kTimeStretchType, kPlayerOne } });
+	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType)) << "a speed that can't be read";
+
+	game.Put(kTimeStretch + kTimeStretchSpeed, 80.0f);
+	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, 0)) << "a version without the component type";
+
+	game.Put(kTimeStretch + kTimeStretchSpeed, std::numeric_limits<float>::quiet_NaN());
+	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType)) << "a speed that isn't a number";
+
+	PutComponents(game, kPlayerOne, { { 0x54000000, kCountersType, kPlayerOne } });
+	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType)) << "a player without the component";
 }
 
 // The game thread can free or reuse an object while the walk is between two of its reads.

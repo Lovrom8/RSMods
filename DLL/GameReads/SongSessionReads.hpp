@@ -41,6 +41,8 @@ namespace SongSessionReads {
 	inline constexpr GameAddress kPlayerSongTime = 0x3B4;
 	// A component points back at the song player that owns it.
 	inline constexpr GameAddress kComponentOwner = 0xC;
+	// Riff Repeater's song speed in percent, in the time stretch component.
+	inline constexpr GameAddress kTimeStretchSpeed = 0x28;
 
 	// The pointer at object + offset, or 0; see GameMemory::ReadPointer.
 	inline GameAddress Pointer(const GameMemory& memory, GameAddress object, GameAddress offset) {
@@ -94,12 +96,10 @@ namespace SongSessionReads {
 		return seconds;
 	}
 
-	// The player's scoring component of type componentType, found in its component vector. 0 unless the player is
-	// of playerType. Multiplayer can omit components, so the vector is searched rather than indexed.
-	inline GameAddress NoteData(const GameMemory& memory, GameAddress player, GameAddress playerType,
-		GameAddress componentType) {
-		const bool hasExpectedTypes = playerType && componentType;
-		if (!hasExpectedTypes || Pointer(memory, player, 0) != playerType)
+	// The player's component of type componentType, or 0. Multiplayer can omit components, so the vector is searched
+	// rather than indexed.
+	inline GameAddress FindComponent(const GameMemory& memory, GameAddress player, GameAddress componentType) {
+		if (!componentType)
 			return 0;
 
 		const GameAddress components = Pointer(memory, player, kPlayerComponents);
@@ -128,5 +128,27 @@ namespace SongSessionReads {
 		}
 
 		return 0;
+	}
+
+	// The player's scoring component of type componentType. 0 unless the player is of playerType.
+	inline GameAddress NoteData(const GameMemory& memory, GameAddress player, GameAddress playerType,
+		GameAddress componentType) {
+		if (!playerType || Pointer(memory, player, 0) != playerType)
+			return 0;
+
+		return FindComponent(memory, player, componentType);
+	}
+
+	// The song speed Riff Repeater has set, in percent, or nullopt when the player has no time stretch component.
+	inline std::optional<float> RiffRepeaterSpeed(const GameMemory& memory, GameAddress player, GameAddress componentType) {
+		const GameAddress component = FindComponent(memory, player, componentType);
+		if (!component)
+			return std::nullopt;
+
+		const auto speed = memory.Read<float>(component + kTimeStretchSpeed);
+		if (!speed || !std::isfinite(*speed))
+			return std::nullopt;
+
+		return speed;
 	}
 }

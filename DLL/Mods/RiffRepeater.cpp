@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "../SitePatchGroup.hpp"
+#include "../SongSession.hpp"
 #include "../VersioningStruct.h"
 #include "RiffRepeater.hpp"
 #include "ScoreAttackSpeedPolicy.hpp"
@@ -78,9 +79,15 @@ void RiffRepeater::ResetSpeedIntegrityRun() {
 }
 
 void RiffRepeater::ObserveSpeedIntegritySpeed() {
+	// Time_Stretch keeps its last value after the effect is removed, so on its own it can be from an earlier song.
 	float currentTimeStretch = 0.f;
-	const bool available = TryGetTimeStretch(currentTimeStretch);
-	speedIntegrityRun.ObserveTimeStretch(available, currentTimeStretch);
+	const bool stretchedByMod = currentlyEnabled_Above100 && TryGetTimeStretch(currentTimeStretch);
+	speedIntegrityRun.ObserveTimeStretch(stretchedByMod, currentTimeStretch);
+
+	for (const unsigned playerIndex : { 0u, 1u }) {
+		const auto speed = SongSession::GetRiffRepeaterSpeed(playerIndex);
+		speedIntegrityRun.ObserveTimeStretch(speed.has_value(), speed.value_or(100.f));
+	}
 }
 
 bool RiffRepeater::IsSpeedIntegrityRunActive() {
