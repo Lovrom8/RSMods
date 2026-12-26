@@ -60,4 +60,11 @@ namespace SeptSites {
 	inline constexpr Span kGetPitchTolerance = { 0x004E58E0, "55 8B EC 51 8B 46 04" };
 	inline constexpr Span kDoNoteRating = { 0x007B8820, "55 8B EC 83 EC 38" };
 	inline constexpr Span kTunerSetStringFocusStore = { 0x005B04A2, "D9 9E 88 01 00 00" };
+
+	// The float 33.0 the bass checks compare a note against, and its three loads: the precision tuner's check, the check
+	// on the note history and the calibration meter's. Nothing else reads it.
+	inline constexpr Span kBassThresholdConstant = { 0x01224640, "00 00 04 42" };
+	inline constexpr Span kBassThresholdPrecisionRead = { 0x00402399, "D9 05 @01224640 D8 58 04 83 C4 04 DF E0 F6 C4 41 0F 85" };
+	inline constexpr Span kBassThresholdHistoryRead = { 0x004023E4, "D9 05 @01224640 8B F0 B9 F4 01 00 00 8D 7C 24 14 F3 A5 D8 5C 24 18 DF" };
+	inline constexpr Span kBassThresholdCalibrationRead = { 0x005EF3CA, "D9 05 @01224640 D8 D2 DF E0 F6 C4 41 0F 85" };
 }

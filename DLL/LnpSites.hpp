@@ -239,4 +239,10 @@ namespace LnpSites {
 	inline constexpr Span kGetPitchTolerance = { 0x0E6520, "55 8B EC 51 8B 46 04" };
 	inline constexpr Span kDoNoteRating = { 0x3B9530, "55 8B EC 83 EC 38" };
 	inline constexpr Span kTunerSetStringFocusStore = { 0x1B19C2, "D9 9E 88 01 00 00" };
+
+	// The same bass threshold sites as the SeptSites spans of these names.
+	inline constexpr Span kBassThresholdConstant = { 0xE25ED8, "00 00 04 42" };
+	inline constexpr Span kBassThresholdPrecisionRead = { 0x2389, "D9 05 @E25ED8 D8 58 04 83 C4 04 DF E0 F6 C4 41 0F 85" };
+	inline constexpr Span kBassThresholdHistoryRead = { 0x23D4, "D9 05 @E25ED8 8B F0 B9 F4 01 00 00 8D 7C 24 14 F3 A5 D8 5C 24 18 DF" };
+	inline constexpr Span kBassThresholdCalibrationRead = { 0x1EFE9A, "D9 05 @E25ED8 D8 D2 DF E0 F6 C4 41 0F 85" };
 }

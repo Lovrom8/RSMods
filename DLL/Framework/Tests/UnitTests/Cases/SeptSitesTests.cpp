@@ -14,6 +14,8 @@ namespace {
 		kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
 		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
 		kGetPitchTolerance, kDoNoteRating, kTunerSetStringFocusStore,
+		kPeakSecondInterval, kBassThresholdConstant, kBassThresholdPrecisionRead,
+		kBassThresholdHistoryRead, kBassThresholdCalibrationRead,
 	};
 }
 

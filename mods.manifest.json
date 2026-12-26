@@ -276,6 +276,57 @@
     "entryTitle": null
   },
   {
+    "key": "BassDetectionThresholdEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "BassDetectionThresholdEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Raise Bass Detection Limit",
+    "hint": "The tuner and the calibration screen only recognise a bass by notes below A1 (MIDI note 33). A bass chart written an octave up, such as an A220 chart, is above that. This raises the limit. It does not change how notes are scored in a song.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "BassDetectionThresholdMod",
+    "entry": "BassDetectionThresholdEnabled",
+    "heading": "Practice",
+    "entryTitle": "Raise Bass Detection Limit"
+  },
+  {
+    "key": "BassDetectionThreshold",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "BassDetectionThreshold"
+    },
+    "type": "Int",
+    "default": "56",
+    "label": "Highest bass note (MIDI)",
+    "hint": "MIDI note number, one above the highest string you play on a bass. 33 is the game's own limit; 56 covers a four string bass written an octave up (its G string is note 55).",
+    "category": "Mod Settings",
+    "min": 33,
+    "max": 64,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "BassDetectionThresholdEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "BassDetectionThresholdMod",
+    "entry": "BassDetectionThresholdEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "BothPlayersDisconnectedEnabled",
     "ini": {
       "section": "Toggle Switches",
