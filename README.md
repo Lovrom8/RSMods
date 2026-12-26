@@ -214,7 +214,7 @@ These change the game's files instead of running in the DLL, so removing the DLL
 
 * **Custom Tunings**
   * By default, the game has a fairly limited set of tunings it can recongnize and in cases where it doesn't find in the list, it will just display CUSTOM TUNING. And that isn't of much help, is it? But don't worry, you can now make the game know that a B Standard song is actually B Standard, and not just _Custom Tuning_ :(
-  Together with the list we include, you can add your own tunings if you find some which aren't included in the list.
+  Together with the list we include, you can add your own tunings if you find some which aren't included in the list. The up and down arrows change the order of the list, which **Sort Tunings in Tuning File Order** can follow.
 
 * **EXIT GAME in the menu**
   * As useful of a device your mouse is, it is not really the most convenient option when you want to exit the game. And until now, you had to use the said mouse to do that, but fret no more. It took only six and a half years, but now you can exit the game by pressing EXIT GAME in the menu (which replaces the UPLAY button, and let's be honest, no-one used that).

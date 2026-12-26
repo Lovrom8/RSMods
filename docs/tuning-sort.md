@@ -18,6 +18,8 @@ RSMods' tuning file for this, so the file's order has no effect on its own.
   listed in `<game>\RSMods\CustomMods\tuning.database.json` come first, in file order, then everything else in the
   default order. The DLL reads the file once at startup, so a new order applies after a game restart; the setting
   itself applies the next time a song list opens.
+- The configurator's Custom tunings card has up and down buttons beside the Tuning dropdown that move the selected
+  tuning in that file and save it straight away. "Add to game" isn't needed for the order.
 
 ## How the game sorts
 
