@@ -45,6 +45,12 @@ namespace VerifiedSites {
 			Add(Kind::Jump, name, address, Expand(expected), {}, hook, &original);
 		}
 
+		// Replaces the checked bytes with a call to the stub, which does their work and returns. The call
+		// ends the span, so it returns to the first instruction that was left alone.
+		void Call(const char* name, uintptr_t address, const Bytes& expected, void* stub) {
+			Add(Kind::Call, name, address, Expand(expected), {}, stub, nullptr);
+		}
+
 		// Redirects the 32-bit offset of a 6 byte conditional jump to the target.
 		void Branch(const char* name, uintptr_t address, const Bytes& expected, void* target) {
 			std::vector<unsigned char> bytes = Expand(expected);
@@ -114,7 +120,7 @@ namespace VerifiedSites {
 		}
 
 	private:
-		enum class Kind { Jump, Branch, Bytes, Check };
+		enum class Kind { Jump, Call, Branch, Bytes, Check };
 
 		struct Site {
 			Kind kind;
@@ -179,24 +185,51 @@ namespace VerifiedSites {
 			return allMatch;
 		}
 
-		static std::vector<unsigned char> Replacement(const Site& site) {
-			if (site.kind == Kind::Bytes)
-				return site.replacement;
-			if (site.kind == Kind::Check)
-				return {};
+		// Points the 32-bit offset that ends a jump or call at the site's target.
+		static void WriteOffset(std::vector<unsigned char>& bytes, size_t position, const Site& site) {
+			const uintptr_t nextInstruction = site.address + position + sizeof(uint32_t);
+			const uint32_t offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(site.target) - nextInstruction);
+			memcpy(bytes.data() + position, &offset, sizeof(offset));
+		}
 
-			std::vector<unsigned char> bytes = site.expected;
-			if (site.kind == Kind::Jump) {
-				const uint32_t relative = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(site.target) - (site.address + 5));
-				std::fill(bytes.begin(), bytes.end(), static_cast<unsigned char>(0x90));
+		static std::vector<unsigned char> Replacement(const Site& site) {
+			constexpr unsigned char kNop = 0x90;
+			constexpr size_t kCallLength = 5;
+			const size_t length = site.expected.size();
+			std::vector<unsigned char> bytes;
+
+			switch (site.kind) {
+			case Kind::Jump:
+				bytes.assign(length, kNop);
 				bytes[0] = 0xE9;
-				memcpy(bytes.data() + 1, &relative, sizeof(relative));
-				return bytes;
+				WriteOffset(bytes, 1, site);
+				break;
+
+			case Kind::Call:
+				// Left empty when the call doesn't fit, which the patch set refuses.
+				if (length < kCallLength)
+					break;
+
+				bytes.assign(length, kNop);
+				bytes[length - kCallLength] = 0xE8;
+				WriteOffset(bytes, length - sizeof(uint32_t), site);
+				break;
+
+			case Kind::Branch:
+				// A 6 byte conditional jump: keep the two opcode bytes, point the offset at the target.
+				bytes = site.expected;
+				WriteOffset(bytes, 2, site);
+				break;
+
+			case Kind::Bytes:
+				bytes = site.replacement;
+				break;
+
+			case Kind::Check:
+				// Only read, never written.
+				break;
 			}
 
-			// A 6 byte conditional jump: keep the two opcode bytes, point the offset at the target.
-			const uint32_t relative = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(site.target) - (site.address + 6));
-			memcpy(bytes.data() + 2, &relative, sizeof(relative));
 			return bytes;
 		}
 

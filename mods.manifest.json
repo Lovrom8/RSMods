@@ -171,6 +171,30 @@
     "entryTitle": "Missed Note Dots"
   },
   {
+    "key": "CustomSongBadge",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "CustomSongBadge"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Show a CDLC Badge on Custom Songs",
+    "hint": "Shows a \"CDLC\" badge on custom songs in Learn a Song, Nonstop Play and Tone Designer, the way RS1 songs show \"RS1\".\nA song counts as custom when its package was made with the custom song tools.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "CustomSongBadgeMod",
+    "entry": "CustomSongBadge",
+    "heading": "Songs & Profiles",
+    "entryTitle": "Show a CDLC Badge on Custom Songs"
+  },
+  {
     "key": "AddAuthorSort",
     "ini": {
       "section": "Toggle Switches",
@@ -227,7 +251,7 @@
     "type": "Bool",
     "default": "on",
     "label": "Release Dates for Songs",
-    "hint": "Gives songs a date for the song list's DATE RELEASED sort when the game has none.\nOfficial DLC uses its US release date; any other song falls back to the date its file was last modified.\nSongs dated within the last few days stay at the top as NEW RELEASE.\nDates the game already has (from Ubisoft's servers, or for disc songs) are never changed.\nSongs are dated as the game loads them, so turning this on takes effect after restarting the game.",
+    "hint": "Gives songs a date for the song list's DATE ADDED sort when the game has none.\nOfficial DLC uses its US release date; any other song falls back to the date its file was last modified.\nSongs dated within the last few days stay at the top as NEW.\nDates the game already has (from Ubisoft's servers, or for disc songs) are never changed.\nSongs are dated as the game loads them, so turning this on takes effect after restarting the game.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -251,7 +275,7 @@
     "type": "Int",
     "default": "14",
     "label": "Days a Song Shows as New",
-    "hint": "Songs dated within this many days show as NEW RELEASE at the top of the DATE RELEASED sort. 0 dates every song instead.",
+    "hint": "Songs dated within this many days show as NEW at the top of the DATE ADDED sort. 0 dates every song instead.",
     "category": "Mod Settings",
     "min": 0,
     "max": 365,
