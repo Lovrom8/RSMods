@@ -2961,7 +2961,7 @@
     "type": "Bool",
     "default": "off",
     "label": "Skip Tuner for Standard & Drop",
-    "hint": "Skips the pre-song tuner when moving between standard or drop tunings (including the first song after launch). Useful with a D-Tuna or Tone Vise.",
+    "hint": "Skips the pre-song tuner when moving between standard or drop tunings (including the first song after launch). Useful with a D-Tuna or Tone Vise.\nRequires \"Auto Tune When\" to be set to Tuner.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,

@@ -80,6 +80,8 @@ namespace Midi {
 		return static_cast<char>(value);
 	};
 
+	bool CanSendShift(const Player& player, int shift);
+
 
 };
 
