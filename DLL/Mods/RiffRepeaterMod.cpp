@@ -203,6 +203,9 @@ SettingDefs RiffRepeaterMod::Settings() const {
 			.Default("2")
 			.Range(-50, 50)
 			.WithVisibleWhen(Setting::RRSpeedAboveOneHundred),
+		Toggle(Setting::MidiSongSpeed, "MidiSongSpeed", "MIDI Song Speed Control")
+			.Hint("Sets the song speed from an expression pedal or knob on your MIDI Input Device, in the Auto Tune For Song settings.\nThe speed is twice the value it sends, so 50 is 100%. Any control change message on MIDI channel 1 changes the speed.")
+			.WithVisibleWhen(Setting::RRSpeedAboveOneHundred),
 		Framework::KeyBind(Setting::Key::RRSpeed, "RR Speed Change", "R").ListedUnder(Setting::RRSpeedAboveOneHundred),
 		Framework::KeyBind(Setting::Key::LoopStart, "Start Loop", "Y").ListedUnder(Setting::AllowLooping),
 		Framework::KeyBind(Setting::Key::LoopEnd, "End Loop", "U").ListedUnder(Setting::AllowLooping),

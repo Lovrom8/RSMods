@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "MidiMod.hpp"
 #include "Midi.hpp"
+#include "RiffRepeater.hpp"
 #include "../SongTuning.hpp"
 #include "../SongSession.hpp"
 
@@ -393,6 +394,15 @@ void MidiMod::OnEnabled(ModContext& c) {
 	OnSettingsChanged(c);
 }
 
+namespace {
+	// The same conditions as the RR Speed Change key.
+	bool ControllerSetsSpeed(const ModContext& c) {
+		const bool enabled = c.IsOn(Setting::MidiSongSpeed) && c.IsOn(Setting::RRSpeedAboveOneHundred);
+		const bool inSong = c.phase == Framework::GamePhase::Song && GameState::Menus::IsInModesWithAllowedFastRiffRepeater();
+		return enabled && inSong && RiffRepeater::loggedCurrentSongID;
+	}
+}
+
 void MidiMod::OnTick(ModContext& c) {
 	if (c.phase == Framework::GamePhase::Loading)
 		return;
@@ -401,7 +411,7 @@ void MidiMod::OnTick(ModContext& c) {
 	multiplayer = MultiplayerHere();
 	multiplayerFlow = MidiTuning::IsMultiplayerFlow(menu, multiplayerFlow.load());
 	UpdateInputs();
-	Midi::ProcessMidiInputEvents();
+	Midi::ProcessMidiInputEvents(ControllerSetsSpeed(c));
 	SendDebugMessages();
 
 	const bool tuner = GameState::Menus::IsInPreSongTuner();

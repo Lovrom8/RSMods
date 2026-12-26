@@ -347,6 +347,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `RemoveHeadstockWhen` | `song` | `startup` / `song` | When headstock is removed. |
 | `ScreenShotScores` | `off` | on/off | Steam screenshot on song end (Steam screenshot key = F12). |
 | `RRSpeedAboveOneHundred` | `off` | on/off | Allow Riff Repeater speed above 100%. |
+| `MidiSongSpeed` | `off` | on/off | Set the song speed from control change messages on `MidiInDevice`. Requires `RRSpeedAboveOneHundred = on`. |
 | `AutoTuneForSong` | `off` | on/off | MIDI auto-tune for supported pedals. |
 | `AutoTuneForSongP2` | `off` | on/off | Enable Player 2 MIDI auto-tune in multiplayer. Append `P2` to the corresponding device, timing, pedal, offset, chords and software mapping keys in their usual sections. |
 | `AutoTuneForSongDevice` | _(empty)_ | string | MIDI out device name. |

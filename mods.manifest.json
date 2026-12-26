@@ -1427,6 +1427,33 @@
     "entryTitle": null
   },
   {
+    "key": "MidiSongSpeed",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "MidiSongSpeed"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "MIDI Song Speed Control",
+    "hint": "Sets the song speed from an expression pedal or knob on your MIDI Input Device, in the Auto Tune For Song settings.\nThe speed is twice the value it sends, so 50 is 100%. Any control change message on MIDI channel 1 changes the speed.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "RRSpeedAboveOneHundred",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "RiffRepeaterMod",
+    "entry": "RRSpeedAboveOneHundred",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "RRSpeedKey",
     "ini": {
       "section": "Keybinds",

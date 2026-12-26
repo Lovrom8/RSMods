@@ -26,6 +26,7 @@ namespace Settings {
 		inline constexpr char RewindLeadup[]            = "RewindLeadup";
 		inline constexpr char RRSpeedInterval[]         = "RRSpeedInterval";
 		inline constexpr char RRSpeedAboveOneHundred[]  = "RRSpeedAboveOneHundred";
+		inline constexpr char MidiSongSpeed[]           = "MidiSongSpeed";
 		inline constexpr char LinearRiffRepeater[]      = "LinearRiffRepeater";
 
 		// Loft
