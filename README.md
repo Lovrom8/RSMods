@@ -44,6 +44,10 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
 * **Group Songs by Album**
   * The ARTIST sort in Learn a Song groups each artist's songs by album, with a heading for each album instead of each letter. Songs in an album are listed by title.
 
+* **Sort by Tuning**
+  * Sorting a song list by tuning gives every tuning its own group, instead of grouping different tunings together such as Eb Standard and F Standard. Nothing to switch on.
+  * Turn on **Sort Tunings in Tuning File Order** to follow the order of your custom tunings list instead. Tunings that aren't in the list come after it. A changed order needs a game restart.
+
 * **CDLC Badge on Custom Songs** - **On by default**
   * Shows a "CDLC" badge on custom songs in Learn a Song, Nonstop Play and Tone Designer, the way RS1 songs show "RS1". A song counts as custom when its package was made with the custom song tools.
 
@@ -210,7 +214,7 @@ These change the game's files instead of running in the DLL, so removing the DLL
 
 * **Custom Tunings**
   * By default, the game has a fairly limited set of tunings it can recongnize and in cases where it doesn't find in the list, it will just display CUSTOM TUNING. And that isn't of much help, is it? But don't worry, you can now make the game know that a B Standard song is actually B Standard, and not just _Custom Tuning_ :(
-  Together with the list we include, you can add your own tunings if you find some which aren't included in the list.
+  Together with the list we include, you can add your own tunings if you find some which aren't included in the list. The up and down arrows change the order of the list, which **Sort Tunings in Tuning File Order** can follow.
 
 * **EXIT GAME in the menu**
   * As useful of a device your mouse is, it is not really the most convenient option when you want to exit the game. And until now, you had to use the said mouse to do that, but fret no more. It took only six and a half years, but now you can exit the game by pressing EXIT GAME in the menu (which replaces the UPLAY button, and let's be honest, no-one used that).
@@ -391,6 +395,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `AddAuthorSort` | `on` | on/off | Group custom songs by author in the SOURCE sort. Needs a game restart. |
 | `CustomSongBadge` | `on` | on/off | Show a CDLC badge on custom songs in the song lists. |
 | `GroupArtistSortByAlbum` | `off` | on/off | Group songs by album in Learn a Song's ARTIST sort. |
+| `TuningSortFollowsFile` | `off` | on/off | Sort tunings in the order of your custom tunings list. A changed order needs a game restart. |
 | `SongDatesEnabled` | `on` | on/off | Release dates for the DATE ADDED sort. Needs a game restart. |
 | `MetronomeEnabled` | `off` | on/off | Metronome clicks on every beat. Needs a game restart. |
 | `FpsCounterEnabled` | `off` | on/off | Show the FPS counter. |

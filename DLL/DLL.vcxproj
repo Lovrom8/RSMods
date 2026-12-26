@@ -453,6 +453,9 @@
     <ClCompile Include="Mods\NonStopPlayLengthMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\TuningSortMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -524,6 +527,7 @@
     <ClInclude Include="Mods\PhraseBanner\phrase_progress_vtf.h" />
     <ClInclude Include="Mods\ChartPrepSpeedup.hpp" />
     <ClInclude Include="Mods\LyricsRenderSpeedup.hpp" />
+    <ClInclude Include="Mods\TuningSortPolicy.hpp" />
     <ClInclude Include="Mods\UltrawideRRDim.hpp" />
     <ClInclude Include="Mods\UltrawideMod.hpp" />
     <ClInclude Include="Mods\UltrawideState.hpp" />
@@ -729,6 +733,7 @@
     <ClInclude Include="Mods\TuningLabelsMod.hpp" />
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
     <ClInclude Include="Mods\NonStopPlayLengthMod.hpp" />
+    <ClInclude Include="Mods\TuningSortMod.hpp" />
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
     <ClInclude Include="Mods\OfficialSongs.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />

@@ -199,12 +199,29 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.RowSpan="2" Grid.Column="0" Spacing="6">
                             <TextBlock Classes="fieldlabel" FontWeight="SemiBold" Text="Tuning" />
-                            <ComboBox
-                                HorizontalAlignment="Stretch"
-                                PlaceholderText="Choose a tuning"
-                                AutomationProperties.Name="Tuning"
-                                ItemsSource="{Binding TuningNames}"
-                                SelectedItem="{Binding SelectedTuningName}" />
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    PlaceholderText="Choose a tuning"
+                                    AutomationProperties.Name="Tuning"
+                                    ItemsSource="{Binding TuningNames}"
+                                    SelectedItem="{Binding SelectedTuningName}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="&#x2191;"
+                                    Command="{Binding MoveTuningUpCommand}"
+                                    AutomationProperties.Name="Move tuning up"
+                                    ToolTip.Tip="Move this tuning up" />
+                                <Button
+                                    Grid.Column="2"
+                                    Content="&#x2193;"
+                                    Command="{Binding MoveTuningDownCommand}"
+                                    AutomationProperties.Name="Move tuning down"
+                                    ToolTip.Tip="Move this tuning down" />
+                            </Grid>
+                            <TextBlock
+                                Classes="hint"
+                                Text="Song lists sorted by tuning follow this order when Sort Tunings in Tuning File Order is on (Mods page, under Tuning), after a game restart." />
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Spacing="12">
