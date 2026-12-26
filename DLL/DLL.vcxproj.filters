@@ -347,6 +347,12 @@
     <ClCompile Include="Mods\SongSourceAuthorGroupsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\SongSources.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\CustomSongBadgeMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -1108,6 +1114,12 @@
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\SongSources.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\CustomSongBadgeMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\MissedNoteDotsChart.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1130,6 +1142,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\OfficialSongs.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">

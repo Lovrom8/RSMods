@@ -104,6 +104,7 @@
     <ClCompile Include="Cases\GameDumpReplayTests.cpp" />
     <ClCompile Include="Cases\SettingsStoreTests.cpp" />
     <ClCompile Include="Cases\NoteDataTests.cpp" />
+    <ClCompile Include="Cases\OfficialSongsTests.cpp" />
     <ClCompile Include="Cases\ShaderScanTests.cpp" />
     <ClCompile Include="Cases\SongKeyPolicyTests.cpp" />
     <ClCompile Include="Cases\SongSessionReadsTests.cpp" />
