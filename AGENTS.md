@@ -98,6 +98,8 @@ Write code for a human reader who follows it from top to bottom.
 
 - Write a function as a few short paragraphs, one per step, with a blank line between them.
   If you can't say in a few words what a paragraph does, it is doing too much.
+- Put a blank line after a loop, `if` or other block before the code that follows it, including a final
+  `return`. Related short checks can stay together, and so can a `return` and the line that works out its value.
 - Don't put several statements on one line, including inside a one-line `if`, loop or function body.
   A short guard such as `if (!device) return false;` is fine.
 - When a condition combines several checks, name the parts with local `bool`s rather than writing
