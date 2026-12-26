@@ -1,7 +1,7 @@
 #include "../stdafx.h"
 #include "SongSources.hpp"
 
-#include "../EngineString.hpp"
+#include "../GameReads/SongRowReads.hpp"
 #include "../MemUtil.hpp"
 #include "../SongKeyPolicy.hpp"
 #include "EnumerationPackage.hpp"
@@ -331,44 +331,16 @@ void SongSources::StartScan() {
 	std::thread(ScanPackages, inflate).detach();
 }
 
-// The entry's strings are the game's own. One guarded copy, because callers see every entry the lists
-// hold and a torn or freed one must not take the game down.
-bool SongSources::ReadEntryString(uintptr_t field, char* out, size_t capacity) {
-	EngineString header{};
-	if (!MemUtil::TryRead(field, header))
-		return false;
-
-	const bool isInline = header.endOfStorage == reinterpret_cast<char*>(field + offsetof(EngineString, finish));
-	const char* start = isInline ? reinterpret_cast<const char*>(field) : header.data;
-	const char* finish = header.finish;
-	if (!start || !finish || finish < start)
-		return false;
-
-	const size_t length = static_cast<size_t>(finish - start);
-	if (length == 0 || length >= capacity)
-		return false;
-
-	__try {
-		memcpy(out, start, length);
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
-		return false;
-	}
-
-	out[length] = '\0';
-	return true;
-}
-
 const Group* SongSources::GroupOf(uintptr_t entry) {
 	const AuthorMap* map = authors.load(std::memory_order_acquire);
 	if (!map)
 		return &kOther;
 
-	char key[160]{};
-	if (!ReadEntryString(entry, key, sizeof(key)))
+	auto key = SongRowReads::ReadText(MemUtil::LiveMemory(), entry + SongRowReads::kSongKey);
+	if (key.length == 0)
 		return &kOther;
 
-	_strlwr_s(key);
-	const auto found = map->groupBySong.find(std::string_view(key));
+	_strlwr_s(key.chars.data(), key.chars.size());
+	const auto found = map->groupBySong.find(key.View());
 	return found == map->groupBySong.end() ? &kOther : found->second;
 }

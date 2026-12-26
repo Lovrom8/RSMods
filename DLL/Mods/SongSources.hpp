@@ -44,7 +44,4 @@ namespace SongSources {
 
 	// The group of a song list entry, never null. Every song is in "Other" until the scan has finished.
 	const Group* GroupOf(uintptr_t entry);
-
-	// Copies one of an entry's strings. False when it is empty, unreadable or longer than the buffer.
-	bool ReadEntryString(uintptr_t field, char* out, size_t capacity);
 }
