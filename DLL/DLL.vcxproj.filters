@@ -1132,6 +1132,9 @@
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\OfficialSongs.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">
       <Filter>Mods\Headers</Filter>
     </ClInclude>

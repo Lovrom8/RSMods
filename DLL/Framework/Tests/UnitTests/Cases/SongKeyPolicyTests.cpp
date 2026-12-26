@@ -28,3 +28,21 @@ TEST(SongKeyPolicy, FromPreviewEventRejects) {
 	EXPECT_EQ(FromPreviewEvent("Play__Preview"), std::nullopt) << "empty key";
 	EXPECT_EQ(FromPreviewEvent(""), std::nullopt) << "empty";
 }
+
+TEST(SongKeyPolicy, FromManifestAccepts) {
+	using SongKeyPolicy::FromManifest;
+
+	EXPECT_EQ(FromManifest("manifests/songs_dlc_thembones/thembones_lead.json"), "thembones") << "official package";
+	EXPECT_EQ(FromManifest("manifests/songs_dlc_x/ThemBones_Lead.json"), "thembones") << "returned in lowercase";
+	EXPECT_EQ(FromManifest("manifests/songs_dlc_x/my_song_bass.json"), "my_song") << "only the arrangement is cut off";
+}
+
+TEST(SongKeyPolicy, FromManifestRejects) {
+	using SongKeyPolicy::FromManifest;
+
+	EXPECT_EQ(FromManifest("audio/windows/song_thembones.bnk"), std::nullopt) << "not a manifest";
+	EXPECT_EQ(FromManifest("manifests/songs_dlc_x/songs_dlc_x.hsan"), std::nullopt) << "other extension";
+	EXPECT_EQ(FromManifest("manifests/songs_dlc_x/thembones.json"), std::nullopt) << "no arrangement";
+	EXPECT_EQ(FromManifest("manifests/songs_dlc_x/_lead.json"), std::nullopt) << "empty key";
+	EXPECT_EQ(FromManifest(""), std::nullopt) << "empty";
+}

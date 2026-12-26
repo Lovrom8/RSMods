@@ -3,11 +3,13 @@
 
 #include "../EngineString.hpp"
 #include "../MemUtil.hpp"
+#include "../SongKeyPolicy.hpp"
+#include "OfficialSongs.hpp"
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -33,17 +35,6 @@ namespace {
 	constexpr int kDefaultNewDays = 14;
 	constexpr int kMaxNewDays = 365;
 
-	struct OfficialDate {
-		uint32_t keyHash; // CRC32 of the lowercase song key.
-		uint16_t year;
-		uint8_t month;
-		uint8_t day;
-	};
-
-	constexpr OfficialDate kOfficialDates[] = {
-#include "SongDatesOfficial.inc"
-	};
-
 	// Lowercase song key -> last-modified time (UTC FILETIME) of its package, for songs not in the official list.
 	std::unordered_map<std::string, uint64_t> fallbackDates;
 	std::mutex fallbackDatesLock;
@@ -52,32 +43,6 @@ namespace {
 	// The game's string formatter: this in ECX, caller cleans the stack.
 	uintptr_t formatString = 0;
 	constexpr char kDateFormat[] = "%04d-%02d-%02d %02d:%02d:%02d";
-
-	std::string Lower(std::string_view text) {
-		std::string lower(text);
-		std::transform(lower.begin(), lower.end(), lower.begin(),
-			[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-		return lower;
-	}
-
-	// Standard CRC32 (as zlib), matching the hashes in SongDatesOfficial.inc.
-	uint32_t Crc32(std::string_view text) {
-		uint32_t hash = 0xFFFFFFFF;
-		for (const unsigned char c : text) {
-			hash ^= c;
-			for (int bit = 0; bit < 8; ++bit)
-				hash = (hash >> 1) ^ (0xEDB88320 & (0 - (hash & 1)));
-		}
-		return ~hash;
-	}
-
-	const OfficialDate* FindOfficial(std::string_view key) {
-		const uint32_t hash = Crc32(key);
-		const auto end = std::end(kOfficialDates);
-		const auto it = std::lower_bound(std::begin(kOfficialDates), end, hash,
-			[](const OfficialDate& entry, uint32_t wanted) { return entry.keyHash < wanted; });
-		return it != end && it->keyHash == hash ? it : nullptr;
-	}
 
 	// --- Package mount ---
 
@@ -95,20 +60,6 @@ namespace {
 	};
 	static_assert(sizeof(FileName) == 0x1C, "FileName must match the game's layout");
 
-	// Each arrangement's manifest is "manifests/<package>/<song key>_<arrangement>.json".
-	bool SongKeyOf(std::string_view name, std::string_view& key) {
-		constexpr std::string_view folder = "manifests/";
-		constexpr std::string_view extension = ".json";
-		if (name.size() <= folder.size() + extension.size() || name.substr(0, folder.size()) != folder
-			|| name.substr(name.size() - extension.size()) != extension)
-			return false;
-		const std::string_view file = name.substr(name.rfind('/') + 1);
-		const size_t underscore = file.rfind('_');
-		if (underscore == std::string_view::npos || underscore == 0) return false;
-		key = file.substr(0, underscore);
-		return true;
-	}
-
 	void __cdecl OnPackageMounted(uintptr_t package, uintptr_t path, uintptr_t frame) {
 		if (!package) return; // The mount failed; the game skips this package too.
 
@@ -122,14 +73,16 @@ namespace {
 		const auto* name = *reinterpret_cast<const FileName* const*>(frame - 0x340);
 		const auto* end = *reinterpret_cast<const FileName* const*>(frame - 0x33C);
 		std::vector<std::string> keys;
-		std::string_view key;
 		for (; name < end; ++name) {
-			if (!SongKeyOf(name->View(), key)) continue;
-			std::string lower = Lower(key);
+			std::optional<std::string> key = SongKeyPolicy::FromManifest(name->View());
+			if (!key) continue;
+
 			// A song's arrangements share its key, so skip repeats and songs the official list dates.
-			if (std::find(keys.begin(), keys.end(), lower) == keys.end() && !FindOfficial(lower))
-				keys.push_back(std::move(lower));
+			const bool repeated = std::find(keys.begin(), keys.end(), *key) != keys.end();
+			if (!repeated && !OfficialSongs::Find(*key))
+				keys.push_back(std::move(*key));
 		}
+
 		if (keys.empty()) return;
 
 		std::lock_guard<std::mutex> lock(fallbackDatesLock);
@@ -161,7 +114,7 @@ namespace {
 
 	// The official list ends in 2020 and the new-song window is at most a year, so only fallback dates can be recent.
 	bool FindDate(const std::string& key, SYSTEMTIME& when) {
-		if (const OfficialDate* official = FindOfficial(key)) {
+		if (const OfficialSongs::Song* official = OfficialSongs::Find(key)) {
 			when = {};
 			when.wYear = official->year;
 			when.wMonth = official->month;
@@ -204,7 +157,7 @@ namespace {
 			? reinterpret_cast<char*>(field) : date.data;
 		if (date.finish != text) return; // The game already has a date.
 
-		const std::string key = Lower(EngineStrings::SafeRead(entry, 128, ""));
+		const std::string key = SongKeyPolicy::Lower(EngineStrings::SafeRead(entry, 128, ""));
 		SYSTEMTIME when{};
 		if (!key.empty() && FindDate(key, when))
 			WriteDate(field, when);

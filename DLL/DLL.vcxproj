@@ -710,6 +710,7 @@
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
     <ClInclude Include="Mods\NonStopPlayLengthMod.hpp" />
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
+    <ClInclude Include="Mods\OfficialSongs.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />
