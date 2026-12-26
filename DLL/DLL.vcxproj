@@ -423,6 +423,9 @@
     <ClCompile Include="Mods\SongSourceAuthorGroupsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\SongSources.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -702,6 +705,7 @@
     <ClInclude Include="Mods\SongDatesMod.hpp" />
     <ClInclude Include="Mods\InputGainMod.hpp" />
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp" />
+    <ClInclude Include="Mods\SongSources.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsChart.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
