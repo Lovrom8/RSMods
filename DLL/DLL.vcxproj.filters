@@ -347,6 +347,12 @@
     <ClCompile Include="Mods\SongSourceAuthorGroupsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\SongAlbumGroupsMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\SongListSort.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\SongSources.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -1114,6 +1120,15 @@
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\SongAlbumGroups.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\SongAlbumGroupsMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\SongListSort.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\SongSources.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1390,6 +1405,9 @@
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\RecordedReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\SongRowReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\SongSessionReads.hpp">

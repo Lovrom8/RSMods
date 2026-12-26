@@ -195,6 +195,30 @@
     "entryTitle": "Show a CDLC Badge on Custom Songs"
   },
   {
+    "key": "GroupArtistSortByAlbum",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "GroupArtistSortByAlbum"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Group Songs by Album in ARTIST",
+    "hint": "Groups each artist's songs by album inside Learn a Song's ARTIST sort, with a heading per album instead of per letter.\nSongs in an album are listed by title.\nApplies the next time Learn a Song opens.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "SongAlbumGroupsMod",
+    "entry": "GroupArtistSortByAlbum",
+    "heading": "Songs & Profiles",
+    "entryTitle": "Group Songs by Album in ARTIST"
+  },
+  {
     "key": "AddAuthorSort",
     "ini": {
       "section": "Toggle Switches",
