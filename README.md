@@ -41,6 +41,9 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
 * **Group Custom Songs by Author** - **On by default**
   * The SOURCE sort groups your custom songs by their author, with a heading for each. Official songs are grouped by where they came from (RS:R DLC, RS:R, RS1 DLC, RS1).
 
+* **CDLC Badge on Custom Songs** - **On by default**
+  * Shows a "CDLC" badge on custom songs in Learn a Song, Nonstop Play and Tone Designer, the way RS1 songs show "RS1". A song counts as custom when its package was made with the custom song tools.
+
 * **Screenshot Scores**
   * If keeping track of your improvements is your jam, you may want to use this option which will tell Steam to take a screenshot of your latest playthrough for you. It uses the default key bind in Steam of F12, to take a screenshot when the post song results screen is displayed.
 
@@ -375,6 +378,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `DisplayCurrentAccuracy` | `off` | on/off | Show current accuracy on screen. |
 | `MissedNoteDotsEnabled` | `off` | on/off | White dot under the skyline at each missed note. |
 | `AddAuthorSort` | `on` | on/off | Group custom songs by author in the SOURCE sort. Needs a game restart. |
+| `CustomSongBadge` | `on` | on/off | Show a CDLC badge on custom songs in the song lists. |
 | `SongDatesEnabled` | `on` | on/off | Release dates for the DATE RELEASED sort. Needs a game restart. |
 | `MetronomeEnabled` | `off` | on/off | Metronome clicks on every beat. Needs a game restart. |
 | `FpsCounterEnabled` | `off` | on/off | Show the FPS counter. |

@@ -426,6 +426,9 @@
     <ClCompile Include="Mods\SongSources.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\CustomSongBadgeMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -706,6 +709,7 @@
     <ClInclude Include="Mods\InputGainMod.hpp" />
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp" />
     <ClInclude Include="Mods\SongSources.hpp" />
+    <ClInclude Include="Mods\CustomSongBadgeMod.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsChart.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
