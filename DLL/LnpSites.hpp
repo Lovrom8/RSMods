@@ -124,6 +124,11 @@ namespace LnpSites {
 	inline constexpr Span kSongListTickSlot = { 0xDB8B78, "@251310" };
 	inline constexpr Span kSongListTick = { 0x251310, "55 8B EC 83 E4 F8 83 EC 5C" };
 	inline constexpr Span kSongListRefreshFlagRead = { 0x2514FD, "8A 83 34 03 00 00 84 C0" };
+	// Non-Stop Play and Score Attack song-list Ticks; Non-Stop Play's opens with a call to the LAS Tick.
+	inline constexpr Span kNonStopPlayTickSlot = { 0xDBB1D8, "@27D680" };
+	inline constexpr Span kNonStopPlayTick = { 0x27D680, "53 56 8B F1 E8 87 3C FD FF" };
+	inline constexpr Span kScoreAttackTickSlot = { 0xDBD6E8, "@29E2A0" };
+	inline constexpr Span kScoreAttackTick = { 0x29E2A0, "55 8B EC 83 E4 F8 83 EC 5C" };
 
 	// RSBootService::OnPreInit's frame budget load, and the 30.0 it loads.
 	inline constexpr Span kFrameBudgetLoad = { 0x1A598F, "DD 05 @E25CC0 8B 46 04 DD 98 B0 00 00 00" };
