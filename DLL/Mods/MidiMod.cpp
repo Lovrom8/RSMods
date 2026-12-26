@@ -154,7 +154,7 @@ SettingDefs MidiMod::Settings() const {
 		.WithVisibleWhen("AutoTuneForSongP2"));
 	defs.push_back(Toggle("AutoTuneSkipDropTuner", "Skip Tuner for Standard & Drop")
 		.Default("off")
-		.Hint("Skips the pre-song tuner when moving between standard or drop tunings (including the first song after launch). Useful with a D-Tuna or Tone Vise.")
+		.Hint("Skips the pre-song tuner when moving between standard or drop tunings (including the first song after launch). Useful with a D-Tuna or Tone Vise.\nRequires \"Auto Tune When\" to be set to Tuner.")
 		.WithVisibleWhen(Setting::AutoTuneForSong));
 	return defs;
 }
@@ -164,6 +164,7 @@ namespace {
 	std::atomic<bool> skipDropTunings = false;
 	std::atomic<bool> skippedNeedsTunerLog = false;
 	std::atomic<int> gateOffset = 0;
+	std::atomic<unsigned> gateShifts = 0;
 	std::atomic<bool> multiplayerFlow = false;
 
 	// The game's functions, through their Detours trampolines.
@@ -177,10 +178,15 @@ namespace {
 		return cents == 0.0 || cents == kOctaveDownCents;
 	}
 
+	bool CanShift(int shift) {
+		return shift >= -12 && shift <= 12 && (gateShifts.load() & (1u << (shift + 12)));
+	}
+
 	bool PedalCoversStandardOrDrop(const GameTuning& tuning, bool bass, int offset) {
 		return tuning.capo == 0
 			&& IsOctaveReference(tuning.cents)
-			&& MidiTuning::StandardOrDropInRange(tuning.offsets, bass, offset);
+			&& MidiTuning::StandardOrDropInRange(tuning.offsets, bass, offset)
+			&& CanShift(tuning.offsets[1] + offset);
 	}
 
 	// Preserve the native result if the previous tuning is unknown or needs a manual change.
@@ -204,7 +210,7 @@ namespace {
 			if (current.offsets[i] != current.offsets[0])
 				return false;
 		}
-		if (std::abs(current.offsets[0] + offset) > 12)
+		if (!CanShift(current.offsets[0] + offset))
 			return false;
 
 		return MidiTuning::UniformChange(previous.offsets, current.offsets, bass)
@@ -455,7 +461,12 @@ void MidiMod::OnSettingsChanged(ModContext& c) {
 
 void MidiMod::RefreshGate() {
 	const auto& first = seats[0];
+	unsigned shifts = 0;
+	for (int shift = -12; shift <= 12; ++shift)
+		if (Midi::CanSendShift(first.pedal, shift))
+			shifts |= 1u << (shift + 12);
 	gateOffset = first.pedal.tuningOffset;
+	gateShifts = shifts;
 	gateActive = active && first.enabled && first.automatic && first.pedal.output >= 0 && first.pedal.pedal.supportsDropTuning;
 }
 

@@ -326,6 +326,16 @@ namespace Midi {
 			Software::ReloadSettings(player, setup);
 	}
 
+	bool CanSendShift(const Player& player, int shift) {
+		if (shift < -12 || shift > 12)
+			return false;
+		if (shift == 0 || !player.pedal.softwarePedal)
+			return true;
+		if (player.sendSemitoneCommand != programChangeStatus && player.sendSemitoneCommand != controlChangeStatus)
+			return false;
+		return player.semiToneMap.contains(AsMidiByte(shift));
+	}
+
 	static unsigned OutputChannels(const Player& player) {
 		if (!player.pedal.softwarePedal)
 			return MidiRouting::ChannelBit(player.pedal.PC_Channel) | MidiRouting::ChannelBit(player.pedal.CC_Channel);
@@ -1160,6 +1170,8 @@ namespace Midi {
 				else if (player.sendSemitoneCommand == controlChangeStatus)
 					player.sentSemitoneInThisSong = SendControlChange(player, it->second);
 			}
+			else if (highestTuning != 0)
+				LOG_WARNING("(MIDI) No Software Pedal trigger for shift " << highestTuning << std::endl);
 
 			const int hertz = static_cast<int>(reference < 260.f ? reference * 2.f : reference);
 			if (hertz == 440)
