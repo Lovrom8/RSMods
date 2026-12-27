@@ -81,6 +81,8 @@ void Offsets::Initialize() {
 	func_hasCentsOffsetChanged = { {0x005B7160, baseHandle + 0x001B86A0} };						// Code | 55 8b ec 83 ec 08 56 57. Player index in EAX; AL: the reference pitch differs from the one last tuned to
 	func_resolvePreviousTuning = { {0x005B66C0, baseHandle + 0x001B7C00} };						// Code | 55 8b ec 83 ec 10 53 56 57 8b f8. Player index in EAX, out object pointer on the stack (caller pops)
 	func_needsTuner = { {0x00645640, baseHandle + 0x002464B0} }; // Code | 56 8b f0 e8 (Sept 2022), 56 8b f0 56 e8 ? ? ? ? 83 c4 04 (Dec 2024). Player in EAX; AL: the pre-song tuner should open
+	func_resolveTuningCompleted = { {0x005B7300, baseHandle + 0x001B8840} };					// Code | 55 8b ec 83 ec 10 56 e8 (Sept 2022), 55 8b ec 83 ec 10 8b ce e8 (Dec 2024). Player in ESI; AL: the player's tuning was completed this session
+	ptr_scoreAttackTuningCompletedCall = { {0x0069A7B2, baseHandle + 0x0029B322} };			// Code | e8 <func_resolveTuningCompleted> 33 c9 88 44 24 19 e8: Score Attack song options' inline tuner check, with ESI = 0 (the first player)
 	func_playerRoute = { {0x00863AF0, baseHandle + 0x00463B00} };					// Code | 55 8b ec 83 ec 0c (Sept 2022), 55 8b ec 83 ec 08 (Dec 2024). The player's arrangement route: 0 lead, 1 rhythm, 2 bass. Player index in EAX (Sept 2022), on the stack (Dec 2024); returns in AL
 	ptr_tuningText = { {0x00F5F62C, 0x00F6062C} };										// Memory | Copied from loft
 	ptr_guitarSpeak = { {0x00F5F57C, 0x00F6057C} };										// Memory | Copied from timer

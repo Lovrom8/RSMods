@@ -169,6 +169,8 @@ namespace {
 
 	// The game's functions, through their Detours trampolines.
 	uintptr_t hasTuningChanged = 0, hasCentsOffsetChanged = 0, needsTuner = 0;
+	uintptr_t resolveTuningCompleted = 0;
+	MemUtil::PreparedPatchSet scoreAttackTunerSkip;
 
 	using SongTuning::GameTuning;
 	using SongTuning::ReadTuning;
@@ -278,8 +280,65 @@ namespace {
 		return false;
 	}
 
+	// Score Attack checks the tuning inline instead of calling NeedsTuner. Its call to the game's tuning-completed
+	// check, with the player in ESI, answers "completed" when the tuner would be skipped anyway.
+	__declspec(naked) void ScoreAttackTuningCompleted() {
+		__asm {
+			push esi
+			call dword ptr [resolveTuningCompleted]
+			pop ecx
+			test al, al
+			jnz done
+			push ecx
+			call PedalSkipsNeedsTuner
+			add esp, 4
+		done:
+			ret
+		}
+	}
+
+	bool MatchesResolveTuningCompleted(uintptr_t addr) {
+		if (GameVersion::IsLearnAndPlay()) {
+			static constexpr unsigned char bytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0x8B, 0xCE, 0xE8, 0xD3, 0xCD,
+				0xFD, 0xFF, 0x89, 0x45, 0xF4 };
+			return MemUtil::MatchesBytes(addr, bytes);
+		}
+		if (GameVersion::IsSeptember2022()) {
+			static constexpr unsigned char bytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0x56, 0xE8, 0x84, 0xCE, 0xFD,
+				0xFF, 0x83, 0xC4, 0x04, 0x89, 0x45, 0xF4 };
+			return MemUtil::MatchesBytes(addr, bytes);
+		}
+		return false;
+	}
+
 	uintptr_t Hook(uintptr_t target, void* hook) {
 		return reinterpret_cast<uintptr_t>(DetourFunction(reinterpret_cast<PBYTE>(target), reinterpret_cast<PBYTE>(hook)));
+	}
+
+	// The call site byte-checks its whole call, so a mismatch writes nothing.
+	void InstallScoreAttackTunerSkip() {
+		const uintptr_t completed = Offsets::func_resolveTuningCompleted.GetValue();
+		const uintptr_t site = Offsets::ptr_scoreAttackTuningCompletedCall.GetValue();
+		if (!completed || !site) {
+			LOG_WARNING("(MIDI) Score Attack tuner skip not installed: offsets not ported for this version" << std::endl);
+			return;
+		}
+		if (!MatchesResolveTuningCompleted(completed)) {
+			LOG_WARNING("(MIDI) Score Attack tuner skip not installed: unexpected bytes at the tuning-completed check" << std::endl);
+			return;
+		}
+
+		resolveTuningCompleted = completed;
+		MemUtil::PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(site);
+		request.kind = MemUtil::PreparedPatchKind::Call;
+		request.expectedTarget = completed;
+		request.replacementTarget = reinterpret_cast<uintptr_t>(&ScoreAttackTuningCompleted);
+		request.length = 5;
+
+		if (scoreAttackTunerSkip.Prepare({ &request, 1 }))
+			scoreAttackTunerSkip.Commit();
+		scoreAttackTunerSkip.Report("(MIDI) Score Attack tuner skip");
 	}
 
 	// Stays in place once installed; with the gate off it answers exactly as the game would.
@@ -315,6 +374,7 @@ namespace {
 		}
 
 		LOG_INFO("(MIDI) Tuner skip installed" << std::endl);
+		InstallScoreAttackTunerSkip();
 
 		const uintptr_t needsTunerAddr = Offsets::func_needsTuner.GetValue();
 		if (!needsTunerAddr) {
