@@ -110,6 +110,9 @@ Write code for a human reader who follows it from top to bottom.
 - Don't split one idea into a chain of one-line helpers that the reader has to jump between.
 - Match the surrounding code's naming and layout, but not its density. Some older code is written as
   solid blocks, and new code should not copy that.
+- In C++, own memory with `std::unique_ptr` or a container, not raw `new`/`delete`. Pointers into the game's memory
+  are not owned, so leave them raw. Use `std::shared_ptr` only when ownership is really shared, such as a snapshot
+  another thread may still be reading, and never on the audio thread.
 - Keep comments short and about the code: no investigation history, tester names or timings.
 - Put a comment above the code it explains, on its own line, not trailing at the end of one.
 
