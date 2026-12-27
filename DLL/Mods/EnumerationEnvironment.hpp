@@ -31,6 +31,4 @@ namespace EnumerationEnvironment {
 
 	// Memory snapshot only; performs no disk I/O.
 	std::string MemoryLine();
-
-	std::string Narrow(const std::wstring& text);
 }

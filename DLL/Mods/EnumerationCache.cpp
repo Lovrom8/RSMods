@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "EnumerationCache.hpp"
 #include "CacheStore.hpp"
+#include "../Utf8.hpp"
 
 #include <atomic>
 #include <mutex>
@@ -50,15 +51,6 @@ namespace {
 		return {};
 	}
 
-	std::string Utf8(const std::wstring& text) {
-		if (text.empty()) return {};
-		const int size = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
-		std::string out(static_cast<size_t>(size > 0 ? size : 0), '\0');
-		if (size > 0)
-			WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), out.data(), size, nullptr, nullptr);
-		return out;
-	}
-
 	// Cache identity depends on the executable and schema, not DLL rebuilds.
 	std::string Identity(const std::wstring& exe) {
 		std::ostringstream out;
@@ -94,7 +86,7 @@ namespace {
 		std::vector<unsigned char> bytes;
 		if (!store.Take(Framework::CacheFile::kEnumeration, bytes)) {
 			rewrite = true;
-			LOG_INFO("(ENUMERATION) Cache miss: no enumeration records in " << Utf8(cacheFile) << " yet, every package takes the full preparation" << std::endl);
+			LOG_INFO("(ENUMERATION) Cache miss: no enumeration records in " << ToUtf8(cacheFile) << " yet, every package takes the full preparation" << std::endl);
 			return;
 		}
 		std::vector<EnumerationPackage::Record> records;
@@ -188,7 +180,7 @@ namespace {
 			}
 			if (!saved) {
 				if (currentGeneration)
-					LOG_WARNING("(ENUMERATION) Cache save failed: " << Utf8(target) << " (error " << error << ")" << std::endl);
+					LOG_WARNING("(ENUMERATION) Cache save failed: " << ToUtf8(target) << " (error " << error << ")" << std::endl);
 			}
 			else {
 				LOG_INFO("(ENUMERATION) Cache saved: " << records.size() << " records (" << dropped << " for removed files dropped), "
