@@ -190,8 +190,9 @@ namespace {
 
 	int __fastcall SongListTickHook(void* self, void* edx) {
 		auto* list = static_cast<unsigned char*>(self);
-		if (list && g_reportsSearchFlag)
-			SearchTypingGate::Report(list[kSearchModeOffset] != 0);
+		const bool reportsSearch = list && g_reportsSearchFlag;
+		if (reportsSearch)
+			SearchTypingGate::BeginTick(list[kSearchModeOffset] != 0);
 
 		if (list && g_songListRefreshPending.load(std::memory_order_acquire)) {
 			std::uint32_t state = 0;
@@ -241,7 +242,11 @@ namespace {
 			}
 		}
 
-		return g_originalSongListTick(self, edx);
+		const int result = g_originalSongListTick(self, edx);
+		if (reportsSearch)
+			SearchTypingGate::EndTick();
+
+		return result;
 	}
 
 	void InstallSongListRefresh() {

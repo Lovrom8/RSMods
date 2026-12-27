@@ -205,6 +205,8 @@ namespace Framework {
 		std::vector<const IMod*> faultedMods;       // newly faulted, drained by TakeFaultedMods
 		KeyResolver keyResolver;
 		Detail::CommandCollisionDiagnostics collisionDiagnostics;
+		// Only DispatchPending uses it, on MainThread.
+		SearchTypingGate::TypedKeyFilter typedKeys;
 		mutable std::mutex mutex;
 	};
 
@@ -247,7 +249,7 @@ namespace Framework {
 
 		const auto routing = impl->SnapshotRouting();
 		for (const KeyEvent& event : events) {
-			if (SearchTypingGate::SwallowsKeyNow(event))
+			if (impl->typedKeys.Swallows(event, SearchTypingGate::SwallowsKeyNow(event)))
 				continue;
 
 			impl->DispatchEvent(context, event, routing, ownerAvailable);

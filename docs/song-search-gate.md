@@ -6,8 +6,11 @@ search box takes as text while a song list's search is open.
 ## What is dropped
 
 `SearchTypingGate::SwallowsKey` (`DLL/Framework/SearchTypingGate.hpp`) drops letters, digits, keypad digits and
-punctuation, with or without Shift. Function keys, navigation keys and anything with Ctrl or Alt still dispatch.
-`CommandRouter::DispatchPending` makes the one check, before any binding is looked at.
+punctuation, with or without Shift. Function keys, navigation keys and combinations with Ctrl or Alt alone still
+dispatch. Ctrl and Alt together count as typing, because that is how Windows reports AltGr.
+
+`CommandRouter::DispatchPending` makes the one check, before any binding is looked at. `TypedKeyFilter` remembers
+which presses were typed, so a letter still held when the search closes does not fire its hotkey on release.
 
 ## Where the flag comes from
 
@@ -17,8 +20,9 @@ is open and 0 when closed. On September 2022 the search toggle flips it and the 
 search action while it is set; open = 1 and closed = 0 were confirmed in the running game. On Learn & Play the
 same toggle and handler code read and write `+0x30`, found statically only.
 
-Each song list's Tick (vtable slot 6) reports the flag with a timestamp through `SearchTypingGate::Report`. The
-router ignores a report older than 250 ms, so a screen left with its search open cannot keep blocking keys.
+Each song list's Tick (vtable slot 6) reports the flag through `SearchTypingGate::BeginTick` and `EndTick`. The
+router ignores a report once 250 ms have passed since the Tick returned, so a screen left with its search open
+cannot keep blocking keys. A report does not expire while its Tick runs, however long the list takes to rebuild.
 
 ## Hooked Ticks
 

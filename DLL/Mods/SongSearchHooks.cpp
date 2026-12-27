@@ -35,10 +35,14 @@ namespace {
 	// Each Tick is thiscall with no stack arguments and a plain ret.
 	template <size_t Row>
 	int __fastcall TickHook(void* self, void* edx) {
-		if (self)
-			SearchTypingGate::Report(static_cast<const unsigned char*>(self)[kSearchModeOffset] != 0);
+		if (!self)
+			return g_originalTicks[Row](self, edx);
 
-		return g_originalTicks[Row](self, edx);
+		SearchTypingGate::BeginTick(static_cast<const unsigned char*>(self)[kSearchModeOffset] != 0);
+		const int result = g_originalTicks[Row](self, edx);
+		SearchTypingGate::EndTick();
+
+		return result;
 	}
 
 	const std::array<uintptr_t, kRows.size()> kHooks = {
