@@ -126,20 +126,6 @@ namespace {
 			&& EnumerationPackage::Parse(package.contents, package.header, inflate);
 	}
 
-	// Parse keeps the names blob in entry order, so a name's position in it is its entry index.
-	std::optional<uint32_t> FindEntryIndex(const EnumerationPackage::Package& package, std::string_view wanted) {
-		if (package.names.empty())
-			return std::nullopt;
-
-		std::string_view names(reinterpret_cast<const char*>(package.names.data()), package.names.size() - 1);
-		for (uint32_t index = 1; !names.empty(); ++index) {
-			if (TakeLine(names) == wanted)
-				return index;
-		}
-
-		return std::nullopt;
-	}
-
 	// Empty when toolkit.version can't be read or names no author.
 	std::string ReadAuthor(SongPackage& package, uint32_t toolkitVersion, EnumerationPackage::Inflate inflate) {
 		const uint32_t tocSize = EnumerationPackage::Big32(package.header + 12);
@@ -197,7 +183,7 @@ namespace {
 	// The group of a dlc package's songs that aren't in the official list. Only the Toolkit writes
 	// toolkit.version, so a package without one is official even then (Wolfmother's "Woman" is).
 	Group* UnlistedSongGroup(SongPackage& package, EnumerationPackage::Inflate inflate, AuthorMap& map) {
-		const std::optional<uint32_t> toolkitVersion = FindEntryIndex(package.contents, "toolkit.version");
+		const std::optional<uint32_t> toolkitVersion = EnumerationPackage::FindEntryIndex(package.contents, "toolkit.version");
 		if (!toolkitVersion)
 			return OfficialDlcGroup(map);
 
@@ -320,6 +306,10 @@ namespace {
 			<< " songs in " << finished->groups.size() << " groups, " << SongsWithAuthor(*finished)
 			<< " with an author" << std::endl);
 	}
+}
+
+std::vector<std::wstring> SongSources::PackagePaths() {
+	return SongPackagePaths();
 }
 
 void SongSources::StartScan() {

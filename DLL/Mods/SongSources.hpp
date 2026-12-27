@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 // Where each song in the lists comes from: an official source, or a custom package and its author.
 //
@@ -37,6 +38,9 @@ namespace SongSources {
 	inline bool IsCustom(const Group& group) {
 		return HasAuthor(group) || group.rank == Rank::NoAuthor;
 	}
+
+	// Every package the game loads songs from: songs.psarc, then the dlc folder's packages.
+	std::vector<std::wstring> PackagePaths();
 
 	// Reads the packages in the background. Only the first call does anything, so every mod that needs the
 	// groups can ask for them.

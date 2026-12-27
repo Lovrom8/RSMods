@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -166,6 +167,23 @@ namespace EnumerationPackage {
 			done += wanted;
 		}
 		return true;
+	}
+
+	// The entry index of a file name in a parsed package. The names are one per line, in entry order from entry 1.
+	inline std::optional<uint32_t> FindEntryIndex(const Package& package, std::string_view wanted) {
+		if (package.names.empty())
+			return std::nullopt;
+
+		std::string_view names(reinterpret_cast<const char*>(package.names.data()), package.names.size() - 1);
+		for (uint32_t index = 1; !names.empty(); ++index) {
+			const size_t newline = names.find('\n');
+			if (names.substr(0, newline) == wanted)
+				return index;
+
+			names.remove_prefix(newline == std::string_view::npos ? names.size() : newline + 1);
+		}
+
+		return std::nullopt;
 	}
 
 	// 64-bit FNV-1a over raw encrypted index bytes.
