@@ -333,15 +333,6 @@ namespace {
 			out[frame] = *in;
 	}
 
-	// Each conversion starts with push ebp; mov ebp, esp; mov eax, [ebp+8], and is replaced whole.
-	SiteDescriptor<6> StereoToMonoSite(const char* name, std::uintptr_t address, std::uintptr_t replacementFunction) {
-		std::array<std::uint8_t, 6> jump{};
-		if (!BuildRelativeJump(address, replacementFunction, jump))
-			address = 0;
-		const auto prologue = ExactPattern(MakeBytes(0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08));
-		return MakeSite(name, address, VersionedPattern<6>{ prologue, prologue }, jump);
-	}
-
 	static_assert(DesktopModeRestore::kTransientStyleBits == (WS_MINIMIZE | WS_VISIBLE | WS_MAXIMIZE));
 
 	// The game mode put aside on Alt+Tab, for the monitor the game was on. Window thread only.
@@ -657,14 +648,16 @@ namespace QualityOfLife {
 		}
 		monoToStereoChannelAddress = iniSettings + Offsets::iniSettingsMonoToStereoChannelOffset;
 
-		const auto bits8 = StereoToMonoSite("8-bit stereo to mono", Offsets::func_stereoToMono8.GetValue(),
-			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint8_t>));
-		const auto bits16 = StereoToMonoSite("16-bit stereo to mono", Offsets::func_stereoToMono16.GetValue(),
-			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint16_t>));
-		const auto bits32 = StereoToMonoSite("32-bit stereo to mono", Offsets::func_stereoToMono32.GetValue(),
-			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint32_t>));
-		const auto floats = StereoToMonoSite("float stereo to mono", Offsets::func_stereoToMonoFloat.GetValue(),
-			reinterpret_cast<std::uintptr_t>(&StereoToMono<uint32_t>));
+		// Each conversion starts with push ebp; mov ebp, esp; mov eax, [ebp+8], and is replaced whole.
+		constexpr auto prologue = MakeBytes(0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08);
+		const auto bits8 = JumpSite("8-bit stereo to mono", Offsets::func_stereoToMono8.GetValue(),
+			&StereoToMono<uint8_t>, prologue);
+		const auto bits16 = JumpSite("16-bit stereo to mono", Offsets::func_stereoToMono16.GetValue(),
+			&StereoToMono<uint16_t>, prologue);
+		const auto bits32 = JumpSite("32-bit stereo to mono", Offsets::func_stereoToMono32.GetValue(),
+			&StereoToMono<uint32_t>, prologue);
+		const auto floats = JumpSite("float stereo to mono", Offsets::func_stereoToMonoFloat.GetValue(),
+			&StereoToMono<uint32_t>, prologue);
 		InstallSites("MonoToStereoChannel", CaptureSites(ReadSite, bits8, bits16, bits32, floats));
 	}
 }

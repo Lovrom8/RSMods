@@ -119,10 +119,11 @@ factory node at load time (loader-lock safe), and the registry constructs the mo
 
 Use `Framework::InstructionPatch::MakeSite` to describe exact expected bytes for each supported build.
 Use `UnavailablePattern` for an unconfirmed build and `LnpSites::Expand` for Learn & Play absolute
-operands; those operands are based on the live module address. `CaptureSites` checks the live bytes and
-stores the originals. `SitePatch::PatchedSiteGroup` is the adapter used by host and mod callers; it owns
-the `MemUtil::PreparedPatchSet` that installs and restores those sites. `PreparedPatchSet` is the only
-code-memory writer.
+operands; those operands are based on the live module address. When both builds have the same bytes, use
+`SitePatch::SameInBothBuilds`, or `SitePatch::JumpSite` to replace them with a jump to a hook.
+`CaptureSites` checks the live bytes and stores the originals. `SitePatch::PatchedSiteGroup` is the
+adapter used by host and mod callers; it owns the `MemUtil::PreparedPatchSet` that installs and restores
+those sites. `PreparedPatchSet` is the only code-memory writer.
 
 A site both builds have is a row in each table: `SeptSites.hpp` holds the September 2022 VA and bytes,
 `LnpSites.hpp` the Learn & Play RVA and bytes, under the same name. `GameVersion::CheckedSite(owner, name,

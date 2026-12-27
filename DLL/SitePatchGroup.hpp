@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <sstream>
+#include <type_traits>
 #include <vector>
 
 namespace SitePatch {
@@ -23,6 +24,27 @@ namespace SitePatch {
 		typename SiteDescriptor<Size>::ReplacementBuilder buildReplacement = nullptr) {
 		return Framework::InstructionPatch::MakeSite(name, address, ::GameVersion::Current(),
 			expected, replacement, buildReplacement);
+	}
+
+	// A site whose original bytes are the same in both game builds.
+	template <std::size_t Size>
+	SiteDescriptor<Size> SameInBothBuilds(const char* name, std::uintptr_t address,
+		const std::array<std::uint8_t, Size>& original, const std::array<std::uint8_t, Size>& replacement) {
+		const auto expected = ExactPattern(original);
+		return MakeSite(name, address, VersionedPattern<Size>{ expected, expected }, replacement);
+	}
+
+	// Replaces the whole of original, the same whole instructions in both game builds, with a jump to hook.
+	// The hook has to do the work of the bytes it covers. A hook out of reach makes the site unavailable.
+	template <std::size_t Size, typename Function>
+		requires std::is_function_v<Function>
+	SiteDescriptor<Size> JumpSite(const char* name, std::uintptr_t address, Function* hook,
+		const std::array<std::uint8_t, Size>& original) {
+		std::array<std::uint8_t, Size> jump{};
+		if (!BuildRelativeJump(address, reinterpret_cast<std::uintptr_t>(hook), jump))
+			address = 0;
+
+		return SameInBothBuilds(name, address, original, jump);
 	}
 
 	template <std::size_t Size>

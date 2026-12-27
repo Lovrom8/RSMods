@@ -10,9 +10,8 @@ namespace {
 	PatchedSiteGroup tuningPatch("TRUE TUNING");
 
 	SiteDescriptor<2> TuningGateSite() {
-		return MakeSite("tuning gate", Offsets::ptr_disableTrueTuningGate.GetValue(), VersionedPattern<2>{
-			ExactPattern(MakeBytes(0x74, 0x31)), ExactPattern(MakeBytes(0x74, 0x31))
-		}, MakeBytes(0xEB, 0x31));
+		return SameInBothBuilds("tuning gate", Offsets::ptr_disableTrueTuningGate.GetValue(),
+			MakeBytes(0x74, 0x31), MakeBytes(0xEB, 0x31));
 	}
 
 	SiteDescriptor<6> TuningInstructionSite(const std::array<std::uint8_t, 6>& replacement) {
