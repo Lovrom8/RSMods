@@ -8,6 +8,7 @@
 #include "../Framework/InstructionPatch.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "../MemUtil.hpp"
+#include "../SitePatchGroup.hpp"
 #include "../VersioningStruct.h"
 
 #include <algorithm>
@@ -16,7 +17,6 @@
 #include <bit>
 #include <memory>
 #include <span>
-#include <vector>
 
 using Framework::ModContext;
 using Framework::Observe;
@@ -30,17 +30,6 @@ namespace {
 	constexpr Framework::GameVersion::Site adjusterAspectSite{ "display ratio",
 		0x0082AFBB, 0x0042B32B };
 	constexpr std::array<unsigned char, 6> adjusterAspectBytes{ 0xDD, 0x05, 0x80, 0x45, 0x22, 0x01 };
-
-	template <std::size_t Size>
-	Framework::InstructionPatch::BytePattern<Size> ExpandLnpPattern(const char* text) {
-		std::vector<unsigned char> expanded;
-		if (!LnpSites::Expand(text, static_cast<std::uint32_t>(GameVersion::ModuleBase()), expanded)
-			|| expanded.size() != Size)
-			return Framework::InstructionPatch::UnavailablePattern<Size>();
-		std::array<std::uint8_t, Size> bytes{};
-		std::copy(expanded.begin(), expanded.end(), bytes.begin());
-		return Framework::InstructionPatch::ExactPattern(bytes);
-	}
 
 	alignas(8) std::atomic<uint64_t> horizontalAspectBits{ std::bit_cast<uint64_t>(sixteenByNine) };
 	alignas(8) std::atomic<uint64_t> verticalTermBits{ std::bit_cast<uint64_t>(1.0) };
@@ -385,10 +374,10 @@ void UltrawideMod::EnsurePatched() {
 
 	const VersionedPattern<AspectRatio::frustumCodeLength> frustumExpected{
 		ExactPattern(stockFrustum),
-		ExpandLnpPattern<AspectRatio::frustumCodeLength>(LnpSites::kUltrawideFrustum.bytes)
+		SitePatch::ExpandLnpPattern<AspectRatio::frustumCodeLength>(LnpSites::kUltrawideFrustum.bytes)
 	};
 	const VersionedPattern<6> adjusterExpected{
-		ExactPattern(adjusterAspectBytes), ExpandLnpPattern<6>(LnpSites::kUltrawideAdjusterAspect.bytes)
+		ExactPattern(adjusterAspectBytes), SitePatch::ExpandLnpPattern<6>(LnpSites::kUltrawideAdjusterAspect.bytes)
 	};
 	const auto frustum = MakeSite("camera frustum", GameVersion::Resolve(cameraFrustumSite), build,
 		frustumExpected, replacementFrustum);
