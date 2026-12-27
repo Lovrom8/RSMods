@@ -538,27 +538,11 @@ namespace {
 		addresses.startCapoStep = Required(Checked(kStartCapoStep, kStartCapoStepPrologue), kStartCapoStep.name);
 	}
 
-	MemUtil::PreparedPatchRequest CallRequest(const Site& site, std::uintptr_t expected, void (*stub)()) {
-		MemUtil::PreparedPatchRequest request{};
-		request.address = reinterpret_cast<LPVOID>(GameVersion::Resolve(site));
-		request.kind = MemUtil::PreparedPatchKind::Call;
-		request.expectedTarget = expected;
-		request.replacementTarget = reinterpret_cast<std::uintptr_t>(stub);
-		request.length = 5;
-		return request;
-	}
-
 	MemUtil::PreparedPatchRequest JumpRequest(const JumpSite& site, void (*stub)(), std::uintptr_t& resume) {
 		const std::uintptr_t address = GameVersion::Resolve(site.site);
 		resume = address ? address + site.length : 0;
 
-		MemUtil::PreparedPatchRequest request{};
-		request.address = reinterpret_cast<LPVOID>(address);
-		request.kind = MemUtil::PreparedPatchKind::Jump;
-		request.expectedBytes = std::span<const std::uint8_t>(site.bytes.data(), site.length);
-		request.replacementTarget = reinterpret_cast<std::uintptr_t>(stub);
-		request.length = site.length;
-		return request;
+		return MemUtil::JumpRequest(address, std::span(site.bytes).first(site.length), stub);
 	}
 
 	MemUtil::PreparedPatchRequest PushRequest(std::size_t index) {
@@ -588,11 +572,11 @@ namespace {
 
 		std::vector<MemUtil::PreparedPatchRequest> requests;
 		for (const Site& site : kNeedsTunerCalls) {
-			if (GameVersion::Resolve(site))
-				requests.push_back(CallRequest(site, addresses.needsTuner, &NeedsTunerStub));
+			if (const std::uintptr_t call = GameVersion::Resolve(site))
+				requests.push_back(MemUtil::CallRequest(call, addresses.needsTuner, &NeedsTunerStub));
 		}
 		for (const Site& site : kDialogGateCalls)
-			requests.push_back(CallRequest(site, addresses.allDisconnected, &DialogGateStub));
+			requests.push_back(MemUtil::CallRequest(GameVersion::Resolve(site), addresses.allDisconnected, &DialogGateStub));
 		if (!GameVersion::IsLearnAndPlay())
 			requests.push_back(JumpRequest(kNonstopFirstPlayer, &NonstopFirstPlayerStub, addresses.nonstopFirstPlayerResume));
 		requests.push_back(JumpRequest(kSongOptionsAnswer, &SongOptionsAnswerStub, addresses.songOptionsAnswerResume));

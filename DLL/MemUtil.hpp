@@ -291,6 +291,33 @@ namespace MemUtil {
 		size_t minimumLength = 0;
 	};
 
+	// Points a five-byte call at replacement instead. Prepare refuses it unless it calls original.
+	template <typename Function>
+		requires std::is_function_v<Function>
+	PreparedPatchRequest CallRequest(uintptr_t site, uintptr_t original, Function* replacement) noexcept {
+		PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(site);
+		request.kind = PreparedPatchKind::Call;
+		request.expectedTarget = original;
+		request.replacementTarget = reinterpret_cast<uintptr_t>(replacement);
+		request.length = 5;
+		return request;
+	}
+
+	// Overwrites the expected bytes, which must be whole instructions, with a jump to target.
+	// The request only refers to those bytes, so they must outlive Prepare or Append.
+	template <typename Function>
+		requires std::is_function_v<Function>
+	PreparedPatchRequest JumpRequest(uintptr_t site, std::span<const unsigned char> expected, Function* target) noexcept {
+		PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(site);
+		request.kind = PreparedPatchKind::Jump;
+		request.expectedBytes = expected;
+		request.replacementTarget = reinterpret_cast<uintptr_t>(target);
+		request.length = expected.size();
+		return request;
+	}
+
 	// Preparation owns all patch and region metadata used while code is being rewritten.
 	class PreparedPatchSet {
 	public:

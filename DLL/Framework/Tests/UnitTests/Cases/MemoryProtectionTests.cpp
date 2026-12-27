@@ -1695,12 +1695,8 @@ TEST_F(MemoryProtectionIsolated, PreparedSetWithoutAllocation) {
 	memcpy(preparedPage + 16, originalA, sizeof(originalA));
 	memcpy(preparedPage + 48, originalB, sizeof(originalB));
 	const std::array<MemUtil::PreparedPatchRequest, 2> preparedRequests = {{
-		{ preparedPage + 16, MemUtil::PreparedPatchKind::Call,
-			{}, originalCallTarget,
-			reinterpret_cast<uintptr_t>(&Replacement), false },
-		{ preparedPage + 48, MemUtil::PreparedPatchKind::Jump,
-			std::span<const unsigned char>(originalB, sizeof(originalB)), 0,
-			reinterpret_cast<uintptr_t>(&Replacement), false }
+		MemUtil::CallRequest(firstPreparedSite, originalCallTarget, &Replacement),
+		MemUtil::JumpRequest(reinterpret_cast<uintptr_t>(preparedPage + 48), originalB, &Replacement)
 	}};
 	const unsigned char mismatch[] = { 0xCC, 7, 8, 9, 10 };
 	MemUtil::PreparedPatchRequest mismatchRequest = preparedRequests[1];

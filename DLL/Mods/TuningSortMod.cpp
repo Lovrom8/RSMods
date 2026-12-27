@@ -74,11 +74,7 @@ namespace {
 			if (!call)
 				return false;
 
-			requests[i].address = reinterpret_cast<LPVOID>(call);
-			requests[i].kind = MemUtil::PreparedPatchKind::Call;
-			requests[i].expectedTarget = sortKey;
-			requests[i].replacementTarget = reinterpret_cast<std::uintptr_t>(&SortKeyHook);
-			requests[i].length = 5;
+			requests[i] = MemUtil::CallRequest(call, sortKey, &SortKeyHook);
 		}
 
 		if (g_patches.Prepare(requests))
