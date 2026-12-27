@@ -431,14 +431,9 @@ namespace {
 			if (!resolvedSites[i].call)
 				continue;
 
-			MemUtil::PreparedPatchRequest request{};
-			request.address = reinterpret_cast<LPVOID>(resolvedSites[i].call);
-			request.kind = MemUtil::PreparedPatchKind::Call;
-			request.expectedTarget = kSites[i].throughWrapper ? localizeWrapper : textLookup;
-			request.replacementTarget = reinterpret_cast<std::uintptr_t>(kSites[i].throughWrapper
-				? &WrapperCallStub : &LookupCallStub);
-			request.length = 5;
-			requests.push_back(request);
+			const bool wrapped = kSites[i].throughWrapper;
+			requests.push_back(MemUtil::CallRequest(resolvedSites[i].call, wrapped ? localizeWrapper : textLookup,
+				wrapped ? &WrapperCallStub : &LookupCallStub));
 		}
 		if (requests.empty())
 			throw std::runtime_error("No tuning label site matched this game version");

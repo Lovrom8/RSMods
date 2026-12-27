@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "EnumerationEnvironment.hpp"
+#include "../Utf8.hpp"
 #include <algorithm>
 #include <memory>
 #include <thread>
@@ -9,27 +10,7 @@
 #include <iwscapi.h>
 
 namespace EnumerationEnvironment {
-	std::string Narrow(const std::wstring& text) {
-		if (text.empty())
-			return {};
-		const int size = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
-		std::string out(size > 0 ? size : 0, '\0');
-		if (size > 0)
-			WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), out.data(), size, nullptr, nullptr);
-		return out;
-	}
-
 	namespace {
-		std::wstring Widen(std::string_view text) {
-			if (text.empty())
-				return {};
-			const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-			std::wstring out(size > 0 ? size : 0, L'\0');
-			if (size > 0)
-				MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), size);
-			return out;
-		}
-
 		// Returns a final path without the device prefix, or empty on open failure.
 		std::wstring FinalPath(const std::wstring& path) {
 			HANDLE probe = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
@@ -95,7 +76,7 @@ namespace EnumerationEnvironment {
 			GetModuleFileNameW(nullptr, exe, MAX_PATH);
 			std::wstring folder(exe);
 			const size_t slash = folder.find_last_of(L"\\/");
-			return Narrow(slash == std::wstring::npos ? L"" : folder.substr(0, slash));
+			return ToUtf8(slash == std::wstring::npos ? L"" : folder.substr(0, slash));
 		}
 
 		std::string WindowsVersion() {
@@ -135,7 +116,7 @@ namespace EnumerationEnvironment {
 						const bool haveName = SUCCEEDED(product->get_ProductName(&name)) && name;
 						const bool haveState = SUCCEEDED(product->get_ProductState(&state));
 						const bool haveSignatures = SUCCEEDED(product->get_SignatureStatus(&signatures));
-						std::string line = haveName ? Narrow(name) : std::string("(unnamed)");
+						std::string line = haveName ? ToUtf8(name) : std::string("(unnamed)");
 						const char* stateName = "state unknown";
 						if (haveState) {
 							switch (state) {
@@ -209,12 +190,12 @@ namespace EnumerationEnvironment {
 							exclusion.pop_back();
 						if (wcscmp(kind, L"Processes") == 0) {
 							if (_wcsicmp(exclusion.c_str(), L"Rocksmith2014.exe") == 0 || exclusion.find(L"Rocksmith2014.exe") != std::wstring::npos)
-								matches.push_back("process " + Narrow(exclusion));
+								matches.push_back("process " + ToUtf8(exclusion));
 							continue;
 						}
 						for (const std::wstring& path : paths)
 							if (StartsWithInsensitive(path, exclusion)) {
-								matches.push_back("path " + Narrow(exclusion));
+								matches.push_back("path " + ToUtf8(exclusion));
 								break;
 							}
 					}
@@ -243,14 +224,14 @@ namespace EnumerationEnvironment {
 			LOG_INFO("(ENUMERATION) Environment: " << WindowsVersion() << ", " << std::thread::hardware_concurrency() << " logical CPUs, " << MemoryLine() << std::endl);
 
 			const std::string gameFolder = GameFolder();
-			const std::wstring dlcFolder = Widen(gameFolder + "\\dlc");
+			const std::wstring dlcFolder = FromUtf8(gameFolder + "\\dlc");
 			const DWORD attributes = GetFileAttributesW(dlcFolder.c_str());
 			const std::wstring dlcFinal = FinalPath(dlcFolder);
 			if (attributes == INVALID_FILE_ATTRIBUTES)
-				LOG_INFO("(ENUMERATION) Environment: dlc folder " << Narrow(dlcFolder) << " not found (error " << GetLastError() << ")" << std::endl);
+				LOG_INFO("(ENUMERATION) Environment: dlc folder " << ToUtf8(dlcFolder) << " not found (error " << GetLastError() << ")" << std::endl);
 			else
-				LOG_INFO("(ENUMERATION) Environment: dlc folder " << Narrow(dlcFolder) << ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) ? " is a link (symlink or junction)" : " is a plain folder")
-					<< ", resolves to " << (dlcFinal.empty() ? std::string("(couldn't resolve)") : Narrow(dlcFinal)) << std::endl);
+				LOG_INFO("(ENUMERATION) Environment: dlc folder " << ToUtf8(dlcFolder) << ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) ? " is a link (symlink or junction)" : " is a plain folder")
+					<< ", resolves to " << (dlcFinal.empty() ? std::string("(couldn't resolve)") : ToUtf8(dlcFinal)) << std::endl);
 
 			struct Seen {
 				std::wstring mountPoint;
@@ -259,7 +240,7 @@ namespace EnumerationEnvironment {
 			};
 			std::vector<Seen> volumes;
 			unsigned int unresolved = 0;
-			std::vector<std::wstring> checkedPaths{ Widen(gameFolder), dlcFolder };
+			std::vector<std::wstring> checkedPaths{ FromUtf8(gameFolder), dlcFolder };
 			if (!dlcFinal.empty())
 				checkedPaths.push_back(dlcFinal);
 			for (const std::string& path : job->samplePaths) {
@@ -282,9 +263,9 @@ namespace EnumerationEnvironment {
 				<< (unresolved ? ", " + std::to_string(unresolved) + " couldn't be resolved" : std::string()) << std::endl);
 			for (const Seen& seen : volumes) {
 				const Volume volume = QueryVolume(seen.mountPoint);
-				LOG_INFO("(ENUMERATION) Environment: volume " << Narrow(volume.mountPoint) << " (" << seen.samples << " of the samples, e.g. " << Narrow(seen.example) << "): "
+				LOG_INFO("(ENUMERATION) Environment: volume " << ToUtf8(volume.mountPoint) << " (" << seen.samples << " of the samples, e.g. " << ToUtf8(seen.example) << "): "
 					<< "drive type " << SeekPenaltyName(volume.seekPenalty) << ", bus " << volume.bus << (volume.removable ? " (removable)" : "")
-					<< ", device \"" << volume.device << "\", file system " << (volume.fileSystem.empty() ? std::string("unknown") : Narrow(volume.fileSystem))
+					<< ", device \"" << volume.device << "\", file system " << (volume.fileSystem.empty() ? std::string("unknown") : ToUtf8(volume.fileSystem))
 					<< ", " << (volume.freeBytes >> 30) << " GB free of " << (volume.totalBytes >> 30) << " GB" << std::endl);
 			}
 
@@ -297,7 +278,7 @@ namespace EnumerationEnvironment {
 	}
 
 	bool ResolveMountPoint(std::string_view path, std::wstring& finalPath, std::wstring& mountPoint) {
-		const std::wstring wide = Widen(path);
+		const std::wstring wide = FromUtf8(path);
 		finalPath = FinalPath(wide);
 		const std::wstring& target = finalPath.empty() ? wide : finalPath;
 		if (finalPath.empty())

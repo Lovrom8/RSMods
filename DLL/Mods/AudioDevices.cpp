@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "AudioDevices.hpp"
 #include "../SitePatchGroup.hpp"
+#include "../Utf8.hpp"
 #include "../VersioningStruct.h"
 
 namespace {
@@ -93,10 +94,7 @@ void AudioDevices::SetupMicrophones() {
 		selectedMicrophone->GetId(&microphoneId);
 
 		// Get the UTF8 name of the microphone as the .pszVal does not return the right name, and we cannot work with ::wstrings.
-		std::wstring utf16MicrophoneName = std::wstring(microphoneName.pwszVal);
-		int sizeNeeded = WideCharToMultiByte(CP_UTF8, 0, &utf16MicrophoneName[0], utf16MicrophoneName.size(), NULL, 0, NULL, NULL);
-		std::string utf8MicrophoneName(sizeNeeded, 0);
-		WideCharToMultiByte(CP_UTF8, 0, &utf16MicrophoneName[0], utf16MicrophoneName.size(), &utf8MicrophoneName[0], sizeNeeded, NULL, NULL);
+		const std::string utf8MicrophoneName = ToUtf8(microphoneName.pwszVal);
 
 		// Add the UTF8 name and the Device ID to the list of microphones that are ready to use.
 		activeMicrophones.insert(std::pair<std::string, LPWSTR>(utf8MicrophoneName, microphoneId));

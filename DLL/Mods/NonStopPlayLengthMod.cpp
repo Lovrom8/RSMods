@@ -167,28 +167,12 @@ namespace {
 		return address;
 	}
 
-	MemUtil::PreparedPatchRequest CallRequest(const Site& site, std::uintptr_t original, const void* replacement) {
-		MemUtil::PreparedPatchRequest request{};
-		request.address = reinterpret_cast<LPVOID>(GameVersion::Resolve(site));
-		request.kind = MemUtil::PreparedPatchKind::Call;
-		request.expectedTarget = original;
-		request.replacementTarget = reinterpret_cast<std::uintptr_t>(replacement);
-		request.length = 5;
-		return request;
-	}
-
 	MemUtil::PreparedPatchRequest JumpRequest(const Site& site, std::span<const std::uint8_t> expected, void (*stub)(),
 		std::uintptr_t& resume) {
 		const std::uintptr_t address = GameVersion::Resolve(site);
 		resume = address ? address + expected.size() : 0;
 
-		MemUtil::PreparedPatchRequest request{};
-		request.address = reinterpret_cast<LPVOID>(address);
-		request.kind = MemUtil::PreparedPatchKind::Jump;
-		request.expectedBytes = expected;
-		request.replacementTarget = reinterpret_cast<std::uintptr_t>(stub);
-		request.length = expected.size();
-		return request;
+		return MemUtil::JumpRequest(address, expected, stub);
 	}
 
 	// push <end>; mov [esp+4Ch], eax; push <start>, with the label's addresses for the running build.
@@ -221,10 +205,10 @@ namespace {
 		BuildLabelPushBytes();
 
 		std::vector<MemUtil::PreparedPatchRequest> requests{
-			CallRequest(kTimeUpCalls[0], get, reinterpret_cast<const void*>(&RealLength)),
-			CallRequest(kTimeUpCalls[1], get, reinterpret_cast<const void*>(&RealLength)),
-			CallRequest(kStartNotchCall, get, reinterpret_cast<const void*>(&StartNotch)),
-			CallRequest(kSaveNotchCall, set, reinterpret_cast<const void*>(&SaveNotch)),
+			MemUtil::CallRequest(GameVersion::Resolve(kTimeUpCalls[0]), get, &RealLength),
+			MemUtil::CallRequest(GameVersion::Resolve(kTimeUpCalls[1]), get, &RealLength),
+			MemUtil::CallRequest(GameVersion::Resolve(kStartNotchCall), get, &StartNotch),
+			MemUtil::CallRequest(GameVersion::Resolve(kSaveNotchCall), set, &SaveNotch),
 			JumpRequest(kLoopTop, kLoopTopBytes, &LoopTopStub, loopTopResume),
 			JumpRequest(kLabelPush, labelPushBytes, &LabelStub, labelResume),
 			LoopEndRequest(),

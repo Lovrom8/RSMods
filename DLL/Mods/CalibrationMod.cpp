@@ -2373,13 +2373,7 @@ namespace {
 		LogOriginal({ "capture tap", site,
 			std::vector<std::uint8_t>(displaced.begin(), displaced.end()), {} });
 		auto patches = std::make_unique<MemUtil::PreparedPatchSet>();
-		MemUtil::PreparedPatchRequest request{};
-		request.address = reinterpret_cast<void*>(site);
-		request.kind = MemUtil::PreparedPatchKind::Jump;
-		request.expectedBytes = displaced;
-		request.replacementTarget = reinterpret_cast<std::uintptr_t>(&CaptureTapThunk);
-		request.length = displaced.size();
-		if (!patches->Append(request)) {
+		if (!patches->Append(MemUtil::JumpRequest(site, displaced, &CaptureTapThunk))) {
 			patches->Report("Input trim");
 			return false;
 		}
@@ -2879,7 +2873,6 @@ bool CalibrationMod::InstallHooks() {
 	}
 
 	auto rmsOriginal = MakeBytes(0xD9, 0x05, 0x48, 0x48, 0x22, 0x01, 0x83, 0xC4, 0x04);
-	MemUtil::PreparedPatchRequest rmsTap{};
 	if (GameVersion::Current() == Framework::GameVersion::Build::LearnAndPlayDec2024) {
 		std::vector<unsigned char> expanded;
 		if (!LnpSites::Expand(LnpSites::kCalibrationRms.bytes,
@@ -2887,12 +2880,8 @@ bool CalibrationMod::InstallHooks() {
 			return false;
 		std::copy(expanded.begin(), expanded.end(), rmsOriginal.begin());
 	}
-	rmsTap.address = reinterpret_cast<void*>(resolve("pre-clamp RMS", 0x004DE8AD, 0x0DF53D));
-	rmsTap.kind = MemUtil::PreparedPatchKind::Jump;
-	rmsTap.expectedBytes = rmsOriginal;
-	rmsTap.replacementTarget = reinterpret_cast<std::uintptr_t>(&ObserveUnclampedRms);
-	rmsTap.length = rmsOriginal.size();
-	if (!patches->Append(rmsTap)) {
+	const std::uintptr_t rmsTap = resolve("pre-clamp RMS", 0x004DE8AD, 0x0DF53D);
+	if (!patches->Append(MemUtil::JumpRequest(rmsTap, rmsOriginal, &ObserveUnclampedRms))) {
 		patches->Report("Calibration RMS");
 		return false;
 	}
@@ -3016,7 +3005,7 @@ bool CalibrationMod::InstallHooks() {
 
 	for (const auto& site : captured.sites)
 		LogOriginal(site);
-	LogOriginal({ "pre-clamp RMS", reinterpret_cast<std::uintptr_t>(rmsTap.address),
+	LogOriginal({ "pre-clamp RMS", rmsTap,
 		std::vector<std::uint8_t>(rmsOriginal.begin(), rmsOriginal.end()), {} });
 
 	const MemUtil::PatchResult result = patches->Commit();

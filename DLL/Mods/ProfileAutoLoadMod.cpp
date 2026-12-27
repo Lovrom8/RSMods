@@ -11,6 +11,8 @@ using Framework::SettingDefs;
 using Framework::SettingDef;
 namespace Setting = Settings::Setting;
 
+using MemUtil::TryRead;
+
 namespace {
 	// Selector call ABI: ECX = profile service, player index on stack, ret 4.
 	uintptr_t selectorCall = 0;
@@ -44,15 +46,10 @@ namespace {
 		return text;
 	}
 
-	template <typename T>
-	bool Read(uintptr_t address, T& value) {
-		return address && MemUtil::TryRead(address, value);
-	}
-
 	bool ReadName(uintptr_t entry, std::string& name) {
 		const uintptr_t self = entry + off_entryName;
 		uintptr_t heap = 0, finish = 0, storageEnd = 0;
-		if (!Read(self, heap) || !Read(self + 0x10, finish) || !Read(self + 0x14, storageEnd))
+		if (!TryRead(self, heap) || !TryRead(self + 0x10, finish) || !TryRead(self + 0x14, storageEnd))
 			return false;
 		const bool inlineText = storageEnd == self + 0x10;
 		const uintptr_t start = inlineText ? self : heap;
@@ -63,7 +60,7 @@ namespace {
 		name.assign(length, '\0');
 		for (size_t i = 0; i < length; ++i) {
 			unsigned char c = 0;
-			if (!Read(start + i, c) || c < 0x20 || c == 0x7F)
+			if (!TryRead(start + i, c) || c < 0x20 || c == 0x7F)
 				return false;
 			name[i] = static_cast<char>(c);
 		}
@@ -91,7 +88,7 @@ namespace {
 		if (player != 0 || GameState::BootComplete || !Settings::IsOn(Setting::ProfileAutoLoad))
 			return 0;
 		uintptr_t manager = 0, begin = 0, end = 0;
-		if (!Read(service + off_profileManager, manager) || !Read(manager, begin) || !Read(manager + 4, end)
+		if (!TryRead(service + off_profileManager, manager) || !TryRead(manager, begin) || !TryRead(manager + 4, end)
 			|| end < begin || (end - begin) % profileEntrySize != 0 || (end - begin) / profileEntrySize > maxProfiles)
 			return 0;
 		const unsigned int count = static_cast<unsigned int>((end - begin) / profileEntrySize);
@@ -110,7 +107,7 @@ namespace {
 				std::string name;
 				ProfileId id{};
 				namesReadable = ReadName(begin + i * profileEntrySize, name);
-				if (namesReadable && SameName(name, wanted) && Read(begin + i * profileEntrySize, id)) {
+				if (namesReadable && SameName(name, wanted) && TryRead(begin + i * profileEntrySize, id)) {
 					pendingId = id;
 					rule = "Profile to Load";
 				}
@@ -124,14 +121,14 @@ namespace {
 		const std::string remembered = Settings::ReturnSettingValue(Setting::AutoProfile);
 		for (unsigned int i = 0; i < count && !rule && !remembered.empty(); ++i) {
 			ProfileId id{};
-			if (Read(begin + i * profileEntrySize, id) && ToHex(id) == remembered) {
+			if (TryRead(begin + i * profileEntrySize, id) && ToHex(id) == remembered) {
 				pendingId = id;
 				rule = "remembered";
 			}
 		}
 		if (!rule && count == 1) {
 			ProfileId id{};
-			if (Read(begin, id)) {
+			if (TryRead(begin, id)) {
 				pendingId = id;
 				rule = "only one";
 			}
@@ -141,7 +138,7 @@ namespace {
 			for (unsigned int i = 0; i < count; ++i) {
 				ProfileId id{};
 				double modified = 0.0;
-				if (!Read(begin + i * profileEntrySize, id) || !Read(begin + i * profileEntrySize + off_entryLastModified, modified)
+				if (!TryRead(begin + i * profileEntrySize, id) || !TryRead(begin + i * profileEntrySize + off_entryLastModified, modified)
 					|| !std::isfinite(modified) || modified <= 0.0 || modified <= best)
 					continue;
 				best = modified;
@@ -160,7 +157,7 @@ namespace {
 		std::string chosenName;
 		for (unsigned int i = 0; i < count && GameVersion::IsSeptember2022(); ++i) {
 			ProfileId id{};
-			if (Read(begin + i * profileEntrySize, id) && ToHex(id) == ToHex(pendingId))
+			if (TryRead(begin + i * profileEntrySize, id) && ToHex(id) == ToHex(pendingId))
 				ReadName(begin + i * profileEntrySize, chosenName);
 		}
 		LOG_INFO("(PROFILE) Selected name=" << chosenName << " id=" << ToHex(pendingId) << std::endl);
@@ -221,7 +218,7 @@ namespace {
 	// Remember player 1 only; multiplayer must not replace the startup profile.
 	uintptr_t __fastcall SelectHook(void* connect, void*, unsigned int player, const ProfileId* id) {
 		ProfileId copy{};
-		if (player == 0 && Read(reinterpret_cast<uintptr_t>(id), copy) && Settings::ReturnSettingValue(Setting::AutoProfile) != ToHex(copy)) {
+		if (player == 0 && TryRead(reinterpret_cast<uintptr_t>(id), copy) && Settings::ReturnSettingValue(Setting::AutoProfile) != ToHex(copy)) {
 			Remember(copy);
 			LOG_INFO("(PROFILE) Remembered the selected profile for later launches" << std::endl);
 		}
@@ -266,8 +263,8 @@ void ProfileAutoLoadMod::Install() {
 	unsigned char opcode = 0;
 	int32_t rel = 0;
 	uintptr_t select = 0;
-	if (!Read(selectorCall, opcode) || opcode != 0xE8 || !Read(selectorCall + 1, rel) || selectorCall + 5 + rel != startSelector
-		|| !Read(connectSelectSlot, select) || select != connectSelect) {
+	if (!TryRead(selectorCall, opcode) || opcode != 0xE8 || !TryRead(selectorCall + 1, rel) || selectorCall + 5 + rel != startSelector
+		|| !TryRead(connectSelectSlot, select) || select != connectSelect) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(PROFILE) Automatic profile load not installed: the selector call or the connect service did not match" << std::endl);
 		return;
@@ -286,7 +283,7 @@ void ProfileAutoLoadMod::OnFrame() {
 	pending = false;
 
 	uintptr_t connect = 0, vtable = 0;
-	if (Read(connectSingleton, connect) && Read(connect, vtable) && vtable == connectVtable && TrySelect(reinterpret_cast<void*>(connect))) {
+	if (TryRead(connectSingleton, connect) && TryRead(connect, vtable) && vtable == connectVtable && TrySelect(reinterpret_cast<void*>(connect))) {
 		selectedProfile.store(true, std::memory_order_release);
 		LOG_INFO("(PROFILE) Profile selected natively" << std::endl);
 		Remember(pendingId);
@@ -308,11 +305,11 @@ std::string ProfileAutoLoadMod::SignedInProfileName(unsigned int player) {
 		return {};
 
 	uintptr_t connect = 0, vtable = 0, service = 0, manager = 0, begin = 0, end = 0;
-	if (!Read(Offsets::startupConnectSingleton.GetValue(), connect)
-		|| !Read(connect, vtable) || vtable != Offsets::startupConnectVtable.GetValue()
-		|| !Read(connect + 0xC, service) || !service
-		|| !Read(service + off_profileManager, manager) || !manager
-		|| !Read(manager, begin) || !Read(manager + 4, end) || !begin
+	if (!TryRead(Offsets::startupConnectSingleton.GetValue(), connect)
+		|| !TryRead(connect, vtable) || vtable != Offsets::startupConnectVtable.GetValue()
+		|| !TryRead(connect + 0xC, service) || !service
+		|| !TryRead(service + off_profileManager, manager) || !manager
+		|| !TryRead(manager, begin) || !TryRead(manager + 4, end) || !begin
 		|| end < begin || (end - begin) % profileEntrySize != 0
 		|| (end - begin) / profileEntrySize > maxProfiles)
 		return {};
@@ -320,7 +317,7 @@ std::string ProfileAutoLoadMod::SignedInProfileName(unsigned int player) {
 	// GetLocalProfileInUse compares the player against entry +0x30.
 	for (uintptr_t entry = begin; entry < end; entry += profileEntrySize) {
 		unsigned int inUse = 0;
-		if (!Read(entry + 0x30, inUse))
+		if (!TryRead(entry + 0x30, inUse))
 			return {};
 		if (inUse == player) {
 			std::string name;

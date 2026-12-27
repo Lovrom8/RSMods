@@ -1,25 +1,18 @@
 #include "../stdafx.h"
 #include "CacheStore.hpp"
 
+#include "../Utf8.hpp"
+
 #include <sstream>
 
 namespace {
 	std::once_flag loadOnce;
 	CacheStore store;
 
-	std::string Utf8(const std::wstring& text) {
-		if (text.empty()) return {};
-		const int size = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
-		std::string out(static_cast<size_t>(size > 0 ? size : 0), '\0');
-		if (size > 0)
-			WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), out.data(), size, nullptr, nullptr);
-		return out;
-	}
-
 	// Bind the file to the game folder and executable so a moved or patched install starts clean.
 	std::string Identity(const std::wstring& folder, const std::wstring& exe) {
 		std::ostringstream out;
-		out << "root " << Utf8(folder);
+		out << "root " << ToUtf8(folder);
 		WIN32_FILE_ATTRIBUTE_DATA data{};
 		if (GetFileAttributesExW(exe.c_str(), GetFileExInfoStandard, &data))
 			out << "; exe " << ((static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow) << ","
@@ -59,7 +52,7 @@ namespace {
 			{ Framework::CacheFile::kVfs, 1 },
 			{ Framework::CacheFile::kUpdateCheck, 1 },
 		});
-		const std::string file = Utf8(store.Path());
+		const std::string file = ToUtf8(store.Path());
 		if (result.migrated)
 			LOG_INFO("(CACHE) Moved the old cache files into " << file << std::endl);
 		else if (result.migrateError)

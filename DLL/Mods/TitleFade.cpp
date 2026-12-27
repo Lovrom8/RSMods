@@ -190,9 +190,8 @@ void TitleFade::Install() {
         return;
     }
 
-	g_fileReadTrampoline = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(
-		reinterpret_cast<PBYTE>(kFileRead), reinterpret_cast<PBYTE>(&FileRead), kFileReadStolenBytes));
-	if (!g_fileReadTrampoline) {
+	const auto readHook = MemUtil::InstallHook(kFileRead, &FileRead, kFileReadStolenBytes, g_fileReadTrampoline);
+	if (readHook != MemUtil::PatchResult::Installed) {
 		LOG_WARNING("(TITLE FADE) GFX read hook could not be installed" << std::endl);
 		return;
 	}

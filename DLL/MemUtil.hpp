@@ -291,6 +291,33 @@ namespace MemUtil {
 		size_t minimumLength = 0;
 	};
 
+	// Points a five-byte call at replacement instead. Prepare refuses it unless it calls original.
+	template <typename Function>
+		requires std::is_function_v<Function>
+	PreparedPatchRequest CallRequest(uintptr_t site, uintptr_t original, Function* replacement) noexcept {
+		PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(site);
+		request.kind = PreparedPatchKind::Call;
+		request.expectedTarget = original;
+		request.replacementTarget = reinterpret_cast<uintptr_t>(replacement);
+		request.length = 5;
+		return request;
+	}
+
+	// Overwrites the expected bytes, which must be whole instructions, with a jump to target.
+	// The request only refers to those bytes, so they must outlive Prepare or Append.
+	template <typename Function>
+		requires std::is_function_v<Function>
+	PreparedPatchRequest JumpRequest(uintptr_t site, std::span<const unsigned char> expected, Function* target) noexcept {
+		PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(site);
+		request.kind = PreparedPatchKind::Jump;
+		request.expectedBytes = expected;
+		request.replacementTarget = reinterpret_cast<uintptr_t>(target);
+		request.length = expected.size();
+		return request;
+	}
+
 	// Preparation owns all patch and region metadata used while code is being rewritten.
 	class PreparedPatchSet {
 	public:
@@ -393,19 +420,36 @@ namespace MemUtil {
 		std::array<Entry, 16> entries{};
 		std::atomic<size_t> count{ 0 };
 	};
+
 	// Returns the trampoline unless the source is confirmed original; check result to tell
 	// an installed hook from an incomplete rollback. original receives the trampoline before
 	// the source is written, so a hook entered mid-install never reads a null pointer.
 	PBYTE TrampHook(PBYTE src, PBYTE dst, unsigned int len, PatchResult* result = nullptr,
 		uintptr_t* original = nullptr);
+
+	// TrampHook for one hook function. original can be set even when the hook was refused, so check the result.
+	template <typename Hook, typename Entry>
+		requires std::is_function_v<Hook> && (std::is_pointer_v<Entry> || std::is_same_v<Entry, uintptr_t>)
+	PatchResult InstallHook(uintptr_t target, Hook* hook, size_t length, Entry& original) {
+		PatchResult result = PatchResult::Original;
+		TrampHook(reinterpret_cast<PBYTE>(target), reinterpret_cast<PBYTE>(hook), static_cast<unsigned int>(length),
+			&result, reinterpret_cast<uintptr_t*>(&original));
+
+		return result;
+	}
+
 	bool IsBadReadPtr(const void* pointer);
+
 	template <typename T>
 		requires std::is_trivially_copyable_v<T>
 	bool TryRead(uintptr_t address, T& value);
+
 	// Copies size bytes of game memory that can be freed under us; false when any of it can't be read.
 	bool TryReadBytes(uintptr_t source, void* destination, size_t size);
+
 	// Reads the running game through TryReadBytes, so a pointer freed under us fails the read.
 	const Framework::GameMemory& LiveMemory();
+
 	bool MatchesBytes(uintptr_t address, std::span<const unsigned char> expected);
 	uintptr_t FindDMAAddy(uintptr_t ptr, std::span<const unsigned int> offsets, bool safe = false);
 	uintptr_t ReadPtr(uintptr_t adr);

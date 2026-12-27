@@ -161,12 +161,7 @@ bool ScoreAttackReturnMod::IsEnabled(const Framework::ModContext&) const {
 
 void ScoreAttackReturnMod::OnEnabled(Framework::ModContext&) {
 	static constexpr std::uint8_t original[]{ 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8 };
-	MemUtil::PreparedPatchRequest request{};
-	request.address = reinterpret_cast<LPVOID>(kEntry);
-	request.kind = MemUtil::PreparedPatchKind::Jump;
-	request.expectedBytes = original;
-	request.replacementTarget = reinterpret_cast<std::uintptr_t>(TransitionHook);
-	request.length = sizeof(original);
+	const auto request = MemUtil::JumpRequest(kEntry, original, &TransitionHook);
 
 	backStage.RequireThreadExclusion();
 	if (backStage.Prepare({ &request, 1 }))

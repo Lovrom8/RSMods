@@ -11,6 +11,8 @@ using Framework::Enum;
 using Framework::SettingDefs;
 namespace Setting = Settings::Setting;
 
+using MemUtil::TryRead;
+
 namespace {
 	// Login dialog slots: +0x18 Tick, +0x110 cancel; cancel pops the dialog stage.
 	uintptr_t dialogVtable = 0x011C2F00;
@@ -82,14 +84,6 @@ namespace {
 		}
 	}
 
-	template <typename T>
-	bool Read(uintptr_t address, T& value) {
-		if (!address || MemUtil::IsBadReadPtr(reinterpret_cast<void*>(address)))
-			return false;
-		value = *reinterpret_cast<const T*>(address);
-		return true;
-	}
-
 	bool SkipUplay() {
 		return Settings::ReturnSettingValue(Setting::UplayLogin) != settingAsk;
 	}
@@ -105,7 +99,7 @@ namespace {
 	bool KeyIs(const void* key, const char* expected, size_t length) {
 		const uintptr_t self = reinterpret_cast<uintptr_t>(key);
 		uintptr_t heap = 0, finish = 0, storageEnd = 0;
-		if (!Read(self, heap) || !Read(self + 0x10, finish) || !Read(self + 0x14, storageEnd))
+		if (!TryRead(self, heap) || !TryRead(self + 0x10, finish) || !TryRead(self + 0x14, storageEnd))
 			return false;
 		const uintptr_t start = storageEnd == self + 0x10 ? self : heap;
 		if (finish < start || finish - start != length || MemUtil::IsBadReadPtr(reinterpret_cast<void*>(start)))
@@ -171,10 +165,10 @@ namespace {
 	bool SavedLoginPending() {
 		uintptr_t connect = 0, connectTable = 0, service = 0, serviceTable = 0, skip = 0;
 		int substate = 0;
-		return Read(connectSingleton, connect) && Read(connect, connectTable) && connectTable == connectVtable
-			&& Read(connect + off_profileService, service) && Read(service, serviceTable)
-			&& Read(serviceTable + win32SkipSlot, skip) && skip == win32Skip
-			&& Read(service + off_win32Substate, substate) && substate == substateSavedLogin;
+		return TryRead(connectSingleton, connect) && TryRead(connect, connectTable) && connectTable == connectVtable
+			&& TryRead(connect + off_profileService, service) && TryRead(service, serviceTable)
+			&& TryRead(serviceTable + win32SkipSlot, skip) && skip == win32Skip
+			&& TryRead(service + off_win32Substate, substate) && substate == substateSavedLogin;
 	}
 
 	using PlatformTickFn = uintptr_t(__thiscall*)(void*);
@@ -196,9 +190,9 @@ namespace {
 		uintptr_t listener = 0;
 		// Restrict source bypass to boot sign-in; later profile flows retain native dialogs.
 		if (SourceSkipEnabled() && !GameState::BootComplete
-			&& Read(self + 0x2C, state) && state == 1
-			&& Read(self + off_win32Substate, platformState) && platformState == 0
-			&& Read(self + 0x40, listener) && listener == 0) {
+			&& TryRead(self + 0x2C, state) && state == 1
+			&& TryRead(self + off_win32Substate, platformState) && platformState == 0
+			&& TryRead(self + 0x40, listener) && listener == 0) {
 			// Set native skip substate 4 before substate 0 can read credentials or create dialogs.
 			*reinterpret_cast<uint32_t*>(self + off_win32Substate) = 4;
 			skippedThisSession.store(true, std::memory_order_release);
@@ -213,8 +207,8 @@ namespace {
 		uint32_t state = 0;
 		unsigned char shown = 0;
 		// Bypass state 18 only inside boot sign-in; other flows require its panel.
-		if (SourceSkipEnabled() && sourceSignInStarted != 0 && Read(self + 0x2C, state) && state == 18
-			&& Read(self + 0x70, shown) && shown == 0) {
+		if (SourceSkipEnabled() && sourceSignInStarted != 0 && TryRead(self + 0x2C, state) && state == 18
+			&& TryRead(self + 0x70, shown) && shown == 0) {
 			if (EnumerationDrain::IsBootNonSongInstallPending()) {
 				if (sourceHoldStarted == 0) {
 					sourceHoldStarted = GetTickCount64();
@@ -252,7 +246,7 @@ namespace {
 		const unsigned char loadedBody[] = { 0x53, 0x8B, 0x5D, 0x08, 0x56, 0x57, 0x53 };
 		for (size_t i = 0; i < std::size(slots); ++i) {
 			uintptr_t value = 0;
-			if (!slots[i] || !originals[i] || !Read(slots[i], value) || value != originals[i]) {
+			if (!slots[i] || !originals[i] || !TryRead(slots[i], value) || value != originals[i]) {
 				MemUtil::FailBootPatchBundle();
 				LOG_WARNING("(UPLAY) Source sign-in hooks not installed: vtable mismatch" << std::endl);
 				return;
@@ -283,9 +277,9 @@ namespace {
 		uintptr_t vtable = 0;
 		int state = 0;
 		unsigned char input = 0;
-		if (!Read(dialog, vtable) || vtable != listVtable
-			|| !Read(dialog + off_state, state) || state != stateInputReady
-			|| !Read(dialog + off_inputEnabled, input) || input == 0
+		if (!TryRead(dialog, vtable) || vtable != listVtable
+			|| !TryRead(dialog + off_state, state) || state != stateInputReady
+			|| !TryRead(dialog + off_inputEnabled, input) || input == 0
 			|| !KeyIs(reinterpret_cast<const void*>(dialog + off_dialogId), connectingId, sizeof(connectingId) - 1)
 			|| !SavedLoginPending())
 			return;
@@ -307,7 +301,7 @@ namespace {
 	void __fastcall TransitionInBegin(void* dialog, void*, void* args) {
 		const uintptr_t self = reinterpret_cast<uintptr_t>(dialog);
 		uintptr_t vtable = 0;
-		if (Read(self, vtable)) {
+		if (TryRead(self, vtable)) {
 			// Hide this dialog id before transition because state 18 does not consume its listener.
 			if (hideLoadingDialogReady && !startupProfileLoaded && vtable == listVtable
 				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), loadingProfileId,
@@ -325,7 +319,7 @@ namespace {
 				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), connectingId, sizeof(connectingId) - 1))
 				connectingCancelled = false;
 		}
-		if (SkipUplay() && Read(self, vtable)) {
+		if (SkipUplay() && TryRead(self, vtable)) {
 			if (vtable == listVtable && !connectingCancelled
 				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), connectingId, sizeof(connectingId) - 1)
 				&& SavedLoginPending()) {
@@ -336,7 +330,7 @@ namespace {
 			}
 			if (vtable == dialogVtable && !skipped) {
 				uintptr_t connect = 0, connectTable = 0;
-				if (Read(connectSingleton, connect) && Read(connect, connectTable) && connectTable == connectVtable) {
+				if (TryRead(connectSingleton, connect) && TryRead(connect, connectTable) && connectTable == connectVtable) {
 					skipped = true;
 					reinterpret_cast<CancelFn>(dialogCancel)(dialog);
 					reinterpret_cast<SkipFn>(connectSkip)(reinterpret_cast<void*>(connect));
@@ -354,8 +348,8 @@ namespace {
 		int action = 0;
 		uintptr_t listener = 0;
 		unsigned char cancelReceived = 0;
-		if (noted || !Read(dialog + off_pendingAction, action) || action != actionSkipConfirm
-			|| !Read(dialog + off_confirmListener, listener) || !listener || !Read(listener + off_listenerCancelReceived, cancelReceived) || !cancelReceived)
+		if (noted || !TryRead(dialog + off_pendingAction, action) || action != actionSkipConfirm
+			|| !TryRead(dialog + off_confirmListener, listener) || !listener || !TryRead(listener + off_listenerCancelReceived, cancelReceived) || !cancelReceived)
 			return;
 		noted = true;
 		if (Settings::ReturnSettingValue(Setting::UplayLogin) != settingAsk)
@@ -369,16 +363,16 @@ namespace {
 		uintptr_t vtable = 0, listener = 0;
 		int state = 0, action = 0;
 		unsigned char input = 0;
-		const bool idle = Read(dialog, vtable) && vtable == dialogVtable
-			&& Read(dialog + off_state, state) && state == stateInputReady
-			&& Read(dialog + off_inputEnabled, input) && input != 0
-			&& Read(dialog + off_pendingAction, action) && action == 0
-			&& Read(dialog + off_confirmListener, listener) && listener == 0;
+		const bool idle = TryRead(dialog, vtable) && vtable == dialogVtable
+			&& TryRead(dialog + off_state, state) && state == stateInputReady
+			&& TryRead(dialog + off_inputEnabled, input) && input != 0
+			&& TryRead(dialog + off_pendingAction, action) && action == 0
+			&& TryRead(dialog + off_confirmListener, listener) && listener == 0;
 		if (!idle)
 			return;
 
 		uintptr_t connect = 0, connectTable = 0;
-		if (!Read(connectSingleton, connect) || !Read(connect, connectTable) || connectTable != connectVtable)
+		if (!TryRead(connectSingleton, connect) || !TryRead(connect, connectTable) || connectTable != connectVtable)
 			return;
 
 		skipped = true;
@@ -419,7 +413,7 @@ namespace {
 		const uintptr_t gameService = Offsets::startupGameService;
 		unsigned char configBytes[] = { 0x55, 0x8B, 0xEC, 0x51, 0xA1, 0, 0, 0, 0 };
 		memcpy(configBytes + 5, &gameService, sizeof(gameService));
-		if (!Read(configBoolSlot, config) || config != configBool || !MemUtil::MatchesBytes(configBool, configBytes))
+		if (!TryRead(configBoolSlot, config) || config != configBool || !MemUtil::MatchesBytes(configBool, configBytes))
 			return false;
 		using namespace LnpSites;
 		if (!MatchesAll({ kUplayDialogCancel, kUplayDialogIdRead, kUplayDialogTickSlot, kUplayDialogTransitionSlot,
@@ -460,10 +454,8 @@ void UplayLoginMod::InstallMetadataGuard() {
 			downloadNoop = LnpSites::At(LnpSites::kRdvMetadataNoop);
 			downloadNoopJump = downloadNoop;
 		}
-		MemUtil::PatchResult result = MemUtil::PatchResult::Original;
-		MemUtil::TrampHook(reinterpret_cast<PBYTE>(downloadLatestMetadata),
-			reinterpret_cast<PBYTE>(&DownloadLatestMetadataHook), sizeof(downloadEntryBytes),
-			&result, &downloadTrampoline);
+		const auto result = MemUtil::InstallHook(downloadLatestMetadata, &DownloadLatestMetadataHook,
+			sizeof(downloadEntryBytes), downloadTrampoline);
 		if (result == MemUtil::PatchResult::Installed)
 			LOG_INFO("(UPLAY) RDV metadata guard installed" << std::endl);
 		else if (result == MemUtil::PatchResult::RollbackIncomplete)
@@ -492,15 +484,15 @@ void UplayLoginMod::Install() {
 	}
 	uintptr_t tick = 0, cancel = 0, config = 0, listTickNow = 0, listCancel = 0;
 	uintptr_t dialogTransition = 0, listTransition = 0;
-	if (!Read(dialogTickSlot, tick) || tick != dialogTick || !Read(dialogCancelSlot, cancel) || cancel != dialogCancel
-		|| !MemUtil::MatchesBytes(connectSkip, connectSkipBytes) || !Read(configBoolSlot, config) || config != configBool
-		|| !Read(listTickSlot, listTickNow) || listTickNow != listTick || !Read(listCancelSlot, listCancel) || listCancel != dialogCancel) {
+	if (!TryRead(dialogTickSlot, tick) || tick != dialogTick || !TryRead(dialogCancelSlot, cancel) || cancel != dialogCancel
+		|| !MemUtil::MatchesBytes(connectSkip, connectSkipBytes) || !TryRead(configBoolSlot, config) || config != configBool
+		|| !TryRead(listTickSlot, listTickNow) || listTickNow != listTick || !TryRead(listCancelSlot, listCancel) || listCancel != dialogCancel) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(UPLAY) Not installed: this isn't the Sept 2022 build" << std::endl);
 		return;
 	}
-	if (!Read(transitionBeginSlot, dialogTransition) || dialogTransition != transitionBegin
-		|| !Read(listTransitionBeginSlot, listTransition) || listTransition != transitionBegin
+	if (!TryRead(transitionBeginSlot, dialogTransition) || dialogTransition != transitionBegin
+		|| !TryRead(listTransitionBeginSlot, listTransition) || listTransition != transitionBegin
 		|| !MemUtil::MatchesBytes(transitionBegin, transitionBeginBytes)) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(UPLAY) Early dialog skip not installed: transition callback did not match" << std::endl);
@@ -512,10 +504,9 @@ void UplayLoginMod::Install() {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(UPLAY) Profile-loading dialog left visible: native hide bytes did not match" << std::endl);
 	}
-	transitionBeginTrampoline = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(
-		reinterpret_cast<PBYTE>(transitionBegin), reinterpret_cast<PBYTE>(&TransitionInBegin),
-		sizeof(transitionBeginBytes)));
-	if (!transitionBeginTrampoline) {
+	const auto transitionHook = MemUtil::InstallHook(transitionBegin, &TransitionInBegin,
+		sizeof(transitionBeginBytes), transitionBeginTrampoline);
+	if (transitionHook != MemUtil::PatchResult::Installed) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(UPLAY) Early dialog skip not installed: transition hook failed" << std::endl);
 		return;

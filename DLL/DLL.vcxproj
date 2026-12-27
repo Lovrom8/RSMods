@@ -616,6 +616,7 @@
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />
     <ClInclude Include="GameFolderPath.hpp" />
+    <ClInclude Include="Utf8.hpp" />
     <ClInclude Include="MidiPedal.h" />
     <ClInclude Include="ModManager.hpp" />
     <ClInclude Include="Mods\AllowAudioInBackgroundMod.hpp" />
