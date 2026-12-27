@@ -147,6 +147,111 @@
     "entryTitle": "Show Tuning Notes and Capo Fret"
   },
   {
+    "key": "DetectionTweakerEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "DetectionTweakerEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Detection Tweaker",
+    "hint": "Scale in-song pitch tolerance, note timing hit window, and tuner cents tolerance. Leave off for stock detection.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "DetectionTweakerMod",
+    "entry": "DetectionTweakerEnabled",
+    "heading": "Practice",
+    "entryTitle": "Detection Tweaker"
+  },
+  {
+    "key": "PitchToleranceScale",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "PitchToleranceScale"
+    },
+    "type": "Int",
+    "default": "100",
+    "label": "Pitch Tolerance (%)",
+    "hint": "Scales in-song pitch tolerance (50% = stricter, 100% = stock, 200% = wider).",
+    "category": "Mod Settings",
+    "min": 50,
+    "max": 200,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "DetectionTweakerEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "DetectionTweakerMod",
+    "entry": "DetectionTweakerEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "TimingWindowScale",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "TimingWindowScale"
+    },
+    "type": "Int",
+    "default": "100",
+    "label": "Timing Hit Window (%)",
+    "hint": "Scales in-song early/late note timing hit window (50% = stricter, 100% = stock, 200% = wider).",
+    "category": "Mod Settings",
+    "min": 50,
+    "max": 200,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "DetectionTweakerEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "DetectionTweakerMod",
+    "entry": "DetectionTweakerEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "TunerToleranceScale",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "TunerToleranceScale"
+    },
+    "type": "Int",
+    "default": "100",
+    "label": "Tuner Tolerance (%)",
+    "hint": "Scales tuner in-tune cents tolerance (25% = stricter, 100% = stock, 200% = wider).",
+    "category": "Mod Settings",
+    "min": 25,
+    "max": 200,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "DetectionTweakerEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "DetectionTweakerMod",
+    "entry": "DetectionTweakerEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "BothPlayersDisconnectedEnabled",
     "ini": {
       "section": "Toggle Switches",

@@ -222,4 +222,9 @@ namespace LnpSites {
 
 	// The same CalcPeakFrequency interval search as the SeptSites span of this name.
 	inline constexpr Span kPeakSecondInterval = { 0xE21BD, "8B 87 B0 05 00 00 D9 44 B0 FC D9 44 24 30 DC 0D @E25CC8 DE E9 D9 5C 24 2C D9 5C 24 20 EB 02 DD D8 42 89 54 24 30 3B D3 0F 8C 71 FF FF FF" };
+
+	// Detection tweaker: DSPAnalysis::GetPitchTolerance, noteRating::DoNoteRating, and PlayerTuner::SetStringFocus store.
+	inline constexpr Span kGetPitchTolerance = { 0x0E6520, "55 8B EC 51 8B 46 04" };
+	inline constexpr Span kDoNoteRating = { 0x3B9530, "55 8B EC 83 EC 38" };
+	inline constexpr Span kTunerSetStringFocusStore = { 0x2119C2, "D9 9E 88 01 00 00" };
 }

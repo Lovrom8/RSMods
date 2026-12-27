@@ -368,6 +368,9 @@
     <ClCompile Include="Mods\BothPlayersDisconnectedMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\DetectionTweakerMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\TuningLabelsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -1166,6 +1169,12 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\DetectionTweakerMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\DetectionTweakerPolicy.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\TuningLabelsMod.hpp">

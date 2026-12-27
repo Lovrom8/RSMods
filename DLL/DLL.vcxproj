@@ -444,6 +444,9 @@
     <ClCompile Include="Mods\BothPlayersDisconnectedMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\DetectionTweakerMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\TuningLabelsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -733,6 +736,8 @@
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\GameFixesMod.hpp" />
     <ClInclude Include="Mods\BothPlayersDisconnectedMod.hpp" />
+    <ClInclude Include="Mods\DetectionTweakerMod.hpp" />
+    <ClInclude Include="Mods\DetectionTweakerPolicy.hpp" />
     <ClInclude Include="Mods\TuningLabelsMod.hpp" />
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
     <ClInclude Include="Mods\NonStopPlayLengthMod.hpp" />

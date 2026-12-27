@@ -55,4 +55,9 @@ namespace SeptSites {
 	// the note table through the loop's branch back. The table index operand (offset 9) is [L-1]; the interval's own lower
 	// lag is [L], so the pitch it reports is one lag step sharp. The interval before L reads [L-1] correctly.
 	inline constexpr Span kPeakSecondInterval = { 0x004E152D, "8B 87 B0 05 00 00 D9 44 B0 FC D9 44 24 30 DC 0D @01224430 DE E9 D9 5C 24 2C D9 5C 24 20 EB 02 DD D8 42 89 54 24 30 3B D3 0F 8C 71 FF FF FF" };
+
+	// Detection tweaker: DSPAnalysis::GetPitchTolerance, noteRating::DoNoteRating, and PlayerTuner::SetStringFocus store.
+	inline constexpr Span kGetPitchTolerance = { 0x004E58E0, "55 8B EC 51 8B 46 04" };
+	inline constexpr Span kDoNoteRating = { 0x007B8820, "55 8B EC 83 EC 38" };
+	inline constexpr Span kTunerSetStringFocusStore = { 0x005B04A2, "D9 9E 88 01 00 00" };
 }

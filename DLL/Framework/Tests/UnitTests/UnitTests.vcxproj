@@ -102,6 +102,7 @@
     <ClCompile Include="Cases\RsAsioInstalledTests.cpp" />
     <ClCompile Include="Cases\ScoreAttackSpeedPolicyTests.cpp" />
     <ClCompile Include="Cases\SeptSitesTests.cpp" />
+    <ClCompile Include="Cases\DetectionTweakerTests.cpp" />
     <ClCompile Include="Cases\SettingsManifestTests.cpp" />
     <ClCompile Include="Cases\SettingsSchemaTests.cpp" />
     <ClCompile Include="Cases\GameDumpReplayTests.cpp" />
