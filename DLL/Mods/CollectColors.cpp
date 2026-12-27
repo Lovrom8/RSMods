@@ -1,6 +1,7 @@
 #include "CollectColors.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 /*
@@ -8,305 +9,58 @@ This is probably pretty janky, but it's based on the research I did below
 https://docs.google.com/spreadsheets/d/1X3UjY68Z5oOuZpV_UpckOy-G-XZe7lWaskc31C7FxOs/edit?usp=sharing
 */
 
+namespace {
+	struct Shade {
+		// Degrees from the string's hue
+		int hueShift;
+		float saturation;
+		float lightness;
+	};
 
-/// <summary>
-/// Convert input color (from INI) to Ambient String Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetAmbientStringColor(int stringHue, bool colorBlind) {
-	if (colorBlind)
-		H = stringHue - 1;
-	else
-		H = stringHue + 4;
+	struct DerivedColor {
+		const char* name;
+		Shade normal;
+		Shade colorBlind;
+	};
 
-	S = 0.423f;
-	L = 0.558f;
+	// The colors that take only their hue from the string.
+	constexpr std::array kDerivedColors{
+		DerivedColor{ "Ambient", { 4, 0.423f, 0.558f }, { -1, 0.423f, 0.558f } },
+		DerivedColor{ "Glow", { -4, 1.0f, 0.5f }, { -4, 1.0f, 0.5f } },
+		DerivedColor{ "PegsTuning", { 0, 1.0f, 0.25f }, { 0, 1.0f, 0.25f } },
+		DerivedColor{ "PegsReset", { 0, 0.0f, 0.0f }, { 0, 0.0f, 0.0f } },
+		DerivedColor{ "PegsSuccess", { 0, 0.0f, 0.0f }, { 0, 0.0f, 1.0f } },
+		DerivedColor{ "PegsInTune", { 4, 1.0f, 0.349f }, { -1, 1.0f, 0.349f } },
+		DerivedColor{ "PegsOutTune", { 0, 0.0f, 1.0f }, { 0, 0.0f, 1.0f } },
+		DerivedColor{ "TextIndicator", { 3, 1.0f, 0.625f }, { 2, 1.0f, 0.624f } },
+		DerivedColor{ "ForkParticles", { 5, 1.0f, 0.625f }, { 5, 1.0f, 0.624f } },
+		DerivedColor{ "NotewayAccent", { 3, 0.909f, 0.761f }, { 3, 0.909f, 0.761f } },
+		DerivedColor{ "NotewayPreview", { -1, 0.219f, 0.206f }, { 0, 0.212f, 0.204f } },
+	};
 
-	return GetColor();
+	// strIdx is the string# from thickest to thinnest (zero-indexed).
+	float GuitarcadeLightness(int strIdx) {
+		switch (strIdx) {
+		// B string (Normally lime green)
+		case 4: return 0.429f;
+		// e string (Normally purple-ish)
+		case 5: return 0.375f;
+		default: return 0.5f;
+		}
+	}
+
+	// hue may be out of range by a few degrees: a red (hue 0) string's shades ask for -1 or -4. HSL2RGB has no case
+	// for that, so wrap it into [0, 360).
+	RSColor ColorFromHue(int hue, float saturation, float lightness) {
+		const int wrapped = ((hue % 360) + 360) % 360;
+
+		float r = 0.0f;
+		float g = 0.0f;
+		float b = 0.0f;
+		CollectColors::HSL2RGB(static_cast<float>(wrapped), saturation, lightness, r, g, b);
+		return RSColor(r, g, b);
+	}
 }
-
-/// <summary>
-/// Convert input color (from INI) to Disabled String Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="stringSaturation"> - Saturation of input color</param>
-/// <param name="stringLightness"> - Lightness of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetDisabledStringColor(int stringHue, float stringSaturation, float stringLightness, bool colorBlind) {
-	if (colorBlind) {
-		S = stringSaturation - 0.428f;
-		L = stringLightness / 2.812f;
-	}
-	else {
-		S = stringSaturation - 0.144f;
-		L = stringLightness / 3.136f;
-	}
-
-	H = stringHue;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Glow String Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-RSColor CollectColors::GetGlowStringColor(int stringHue) {
-	H = stringHue - 4;
-	S = 1.0f;
-	L = 0.5f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Tuning Peg Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-RSColor CollectColors::GetTuningPegColor(int stringHue) {
-	H = stringHue;
-	S = 1.0f;
-	L = 0.25f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Peg Reset Color
-/// </summary>
-/// <returns>Always returns black</returns>
-RSColor CollectColors::GetPegResetColor() {
-	H = 0;
-	S = 0.0f;
-	L = 0.0f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Peg Success Color
-/// </summary>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-/// <returns>Returns white if ColorBlind, black if not.</returns>
-RSColor CollectColors::GetPegSuccessColor(bool colorBlind) {
-	if (colorBlind) {
-		L = 1.0f;
-	}
-	else {
-		L = 0.0f;
-	}
-
-	H = 0;
-	S = 0.0f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Peg In-Tune Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetPegInTuneColor(int stringHue, bool colorBlind) {
-	if (colorBlind) {
-		H = stringHue - 1;
-	}
-	else {
-		H = stringHue + 4;
-	}
-
-	S = 1.0f;
-	L = 0.349f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Peg Out-Tune Color
-/// </summary>
-/// <returns>Always returns white</returns>
-RSColor CollectColors::GetPegOutTuneColor() {
-	H = 0;
-	S = 0.f;
-	L = 1.f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Reg Text Indicator Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetRegTextIndicatorColor(int stringHue, bool colorBlind) {
-	if (colorBlind) {
-		H = stringHue + 2;
-		L = 0.624f;
-	}
-	else {
-		H = stringHue + 3;
-		L = 0.625f;
-	}
-
-	S = 1.0f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Fork Particles Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetRegForkParticlesColor(int stringHue, bool colorBlind) {
-	if (colorBlind) {
-		L = 0.624f;
-	}
-	else {
-		L = 0.625f;
-	}
-
-	H = stringHue + 5;
-	S = 1.0f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Noteway Normal Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="stringSaturation"> - Saturation of input color</param>
-/// <param name="stringLightness"> - Lightness of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetNotewayNormalColor(int stringHue, float stringSaturation, float stringLightness, bool colorBlind) {
-	if (colorBlind) {
-		H = stringHue;
-		S = stringSaturation;
-		L = stringLightness;
-	}
-	else {
-		H = stringHue + 5;
-		S = 1.0f;
-		L = .5f;
-	}
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Noteway Accent Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetNotewayAccentColor(int stringHue, bool /*colorBlind*/) {
-	H = stringHue + 3;
-	S = 0.909f;
-	L = 0.761f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Noteway Preview Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetNotewayPreviewColor(int stringHue, bool colorBlind) {
-	if (colorBlind) {
-		H = stringHue;
-		S = 0.212f;
-		L = 0.204f;
-	}
-	else {
-		H = stringHue - 1;
-		S = 0.219f;
-		L = 0.206f;
-	}
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Guitarcade Main Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="stringNumber"> - String# from thickest to thinnest (zero-indexed)</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetGuitarcadeMainColor(int stringHue, int stringNumber, bool colorBlind) {
-	if (colorBlind) {
-		H = stringHue - 4;
-	}
-	else {
-		H = stringHue + 12;
-	}
-
-	S = 1.0f;
-
-	if (stringNumber == 4) // B string (Normally lime green)
-		L = 0.429f;
-	else if (stringNumber == 5) // e string (Normally purple-ish)
-		L = 0.375f;
-	else // E, A, D, & G strings
-		L = 0.50f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Guitarcade Additive Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="stringNumber"> - String# from thickest to thinnest (zero-indexed)</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetGuitarcadeAdditiveColor(int stringHue, int stringNumber, bool colorBlind) {
-	if (colorBlind) {
-		H = stringHue + 2;
-	}
-	else {
-		H = stringHue + 12;
-	}
-
-	S = 1.0f;
-
-	if (stringNumber == 4) // B string (Normally lime green)
-		L = 0.429f;
-	else if (stringNumber == 5) // e string (Normally purple-ish)
-		L = 0.375f;
-	else // E, A, D, & G strings
-		L = 0.50f;
-
-	return GetColor();
-}
-
-/// <summary>
-/// Convert input color (from INI) to Guitarcade UI Color
-/// </summary>
-/// <param name="stringHue"> - Hue of input color</param>
-/// <param name="stringNumber"> - String# from thickest to thinnest (zero-indexed)</param>
-/// <param name="colorBlind"> - Should we make a ColorBlind color</param>
-RSColor CollectColors::GetGuitarcadeUIColor(int stringHue, int stringNumber, bool colorBlind) {
-	if (colorBlind) {
-		H = stringHue + 2;
-	}
-	else {
-		H = stringHue + 12;
-	}
-
-	S = 1.0f;
-
-	if (stringNumber == 4) // B string (Normally lime green)
-		L = 0.429f;
-	else if (stringNumber == 5) // e string (Normally purple-ish)
-		L = 0.375f;
-	else // E, A, D, & G strings
-		L = 0.50f;
-
-	return GetColor();
-}
-
-// Functions
 
 /// <param name="fR"> - Red</param>
 /// <param name="fG"> - Green</param>
@@ -424,28 +178,6 @@ void CollectColors::HSL2RGB(float inH, float inS, float inL, float& outR, float&
 		outG = 0.0f;
 		outB = 0.0f;
 	}
-}
-
-/// <summary>
-/// Convert HSL to RGB
-/// </summary>
-RSColor CollectColors::GetColor() {
-	// The colors above shift the hue by a few degrees, so a red (hue 0) string asks for -1 or -4. HSL2RGB has no
-	// case for that and would hand back the last color it made, so wrap it into [0, 360).
-	const int hue = ((H % 360) + 360) % 360;
-	HSL2RGB((float)hue, S, L, R, G, B);
-	return RSColor(R, G, B);
-}
-
-/// <summary>
-/// Set Global Color
-/// </summary>
-void CollectColors::SetColors(RSColor color) {
-	R = color.r;
-	G = color.g;
-	B = color.b;
-
-	RGB2HSL(R, G, B, H, S, L);
 }
 
 namespace {
@@ -587,25 +319,25 @@ ColorMap CollectColors::BuildStringColors(const RSColor& stringColor, int strIdx
 	float light = 0.0f;
 	RGB2HSL(stringColor.r, stringColor.g, stringColor.b, hue, sat, light);
 
-	ColorMap colors = {
-		{"Ambient" + ext, GetAmbientStringColor(hue, colorBlind)},
-		{"Disabled" + ext, GetDisabledStringColor(hue, sat, light, colorBlind)},
-		{"Enabled" + ext, stringColor},
-		{"Glow" + ext, GetGlowStringColor(hue)},
-		{"PegsTuning" + ext, GetTuningPegColor(hue)},
-		{"PegsReset" + ext, GetPegResetColor()},
-		{"PegsSuccess" + ext, GetPegSuccessColor(colorBlind)},
-		{"PegsInTune" + ext, GetPegInTuneColor(hue, colorBlind)},
-		{"PegsOutTune" + ext, GetPegOutTuneColor()},
-		{"TextIndicator" + ext, GetRegTextIndicatorColor(hue, colorBlind)},
-		{"ForkParticles" + ext, GetRegForkParticlesColor(hue, colorBlind)},
-		{"NotewayNormal" + ext, GetNotewayNormalColor(hue, sat, light, colorBlind)},
-		{"NotewayAccent" + ext, GetNotewayAccentColor(hue, colorBlind)},
-		{"NotewayPreview" + ext, GetNotewayPreviewColor(hue, colorBlind)},
-		{"GC_Main" + ext, GetGuitarcadeMainColor(hue, strIdx, colorBlind)},
-		{"GC_Add" + ext, GetGuitarcadeAdditiveColor(hue, strIdx, colorBlind)},
-		{"GC_UI" + ext, GetGuitarcadeUIColor(hue, strIdx, colorBlind)}
-	};
+	ColorMap colors = { {"Enabled" + ext, stringColor} };
+
+	for (const DerivedColor& derived : kDerivedColors) {
+		const Shade& shade = colorBlind ? derived.colorBlind : derived.normal;
+		colors[derived.name + ext] = ColorFromHue(hue + shade.hueShift, shade.saturation, shade.lightness);
+	}
+
+	// These also use the string's own saturation and lightness.
+	colors["Disabled" + ext] = colorBlind
+		? ColorFromHue(hue, sat - 0.428f, light / 2.812f)
+		: ColorFromHue(hue, sat - 0.144f, light / 3.136f);
+	colors["NotewayNormal" + ext] = colorBlind
+		? ColorFromHue(hue, sat, light)
+		: ColorFromHue(hue + 5, 1.0f, 0.5f);
+
+	const float guitarcadeLight = GuitarcadeLightness(strIdx);
+	colors["GC_Main" + ext] = ColorFromHue(hue + (colorBlind ? -4 : 12), 1.0f, guitarcadeLight);
+	colors["GC_Add" + ext] = ColorFromHue(hue + (colorBlind ? 2 : 12), 1.0f, guitarcadeLight);
+	colors["GC_UI" + ext] = colors["GC_Add" + ext];
 
 	// White, grey and black have no hue, and the colors above are all made from one. Keep them grey instead of
 	// tinting them red (hue 0). The highlight is at least as light as the string itself, so it still stands out.

@@ -59,7 +59,7 @@ TEST(CollectColors, WhiteStringColorsStayGrey) {
 }
 
 TEST(CollectColors, GreyAfterColoredStringIgnoresItsHue) {
-	// The derived colors share state; a colored string built first must not leak its hue into a grey one.
+	// A colored string built first must not leak its hue into a grey one.
 	const RSColor grey(0.5f, 0.5f, 0.5f);
 	const ColorMap alone = CollectColors::BuildStringColors(grey, 2, true);
 	CollectColors::BuildStringColors(RSColor(0.0f, 1.0f, 0.0f), 1, true);
