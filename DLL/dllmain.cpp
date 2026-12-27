@@ -175,9 +175,19 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 			break;
 		case WM_KEYUP:
 			Keybindings::HandleKeyUp(keyPressed, lParam);
+			if (menuEnabled && Menu::ImGuiInit && keyPressed != VK_F11)
+				return true;
 			break;
 		case WM_KEYDOWN:
 			Keybindings::HandleKeyDown(keyPressed, lParam);
+			if (menuEnabled && Menu::ImGuiInit)
+				return true;
+			break;
+		case WM_SYSKEYDOWN:
+		case WM_SYSKEYUP:
+		case WM_CHAR:
+			if (menuEnabled && Menu::ImGuiInit)
+				return true;
 			break;
 		case WM_CLOSE:
 			GameState::GameClosing = true;
