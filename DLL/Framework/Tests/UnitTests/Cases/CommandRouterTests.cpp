@@ -289,3 +289,24 @@ TEST(CommandRouter, DropsTypedKeysWhileTheSongSearchIsOpen) {
 	router.DispatchPending(context, { MakeKeyEvent('S') }, true, owner);
 	EXPECT_EQ(received, (std::vector<unsigned int>{ 'S' })) << "the letter dispatches once the search closes";
 }
+
+TEST(CommandRouter, DropsTheReleaseOfALetterTypedBeforeTheSearchClosed) {
+	CommandRouter router;
+	ModContext context;
+	TestMod mod;
+	int calls = 0;
+	UseKeys(router, { { "Letter", 'T' } });
+	router.BindSetting(&mod, "Letter", KeyEdge::Up, Availability::Active,
+		[&](ModContext&, const KeyEvent&) { ++calls; });
+	Owners owner;
+	owner.life[&mod] = Life::Active;
+
+	SearchTypingGate::Report(true);
+	router.DispatchPending(context, { MakeKeyEvent('T', KeyEdge::Down) }, true, owner);
+	SearchTypingGate::Report(false);
+	router.DispatchPending(context, { MakeKeyEvent('T') }, true, owner);
+	EXPECT_EQ(calls, 0) << "the release belongs to the typed letter";
+
+	router.DispatchPending(context, { MakeKeyEvent('T', KeyEdge::Down), MakeKeyEvent('T') }, true, owner);
+	EXPECT_EQ(calls, 1) << "a new press is a hotkey again";
+}
