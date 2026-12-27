@@ -59,6 +59,8 @@ namespace Framework::Notification {
 		Guarded,
 		// Works, but looks wrong for a mod message.
 		Rejected,
+		// Does more than show a banner, so a mod must not send it.
+		SideEffect,
 	};
 
 	struct TypeInfo {
@@ -94,7 +96,7 @@ namespace Framework::Notification {
 		{ Type::Uplay, "UplayNotification", 0xA, TextUse::Hardcoded, TextUse::Hardcoded, Availability::PayloadIgnored },
 		{ Type::Basic, "BasicNotification", 0, TextUse::Free, TextUse::Free, Availability::Supported },
 		// Also posts the game's save sound.
-		{ Type::Autosave, "AutosaveNotification", 0xF, TextUse::Free, TextUse::Free, Availability::Supported },
+		{ Type::Autosave, "AutosaveNotification", 0xF, TextUse::Free, TextUse::Free, Availability::SideEffect },
 		{ Type::SubTitle, "SubTitleNotification", 0, TextUse::Ignored, TextUse::Free, Availability::Supported },
 		{ Type::News, "NewsNotification", 6, TextUse::Free, TextUse::Free, Availability::Supported },
 		{ Type::PrizePoint, "PrizePointNotification", 0xC, TextUse::Ignored, TextUse::Ignored, Availability::PayloadIgnored },
@@ -136,6 +138,7 @@ namespace Framework::Notification {
 		case Availability::PayloadIgnored: return "draws its own content";
 		case Availability::Guarded: return "suppressed outside its precondition";
 		case Availability::Rejected: return "rejected for its look";
+		case Availability::SideEffect: return "plays the game's save sound";
 		}
 
 		return "unknown";

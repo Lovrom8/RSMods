@@ -94,7 +94,7 @@ TEST(NotificationTypes, ElementKeyTypes) {
 TEST(NotificationTypes, SupportedSet) {
 	const Types expected{
 		Type::LasSongTitle, Type::LasButtonMessage, Type::RrSpeed, Type::RrMastery, Type::RrMissedNotes, Type::RrMessage,
-		Type::Mission, Type::Help, Type::System, Type::Basic, Type::Autosave, Type::SubTitle, Type::News,
+		Type::Mission, Type::Help, Type::System, Type::Basic, Type::SubTitle, Type::News,
 		Type::Difficulty, Type::LasGuitarSwitch,
 	};
 
@@ -115,6 +115,7 @@ TEST(NotificationTypes, SupportedTypesTakeAFreeBody) {
 TEST(NotificationTypes, WithheldTypes) {
 	EXPECT_EQ(WithAvailability(Availability::Guarded), (Types{ Type::LasToneChange })) << "0x07 is the guarded type";
 	EXPECT_EQ(WithAvailability(Availability::Rejected), (Types{ Type::SystemSide })) << "0x16 is the rejected type";
+	EXPECT_EQ(WithAvailability(Availability::SideEffect), (Types{ Type::Autosave })) << "0x0F plays the save sound";
 	EXPECT_EQ(WithAvailability(Availability::PayloadIgnored), (Types{ Type::Uplay, Type::PrizePoint }))
 		<< "the types that draw their own content";
 
