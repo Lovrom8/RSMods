@@ -7,8 +7,10 @@
 #include "../MemUtil.hpp"
 #include "../SeptSites.hpp"
 
+#include <array>
 #include <atomic>
-#include <stdexcept>
+#include <span>
+#include <sstream>
 #include <vector>
 
 using Framework::ModContext;
@@ -28,7 +30,7 @@ namespace {
 	std::atomic<int> g_tunerScale{ DetectionTweakerPolicy::kTunerScaleDefault };
 
 	MemUtil::PreparedPatchSet g_patches;
-	bool g_hooksInstalled = false;
+	bool g_hooksAttempted = false;
 	void* g_getPitchToleranceGateway = nullptr;
 	void* g_doNoteRatingGateway = nullptr;
 	void* g_tunerSetStringFocusGateway = nullptr;
@@ -157,70 +159,111 @@ namespace {
 		return false;
 	}
 
+#if defined(_M_IX86)
+	struct HookDef {
+		const char* name;
+		const SeptSites::Span& september;
+		const LnpSites::Span& learnAndPlay;
+		uintptr_t hook;
+		void** gateway;
+	};
+
+	// The site's address when it matches this build, or 0 after one logged line.
+	uintptr_t MatchSite(const HookDef& def, std::vector<unsigned char>& expectedBytes) {
+		const uintptr_t address = GameVersion::CheckedSite(kTag, def.name, def.september, def.learnAndPlay);
+		if (!address)
+			return 0;
+
+		if (!ExpandSiteBytes(def.september, def.learnAndPlay, expectedBytes)) {
+			LOG_WARNING("(" << kTag << ") " << def.name << ": site bytes could not be expanded; this hook is off" << std::endl);
+			return 0;
+		}
+
+		return address;
+	}
+
+	void LogInstalled(const HookDef (&defs)[DetectionTweakerPolicy::kHookSiteCount], const DetectionTweakerPolicy::HookPlan& plan) {
+		std::ostringstream names;
+		for (std::size_t i = 0; i < plan.count; ++i)
+			names << " " << defs[static_cast<std::size_t>(plan.sites[i])].name;
+
+		LOG_INFO("(" << kTag << ") Installed " << plan.count << " of " << DetectionTweakerPolicy::kHookSiteCount
+			<< " hooks:" << names.str() << std::endl);
+	}
+
+	// Hooks every site that matches this build. A site that does not match turns off only its own slider.
 	void InstallHooks() {
-		if (g_hooksInstalled)
+		if (g_hooksAttempted)
 			return;
 
-#if defined(_M_IX86)
-		const uintptr_t pitchSite = GameVersion::CheckedSite(kTag, "GetPitchTolerance",
-			SeptSites::kGetPitchTolerance, LnpSites::kGetPitchTolerance);
-		const uintptr_t timingSite = GameVersion::CheckedSite(kTag, "DoNoteRating",
-			SeptSites::kDoNoteRating, LnpSites::kDoNoteRating);
-		const uintptr_t tunerSite = GameVersion::CheckedSite(kTag, "SetStringFocusStore",
-			SeptSites::kTunerSetStringFocusStore, LnpSites::kTunerSetStringFocusStore);
-		if (!pitchSite || !timingSite || !tunerSite)
-			throw std::runtime_error("Detection Tweaker sites are unavailable on this game build");
+		g_hooksAttempted = true;
 
-		std::vector<unsigned char> pitchBytes;
-		std::vector<unsigned char> timingBytes;
-		std::vector<unsigned char> tunerBytes;
-		if (!ExpandSiteBytes(SeptSites::kGetPitchTolerance, LnpSites::kGetPitchTolerance, pitchBytes)
-			|| !ExpandSiteBytes(SeptSites::kDoNoteRating, LnpSites::kDoNoteRating, timingBytes)
-			|| !ExpandSiteBytes(SeptSites::kTunerSetStringFocusStore, LnpSites::kTunerSetStringFocusStore, tunerBytes)) {
-			throw std::runtime_error("Detection Tweaker failed to expand expected site bytes");
+		const HookDef defs[DetectionTweakerPolicy::kHookSiteCount] = {
+			{ "GetPitchTolerance", SeptSites::kGetPitchTolerance, LnpSites::kGetPitchTolerance,
+				reinterpret_cast<uintptr_t>(&Hook_GetPitchTolerance), &g_getPitchToleranceGateway },
+			{ "DoNoteRating", SeptSites::kDoNoteRating, LnpSites::kDoNoteRating,
+				reinterpret_cast<uintptr_t>(&Hook_DoNoteRating), &g_doNoteRatingGateway },
+			{ "SetStringFocusStore", SeptSites::kTunerSetStringFocusStore, LnpSites::kTunerSetStringFocusStore,
+				reinterpret_cast<uintptr_t>(&Hook_TunerSetStringFocusStore), &g_tunerSetStringFocusGateway },
+		};
+
+		uintptr_t addresses[DetectionTweakerPolicy::kHookSiteCount]{};
+		std::vector<unsigned char> expectedBytes[DetectionTweakerPolicy::kHookSiteCount];
+		std::array<bool, DetectionTweakerPolicy::kHookSiteCount> matched{};
+		for (std::size_t i = 0; i < DetectionTweakerPolicy::kHookSiteCount; ++i) {
+			addresses[i] = MatchSite(defs[i], expectedBytes[i]);
+			matched[i] = addresses[i] != 0;
 		}
 
-		MemUtil::PreparedPatchRequest requests[3]{};
-		requests[0].address = reinterpret_cast<LPVOID>(pitchSite);
-		requests[0].kind = MemUtil::PreparedPatchKind::Jump;
-		requests[0].expectedBytes = pitchBytes;
-		requests[0].replacementTarget = reinterpret_cast<uintptr_t>(&Hook_GetPitchTolerance);
-		requests[0].captureNativeEntry = true;
+		const DetectionTweakerPolicy::HookPlan plan = DetectionTweakerPolicy::PlanHooks(matched);
+		if (plan.count == 0) {
+			LOG_WARNING("(" << kTag << ") No site matches this game build; the Detection Tweaker has no effect" << std::endl);
+			return;
+		}
 
-		requests[1].address = reinterpret_cast<LPVOID>(timingSite);
-		requests[1].kind = MemUtil::PreparedPatchKind::Jump;
-		requests[1].expectedBytes = timingBytes;
-		requests[1].replacementTarget = reinterpret_cast<uintptr_t>(&Hook_DoNoteRating);
-		requests[1].captureNativeEntry = true;
+		MemUtil::PreparedPatchRequest requests[DetectionTweakerPolicy::kHookSiteCount]{};
+		for (std::size_t i = 0; i < plan.count; ++i) {
+			const std::size_t site = static_cast<std::size_t>(plan.sites[i]);
+			requests[i].address = reinterpret_cast<LPVOID>(addresses[site]);
+			requests[i].kind = MemUtil::PreparedPatchKind::Jump;
+			requests[i].expectedBytes = expectedBytes[site];
+			requests[i].replacementTarget = defs[site].hook;
+			requests[i].captureNativeEntry = true;
+		}
 
-		requests[2].address = reinterpret_cast<LPVOID>(tunerSite);
-		requests[2].kind = MemUtil::PreparedPatchKind::Jump;
-		requests[2].expectedBytes = tunerBytes;
-		requests[2].replacementTarget = reinterpret_cast<uintptr_t>(&Hook_TunerSetStringFocusStore);
-		requests[2].captureNativeEntry = true;
-
-		if (!g_patches.Prepare(requests)) {
+		if (!g_patches.Prepare(std::span<MemUtil::PreparedPatchRequest>(requests, plan.count))) {
 			g_patches.Report(kTag);
-			throw std::runtime_error("Detection Tweaker failed to prepare patch set");
+			LOG_ERROR("(" << kTag << ") The hooks could not be prepared; the Detection Tweaker has no effect" << std::endl);
+			return;
 		}
 
-		g_getPitchToleranceGateway = g_patches.NativeEntry(0);
-		g_doNoteRatingGateway = g_patches.NativeEntry(1);
-		g_tunerSetStringFocusGateway = g_patches.NativeEntry(2);
-		if (!g_getPitchToleranceGateway || !g_doNoteRatingGateway || !g_tunerSetStringFocusGateway)
-			throw std::runtime_error("Detection Tweaker failed to allocate hook gateways");
+		bool gatewaysReady = true;
+		for (std::size_t i = 0; i < plan.count; ++i) {
+			void* gateway = g_patches.NativeEntry(i);
+			*defs[static_cast<std::size_t>(plan.sites[i])].gateway = gateway;
+			gatewaysReady = gatewaysReady && gateway != nullptr;
+		}
+
+		if (!gatewaysReady) {
+			LOG_ERROR("(" << kTag << ") A hook gateway could not be allocated; the Detection Tweaker has no effect" << std::endl);
+			return;
+		}
 
 		const auto result = g_patches.Commit();
 		g_patches.Report(kTag);
-		if (result != MemUtil::PatchResult::Installed)
-			throw std::runtime_error("Detection Tweaker failed to commit hooks");
+		if (result != MemUtil::PatchResult::Installed) {
+			LOG_ERROR("(" << kTag << ") The hooks could not be committed; the Detection Tweaker has no effect" << std::endl);
+			return;
+		}
 
-		g_hooksInstalled = true;
-		LOG_INFO("(" << kTag << ") Installed pitch, timing, and tuner tolerance hooks" << std::endl);
-#else
-		throw std::runtime_error("Detection Tweaker hooks require x86");
-#endif
+		LogInstalled(defs, plan);
 	}
+#else
+	void InstallHooks() {
+		g_hooksAttempted = true;
+		LOG_WARNING("(" << kTag << ") Detection Tweaker hooks require x86; it has no effect" << std::endl);
+	}
+#endif
 }
 
 SettingDefs DetectionTweakerMod::Settings() const {

@@ -51,3 +51,32 @@ TEST(DetectionTweaker, ScalesToleranceAndSignedBoundsSafely) {
 	EXPECT_TRUE(std::isnan(ScaleSignedBound(nanVal, true, 150))) << "NaN bound passes through unchanged";
 	EXPECT_TRUE(std::isinf(ScaleSignedBound(infVal, true, 150))) << "Inf bound passes through unchanged";
 }
+
+TEST(DetectionTweaker, PlansEveryMatchedSite) {
+	const HookPlan all = PlanHooks({ true, true, true });
+
+	EXPECT_EQ(all.count, kHookSiteCount) << "all three sites install";
+	EXPECT_EQ(all.sites[0], HookSite::PitchTolerance) << "pitch first";
+	EXPECT_EQ(all.sites[1], HookSite::TimingWindow) << "timing second";
+	EXPECT_EQ(all.sites[2], HookSite::TunerTolerance) << "tuner third";
+}
+
+TEST(DetectionTweaker, MissingSiteLeavesTheOthersInstalled) {
+	const HookPlan noTuner = PlanHooks({ true, true, false });
+	EXPECT_EQ(noTuner.count, 2u) << "tuner site missing";
+	EXPECT_EQ(noTuner.sites[0], HookSite::PitchTolerance) << "pitch still installs";
+	EXPECT_EQ(noTuner.sites[1], HookSite::TimingWindow) << "timing still installs";
+
+	const HookPlan noPitch = PlanHooks({ false, true, true });
+	EXPECT_EQ(noPitch.count, 2u) << "pitch site missing";
+	EXPECT_EQ(noPitch.sites[0], HookSite::TimingWindow) << "timing moves to the front";
+	EXPECT_EQ(noPitch.sites[1], HookSite::TunerTolerance) << "tuner follows timing";
+
+	const HookPlan onlyTiming = PlanHooks({ false, true, false });
+	EXPECT_EQ(onlyTiming.count, 1u) << "only timing matches";
+	EXPECT_EQ(onlyTiming.sites[0], HookSite::TimingWindow) << "timing alone";
+}
+
+TEST(DetectionTweaker, NoMatchedSiteInstallsNothing) {
+	EXPECT_EQ(PlanHooks({ false, false, false }).count, 0u) << "no site matches";
+}

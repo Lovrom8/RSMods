@@ -1,7 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 
 namespace DetectionTweakerPolicy {
 	inline constexpr int kPitchScaleMin = 50;
@@ -64,5 +66,34 @@ namespace DetectionTweakerPolicy {
 			return bound;
 
 		return scaled;
+	}
+
+	// The three game functions the tweaker hooks, in the order the sliders use them.
+	enum class HookSite : std::size_t {
+		PitchTolerance,
+		TimingWindow,
+		TunerTolerance,
+	};
+
+	inline constexpr std::size_t kHookSiteCount = 3;
+
+	// The sites to hook, in order. A site that did not match this build is left out and the others still install.
+	struct HookPlan {
+		std::array<HookSite, kHookSiteCount> sites{};
+		std::size_t count = 0;
+	};
+
+	constexpr HookPlan PlanHooks(const std::array<bool, kHookSiteCount>& matched) noexcept {
+		HookPlan plan;
+
+		for (std::size_t i = 0; i < kHookSiteCount; ++i) {
+			if (!matched[i])
+				continue;
+
+			plan.sites[plan.count] = static_cast<HookSite>(i);
+			++plan.count;
+		}
+
+		return plan;
 	}
 }

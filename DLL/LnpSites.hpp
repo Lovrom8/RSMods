@@ -238,5 +238,5 @@ namespace LnpSites {
 	// Detection tweaker: DSPAnalysis::GetPitchTolerance, noteRating::DoNoteRating, and PlayerTuner::SetStringFocus store.
 	inline constexpr Span kGetPitchTolerance = { 0x0E6520, "55 8B EC 51 8B 46 04" };
 	inline constexpr Span kDoNoteRating = { 0x3B9530, "55 8B EC 83 EC 38" };
-	inline constexpr Span kTunerSetStringFocusStore = { 0x2119C2, "D9 9E 88 01 00 00" };
+	inline constexpr Span kTunerSetStringFocusStore = { 0x1B19C2, "D9 9E 88 01 00 00" };
 }
