@@ -4,6 +4,8 @@
 #include "ProfileAutoLoadMod.hpp"
 #include "../GameState.hpp"
 
+using MemUtil::TryRead;
+
 namespace {
 	// Title Tick is slot +0x18. State 0x11 is loaded but hidden, 0x12 input-ready after the transition.
 	// Begin at 0x11 so the title never has to appear.
@@ -30,14 +32,6 @@ namespace {
 	bool wasReady = false;
 	int readyState = 0;
 
-	template <typename T>
-	bool Read(uintptr_t address, T& value) {
-		if (!address || MemUtil::IsBadReadPtr(reinterpret_cast<void*>(address)))
-			return false;
-		value = *reinterpret_cast<const T*>(address);
-		return true;
-	}
-
 	void TryBegin(uintptr_t title) {
 		uintptr_t vtable = 0;
 		int state = 0;
@@ -48,9 +42,9 @@ namespace {
 		const bool hiddenAllowed = GameVersion::IsSeptember2022()
 			&& Settings::IsOn(Settings::Setting::ProfileAutoLoad)
 			&& MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::ProfileAutoLoad);
-		const bool ready = Read(title, vtable) && vtable == titleVtable
-			&& Read(title + off_state, state) && (state == stateInputReady || (state == stateLoadedHidden && hiddenAllowed))
-			&& Read(title + off_inputEnabled, input) && input != 0;
+		const bool ready = TryRead(title, vtable) && vtable == titleVtable
+			&& TryRead(title + off_state, state) && (state == stateInputReady || (state == stateLoadedHidden && hiddenAllowed))
+			&& TryRead(title + off_inputEnabled, input) && input != 0;
 		const bool edge = ready && state != readyState;
 		wasReady = ready;
 		readyState = ready ? state : 0;
@@ -58,8 +52,8 @@ namespace {
 			return;
 
 		uintptr_t connect = 0, connectTable = 0, begin = 0;
-		if (!Read(connectSingleton, connect) || !Read(connect, connectTable) || connectTable != connectVtable
-			|| !Read(connectBeginSlot, begin) || begin != connectBegin) {
+		if (!TryRead(connectSingleton, connect) || !TryRead(connect, connectTable) || connectTable != connectVtable
+			|| !TryRead(connectBeginSlot, begin) || begin != connectBegin) {
 			LOG_WARNING("(NATIVE BEGIN) Connect service not as expected, leaving the title to the player" << std::endl);
 			accepted = true;
 			return;
@@ -239,7 +233,7 @@ namespace {
 
 	void SaveBeforeMenu() {
 		uintptr_t service = 0, manager = 0;
-		if (Read(gameService, service) && Read(service + off_saveManager, manager) && manager) {
+		if (TryRead(gameService, service) && TryRead(service + off_saveManager, manager) && manager) {
 			*reinterpret_cast<unsigned char*>(manager + off_flushGate) = 1;
 			reinterpret_cast<SaveProfileFn>(saveProfile)(reinterpret_cast<void*>(manager));
 		}
@@ -259,7 +253,7 @@ namespace {
 		const int result = reinterpret_cast<TickFn>(titleTick)(title);
 		// Release the splash only after the title leaves its loaded-hidden state.
 		int shownState = 0;
-		if (wasReady && Read(reinterpret_cast<uintptr_t>(title) + off_state, shownState) && shownState > stateLoadedHidden)
+		if (wasReady && TryRead(reinterpret_cast<uintptr_t>(title) + off_state, shownState) && shownState > stateLoadedHidden)
 			BootIntro::ReleaseSplash();
 		if (!accepted)
 			TryBegin(reinterpret_cast<uintptr_t>(title));
@@ -377,7 +371,7 @@ void NativeBegin::Install() {
 	connectBeginSlot = connectVtable + 0x7C;
 	connectBegin = Offsets::startupConnectBegin;
 	uintptr_t tick = 0;
-	if (!Read(titleTickSlot, tick) || tick != titleTick || !MemUtil::MatchesBytes(connectBeginSlot, std::span<const unsigned char>(
+	if (!TryRead(titleTickSlot, tick) || tick != titleTick || !MemUtil::MatchesBytes(connectBeginSlot, std::span<const unsigned char>(
 		reinterpret_cast<const unsigned char*>(&connectBegin), sizeof(connectBegin)))) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(NATIVE BEGIN) Not installed: the title's Tick or the connect service did not match" << std::endl);
