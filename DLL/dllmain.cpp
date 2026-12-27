@@ -22,6 +22,8 @@
 #include "FrameProfiler.hpp"
 
 namespace Setting = Settings::Setting;
+using Framework::BootPatch::Bundle;
+using Framework::BootPatch::Member;
 
 #if defined(_DEBUG) || defined(_WWISE_LOGS)
 bool debug = true;
@@ -359,6 +361,64 @@ static DWORD WINAPI ShowUnsupportedVersionNotice(LPVOID) {
 	return 0;
 }
 
+// MessageBox is user32 and would block this thread, so the notice gets its own; it starts once the lock drops.
+static void StartUnsupportedVersionNotice() {
+	HANDLE notice = CreateThread(nullptr, 0, ShowUnsupportedVersionNotice, nullptr, 0, nullptr);
+	if (notice)
+		CloseHandle(notice);
+	else
+		LOG_ERROR("(STARTUP) Could not start the unsupported-version notice" << std::endl);
+}
+
+using InstallStep = void (*)();
+
+// Everything stage installs is written together, or not at all.
+static void InstallBundle(Bundle bundle, InstallStep stage) {
+	MemUtil::BeginBootPatchBundle(bundle);
+	stage();
+	MemUtil::CommitBootPatchBundle();
+}
+
+// Skipped once an earlier member of the bundle has failed.
+static void StageMember(Member member, InstallStep install) {
+	if (MemUtil::BootPatchMember(member))
+		install();
+}
+
+static void StageSignIn() {
+	StageMember(Member::SourceSignIn, UplayLoginMod::Install);
+	StageMember(Member::ProfileCompletion, NativeBegin::InstallProfileCompletion);
+}
+
+static void StageUltrafastCore() {
+	if (!UltrafastLoad::Enabled())
+		return;
+
+	StageMember(Member::DlcStorePrefetch, BugPrevention::SkipDlcStorePrefetch);
+	StageMember(Member::DlcOwnership, BugPrevention::DeferDlcOwnershipQueries);
+	StageMember(Member::LazyVfs, LazyVfs::Install);
+
+	// Automatic Begin only hands over to the replacement completion; without it the title waits for the player.
+	if (MemUtil::BootPatchBundleEnabled(Bundle::SignIn))
+		StageMember(Member::NativeBegin, NativeBegin::Install);
+}
+
+// The order matters: UltrafastCore checks that SignIn is in, and Ultrafast Load only counts as enabled for the
+// intro and title fade once UltrafastCore is in.
+static void InstallBootPatches() {
+	InstallBundle(Bundle::SignIn, StageSignIn);
+	InstallBundle(Bundle::BootLoft, [] { StageMember(Member::BootLoft, BootLoft::Install); });
+	InstallBundle(Bundle::ProfileAutoLoad, [] { StageMember(Member::ProfileAutoLoad, ProfileAutoLoadMod::Install); });
+	InstallBundle(Bundle::UltrafastCore, StageUltrafastCore);
+
+	if (UltrafastLoad::Enabled()) {
+		InstallBundle(Bundle::BootIntro, [] { StageMember(Member::BootIntro, BootIntro::Remove); });
+		InstallBundle(Bundle::TitleFade, [] { StageMember(Member::TitleFade, TitleFade::Install); });
+	}
+
+	InstallBundle(Bundle::DxvkFrameBudget, [] { StageMember(Member::DxvkFrameBudget, DxvkFrameBudget::Install); });
+}
+
 /// <summary>
 /// Boot patches and the mod threads, still under the loader lock: the contract is on DllMain.
 /// </summary>
@@ -367,12 +427,7 @@ void Initialize() {
 	// The identity reads the mapped headers and sums the executable file through imagehlp, an import mapped before DllMain.
 	GameVersion::LogIdentity();
 	if (GameVersion::Current() == Framework::GameVersion::Build::Unknown) {
-		// MessageBox is user32 and would block this thread, so the notice gets its own; it starts once the lock drops.
-		HANDLE notice = CreateThread(nullptr, 0, ShowUnsupportedVersionNotice, nullptr, 0, nullptr);
-		if (notice)
-			CloseHandle(notice);
-		else
-			LOG_ERROR("(STARTUP) Could not start the unsupported-version notice" << std::endl);
+		StartUnsupportedVersionNotice();
 		return;
 	}
 
@@ -383,56 +438,7 @@ void Initialize() {
 	DirectInputComposite::Install();
 	MissingFileLog::Install();
 	UplayLoginMod::InstallMetadataGuard();
-	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::SignIn);
-	if (MemUtil::BootPatchMember(Framework::BootPatch::Member::SourceSignIn))
-		UplayLoginMod::Install();
-	if (MemUtil::BootPatchMember(Framework::BootPatch::Member::ProfileCompletion))
-		NativeBegin::InstallProfileCompletion();
-	MemUtil::CommitBootPatchBundle();
-
-	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::BootLoft);
-	if (MemUtil::BootPatchMember(Framework::BootPatch::Member::BootLoft))
-		BootLoft::Install();
-	MemUtil::CommitBootPatchBundle();
-
-	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::ProfileAutoLoad);
-	if (MemUtil::BootPatchMember(Framework::BootPatch::Member::ProfileAutoLoad))
-		ProfileAutoLoadMod::Install();
-	MemUtil::CommitBootPatchBundle();
-
-	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::UltrafastCore);
-	if (UltrafastLoad::Enabled()) {
-		if (GameVersion::IsSeptember2022() || GameVersion::IsLearnAndPlay()) {
-			if (MemUtil::BootPatchMember(Framework::BootPatch::Member::DlcStorePrefetch))
-				BugPrevention::SkipDlcStorePrefetch();
-			if (MemUtil::BootPatchMember(Framework::BootPatch::Member::DlcOwnership))
-				BugPrevention::DeferDlcOwnershipQueries();
-		}
-		if (MemUtil::BootPatchMember(Framework::BootPatch::Member::LazyVfs))
-			LazyVfs::Install();
-		// Automatic Begin only hands over to the replacement completion; without it the title waits for the player.
-		if (MemUtil::BootPatchBundleEnabled(Framework::BootPatch::Bundle::SignIn)
-			&& MemUtil::BootPatchMember(Framework::BootPatch::Member::NativeBegin))
-			NativeBegin::Install();
-	}
-	MemUtil::CommitBootPatchBundle();
-
-	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::BootIntro);
-	if (UltrafastLoad::Enabled()
-		&& MemUtil::BootPatchMember(Framework::BootPatch::Member::BootIntro))
-		BootIntro::Remove();
-	MemUtil::CommitBootPatchBundle();
-
-	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::TitleFade);
-	if (UltrafastLoad::Enabled()
-		&& MemUtil::BootPatchMember(Framework::BootPatch::Member::TitleFade))
-		TitleFade::Install();
-	MemUtil::CommitBootPatchBundle();
-
-	MemUtil::BeginBootPatchBundle(Framework::BootPatch::Bundle::DxvkFrameBudget);
-	if (MemUtil::BootPatchMember(Framework::BootPatch::Member::DxvkFrameBudget))
-		DxvkFrameBudget::Install();
-	MemUtil::CommitBootPatchBundle();
+	InstallBootPatches();
 
 	Wwise::Exports::Initialize();
 
