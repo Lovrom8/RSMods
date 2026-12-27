@@ -22,6 +22,8 @@ namespace UltrawideState {
 	// Render thread only. An empty source means the game renders at native size.
 	inline AspectRatio::SceneSource sceneSource;
 	inline bool backBufferValid = false;
+	// Render thread only. The swap chain's backbuffer surface, kept for pointer comparison; never dereferenced or owned.
+	inline const void* backBufferSurface = nullptr;
 	inline UINT backBufferWidth = 0;
 	inline UINT backBufferHeight = 0;
 	inline bool renderTargetIsScene = false;

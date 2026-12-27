@@ -123,6 +123,12 @@ namespace {
 			backBufferHeight = presentParameters.BackBufferHeight;
 			backBufferValid = true;
 
+			IDirect3DSurface9* backBuffer = nullptr;
+			if (SUCCEEDED(swapChain->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) && backBuffer) {
+				backBufferSurface = backBuffer;
+				backBuffer->Release();
+			}
+
 			// Stage verdicts compare a target's size against the backbuffer aspect, so any cached
 			// before this point was known was decided on the wrong comparison.
 			UltrawideShaders::TextureStages::Invalidate();
@@ -136,14 +142,16 @@ namespace {
 	void OnRenderTargetBound(const DeviceEvent::RenderTargetBound& e) {
 		using namespace UltrawideState;
 
-		if (e.index != 0)
+		// The registry and the scene mirror below are read only while the correction applies.
+		const bool correctionActive = active.load(std::memory_order_relaxed);
+		if (e.index != 0 || !correctionActive)
 			return;
 
 		// One GetDesc serves both the render-target registry below and the scene test after it.
 		D3DSURFACE_DESC targetDescription{};
 		const bool haveDescription = e.target && SUCCEEDED(e.target->GetDesc(&targetDescription));
 
-		if (haveDescription) {
+		if (haveDescription && AspectRatio::ShouldRegisterRenderTarget(correctionActive, e.target, backBufferSurface)) {
 			IDirect3DTexture9* container = nullptr;
 			if (SUCCEEDED(e.target->GetContainer(__uuidof(IDirect3DTexture9), reinterpret_cast<void**>(&container))) && container) {
 				const auto existing = renderTargetTextures.find(container);
@@ -184,8 +192,12 @@ namespace {
 	// depth of field off the scene reaches the backbuffer as such a copy drawn on one quad; registered here,
 	// that quad samples a scene target and ConfineDraw leaves it full width.
 	void RegisterCopyTarget(IDirect3DSurface9* dest) {
+		const bool correctionActive = UltrawideState::active.load(std::memory_order_relaxed);
+		if (!AspectRatio::ShouldRegisterRenderTarget(correctionActive, dest, UltrawideState::backBufferSurface))
+			return;
+
 		D3DSURFACE_DESC description{};
-		if (!dest || FAILED(dest->GetDesc(&description)))
+		if (FAILED(dest->GetDesc(&description)))
 			return;
 
 		IDirect3DTexture9* container = nullptr;
@@ -324,6 +336,7 @@ void UltrawideMod::OnInitialize(ModContext& c) {
 	// keyed by raw pointer. Runs whether or not the mod is enabled.
 	c.Draw().RegisterDeviceReset([](IDirect3DDevice9*) {
 		UltrawideState::backBufferValid = false;
+		UltrawideState::backBufferSurface = nullptr;
 		UltrawideState::sceneSource = {};
 		UltrawideState::renderTargetIsScene = false;
 		UltrawideState::renderTargetTextures.clear();

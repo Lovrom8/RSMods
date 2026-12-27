@@ -120,6 +120,15 @@ namespace AspectRatio {
 		return std::fabs(aspect - reference) < 0.01f;
 	}
 
+	// Whether a bound render target or copy destination belongs in the render-target registry. The
+	// registry holds textures, and it is only read while the correction applies. The backbuffer is
+	// no texture's surface, and asking it for its container is a failed query on every call.
+	inline bool ShouldRegisterRenderTarget(bool correctionActive, const void* surface, const void* backBuffer) {
+		const bool isBackBuffer = backBuffer && surface == backBuffer;
+
+		return correctionActive && surface && !isBackBuffer;
+	}
+
 	// ---- The letterbox composite --------------------------------------------------------------------
 
 	struct Rect {

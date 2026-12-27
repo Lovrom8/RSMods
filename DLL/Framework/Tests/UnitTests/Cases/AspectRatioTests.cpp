@@ -277,3 +277,20 @@ TEST(AspectRatio, SplitScreenCandidatesAllowOddHeightsAndRejectOffsetViews) {
 	EXPECT_FALSE(AspectRatio::IsScaledScene(1, 0, 1280, 720, 1920));
 	EXPECT_FALSE(AspectRatio::IsScaledScene(0, 1, 1280, 720, 1920));
 }
+
+TEST(AspectRatio, RenderTargetRegistrySkipsTheBackBufferAndAnInactiveCorrection) {
+	int backBuffer = 0;
+	int texture = 0;
+
+	EXPECT_TRUE(AspectRatio::ShouldRegisterRenderTarget(true, &texture, &backBuffer));
+	EXPECT_FALSE(AspectRatio::ShouldRegisterRenderTarget(true, &backBuffer, &backBuffer));
+	EXPECT_FALSE(AspectRatio::ShouldRegisterRenderTarget(false, &texture, &backBuffer));
+	EXPECT_FALSE(AspectRatio::ShouldRegisterRenderTarget(true, nullptr, &backBuffer));
+}
+
+TEST(AspectRatio, RenderTargetRegistryStillAcceptsTargetsBeforeTheBackBufferIsKnown) {
+	int texture = 0;
+
+	EXPECT_TRUE(AspectRatio::ShouldRegisterRenderTarget(true, &texture, nullptr));
+	EXPECT_FALSE(AspectRatio::ShouldRegisterRenderTarget(true, nullptr, nullptr));
+}
