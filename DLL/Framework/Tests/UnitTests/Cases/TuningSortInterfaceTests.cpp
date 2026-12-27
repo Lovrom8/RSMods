@@ -142,3 +142,134 @@ TEST_F(SortInterface, TheInfoStructHasTheAgreedLayout) {
 	EXPECT_EQ(kOwnsSortEntry, 1u);
 	EXPECT_EQ(kVersion, 1u);
 }
+
+namespace {
+	constexpr std::uintptr_t kEntry = 0x0056D0B0;
+	constexpr std::uint32_t kTarget = 0x10002340;
+
+	// The game's entry: its prologue, then the cookie load and the rest the jump leaves alone.
+	EntryBytes StockEntry(std::uint32_t cookie = 0x0125B240) {
+		return { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x68, 0xA1, static_cast<unsigned char>(cookie),
+			static_cast<unsigned char>(cookie >> 8), static_cast<unsigned char>(cookie >> 16),
+			static_cast<unsigned char>(cookie >> 24), 0x33, 0xC5, 0x89, 0x45, 0xF8, 0x8B, 0x4D, 0x08, 0x8B, 0x45, 0x0C };
+	}
+
+	// RSXR's six byte jump over the prologue.
+	EntryBytes JumpEntry(std::uintptr_t entry, std::uint32_t target, unsigned char opcode = 0xE9) {
+		EntryBytes bytes = StockEntry();
+		const std::uint32_t relative = target - static_cast<std::uint32_t>(entry) - 5;
+		bytes[0] = opcode;
+		bytes[1] = static_cast<unsigned char>(relative);
+		bytes[2] = static_cast<unsigned char>(relative >> 8);
+		bytes[3] = static_cast<unsigned char>(relative >> 16);
+		bytes[4] = static_cast<unsigned char>(relative >> 24);
+		bytes[5] = 0x90;
+		return bytes;
+	}
+
+	RsxrTuningSortInfo RsxrInfo() {
+		return { sizeof(RsxrTuningSortInfo), kVersion, kTarget, 900 };
+	}
+}
+
+TEST(SortEntry, TheGamesOwnEntryNeedsNoRsxr) {
+	EXPECT_EQ(ClassifySortEntry(StockEntry(), kEntry, nullptr), SortEntry::Stock);
+}
+
+TEST(SortEntry, RsxrsJumpIsChainedWhenItsExportVouchesForIt) {
+	const RsxrTuningSortInfo info = RsxrInfo();
+
+	EXPECT_EQ(ClassifySortEntry(JumpEntry(kEntry, kTarget), kEntry, &info), SortEntry::Chained);
+}
+
+TEST(SortEntry, ALearnAndPlayEntryIsClassifiedByTheSameRule) {
+	constexpr std::uintptr_t relocated = 0x02B3E860;
+	const RsxrTuningSortInfo info = RsxrInfo();
+	EntryBytes bytes = JumpEntry(relocated, kTarget);
+	bytes[7] = 0x40;
+	bytes[8] = 0xC2;
+	bytes[9] = 0x02;
+	bytes[10] = 0x01;
+
+	EXPECT_EQ(ClassifySortEntry(bytes, relocated, &info), SortEntry::Chained) << "the cookie address is masked";
+}
+
+TEST(SortEntry, AJumpNobodyVouchesForStaysUnknown) {
+	const EntryBytes jump = JumpEntry(kEntry, kTarget);
+	RsxrTuningSortInfo info = RsxrInfo();
+
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry, nullptr), SortEntry::Unknown) << "no export";
+
+	info.size = 12;
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry, &info), SortEntry::Unknown) << "a struct too small for version 1";
+
+	info = RsxrInfo();
+	info.version = 2;
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry, &info), SortEntry::Unknown) << "another version";
+
+	info = RsxrInfo();
+	info.version = 0;
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry, &info), SortEntry::Unknown);
+
+	info = RsxrInfo();
+	info.entryJumpTarget = 0;
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry, &info), SortEntry::Unknown) << "its hook is not installed";
+}
+
+TEST(SortEntry, AJumpThatMissesTheDeclaredTargetStaysUnknown) {
+	RsxrTuningSortInfo info = RsxrInfo();
+	const EntryBytes jump = JumpEntry(kEntry, kTarget);
+
+	info.entryJumpTarget = kTarget + 1;
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry, &info), SortEntry::Unknown) << "one byte past";
+
+	info.entryJumpTarget = kTarget - 1;
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry, &info), SortEntry::Unknown) << "one byte before";
+
+	info = RsxrInfo();
+	EXPECT_EQ(ClassifySortEntry(jump, kEntry + 1, &info), SortEntry::Unknown) << "the jump is read from another entry";
+}
+
+TEST(SortEntry, ALowSumFloorStaysUnknown) {
+	RsxrTuningSortInfo info = RsxrInfo();
+	info.movedSumFloor = 400;
+
+	EXPECT_EQ(ClassifySortEntry(JumpEntry(kEntry, kTarget), kEntry, &info), SortEntry::Unknown);
+
+	info.movedSumFloor = TuningSortPolicy::kLargestStockSum;
+	EXPECT_EQ(ClassifySortEntry(JumpEntry(kEntry, kTarget), kEntry, &info), SortEntry::Chained) << "at the limit is enough";
+}
+
+TEST(SortEntry, ACallInsteadOfAJumpStaysUnknown) {
+	const RsxrTuningSortInfo info = RsxrInfo();
+
+	EXPECT_EQ(ClassifySortEntry(JumpEntry(kEntry, kTarget, 0xE8), kEntry, &info), SortEntry::Unknown);
+}
+
+TEST(SortEntry, ATailThatIsNotTheGamesStaysUnknown) {
+	const RsxrTuningSortInfo info = RsxrInfo();
+
+	for (std::size_t i = 6; i < kEntryBytes; ++i) {
+		EntryBytes bytes = JumpEntry(kEntry, kTarget);
+		bytes[i] ^= 0x01;
+
+		const bool cookieAddress = i >= 7 && i <= 10;
+		EXPECT_EQ(ClassifySortEntry(bytes, kEntry, &info), cookieAddress ? SortEntry::Chained : SortEntry::Unknown)
+			<< "tail byte " << i;
+	}
+}
+
+TEST(SortEntry, ChangedPrologueBytesAreNotStock) {
+	for (std::size_t i = 0; i < kStockPrologue.size(); ++i) {
+		EntryBytes bytes = StockEntry();
+		bytes[i] ^= 0x01;
+
+		EXPECT_EQ(ClassifySortEntry(bytes, kEntry, nullptr), SortEntry::Unknown) << "prologue byte " << i;
+	}
+}
+
+TEST(SortEntry, TheRsxrStructHasTheAgreedLayout) {
+	EXPECT_EQ(sizeof(RsxrTuningSortInfo), 16u);
+	EXPECT_EQ(offsetof(RsxrTuningSortInfo, entryJumpTarget), 8u);
+	EXPECT_EQ(offsetof(RsxrTuningSortInfo, movedSumFloor), 12u);
+}

@@ -21,7 +21,6 @@ namespace {
 	// songs::GetTuningSortKey(tuning, int* sum, string* key), cdecl. The sum it writes is the total of the absolute
 	// string offsets; the tuning sort's comparator orders by it first, and a group header starts where it changes.
 	constexpr Site kSortKey{ "tuning sort key", 0x0056D0B0, 0x16E860 };
-	constexpr std::array<unsigned char, 6> kSortKeyPrologue = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x68 };
 
 	// The calls whose rows keep the sum where the list's tuning comparator reads it: +0x180 in the Learn a Song rows,
 	// whose header check reads it too, and +0x160 in Score Attack's, whose sections follow the tuning names.
@@ -92,6 +91,41 @@ namespace {
 		return false;
 	}
 
+	// RSXR's struct, or nothing when dinput8.dll has no such export. Install path only: GetModuleHandleW and
+	// GetProcAddress take the loader lock, which the song list's threads must never wait on.
+	std::optional<TuningSortInterface::RsxrTuningSortInfo> ReadRsxrInfo() {
+		const HMODULE dinput8 = GetModuleHandleW(L"dinput8.dll");
+		if (!dinput8)
+			return std::nullopt;
+
+		const FARPROC getter = GetProcAddress(dinput8, "rsxr_get_tuning_sort_info");
+		if (!getter)
+			return std::nullopt;
+
+		using GetInfoFn = const void*(__cdecl*)();
+		const void* info = reinterpret_cast<GetInfoFn>(getter)();
+
+		TuningSortInterface::RsxrTuningSortInfo copy{};
+		if (!MemUtil::TryReadBytes(reinterpret_cast<std::uintptr_t>(info), &copy, sizeof(copy)))
+			return std::nullopt;
+
+		return copy;
+	}
+
+	// RSXR is asked only when the entry is not the game's own.
+	TuningSortInterface::SortEntry ClassifyEntry(std::uintptr_t sortKey) {
+		TuningSortInterface::EntryBytes bytes{};
+		if (!MemUtil::TryReadBytes(sortKey, bytes.data(), bytes.size()))
+			return TuningSortInterface::SortEntry::Unknown;
+
+		const auto entry = TuningSortInterface::ClassifySortEntry(bytes, sortKey, nullptr);
+		if (entry != TuningSortInterface::SortEntry::Unknown)
+			return entry;
+
+		const auto info = ReadRsxrInfo();
+		return TuningSortInterface::ClassifySortEntry(bytes, sortKey, info ? &*info : nullptr);
+	}
+
 	// The flag is read by another mod's install path, which then registers instead of hooking the entry.
 	void PublishEntryOwnership() {
 		g_adjusters.SetOwnsEntry();
@@ -103,10 +137,14 @@ namespace {
 		const std::uintptr_t sortKey = GameVersion::Resolve(kSortKey);
 		if (!sortKey)
 			return;
-		if (!MemUtil::MatchesBytes(sortKey, kSortKeyPrologue)) {
+
+		const auto entry = ClassifyEntry(sortKey);
+		if (entry == TuningSortInterface::SortEntry::Unknown) {
 			LOG_WARNING("(TUNING SORT) Tuning sort key did not match; the game's tuning order stays" << std::endl);
 			return;
 		}
+
+		const bool chained = entry == TuningSortInterface::SortEntry::Chained;
 
 		g_order = LoadOrder();
 		g_originalSortKey = reinterpret_cast<SortKeyFn>(sortKey);
@@ -119,7 +157,9 @@ namespace {
 		if (result != MemUtil::PatchResult::Installed && result != MemUtil::PatchResult::RollbackIncomplete)
 			g_patches.Reset();
 
-		if (result == MemUtil::PatchResult::Installed)
+		if (result == MemUtil::PatchResult::Installed && chained)
+			LOG_INFO("(TUNING SORT) entry hooked by RSXR, chained" << std::endl);
+		else if (result == MemUtil::PatchResult::Installed)
 			PublishEntryOwnership();
 	}
 }
