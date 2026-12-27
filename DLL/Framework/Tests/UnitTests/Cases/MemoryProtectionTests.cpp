@@ -584,6 +584,24 @@ namespace {
 		g_frozenChecks.fetch_add(1, std::memory_order_relaxed);
 	}
 
+	// The set gives up when the worker is stopped inside the span on every pass. It must then have
+	// written nothing, and running it again is safe.
+	template <typename Operation>
+	MemUtil::PatchResult RetryWhenRefused(const MemUtil::PreparedPatchSet& patches, const unsigned char* site,
+		Operation operation) {
+		constexpr unsigned int kMaxAttempts = 5;
+		std::array<unsigned char, 5> before{};
+		memcpy(before.data(), site, before.size());
+
+		MemUtil::PatchResult result = operation();
+		for (unsigned int attempt = 1; attempt < kMaxAttempts && patches.ExclusionFailed(); ++attempt) {
+			EXPECT_TRUE(memcmp(site, before.data(), before.size()) == 0);
+			result = operation();
+		}
+
+		return result;
+	}
+
 	void TestExecutionSafePatch() {
 		const unsigned char original[] = { 0xB8, 42, 0, 0, 0, 0xC3 };
 		TestPage page(4096, PAGE_EXECUTE_READWRITE, original);
@@ -611,8 +629,10 @@ namespace {
 			Sleep(0);
 		MemUtil::Detail::SetExecutionSyncWhileSuspendedForTest(CheckWorkerFrozen);
 		for (unsigned int round = 0; round < 50; ++round) {
-			EXPECT_TRUE(patches.Commit() == MemUtil::PatchResult::Installed);
-			EXPECT_TRUE(patches.Rollback() == MemUtil::PatchResult::Original);
+			EXPECT_TRUE(RetryWhenRefused(patches, page, [&] { return patches.Commit(); })
+				== MemUtil::PatchResult::Installed);
+			EXPECT_TRUE(RetryWhenRefused(patches, page, [&] { return patches.Rollback(); })
+				== MemUtil::PatchResult::Original);
 		}
 		MemUtil::Detail::SetExecutionSyncWhileSuspendedForTest(nullptr);
 		const unsigned int callsAfterPatching = g_spinCalls.load(std::memory_order_relaxed);
