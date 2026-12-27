@@ -48,7 +48,7 @@ namespace {
 	constexpr auto kRsAsioReadyAfter = 12s;
 
 	// Type 0x11, the upper-right news panel: a header and a body that do not block the menu.
-	constexpr int kMessageType = 0x11;
+	constexpr GameNotification::Type kMessageType = GameNotification::Type::News;
 	constexpr char kMessageTitle[] = "Update available";
 	// Long enough to read the header and one or two short lines; the panel is a passing hint, not a dialog.
 	constexpr float kMessageSeconds = 6.0f;

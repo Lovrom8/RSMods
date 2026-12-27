@@ -141,6 +141,12 @@ namespace {
 		}
 	}
 
+	void LogRefusedType(GameNotification::Type type) {
+		const auto* info = Framework::Notification::Find(type);
+		const char* reason = info ? Framework::Notification::AvailabilityName(info->availability) : "not a game type";
+		LOG_ERROR("(NOTIFY) Type 0x" << std::hex << static_cast<int>(type) << std::dec << " refused: " << reason << std::endl);
+	}
+
 	bool CallBanner(uintptr_t function, int ecxValue, int messageType, StlString* output,
 		int playerIndex, StlString* title, StlString* body, unsigned durationBits) {
 		bool succeeded = true;
@@ -220,9 +226,14 @@ namespace {
 }
 
 std::optional<GameNotification::Handle> GameNotification::Show(const char* title, const char* body,
-	float seconds, int messageType, int playerIndex) {
-	if (!(seconds > 0.0f) || messageType < 1 || messageType > 24)
+	float seconds, Type type, int playerIndex) {
+	if (!(seconds > 0.0f))
 		return std::nullopt;
+
+	if (!Framework::Notification::IsSupported(type)) {
+		LogRefusedType(type);
+		return std::nullopt;
+	}
 
 	const auto targets = GetTargets();
 	if (!targets || !ValidateTargets(*targets)) {
@@ -248,7 +259,9 @@ std::optional<GameNotification::Handle> GameNotification::Show(const char* title
 	unsigned durationBits{};
 	static_assert(sizeof(durationBits) == sizeof(seconds));
 	std::memcpy(&durationBits, &seconds, sizeof(durationBits));
-	const int ecxValue = messageType == 0x16 ? 1 : 0;
+	// None of the supported types takes a non-zero ECX.
+	const int ecxValue = 0;
+	const int messageType = static_cast<int>(type);
 	const bool sent = CallBanner(base + targets->showBannerRva, ecxValue, messageType,
 		&output, playerIndex, &titleString, &bodyString, durationBits);
 	const auto instanceKey = sent ? CopyString(output) : std::nullopt;
@@ -259,7 +272,7 @@ std::optional<GameNotification::Handle> GameNotification::Show(const char* title
 
 	if (!instanceKey || instanceKey->empty())
 		return std::nullopt;
-	return Handle{ *instanceKey, messageType };
+	return Handle{ *instanceKey, type };
 }
 
 bool GameNotification::Dismiss(const Handle& handle) {
