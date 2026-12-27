@@ -13,6 +13,65 @@ namespace {
 	// Resolved once before installing the hooks; read-only on the audio/render path.
 	std::uintptr_t sampleRateRequirementContinuation = 0;
 	std::uintptr_t sampleRateDivZeroContinuation = 0;
+
+	// Reported when a microphone's volume can't be read.
+	constexpr int kUnreadableVolume = 17;
+
+	const char* CreateInstanceErrorName(HRESULT result) {
+		switch (result) {
+		case REGDB_E_CLASSNOTREG: return "REGDB_E_CLASSNOTREG";
+		case CLASS_E_NOAGGREGATION: return "CLASS_E_NOAGGREGATION";
+		case E_NOINTERFACE: return "E_NOINTERFACE";
+		case E_POINTER: return "E_POINTER";
+		default: return "NOT DOCUMENTED!";
+		}
+	}
+
+	// The caller releases the result. Logs and returns nullptr on failure.
+	IMMDeviceEnumerator* CreateDeviceEnumerator() {
+		IMMDeviceEnumerator* deviceEnumerator = nullptr;
+		const HRESULT result = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER,
+			__uuidof(IMMDeviceEnumerator), reinterpret_cast<LPVOID*>(&deviceEnumerator));
+
+		if (result != S_OK) {
+			LOG_ERROR("Unable to get microphone volume. CoCreateInstance is not S_OK. Returned "
+				<< CreateInstanceErrorName(result) << std::endl);
+			return nullptr;
+		}
+
+		return deviceEnumerator;
+	}
+
+	// The caller releases the result. Logs and returns nullptr on failure; action names the caller in the log.
+	IAudioEndpointVolume* OpenMicrophoneVolume(const std::string& microphoneName, const char* action) {
+		const auto found = AudioDevices::activeMicrophones.find(microphoneName);
+		if (found == AudioDevices::activeMicrophones.end()) {
+			LOG_ERROR("Unable to find microphone (" << action << "): \"" << microphoneName << "\"" << std::endl);
+			return nullptr;
+		}
+
+		IMMDeviceEnumerator* deviceEnumerator = CreateDeviceEnumerator();
+		if (!deviceEnumerator)
+			return nullptr;
+
+		IMMDevice* microphone = nullptr;
+		deviceEnumerator->GetDevice(found->second, &microphone);
+		deviceEnumerator->Release();
+		if (!microphone) {
+			LOG_ERROR("GetDevice failed to get a microphone (" << action << ")." << std::endl);
+			return nullptr;
+		}
+
+		// Fails for a microphone that has been unplugged since the list was made.
+		IAudioEndpointVolume* microphoneVolume = nullptr;
+		microphone->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER, nullptr,
+			reinterpret_cast<LPVOID*>(&microphoneVolume));
+		microphone->Release();
+		if (!microphoneVolume)
+			LOG_ERROR("Unable to open the microphone's volume (" << action << ")." << std::endl);
+
+		return microphoneVolume;
+	}
 }
 
 /// <summary>
@@ -39,37 +98,9 @@ void AudioDevices::SetupMicrophones() {
 		return;
 	}
 
-	IMMDeviceEnumerator* deviceEnumerator = NULL;
-	HRESULT coCI = CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_INPROC_SERVER, __uuidof(IMMDeviceEnumerator), (LPVOID*)&deviceEnumerator);
-
-	// Check response of CoCreateInstance
-	if (coCI != S_OK) {
-		LOG_ERROR("Unable to get microphone volume. CoCreateInstance is not S_OK. Returned ");
-		switch (coCI) {
-		case (REGDB_E_CLASSNOTREG):
-			LOG_NOHEAD("REGDB_E_CLASSNOTREG" << std::endl);
-			break;
-		case (CLASS_E_NOAGGREGATION):
-			LOG_NOHEAD("CLASS_E_NOAGGREGATION" << std::endl);
-			break;
-		case (E_NOINTERFACE):
-			LOG_NOHEAD("E_NOINTERFACE" << std::endl);
-			break;
-		case (E_POINTER):
-			LOG_NOHEAD("E_POINTER" << std::endl);
-			break;
-		default: // Non-documented error.
-			LOG_NOHEAD("NOT DOCUMENTED!" << std::endl);
-			break;
-		}
-
+	IMMDeviceEnumerator* deviceEnumerator = CreateDeviceEnumerator();
+	if (!deviceEnumerator)
 		return;
-	}
-
-	if (!deviceEnumerator) {
-		LOG_ERROR("CoCreateInstance failed while setting up microphones. DeviceEnumerator is null" << std::endl);
-		return;
-	}
 
 	// Get the list of microphones
 	IMMDeviceCollection* microphones;
@@ -124,70 +155,17 @@ void AudioDevices::SetupMicrophones() {
 /// <param name="microphone"> - Name of the microphone</param>
 /// <param name="volume"> - New Volume</param>
 void AudioDevices::SetMicrophoneVolume(std::string microphoneName, int volume) {
-	if (auto it = activeMicrophones.find(microphoneName); it != activeMicrophones.end()) {
-		LPWSTR microphoneId = it->second;
-		IMMDevice* microphone = NULL;
+	IAudioEndpointVolume* microphoneVolume = OpenMicrophoneVolume(microphoneName, "Set volume");
+	if (!microphoneVolume)
+		return;
 
-		IMMDeviceEnumerator* deviceEnumerator = NULL;
-		HRESULT coCI = CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_INPROC_SERVER, __uuidof(IMMDeviceEnumerator), (LPVOID*)&deviceEnumerator);
+	if (volume > 100)
+		volume %= 100;
 
-		if (coCI != S_OK) {
-			LOG_ERROR("Unable to get microphone volume. CoCreateInstance is not S_OK. Returned ");
-			switch (coCI) {
-			case (REGDB_E_CLASSNOTREG):
-				LOG_NOHEAD("REGDB_E_CLASSNOTREG" << std::endl);
-				break;
-			case (CLASS_E_NOAGGREGATION):
-				LOG_NOHEAD("CLASS_E_NOAGGREGATION" << std::endl);
-				break;
-			case (E_NOINTERFACE):
-				LOG_NOHEAD("E_NOINTERFACE" << std::endl);
-				break;
-			case (E_POINTER):
-				LOG_NOHEAD("E_POINTER" << std::endl);
-				break;
-			default: // Non-documented error.
-				LOG_NOHEAD("NOT DOCUMENTED!" << std::endl);
-				break;
-			}
+	microphoneVolume->SetMasterVolumeLevelScalar((float)volume / 100, NULL);
+	microphoneVolume->Release();
 
-			return;
-		}
-
-		if (!deviceEnumerator) {
-			LOG_ERROR("CoCreateInstance failed while setting microphone volume. DeviceEnumerator is null" << std::endl);
-			return;
-		}
-
-		// Get the microphone we want
-		deviceEnumerator->GetDevice(microphoneId, &microphone);
-		deviceEnumerator->Release();
-		deviceEnumerator = NULL;
-
-		if (!microphone) {
-			LOG_ERROR("GetDevice failed to get a microphone in SetVolume." << std::endl);
-			return;
-		}
-
-		// Get the endpoint volume
-		IAudioEndpointVolume* microphoneVolume = NULL;
-		microphone->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER, NULL, (LPVOID*)&microphoneVolume);
-
-		if (volume > 100)
-			volume %= 100;
-
-		microphoneVolume->SetMasterVolumeLevelScalar((float)volume / 100, NULL);
-
-		LOG_INFO("Set volume of microphone: \"" << microphoneName << "\" to " << volume << std::endl);
-
-		// Clean-up
-		microphone->Release();
-		microphoneVolume->Release();
-	}
-	else
-	{
-		LOG_ERROR("Unable to find microphone (Set volume): \"" << microphoneName << "\"" << std::endl);
-	}
+	LOG_INFO("Set volume of microphone: \"" << microphoneName << "\" to " << volume << std::endl);
 }
 
 /// <summary>
@@ -196,69 +174,15 @@ void AudioDevices::SetMicrophoneVolume(std::string microphoneName, int volume) {
 /// <param name="microphone"> - Name of the microphone</param>
 /// <returns>Int 0-100 of the current volume of the microphone</returns>
 int AudioDevices::GetMicrophoneVolume(std::string microphoneName) {
-	if (auto it = activeMicrophones.find(microphoneName); it != activeMicrophones.end()) {
-		LPWSTR microphoneId = it->second;
-		IMMDevice* microphone = NULL;
+	IAudioEndpointVolume* microphoneVolume = OpenMicrophoneVolume(microphoneName, "Get volume");
+	if (!microphoneVolume)
+		return kUnreadableVolume;
 
-		IMMDeviceEnumerator* deviceEnumerator = NULL;
-		HRESULT coCI = CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_INPROC_SERVER, __uuidof(IMMDeviceEnumerator), (LPVOID*)&deviceEnumerator);
+	float currentVolume = 0.f;
+	microphoneVolume->GetMasterVolumeLevelScalar(&currentVolume);
+	microphoneVolume->Release();
 
-		if (coCI != S_OK) {
-			LOG_ERROR("Unable to get microphone volume. CoCreateInstance is not S_OK. Returned ");
-			switch (coCI) {
-			case (REGDB_E_CLASSNOTREG):
-				LOG_NOHEAD("REGDB_E_CLASSNOTREG" << std::endl);
-				break;
-			case (CLASS_E_NOAGGREGATION):
-				LOG_NOHEAD("CLASS_E_NOAGGREGATION" << std::endl);
-				break;
-			case (E_NOINTERFACE):
-				LOG_NOHEAD("E_NOINTERFACE" << std::endl);
-				break;
-			case (E_POINTER):
-				LOG_NOHEAD("E_POINTER" << std::endl);
-				break;
-			default: // Non-documented error.
-				LOG_NOHEAD("NOT DOCUMENTED!" << std::endl);
-				break;
-			}
-
-			return 17;
-		}
-
-		if (!deviceEnumerator) {
-			LOG_ERROR("CoCreateInstance failed while getting microphone volume. DeviceEnumerator is null" << std::endl);
-			return 17;
-		}
-
-		// Get the microphone we want
-		deviceEnumerator->GetDevice(microphoneId, &microphone);
-		deviceEnumerator->Release();
-		deviceEnumerator = NULL;
-
-		if (!microphone) {
-			LOG_ERROR("GetDevice failed to get a microphone in GetVolume." << std::endl);
-			return 17;
-		}
-
-		// Get the endpoint volume
-		IAudioEndpointVolume* microphoneVolume = NULL;
-		microphone->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER, NULL, (LPVOID*)&microphoneVolume);
-
-		// Get the real volume
-		float currentVolume = 0.f;
-		microphoneVolume->GetMasterVolumeLevelScalar(&currentVolume);
-
-		microphone->Release();
-		microphoneVolume->Release();
-
-		return static_cast<int>(currentVolume * 100);
-	}
-	else
-	{
-		LOG_ERROR("Unable to find microphone (Get volume): \"" << microphoneName << "\"" << std::endl);
-		return 17;
-	}
+	return static_cast<int>(currentVolume * 100);
 }
 
 /// <summary>
