@@ -178,43 +178,25 @@ namespace {
 		return cents == 0.0 || cents == kOctaveDownCents;
 	}
 
-	bool CanShift(int shift) {
-		return shift >= -12 && shift <= 12 && (gateShifts.load() & (1u << (shift + 12)));
+	MidiTuning::Tuning AsTuning(const GameTuning& tuning) {
+		return { tuning.offsets, tuning.capo, IsOctaveReference(tuning.cents) };
 	}
 
-	bool PedalCoversStandardOrDrop(const GameTuning& tuning, bool bass, int offset) {
-		return tuning.capo == 0
-			&& IsOctaveReference(tuning.cents)
-			&& MidiTuning::StandardOrDropInRange(tuning.offsets, bass, offset)
-			&& CanShift(tuning.offsets[1] + offset);
+	bool ReadMove(unsigned player, GameTuning* previous, GameTuning* current) {
+		if (!gateActive || player != 0 || multiplayerFlow || GameState::IsMultiplayer())
+			return false;
+
+		return ReadTuning(player, false, current) && ReadTuning(player, true, previous);
 	}
 
 	// Preserve the native result if the previous tuning is unknown or needs a manual change.
 	bool __cdecl PedalPlaysTuningChange(unsigned player) {
-		if (!gateActive || player != 0 || multiplayerFlow || GameState::IsMultiplayer())
+		GameTuning previous, current;
+		if (!ReadMove(player, &previous, &current))
 			return false;
 
-		GameTuning current, previous;
-		if (!ReadTuning(player, false, &current) || !ReadTuning(player, true, &previous))
-			return false;
-
-		const bool bass = SongTuning::IsOnBassPath();
-		const int offset = gateOffset.load();
-		if (skipDropTunings.load(std::memory_order_relaxed)) {
-			return PedalCoversStandardOrDrop(current, bass, offset)
-				&& PedalCoversStandardOrDrop(previous, bass, offset);
-		}
-
-		const int strings = bass ? 4 : 6;
-		for (int i = 1; i < strings; ++i) {
-			if (current.offsets[i] != current.offsets[0])
-				return false;
-		}
-		if (!CanShift(current.offsets[0] + offset))
-			return false;
-
-		return MidiTuning::UniformChange(previous.offsets, current.offsets, bass)
-			&& IsOctaveReference(current.cents) && IsOctaveReference(previous.cents);
+		return MidiTuning::PlaysTuningChange(skipDropTunings.load(std::memory_order_relaxed), AsTuning(previous),
+			AsTuning(current), SongTuning::IsOnBassPath(), gateOffset.load(), gateShifts.load());
 	}
 
 	__declspec(naked) void HasTuningChanged() {
@@ -252,8 +234,15 @@ namespace {
 	bool __cdecl PedalSkipsNeedsTuner(unsigned player) {
 		if (!skipDropTunings.load(std::memory_order_relaxed))
 			return false;
-		if (!PedalPlaysTuningChange(player))
+
+		GameTuning previous, current;
+		if (!ReadMove(player, &previous, &current))
 			return false;
+
+		if (!MidiTuning::SkipsPreSongTuner(true, AsTuning(previous), AsTuning(current), SongTuning::IsOnBassPath(),
+			gateOffset.load(), gateShifts.load()))
+			return false;
+
 		skippedNeedsTunerLog.store(true, std::memory_order_relaxed);
 		return true;
 	}

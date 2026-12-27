@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstdlib>
-
 #include <chrono>
 #include <optional>
 #include <thread>
@@ -10,35 +8,9 @@
 #include "../GameState.hpp"
 #include "Midi.hpp"
 #include "MidiRouting.hpp"
+#include "MidiTuning.hpp"
 
 namespace MidiTuning {
-	// A pitch pedal cannot undo a manual drop on just one string.
-	inline bool UniformChange(const int* previous, const int* current, bool bass) {
-		if (!previous)
-			return false;
-		const int shift = current[0] - previous[0];
-		for (int i = 1; i < (bass ? 4 : 6); ++i) {
-			if (current[i] - previous[i] != shift)
-				return false;
-		}
-		return true;
-	}
-
-	// Standard or drop tuning on strings 0..N-1 within the pedal's +/-12 semitone range.
-	inline bool StandardOrDropInRange(const int* offsets, bool bass, int tuningOffset) {
-		if (!offsets)
-			return false;
-		const int strings = bass ? 4 : 6;
-		const int base = offsets[1];
-		for (int i = 2; i < strings; ++i) {
-			if (offsets[i] != base)
-				return false;
-		}
-		if (offsets[0] != base && offsets[0] != base - 2)
-			return false;
-		return std::abs(base + tuningOffset) <= 12;
-	}
-
 	// The multiplayer options screen appears before a split-screen game exists.
 	inline bool IsMultiplayerFlow(std::string_view menu, bool previous) {
 		if (menu == "MP_Main" || menu == "MP_Options" || menu == "Split_Game")
