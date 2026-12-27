@@ -4,6 +4,7 @@
 #include "../MemUtil.hpp"
 #include "SongListSort.hpp"
 #include "SongSources.hpp"
+#include "SongTitleTies.hpp"
 
 using Framework::ModContext;
 using Framework::SettingDef;
@@ -22,7 +23,7 @@ namespace {
 	constexpr char kTag[] = "SOURCE AUTHORS";
 
 	// The registry's comparators are plain cdecl "does a come before b" predicates. Groups order by rank
-	// and then by name; a tie falls back to the row's sort key, so two songs by one author keep a stable place.
+	// and then by name; one author's songs go by the row's sort key, the title, and equal titles newest first.
 	bool __cdecl AuthorLess(uintptr_t a, uintptr_t b) {
 		const Group* groupA = GroupOf(a);
 		const Group* groupB = GroupOf(b);
@@ -33,7 +34,11 @@ namespace {
 		if (byAuthor != 0)
 			return byAuthor < 0;
 
-		return SongRowReads::CompareField(MemUtil::LiveMemory(), a, b, SongRowReads::kSortKey) < 0;
+		const int byTitle = SongRowReads::CompareField(MemUtil::LiveMemory(), a, b, SongRowReads::kSortKey);
+		if (byTitle != 0)
+			return byTitle < 0;
+
+		return SongTitleTies::IsNewerRow(a, b);
 	}
 
 	bool SameAuthor(uintptr_t a, uintptr_t b) {

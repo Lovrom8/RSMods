@@ -3,6 +3,7 @@
 
 #include "SongAlbumGroups.hpp"
 #include "SongListSort.hpp"
+#include "SongTitleTies.hpp"
 
 using Framework::ModContext;
 using Framework::SettingDef;
@@ -11,8 +12,12 @@ using Framework::SettingDefs;
 namespace {
 	constexpr char kEnabled[] = "GroupArtistSortByAlbum";
 
-	bool __cdecl ComesBefore(uintptr_t a, uintptr_t b) {
+	bool AlbumOrder(uintptr_t a, uintptr_t b) {
 		return SongAlbumGroups::ComesBefore(MemUtil::LiveMemory(), a, b);
+	}
+
+	bool __cdecl ComesBefore(uintptr_t a, uintptr_t b) {
+		return SongTitleTies::ComesBefore(a, b, &AlbumOrder, &SongTitleTies::IsNewerRow);
 	}
 
 	bool SameAlbum(uintptr_t a, uintptr_t b) {

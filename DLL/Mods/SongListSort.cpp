@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "SongListSort.hpp"
+#include "SongTitleTiesMod.hpp"
 
 #include "../EngineString.hpp"
 
@@ -203,9 +204,12 @@ namespace {
 		return found;
 	}
 
+	// What the slot holds before a takeover: the game's pointer, or the tie-breaking comparator that replaced it.
 	uintptr_t StockPointer(const PointerSlot& slot) {
-		return GameVersion::IsLearnAndPlay()
+		const uintptr_t stock = GameVersion::IsLearnAndPlay()
 			? GameVersion::ModuleBase() + slot.learnAndPlayStock : slot.september2022Stock;
+
+		return SongTitleTies::InstalledComparator(stock);
 	}
 
 	struct PointerPatch {

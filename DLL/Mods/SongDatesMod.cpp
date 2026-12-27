@@ -35,8 +35,17 @@ namespace {
 	constexpr int kDefaultNewDays = 14;
 	constexpr int kMaxNewDays = 365;
 
+	// Lets a song be looked up from a plain character buffer, without building a std::string.
+	struct KeyHash {
+		using is_transparent = void;
+		size_t operator()(std::string_view key) const { return std::hash<std::string_view>{}(key); }
+	};
+
 	// Lowercase song key -> last-modified time (UTC FILETIME) of its package, for songs not in the official list.
 	std::unordered_map<std::string, uint64_t> fallbackDates;
+	// The same, but keeping the first date seen.
+	std::unordered_map<std::string, uint64_t, KeyHash, std::equal_to<>> firstDates;
+	// Guards both maps.
 	std::mutex fallbackDatesLock;
 	std::atomic<int> newDays{ kDefaultNewDays };
 
@@ -86,8 +95,10 @@ namespace {
 		if (keys.empty()) return;
 
 		std::lock_guard<std::mutex> lock(fallbackDatesLock);
-		for (std::string& songKey : keys)
+		for (std::string& songKey : keys) {
+			firstDates.try_emplace(songKey, modified);
 			fallbackDates.insert_or_assign(std::move(songKey), modified);
+		}
 	}
 
 	// --- Date fill (runs on the thread building the song list) ---
@@ -112,13 +123,18 @@ namespace {
 		}
 	}
 
+	SYSTEMTIME ReleaseDay(const OfficialSongs::Song& song) {
+		SYSTEMTIME day{};
+		day.wYear = song.year;
+		day.wMonth = song.month;
+		day.wDay = song.day;
+		return day;
+	}
+
 	// The official list ends in 2020 and the new-song window is at most a year, so only fallback dates can be recent.
 	bool FindDate(const std::string& key, SYSTEMTIME& when) {
 		if (const OfficialSongs::Song* official = OfficialSongs::Find(key)) {
-			when = {};
-			when.wYear = official->year;
-			when.wMonth = official->month;
-			when.wDay = official->day;
+			when = ReleaseDay(*official);
 			return true;
 		}
 
@@ -246,6 +262,21 @@ namespace {
 	constexpr unsigned char kBuilderSeptemberBytes[] = { 0x57, 0xFF, 0x94, 0x24, 0x80, 0x00, 0x00, 0x00 };
 	constexpr unsigned char kBuilderLearnAndPlayBytes[] = { 0x8B, 0x74, 0x24, 0x44, 0x56 };
 	constexpr unsigned char kScoreAttackBytes[] = { 0x8B, 0x74, 0x24, 0x24, 0x8D, 0x84, 0x24, 0xBC, 0x01, 0x00, 0x00 };
+}
+
+uint64_t SongDates::LoadedDate(std::string_view lowercaseKey) {
+	if (const OfficialSongs::Song* official = OfficialSongs::Find(lowercaseKey)) {
+		const SYSTEMTIME day = ReleaseDay(*official);
+		FILETIME released{};
+		if (!SystemTimeToFileTime(&day, &released))
+			return 0;
+
+		return (uint64_t(released.dwHighDateTime) << 32) | released.dwLowDateTime;
+	}
+
+	std::lock_guard<std::mutex> lock(fallbackDatesLock);
+	const auto found = firstDates.find(lowercaseKey);
+	return found == firstDates.end() ? 0 : found->second;
 }
 
 SettingDefs SongDatesMod::Settings() const {

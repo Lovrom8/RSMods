@@ -429,6 +429,12 @@
     <ClCompile Include="Mods\SongAlbumGroupsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\SongTitleTies.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\SongTitleTiesMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\SongListSort.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -740,6 +746,8 @@
     <ClInclude Include="Mods\SongAlbumGroups.hpp" />
     <ClInclude Include="Mods\SongAlbumGroupsMod.hpp" />
     <ClInclude Include="Mods\SongListSort.hpp" />
+    <ClInclude Include="Mods\SongTitleTies.hpp" />
+    <ClInclude Include="Mods\SongTitleTiesMod.hpp" />
     <ClInclude Include="Mods\SongSources.hpp" />
     <ClInclude Include="Mods\CustomSongBadgeMod.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsChart.hpp" />

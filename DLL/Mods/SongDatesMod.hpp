@@ -3,6 +3,7 @@
 #include "../Framework/Framework.hpp"
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 // Fills in the release date the song lists sort and label by, when the game has none.
@@ -30,4 +31,10 @@ private:
 
 	std::vector<PlacedHook> placed;
 };
+
+namespace SongDates {
+	// The official release date, or when the song's package file was last changed as of its first mount this session.
+	// UTC FILETIME; 0 when unknown. It never changes once known, so a sort can use it while packages load.
+	uint64_t LoadedDate(std::string_view lowercaseKey);
+}
 
