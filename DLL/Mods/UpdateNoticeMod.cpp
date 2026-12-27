@@ -61,9 +61,6 @@ namespace {
 	// when the player is looking at the menu.
 	constexpr auto kShowDelayAfterMenuReady = 3s;
 
-	// Show fails while the UI service is not up yet; try on a few menu ticks, then give up for this launch.
-	constexpr int kMaxShowAttempts = 40;
-
 	constexpr std::size_t kMaxResponseBytes = 256 * 1024;
 
 	// Seconds since this process started, so the RS_ASIO wait counts from launch rather than from the menu.
@@ -152,19 +149,8 @@ UpdateNoticeMod::~UpdateNoticeMod() {
 }
 
 void UpdateNoticeMod::OnMenuTick(ModContext&) {
-	if (shown_) {
-		// Take the panel down as soon as the player leaves the main menu instead of letting it ride
-		// over the next screen until its timer runs out.
-		if (!notice_)
-			return;
-		if (GameState::currentMenu != kNoticeMenu) {
-			GameNotification::Dismiss(*notice_);
-			LOG_INFO("(UPDATE NOTICE) dismissed on leaving the main menu (now " << GameState::currentMenu << ")" << std::endl);
-			notice_.reset();
-		}
-		else if (const auto active = GameNotification::IsActive(*notice_); !active || !*active) {
-			notice_.reset();
-		}
+	if (posted_) {
+		TickNotice();
 		return;
 	}
 	if (!started_) {
@@ -206,15 +192,30 @@ void UpdateNoticeMod::OnMenuTick(ModContext&) {
 	if (GameState::currentMenu != kNoticeMenu)
 		return;
 
-	if (auto handle = GameNotification::Show(kMessageTitle, text.c_str(), kMessageSeconds, kMessageType)) {
-		shown_ = true;
-		notice_ = std::move(*handle);
-		LOG_INFO("(UPDATE NOTICE) shown: " << kMessageTitle << ": " << text << std::endl);
+	// The slot retries the show on later ticks while the UI service is not up yet, then gives up for this launch.
+	posted_ = true;
+	noticeText_ = text;
+	ReportNotice(notice_.Post(GameNotification::Request{ kMessageType, kMessageTitle, text, kMessageSeconds }));
+}
+
+void UpdateNoticeMod::TickNotice() {
+	// Take the panel down as soon as the player leaves the main menu instead of letting it ride
+	// over the next screen until its timer runs out.
+	if (GameState::currentMenu != kNoticeMenu) {
+		if (notice_.Dismiss())
+			LOG_INFO("(UPDATE NOTICE) dismissed on leaving the main menu (now " << GameState::currentMenu << ")" << std::endl);
+
+		return;
 	}
-	else if (++attempts_ >= kMaxShowAttempts) {
-		shown_ = true;
-		LOG_INFO("(UPDATE NOTICE) could not show the notice after " << attempts_ << " attempts" << std::endl);
-	}
+
+	ReportNotice(notice_.Tick());
+}
+
+void UpdateNoticeMod::ReportNotice(Framework::Notification::SlotOutcome outcome) {
+	if (outcome == Framework::Notification::SlotOutcome::Shown)
+		LOG_INFO("(UPDATE NOTICE) shown: " << kMessageTitle << ": " << noticeText_ << std::endl);
+	else if (outcome == Framework::Notification::SlotOutcome::Dropped)
+		LOG_INFO("(UPDATE NOTICE) could not show the notice after " << GameNotification::Slot::kDefaultMaxShowAttempts << " attempts" << std::endl);
 }
 
 void UpdateNoticeMod::OnDisabled(ModContext&) {

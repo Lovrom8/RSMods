@@ -34,6 +34,9 @@ private:
 	std::optional<std::string> FetchLatestTag(const wchar_t* path);
 	// Compares the tags with the installed versions and leaves the line for MainThread.
 	void Publish(const std::string& rsModsTag, const std::string& rsAsioTag);
+	// Keeps the panel to the main menu and finishes a pending show.
+	void TickNotice();
+	void ReportNotice(Framework::Notification::SlotOutcome outcome);
 
 	std::thread worker_;
 	std::mutex mutex_;
@@ -45,9 +48,10 @@ private:
 	std::optional<std::string> message_;
 
 	bool started_ = false;
-	bool shown_ = false;
-	// The panel on screen, so it can be taken down when the player leaves the main menu.
-	std::optional<GameNotification::Handle> notice_;
-	int attempts_ = 0;
+	// Set once the notice was handed to the slot; it is posted once per launch.
+	bool posted_ = false;
+	// The panel on screen or waiting to show, so it can be taken down when the player leaves the main menu.
+	GameNotification::Slot notice_;
+	std::string noticeText_;
 	std::optional<std::chrono::steady_clock::time_point> menuReadyAt_;
 };
