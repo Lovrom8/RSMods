@@ -44,12 +44,12 @@ TEST(TrampolinePolicy, Classify) {
 	indirect.dynamicTarget = true;
 	EXPECT_TRUE(Classify(indirect) == Verdict::Copy);
 
-	// Only a leading E8/E9 rel32 is relocated.
-	EXPECT_TRUE(Classify(Relative(0, 5, 0xE8)) == Verdict::RelocateLeading);
-	EXPECT_TRUE(Classify(Relative(0, 5, 0xE9)) == Verdict::RelocateLeading);
-	// Relative call or jump after the first instruction.
-	EXPECT_TRUE(Classify(Relative(1, 5, 0xE8)) == Verdict::Refuse);
-	EXPECT_TRUE(Classify(Relative(2, 5, 0xE9)) == Verdict::Refuse);
+	// An E8/E9 rel32 is relocated wherever it starts.
+	EXPECT_TRUE(Classify(Relative(0, 5, 0xE8)) == Verdict::Relocate);
+	EXPECT_TRUE(Classify(Relative(0, 5, 0xE9)) == Verdict::Relocate);
+	EXPECT_TRUE(Classify(Relative(3, 5, 0xE8)) == Verdict::Relocate);
+	EXPECT_TRUE(Classify(Relative(4, 5, 0xE9)) == Verdict::Relocate);
+	EXPECT_TRUE(Classify(Relative(3, 5, 0xE8, 1)) == Verdict::Refuse);
 	// Short jump and Jcc, which the decoder would widen, and Jcc rel32.
 	EXPECT_TRUE(Classify(Relative(0, 2, 0xEB, 3)) == Verdict::Refuse);
 	EXPECT_TRUE(Classify(Relative(0, 2, 0x74, 4)) == Verdict::Refuse);
@@ -64,20 +64,20 @@ TEST(TrampolinePolicy, Classify) {
 	EXPECT_TRUE(Classify(Plain(0, 16)) == Verdict::Refuse);
 }
 
-TEST(TrampolinePolicy, LeadingTargets) {
+TEST(TrampolinePolicy, RelativeTargets) {
 	const std::uintptr_t source = 0x1000;
-	EXPECT_TRUE(LeadingTargetAllowed(0xE8, 0x2000, source, 5));
-	EXPECT_TRUE(LeadingTargetAllowed(0xE8, 0x0F00, source, 5));
-	EXPECT_TRUE(!LeadingTargetAllowed(0xE8, source, source, 5));
-	EXPECT_TRUE(!LeadingTargetAllowed(0xE8, source + 3, source, 5));
+	EXPECT_TRUE(RelativeTargetAllowed(0xE8, 0x2000, source, 5));
+	EXPECT_TRUE(RelativeTargetAllowed(0xE8, 0x0F00, source, 5));
+	EXPECT_TRUE(!RelativeTargetAllowed(0xE8, source, source, 5));
+	EXPECT_TRUE(!RelativeTargetAllowed(0xE8, source + 3, source, 5));
 	// call $+5; pop reg
-	EXPECT_TRUE(!LeadingTargetAllowed(0xE8, source + 5, source, 5));
-	EXPECT_TRUE(!LeadingTargetAllowed(0xE8, source + 7, source, 7));
-	EXPECT_TRUE(LeadingTargetAllowed(0xE8, source + 6, source, 5));
-	EXPECT_TRUE(LeadingTargetAllowed(0xE9, source + 5, source, 5));
-	EXPECT_TRUE(!LeadingTargetAllowed(0xE9, source + 4, source, 5));
-	EXPECT_TRUE(!LeadingTargetAllowed(0xEB, 0x2000, source, 5));
-	EXPECT_TRUE(!LeadingTargetAllowed(0xE8, 0, (std::numeric_limits<std::uintptr_t>::max)() - 2, 5));
+	EXPECT_TRUE(!RelativeTargetAllowed(0xE8, source + 5, source, 5));
+	EXPECT_TRUE(!RelativeTargetAllowed(0xE8, source + 7, source, 7));
+	EXPECT_TRUE(RelativeTargetAllowed(0xE8, source + 6, source, 5));
+	EXPECT_TRUE(RelativeTargetAllowed(0xE9, source + 5, source, 5));
+	EXPECT_TRUE(!RelativeTargetAllowed(0xE9, source + 4, source, 5));
+	EXPECT_TRUE(!RelativeTargetAllowed(0xEB, 0x2000, source, 5));
+	EXPECT_TRUE(!RelativeTargetAllowed(0xE8, 0, (std::numeric_limits<std::uintptr_t>::max)() - 2, 5));
 }
 
 TEST(TrampolinePolicy, OutputBounds) {

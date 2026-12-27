@@ -1511,7 +1511,7 @@ namespace MemUtil {
 		// Decoding runs on one snapshot of the live bytes, so the gateway holds exactly the bytes
 		// returned in original, which the caller compares and the commit verifies again.
 		// Refused: spans outside 5..kMaxSpan, undecodable bytes, any relative operand other than
-		// a leading E8/E9 rel32, and a leading target inside the span (or a call to its end).
+		// an E8/E9 rel32, and an E8/E9 target inside the span (or a call to its end).
 		bool BuildGateway(uintptr_t source, size_t requestedLength, bool exactLength,
 			std::vector<unsigned char>& original, void*& gateway, size_t& gatewayLength,
 			DWORD& error) {
@@ -1530,8 +1530,9 @@ namespace MemUtil {
 
 			const size_t limit = exactLength ? requestedLength : readLength;
 			size_t offset = 0;
-			bool relocateLeading = false;
-			uintptr_t leadingTarget = 0;
+			// Where the span's E8/E9 rel32 instructions start; each one takes 5 bytes.
+			std::array<size_t, (kMaxSpan + kDecodeSlack) / 5 + 1> relocations{};
+			size_t relocationCount = 0;
 			while (offset < requestedLength) {
 				PBYTE instruction = snapshot.data() + offset;
 				// Large enough for the longest instruction the zero-padded snapshot can hold.
@@ -1553,18 +1554,21 @@ namespace MemUtil {
 				const Verdict verdict = Classify(facts);
 				if (verdict == Verdict::Refuse)
 					return false;
-				if (verdict == Verdict::RelocateLeading) {
-					int32_t relative = 0;
-					memcpy(&relative, snapshot.data() + 1, sizeof(relative));
-					leadingTarget = source + 5 + static_cast<uintptr_t>(relative);
-					relocateLeading = true;
-				}
+				if (verdict == Verdict::Relocate)
+					relocations[relocationCount++] = offset;
 				offset += facts.length;
 			}
 			const size_t spanLength = offset;
-			if ((exactLength && spanLength != requestedLength) || spanLength > readLength
-				|| (relocateLeading && !LeadingTargetAllowed(snapshot[0], leadingTarget, source, spanLength)))
+			if ((exactLength && spanLength != requestedLength) || spanLength > readLength)
 				return false;
+
+			const std::span<const size_t> relocated(relocations.data(), relocationCount);
+			for (const size_t start : relocated) {
+				uint32_t relative = 0;
+				memcpy(&relative, snapshot.data() + start + 1, sizeof(relative));
+				if (!RelativeTargetAllowed(snapshot[start], source + start + 5 + relative, source, spanLength))
+					return false;
+			}
 
 			const size_t gatewayCapacity = spanLength + 5;
 			if (!OutputFits(0, spanLength, gatewayCapacity, 5))
@@ -1576,11 +1580,16 @@ namespace MemUtil {
 				return false;
 			}
 			memcpy(allocated, snapshot.data(), spanLength);
-			if (relocateLeading) {
-				const uint32_t relative = static_cast<uint32_t>(leadingTarget
-					- (reinterpret_cast<uintptr_t>(allocated) + 5));
-				memcpy(allocated + 1, &relative, sizeof(relative));
+
+			// Each operand counts from its own instruction, so it changes by how far the code moved.
+			const uint32_t moved = static_cast<uint32_t>(source - reinterpret_cast<uintptr_t>(allocated));
+			for (const size_t start : relocated) {
+				uint32_t relative = 0;
+				memcpy(&relative, allocated + start + 1, sizeof(relative));
+				relative += moved;
+				memcpy(allocated + start + 1, &relative, sizeof(relative));
 			}
+
 			allocated[spanLength] = 0xE9;
 			const uint32_t backRelative = static_cast<uint32_t>(source + spanLength
 				- (reinterpret_cast<uintptr_t>(allocated) + spanLength + 5));

@@ -912,9 +912,11 @@ namespace {
 		// je rel8, widened by the decoder.
 		const unsigned char shortJcc[] = { 0x74, 0x10, 0x90, 0x90, 0x90 };
 		EXPECT_TRUE(GatewayRefused(page + 96, shortJcc, 5));
-		// A call after the first instruction.
-		const unsigned char laterCall[] = { 0x90, 0xE8, 0x10, 0x00, 0x00, 0x00 };
-		EXPECT_TRUE(GatewayRefused(page + 128, laterCall, 6));
+		// A later call to the next instruction, and one back into the replaced bytes.
+		const unsigned char laterCallNext[] = { 0x90, 0xE8, 0x00, 0x00, 0x00, 0x00 };
+		EXPECT_TRUE(GatewayRefused(page + 128, laterCallNext, 6));
+		const unsigned char laterCallInside[] = { 0x90, 0xE8, 0xFA, 0xFF, 0xFF, 0xFF };
+		EXPECT_TRUE(GatewayRefused(page + 144, laterCallInside, 6));
 		// Longer than the gateway snapshot.
 		std::array<unsigned char, Framework::Trampoline::kMaxSpan + 1> longSpan{};
 		longSpan.fill(0x90);
@@ -932,8 +934,8 @@ namespace {
 		EXPECT_TRUE(reinterpret_cast<uintptr_t>(gateway) + 11 + back == reinterpret_cast<uintptr_t>(page + 262));
 		EXPECT_TRUE(page[256] == 0xE9 && page[261] == 0x90 && page[262] == 0xC3);
 
-		// The same entry with a relative call in it is refused and left alone.
-		const unsigned char relativePrologue[] = { 0x55, 0xE8, 0x00, 0x01, 0x00, 0x00 };
+		// The same entry with a conditional jump in it is refused and left alone.
+		const unsigned char relativePrologue[] = { 0x55, 0x0F, 0x84, 0x00, 0x01, 0x00, 0x00 };
 		memcpy(page + 288, relativePrologue, sizeof(relativePrologue));
 		EXPECT_TRUE(!MemUtil::TrampHook(page + 288, reinterpret_cast<PBYTE>(&Replacement), 5, &result));
 		EXPECT_TRUE(result == MemUtil::PatchResult::Original);
@@ -2168,6 +2170,36 @@ TEST_F(MemoryProtectionIsolated, InstallHookStoresTheOriginalBeforeTheWrite) {
 	ASSERT_TRUE(refusedOriginal);
 	EXPECT_TRUE(refusedOriginal() == 42);
 	MemoryHostPolicy().useWineApis = savedHostPolicy;
+}
+
+TEST_F(MemoryProtectionIsolated, InstallHookMovesRelativeCallsAndJumps) {
+	TestPage hookPage(4096, PAGE_EXECUTE_READWRITE);
+	ASSERT_TRUE(hookPage);
+
+	const auto hookAndRun = [](unsigned char* site, std::span<const unsigned char> bytes, size_t branch) {
+		memcpy(site, bytes.data(), bytes.size());
+		const uint32_t relative = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&TestCallOriginal)
+			- (reinterpret_cast<uintptr_t>(site) + branch + 5));
+		memcpy(site + branch + 1, &relative, sizeof(relative));
+		const auto hooked = reinterpret_cast<Function>(site);
+		EXPECT_TRUE(hooked() == 42);
+
+		Function original = nullptr;
+		const auto result = MemUtil::InstallHook(reinterpret_cast<uintptr_t>(site), &Replacement, 5, original);
+		ASSERT_TRUE(result == MemUtil::PatchResult::Installed && original);
+		EXPECT_TRUE(hooked() == 7);
+		EXPECT_TRUE(original() == 42);
+	};
+
+	// push ebp; mov ebp, esp; pop ebp; jmp rel32
+	const unsigned char laterJump[] = { 0x55, 0x8B, 0xEC, 0x5D, 0xE9, 0, 0, 0, 0 };
+	hookAndRun(hookPage + 64, laterJump, 4);
+	// push esi; mov esi, eax; call rel32; pop esi; ret
+	const unsigned char laterCall[] = { 0x56, 0x8B, 0xF0, 0xE8, 0, 0, 0, 0, 0x5E, 0xC3 };
+	hookAndRun(hookPage + 128, laterCall, 3);
+	// push esi; mov esi, eax; push esi; call rel32; add esp, 4; pop esi; ret
+	const unsigned char callWithArgument[] = { 0x56, 0x8B, 0xF0, 0x56, 0xE8, 0, 0, 0, 0, 0x83, 0xC4, 0x04, 0x5E, 0xC3 };
+	hookAndRun(hookPage + 192, callWithArgument, 4);
 }
 
 TEST_F(MemoryProtectionIsolated, ExecutionSafePatch) {
