@@ -269,7 +269,7 @@ namespace GameState {
 		bool IsInLearnASongModes(std::string_view menu = currentMenu);
 		bool IsInLearnASongPauseModes();
 		bool IsInModesWithAllowedFastRiffRepeater();
-		bool IsInOnlineModes();
+		bool IsInOnlineModes(std::string_view menu);
 		bool IsInLASPlayingModes();
 		bool IsOnScoreScreens();
 		bool IsInLessonModes();

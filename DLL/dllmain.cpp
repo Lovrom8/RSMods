@@ -168,7 +168,8 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM keyPressed, LPARAM lParam) {
 			}
 
 			// Prevent a weird bug when trying to play Guitarcade or Score Attack with a key combination.
-			if (keyPressed == SC_MOVE + 0x2 && GameState::Menus::IsInOnlineModes()) {
+			// GameState::currentMenu is MainThread's, so the window thread reads its own copy.
+			if (keyPressed == SC_MOVE + 0x2 && GameState::Menus::IsInOnlineModes(GameState::ReadCurrentMenu())) {
 				return true;
 			}
 
