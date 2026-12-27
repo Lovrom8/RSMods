@@ -95,6 +95,8 @@ namespace Framework {
 			return { x(w / 3.87f), x(w / 4.0f), y(h / 30.85f), HudAlign::Left };
 		case HudAnchor::BottomRight:
 			return { x(w - w / 16.0f), x(w - w / 96.0f), 0.0f, HudAlign::Right, true, y(h - h / 54.0f) };
+		case HudAnchor::MiddleLeft:
+			return { x(w / 96.0f), x(w / 19.2f), y(h / 2.0f + h / 54.0f), HudAlign::Left };
 		case HudAnchor::TopLeft:
 		default:
 			return { x(w / 96.0f), x(w / 19.2f), y(h / 54.0f), HudAlign::Left };

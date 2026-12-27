@@ -71,7 +71,7 @@ void SongAccuracyMod::Publish(ModContext& c) const {
 	}
 
 	c.Hud().Set("song-accuracy", { Framework::HudAnchor::TopRight, 10 }, std::move(snapshot));
-	c.Hud().Set("song-accuracy-player2", { Framework::HudAnchor::TopLeft, 10 }, std::move(player2Snapshot));
+	c.Hud().Set("song-accuracy-player2", { Framework::HudAnchor::MiddleLeft, 10 }, std::move(player2Snapshot));
 }
 
 static Framework::ModRegistrar<SongAccuracyMod> _songAccuracyReg;

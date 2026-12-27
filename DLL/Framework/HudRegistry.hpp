@@ -16,6 +16,7 @@ namespace Framework {
 		MenuBanner,
 		// Stacks upward from the bottom edge.
 		BottomRight,
+		MiddleLeft,
 	};
 
 	// Copyable snapshot published from the MainThread; the render thread reads copies only,
