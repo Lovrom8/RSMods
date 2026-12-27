@@ -103,6 +103,12 @@ namespace SongSession {
 		return GetNoteDataForPlayer(GetCurrentPlayerPointer(playerIndex), scoreAttack);
 	}
 
+	inline std::optional<float> GetRiffRepeaterSpeed(unsigned playerIndex = 0) {
+		return SongSessionReads::RiffRepeaterSpeed(MemUtil::LiveMemory(),
+			static_cast<GameAddress>(GetCurrentPlayerPointer(playerIndex)),
+			static_cast<GameAddress>(Offsets::ptr_timeStretchComponentVTable));
+	}
+
 	inline void ResetNoteStreak(std::string_view menu) {
 		if (!GameState::Menus::IsInLearnASongModes(menu) && !GameState::Menus::IsInScoreAttackModes(menu))
 			return;

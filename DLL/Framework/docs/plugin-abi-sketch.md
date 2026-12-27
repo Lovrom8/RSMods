@@ -372,7 +372,7 @@ visible, reviewed change.
 | `GuitarSpeak::GetCurrentNote()` | `rsmods.detection` | Built in step 32 of the plan. The note that sounds, and when a string was picked. |
 | None: in-tree mods read each other's settings | `rsmods.features` | Built in step 26 of the plan. Holds an on/off setting over the player's value. |
 | None: in-tree mods read each other's state | `rsmods.shared` | Built in step 42 of the plan. Named numbers, gone when their mod stops. |
-| The game's sound devices | None | Built in step 44 of the plan and left out of 2.1, since no plugin has replaced the devices with it. |
+| The game's sound devices | None | Built in step 44 of the plan and left out of 2.2, since no plugin has replaced the devices with it. |
 | A mod's own game-function hooks | Not in the ABI | A plugin can install Detours itself, same as in-tree mods (README "Hooking game functions"). The loader can't see or stop that, which is the trust point in `plugin-distribution.md` #3. |
 
 ## Later, when a consumer asks

@@ -1,5 +1,6 @@
 #include "../../stdafx.h"
 #include "KillMusicVolumeEffect.hpp"
+#include "../../Mods/VolumeControl.hpp"
 namespace Setting = Settings::Setting;
 
 namespace CrowdControl::Effects {
@@ -29,9 +30,7 @@ namespace CrowdControl::Effects {
 	{
 		LOG_INFO("KillMusicVolumeEffect::Start()" << std::endl);
 
-		RTPCValue_type type = RTPCValue_GameObject; // Save old volume
-
-		Wwise::SoundEngine::Query::GetRTPCValue(Setting::Channel::Music, AK_INVALID_GAME_OBJECT, &oldVolume, &type);
+		oldVolume = VolumeControl::CurrentVolume(Setting::Channel::Music);
 
 		Wwise::SoundEngine::SetRTPCValue(Setting::Channel::Music, 0.0f, AK_INVALID_GAME_OBJECT, 2000, AkCurveInterpolation_Linear);
 		Wwise::SoundEngine::SetRTPCValue(Setting::Channel::Music, 0.0f, 0x1234, 2000, AkCurveInterpolation_Linear);

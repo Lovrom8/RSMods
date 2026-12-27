@@ -2,9 +2,11 @@
 
 #include "Framework/GameMemory.hpp"
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <map>
+#include <string>
 #include <vector>
 
 // A game address space for cases that run code against Framework::GameMemory. Only the bytes a case places can be
@@ -28,6 +30,18 @@ public:
 	// A game pointer is four bytes, whatever the host's pointer size.
 	void PutPointer(Address address, Address target) {
 		Put(address, target);
+	}
+
+	// Lays a string out as the game does: inside the string itself when it fits, otherwise at buffer.
+	void PutString(Address address, const std::string& text, Address buffer) {
+		constexpr size_t kInlineCapacity = 16;
+		const bool isInline = text.size() < kInlineCapacity;
+		const Address start = isInline ? address : buffer;
+		const Address finish = start + static_cast<Address>(text.size());
+		const Address storage = isInline ? address + 0x10 : finish + 1;
+
+		Put(address, std::array<Address, 6>{ start, 0, 0, 0, finish, storage });
+		PutBytes(start, text.c_str(), text.size() + 1);
 	}
 
 	// Lays out a Cheat Engine chain from base through offsets, one link every 0x1000 bytes from heap, and returns

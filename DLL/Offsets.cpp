@@ -134,6 +134,7 @@ void Offsets::Initialize() {
 	ptr_multiplayerDuetVTable = { {0x011A04C8, baseHandle + 0x00DA1CE0} };
 	ptr_learnASongCountersVTable = { {0x0119F838, baseHandle + 0x00DA1048} };
 	ptr_scoreAttackCountersVTable = { {0x0119F9F8, baseHandle + 0x00DA1208} };
+	ptr_timeStretchComponentVTable = { {0x0119FE98, baseHandle + 0x00DA16A8} };
 
 	ptr_previewName = { {0x00F5F514, 0x00F60514} };							// Memory | Look for "Play_", add all results, then go scrolling through songs till you find an entry changing. Then pointer map with ptr_previewNameOffsets.
 	ptr_timeStretchCalculations = { {0x00409406, baseHandle + 0x009366 } };				// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (we want first byte)

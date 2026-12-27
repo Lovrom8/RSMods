@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "VolumeControl.hpp"
+#include "HeldVolume.hpp"
 #include "../SitePatchGroup.hpp"
 #include "../VersioningStruct.h"
 
@@ -47,9 +48,26 @@ namespace {
 			ExactPattern(MakeBytes(0x56, 0xE8, 0x1F, 0x65, 0xE5, 0xFF))
 		}, MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90));
 	}
-}
 
-namespace Setting = Settings::Setting;
+	HeldVolume heldSongVolume;
+
+	float LiveVolume(const char* mixer) {
+		float volume = 0;
+		RTPCValue_type type = RTPCValue_GameObject;
+
+		Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &volume, &type);
+		return volume;
+	}
+
+	void SetLiveVolume(const char* mixer, float volume) {
+		Wwise::SoundEngine::SetRTPCValue(mixer, volume, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
+		Wwise::SoundEngine::SetRTPCValue(mixer, volume, 0x1234, 0, AkCurveInterpolation_Linear);
+	}
+
+	bool IsSong(std::string_view mixer) {
+		return mixer == Settings::Setting::Channel::Music;
+	}
+}
 
 /// <summary>
 /// Increase Volume of Mixer's Backend
@@ -57,23 +75,8 @@ namespace Setting = Settings::Setting;
 /// <param name="amountToIncrease"> - How much should we increase by?</param>
 /// <param name="mixerToIncrease"> - Name of Mixer Value</param>
 void VolumeControl::IncreaseVolume(int amountToIncrease, std::string mixerToIncrease) {
-	float volume = 0;
-	RTPCValue_type type = RTPCValue_GameObject;
-
-	// Fill Volume Variable With Current Volume
-	Wwise::SoundEngine::Query::GetRTPCValue(mixerToIncrease.c_str(), AK_INVALID_GAME_OBJECT, &volume, &type); 
-
-	// Increase the volume by the amountToIncrease.
-	if (volume <= (100.0f - amountToIncrease))
-		volume += amountToIncrease;
-	else
-		volume = 100.0f; // In case the volume is within the amountToIncrease we can't throw it over 100.
-	
-	// Set Volume
-	Wwise::SoundEngine::SetRTPCValue(mixerToIncrease.c_str(), (float)volume, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-	Wwise::SoundEngine::SetRTPCValue(mixerToIncrease.c_str(), (float)volume, 0x1234, 0, AkCurveInterpolation_Linear);
-
-	LOG_INFO("Increase volume of " << mixerToIncrease << " by " << amountToIncrease << " with a new volume of " << volume << std::endl);
+	const float volume = CurrentVolume(mixerToIncrease.c_str()) + static_cast<float>(amountToIncrease);
+	SetVolume(mixerToIncrease.c_str(), std::min(volume, 100.f));
 }
 
 /// <summary>
@@ -82,35 +85,62 @@ void VolumeControl::IncreaseVolume(int amountToIncrease, std::string mixerToIncr
 /// <param name="amountToDecrease"> - How much show we decrease by?</param>
 /// <param name="mixerToDecrease"> - Name of Mixer Value</param>
 void VolumeControl::DecreaseVolume(int amountToDecrease, std::string mixerToDecrease) {
-	float volume = 0;
-	RTPCValue_type type = RTPCValue_GameObject;
-
-	// Fill Volume Variable With Current Volume
-	Wwise::SoundEngine::Query::GetRTPCValue(mixerToDecrease.c_str(), AK_INVALID_GAME_OBJECT, &volume, &type); 
-
-	// Decrease the volume by the amountToDecrease.
-	if (volume >= (0.0f + amountToDecrease))
-		volume -= amountToDecrease;
-	else
-		volume = 0.0f; // In case the volume is within the amountToDecrease we can't throw it below 0.
-
-	// Set Volume
-	Wwise::SoundEngine::SetRTPCValue(mixerToDecrease.c_str(), (float)volume, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-	Wwise::SoundEngine::SetRTPCValue(mixerToDecrease.c_str(), (float)volume, 0x1234, 0, AkCurveInterpolation_Linear);
-	
-	LOG_INFO("Decrease volume of " << mixerToDecrease << " by " << amountToDecrease << " with a new volume of " << volume << std::endl);
+	const float volume = CurrentVolume(mixerToDecrease.c_str()) - static_cast<float>(amountToDecrease);
+	SetVolume(mixerToDecrease.c_str(), std::max(volume, 0.f));
 }
 
 /// <summary>
-/// Reads the live Wwise volume (0-100) for a mixer channel.
+/// Reads the volume (0-100) the player has set for a mixer channel. For a silenced song, that is the volume it goes back to.
 /// </summary>
 /// <param name="mixer"> - Name of the Mixer Value (see Settings::Setting::Channel).</param>
 float VolumeControl::CurrentVolume(const char* mixer) {
-	float volume = 0;
-	RTPCValue_type type = RTPCValue_GameObject;
+	const float live = LiveVolume(mixer);
+	return IsSong(mixer) ? heldSongVolume.Current(live) : live;
+}
 
-	Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &volume, &type);
-	return volume;
+/// <summary>
+/// Sets the volume (0-100) of a mixer channel. A silenced song stays silent and goes back to this volume.
+/// </summary>
+/// <param name="mixer"> - Name of the Mixer Value (see Settings::Setting::Channel).</param>
+void VolumeControl::SetVolume(const char* mixer, float volume) {
+	const bool silenced = IsSong(mixer) && heldSongVolume.IsHeld() && LiveVolume(mixer) <= 0.f;
+	if (silenced) {
+		heldSongVolume.Hold(volume);
+	}
+	else {
+		SetLiveVolume(mixer, volume);
+	}
+
+	LOG_INFO("Set volume of " << mixer << " to " << volume << std::endl);
+}
+
+/// <summary>
+/// Silences the song until RestoreSong, without changing the volume the player has set.
+/// </summary>
+void VolumeControl::SilenceSong() {
+	if (heldSongVolume.IsHeld())
+		return;
+
+	heldSongVolume.Hold(LiveVolume(Settings::Setting::Channel::Music));
+	SetLiveVolume(Settings::Setting::Channel::Music, 0.f);
+}
+
+/// <summary>
+/// Brings a silenced song back, unless the game or an effect has already set its volume.
+/// </summary>
+void VolumeControl::RestoreSong() {
+	if (!heldSongVolume.IsHeld())
+		return;
+
+	const bool stillSilent = LiveVolume(Settings::Setting::Channel::Music) <= 0.f;
+	if (stillSilent)
+		SetLiveVolume(Settings::Setting::Channel::Music, heldSongVolume.Current(0.f));
+
+	heldSongVolume.Release();
+}
+
+bool VolumeControl::IsSongSilenced() {
+	return heldSongVolume.IsHeld();
 }
 
 /// <summary>
@@ -124,49 +154,6 @@ MemUtil::PatchResult VolumeControl::DisableSongPreviewAudio() {
 	if (result == MemUtil::PatchResult::Installed)
 		disabledSongPreviewAudio = true;
 	return result;
-}
-
-void VolumeControl::MutePlayer(bool player2) {
-	RTPCValue_type type = RTPCValue_GameObject;
-
-	const char* mixer = player2 ? Setting::Channel::Player2 : Setting::Channel::Player1;
-
-	// Save current volume.
-	if (player2)
-	{
-		Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &player2VolumeBeforeMute, &type);
-		player2Muted = true;
-	}
-	else {
-		Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &player1VolumeBeforeMute, &type);
-		player1Muted = true;
-	}
-
-	// Mute (set volume to 0).
-	Wwise::SoundEngine::SetRTPCValue(mixer, 0.f, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-	Wwise::SoundEngine::SetRTPCValue(mixer, 0.f, 0x1234, 0, AkCurveInterpolation_Linear);
-
-	LOG_INFO("Muted " << mixer << std::endl);
-}
-
-void VolumeControl::UnmutePlayer(bool player2)
-{
-	const char* mixer = player2 ? Setting::Channel::Player2 : Setting::Channel::Player1;
-
-	// Unmute
-	if (player2)
-	{
-		Wwise::SoundEngine::SetRTPCValue(mixer, player2VolumeBeforeMute, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-		Wwise::SoundEngine::SetRTPCValue(mixer, player2VolumeBeforeMute, 0x1234, 0, AkCurveInterpolation_Linear);
-		player2Muted = false;
-	}
-	else {
-		Wwise::SoundEngine::SetRTPCValue(mixer, player1VolumeBeforeMute, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-		Wwise::SoundEngine::SetRTPCValue(mixer, player1VolumeBeforeMute, 0x1234, 0, AkCurveInterpolation_Linear);
-		player1Muted = false;
-	}
-
-	LOG_INFO("Unmuted " << mixer << std::endl);
 }
 
 /// <summary>

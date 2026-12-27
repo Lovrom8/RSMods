@@ -165,6 +165,7 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_multiplayerDuetVTable;
 	inline VersioningStruct<uintptr_t> ptr_learnASongCountersVTable;
 	inline VersioningStruct<uintptr_t> ptr_scoreAttackCountersVTable;
+	inline VersioningStruct<uintptr_t> ptr_timeStretchComponentVTable;
 
 	// Song Speed (Riff Repeater Speed! Not Scroll Speed)
 	inline VersioningStruct<uintptr_t> ptr_previewName;

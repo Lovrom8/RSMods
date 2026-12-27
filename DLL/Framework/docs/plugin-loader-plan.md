@@ -1065,7 +1065,7 @@ through `rsmods.draw`.
 `PluginHostTests` and `DrawRegistryTests` cover it. In the game the probe repeated a draw on September 2022 (2026-12-25). Not
 tried on Learn & Play.
 
-### 44. The game's sound devices, left out of 2.1
+### 44. The game's sound devices, left out of 2.2
 
 Audio Bridge gives the game sound devices of its own, which play through the player's real ones with less delay. To do that it
 changes the game's call for Windows' device list and wraps the function that opens a stream. `rsmods.devices` was built for it

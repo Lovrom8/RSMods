@@ -1264,6 +1264,7 @@ static void TestSongSession(VersionType version) {
 	EXPECT_TRUE(Offsets::ptr_sessionRoot.Get() == (remastered ? 0x0135F54C : Offsets::baseHandle + 0xF6054C));
 	EXPECT_TRUE(Offsets::ptr_learnASongPlayerVTable.Get() == (remastered ? 0x011D1430 : Offsets::baseHandle + 0xDD2C60));
 	EXPECT_TRUE(Offsets::ptr_multiplayerLearnASongVTable.Get() == (remastered ? 0x011A0418 : Offsets::baseHandle + 0xDA1C30));
+	EXPECT_TRUE(Offsets::ptr_timeStretchComponentVTable.Get() == (remastered ? 0x0119FE98 : Offsets::baseHandle + 0xDA16A8));
 
 	uintptr_t service[8]{};
 	uintptr_t session[24]{};

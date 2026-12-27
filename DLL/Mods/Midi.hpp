@@ -58,7 +58,8 @@ namespace Midi {
 	bool SendControlChange(Player& player, char value, char controller = kUnusedMidiSelector, char channel = kUnusedMidiSelector);
 	std::string GetTuningOffsetName(int offset);
 	void ListenToMidiIn(std::stop_token stop, int port);
-	void ProcessMidiInputEvents();
+	// Logs the queued input. With controlSpeed on, a control change also sets the song speed.
+	void ProcessMidiInputEvents(bool controlSpeed);
 	void ClearMidiInputEvents();
 
 	extern std::vector<MIDIOUTCAPSA> midiOutDevices;

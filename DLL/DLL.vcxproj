@@ -453,6 +453,18 @@
     <ClCompile Include="Mods\SongSourceAuthorGroupsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\SongAlbumGroupsMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\SongListSort.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\SongSources.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\CustomSongBadgeMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -478,6 +490,9 @@
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="Mods\NonStopPlayLengthMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <ClCompile Include="Mods\TuningSortMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
@@ -559,6 +574,7 @@
     <ClInclude Include="Mods\PhraseBanner\phrase_progress_vtf.h" />
     <ClInclude Include="Mods\ChartPrepSpeedup.hpp" />
     <ClInclude Include="Mods\LyricsRenderSpeedup.hpp" />
+    <ClInclude Include="Mods\TuningSortPolicy.hpp" />
     <ClInclude Include="Mods\UltrawideRRDim.hpp" />
     <ClInclude Include="Mods\UltrawideMod.hpp" />
     <ClInclude Include="Mods\UltrawideState.hpp" />
@@ -639,6 +655,7 @@
     <ClInclude Include="GameReads\NoteJudgedReads.hpp" />
     <ClInclude Include="GameReads\ObjectReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />
+    <ClInclude Include="GameReads\SongRowReads.hpp" />
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />
     <ClInclude Include="GameFolderPath.hpp" />
@@ -748,6 +765,8 @@
     <ClInclude Include="Mods\VoiceOverControlMod.hpp" />
     <ClInclude Include="Mods\VolumeControl.hpp" />
     <ClInclude Include="Mods\PlayerMute.hpp" />
+    <ClInclude Include="Mods\HeldVolume.hpp" />
+    <ClInclude Include="Mods\LoopMute.hpp" />
     <ClInclude Include="Mods\VolumeDisplayMod.hpp" />
     <ClInclude Include="Mods\MetronomeMod.hpp" />
     <ClInclude Include="Mods\MetronomeBeats.hpp" />
@@ -759,6 +778,11 @@
     <ClInclude Include="Mods\SongDatesMod.hpp" />
     <ClInclude Include="Mods\InputGainMod.hpp" />
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp" />
+    <ClInclude Include="Mods\SongAlbumGroups.hpp" />
+    <ClInclude Include="Mods\SongAlbumGroupsMod.hpp" />
+    <ClInclude Include="Mods\SongListSort.hpp" />
+    <ClInclude Include="Mods\SongSources.hpp" />
+    <ClInclude Include="Mods\CustomSongBadgeMod.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsChart.hpp" />
     <ClInclude Include="Mods\MissedNoteDotsMod.hpp" />
     <ClInclude Include="Mods\NoteJudgedHook.hpp" />
@@ -770,7 +794,9 @@
     <ClInclude Include="Mods\TuningLabelsMod.hpp" />
     <ClInclude Include="Mods\DisconnectedTunerMod.hpp" />
     <ClInclude Include="Mods\NonStopPlayLengthMod.hpp" />
+    <ClInclude Include="Mods\TuningSortMod.hpp" />
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
+    <ClInclude Include="Mods\OfficialSongs.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />

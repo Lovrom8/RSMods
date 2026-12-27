@@ -36,10 +36,20 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
   * Extra song lists (up to 20, added in the configurator under Profiles) can be filled with the in-game Song List Editor, used as a filter in Learn a Song and Song Arcade, and picked in Non-Stop Play. Without RSMods, Non-Stop Play only offers the first 6.
 
 * **Release Dates for Songs** - **On by default**
-  * Makes the DATE RELEASED sort work for songs the game has no date for. Official DLC uses its US release date; any other song falls back to the date its file was last modified. Songs from the last 14 days (you can change that) stay at the top as NEW RELEASE.
+  * Makes the DATE ADDED sort work for songs the game has no date for. Official DLC uses its US release date; any other song falls back to the date its file was last modified. Songs from the last 14 days (you can change that) stay at the top as NEW.
 
 * **Group Custom Songs by Author** - **On by default**
   * The SOURCE sort groups your custom songs by their author, with a heading for each. Official songs are grouped by where they came from (RS:R DLC, RS:R, RS1 DLC, RS1).
+
+* **Group Songs by Album**
+  * The ARTIST sort in Learn a Song groups each artist's songs by album, with a heading for each album instead of each letter. Songs in an album are listed by title.
+
+* **Sort by Tuning**
+  * Sorting a song list by tuning gives every tuning its own group, instead of grouping different tunings together such as Eb Standard and F Standard. Nothing to switch on.
+  * Turn on **Sort Tunings in Tuning File Order** to follow the order of your custom tunings list instead. Tunings that aren't in the list come after it. A changed order needs a game restart.
+
+* **CDLC Badge on Custom Songs** - **On by default**
+  * Shows a "CDLC" badge on custom songs in Learn a Song, Nonstop Play and Tone Designer, the way RS1 songs show "RS1". A song counts as custom when its package was made with the custom song tools.
 
 * **Screenshot Scores**
   * If keeping track of your improvements is your jam, you may want to use this option which will tell Steam to take a screenshot of your latest playthrough for you. It uses the default key bind in Steam of F12, to take a screenshot when the post song results screen is displayed.
@@ -58,7 +68,7 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
  Riff Repeater Speed Increment - we suggest you use 2 as the minimum value here. This means every key press will increase the speed of the track by 2%. This gives you the most flexibility on how fast you want the song to be.
 
 * **Enable looping**
-  * Allows you to loop sections of songs. This differs from Riff Repeater as we let you pick sections by the amount of time using specialized keybindings to set the loop beginning and the loop end.
+  * Allows you to loop sections of songs. This differs from Riff Repeater as we let you pick sections by the amount of time using specialized keybindings to set the loop beginning and the loop end. You can also mute the song on every other loop, to hear yourself play without it.
 
 * **Allow rewinding**
   * If you mess up a section and want to retry it, you can go back in time for a set amount of seconds.
@@ -72,7 +82,7 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
 ### Audio
 
 * **Volume Control**
-  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now change the volume on the fly, without going in to the mixer. Every mixer channel has its own key (song, both players, microphone, voice-over and SFX), plus a hidden Master Volume.
+  * In case you are playing a song which is unusually low in volume, or is ear-piercingly loud, by invoking the functions of AudioKinetic audio engine used by the game, you can now change the volume on the fly, without going in to the mixer. Every mixer channel has its own key (song, both players, microphone, voice-over and SFX), plus a hidden Master Volume. You can also set separate volume down keys, and keys that mute any of these channels.
 
 * **Remove song previews**
   * In case you don't like hearing song previews while scrolling through your song list, they can also be disabled.
@@ -204,7 +214,7 @@ These change the game's files instead of running in the DLL, so removing the DLL
 
 * **Custom Tunings**
   * By default, the game has a fairly limited set of tunings it can recongnize and in cases where it doesn't find in the list, it will just display CUSTOM TUNING. And that isn't of much help, is it? But don't worry, you can now make the game know that a B Standard song is actually B Standard, and not just _Custom Tuning_ :(
-  Together with the list we include, you can add your own tunings if you find some which aren't included in the list.
+  Together with the list we include, you can add your own tunings if you find some which aren't included in the list. The up and down arrows change the order of the list, which **Sort Tunings in Tuning File Order** can follow.
 
 * **EXIT GAME in the menu**
   * As useful of a device your mouse is, it is not really the most convenient option when you want to exit the game. And until now, you had to use the said mouse to do that, but fret no more. It took only six and a half years, but now you can exit the game by pressing EXIT GAME in the menu (which replaces the UPLAY button, and let's be honest, no-one used that).
@@ -299,7 +309,7 @@ All keybinds use [Virtual-Key names](https://docs.microsoft.com/en-us/windows/wi
 Visual key reference: ![Virtual keys](https://i.imgur.com/lpNv3yG.png). Stream Deck users often use `VK_F13`–`VK_F24`.
 
 ### `[Audio Keybindings]`
-Same VKey format. Mixer and volume adjustment keys require `VolumeControl = on`. Use Control with the key to decrease volume. Step size is `VolumeControlInterval`.
+Same VKey format. Mixer and volume adjustment keys require `VolumeControl = on`. Use Control with the key to decrease volume, or give the channel its own volume down key. Step size is `VolumeControlInterval`.
 
 Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them set in an earlier version. The old bindings are ignored. A popup shows each change.
 
@@ -312,9 +322,15 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `MicrophoneVolumeKey` | `9` | Microphone volume. |
 | `VoiceOverVolumeKey` | `0` | Voice-over volume. |
 | `SFXVolumeKey` | `S` | SFX volume. |
+| `MasterVolumeDownKey`, `SongVolumeDownKey`, `Player1VolumeDownKey`, `Player2VolumeDownKey`, `MicrophoneVolumeDownKey`, `VoiceOverVolumeDownKey`, `SFXVolumeDownKey` | Unbound | Turn that channel down without holding Control. |
 | `DisplayMixerKey` | `P` | Show selected volume / mixer display. |
+| `MuteMasterKey` | Unbound | Mute / unmute everything while Volume Control is on. |
+| `MuteSongKey` | Unbound | Mute / unmute the song while Volume Control is on. |
 | `MutePlayer1Key` | Unbound | Mute / unmute player 1 during a song while Volume Control is on. |
 | `MutePlayer2Key` | Unbound | Mute / unmute player 2 during a song while Volume Control is on. |
+| `MuteMicrophoneKey` | Unbound | Mute / unmute the microphone while Volume Control is on. |
+| `MuteVoiceOverKey` | Unbound | Mute / unmute the voice-over while Volume Control is on. |
+| `MuteSFXKey` | Unbound | Mute / unmute the sound effects while Volume Control is on. |
 | `ChangedSelectedVolumeKey` | `B` | Cycle which volume the volume keys adjust. |
 
 ### `[Toggle Switches]`
@@ -347,6 +363,7 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `RemoveHeadstockWhen` | `song` | `startup` / `song` | When headstock is removed. |
 | `ScreenShotScores` | `off` | on/off | Steam screenshot on song end (Steam screenshot key = F12). |
 | `RRSpeedAboveOneHundred` | `off` | on/off | Allow Riff Repeater speed above 100%. |
+| `MidiSongSpeed` | `off` | on/off | Set the song speed from control change messages on `MidiInDevice`. Requires `RRSpeedAboveOneHundred = on`. |
 | `AutoTuneForSong` | `off` | on/off | MIDI auto-tune for supported pedals. |
 | `AutoTuneForSongP2` | `off` | on/off | Enable Player 2 MIDI auto-tune in multiplayer. Append `P2` to the corresponding device, timing, pedal, offset, chords and software mapping keys in their usual sections. |
 | `AutoTuneForSongDevice` | _(empty)_ | string | MIDI out device name. |
@@ -370,12 +387,16 @@ Assign player mute keys under Hotkeys > Audio Keybindings, even if you had them 
 | `LinearRiffRepeater` | `off` | on/off | Linear RR speed (68% UI = 68% real). |
 | `AltOutputSampleRate` | `off` | on/off | Use non-48 kHz output sample rate. |
 | `AllowLooping` | `off` | on/off | Custom loop markers (LoopStart/End keys). |
+| `LoopingAlternateMute` | `off` | on/off | Mute the song on every other pass of a custom loop. Requires `AllowLooping = on`. |
 | `AllowRewind` | `off` | on/off | Rewind key. |
 | `UseCustomNSPTimer` | `off` | on/off | Custom Non-stop Play inter-song timer. |
 | `DisplayCurrentAccuracy` | `off` | on/off | Show current accuracy on screen. |
 | `MissedNoteDotsEnabled` | `off` | on/off | White dot under the skyline at each missed note. |
 | `AddAuthorSort` | `on` | on/off | Group custom songs by author in the SOURCE sort. Needs a game restart. |
-| `SongDatesEnabled` | `on` | on/off | Release dates for the DATE RELEASED sort. Needs a game restart. |
+| `CustomSongBadge` | `on` | on/off | Show a CDLC badge on custom songs in the song lists. |
+| `GroupArtistSortByAlbum` | `off` | on/off | Group songs by album in Learn a Song's ARTIST sort. |
+| `TuningSortFollowsFile` | `off` | on/off | Sort tunings in the order of your custom tunings list. A changed order needs a game restart. |
+| `SongDatesEnabled` | `on` | on/off | Release dates for the DATE ADDED sort. Needs a game restart. |
 | `MetronomeEnabled` | `off` | on/off | Metronome clicks on every beat. Needs a game restart. |
 | `FpsCounterEnabled` | `off` | on/off | Show the FPS counter. |
 | `FpsCounterFrameTime` | `off` | on/off | FPS counter: average frame time (ms). |
@@ -428,7 +449,7 @@ Numeric values used by the DLL (`customSettings`). Times are **milliseconds** un
 | `UplayLogin` | `skip` | `skip` / `ask` | Skip the Uplay sign-in, or show the game's own login. |
 | `ProfileAutoLoad` | `on` | on/off | Load a profile at startup without the profile screen (see `ProfileToLoad`). Replaces `ForceProfileLoad`, which is no longer read. |
 | `AutoProfile` | _(empty)_ | profile name | Written for you: the profile you picked last. |
-| `SongDatesNewDays` | `14` | `0`–`365` | Days a song shows as NEW RELEASE. `0` dates every song instead. |
+| `SongDatesNewDays` | `14` | `0`–`365` | Days a song shows as NEW. `0` dates every song instead. |
 | `MetronomeAccentVolume` | `100` | `0`–`300` | Volume of the first click in each measure. |
 | `MetronomeBeatVolume` | `100` | `0`–`300` | Volume of the other clicks. |
 | `MetronomeAccentSound` | _(empty)_ | WAV path | Empty uses the built-in click. |

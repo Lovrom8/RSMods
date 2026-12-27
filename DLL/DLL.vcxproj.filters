@@ -347,6 +347,18 @@
     <ClCompile Include="Mods\SongSourceAuthorGroupsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\SongAlbumGroupsMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\SongListSort.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\SongSources.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\CustomSongBadgeMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\MissedNoteDotsMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -372,6 +384,9 @@
       <Filter>Mods</Filter>
     </ClCompile>
     <ClCompile Include="Mods\NonStopPlayLengthMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
+    <ClCompile Include="Mods\TuningSortMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
@@ -705,6 +720,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\LyricsRenderSpeedup.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\TuningSortPolicy.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\UltrawideRRDim.hpp">
@@ -1141,6 +1159,12 @@
     <ClInclude Include="Mods\PlayerMute.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\HeldVolume.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\LoopMute.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\VolumeDisplayMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1172,6 +1196,21 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\SongSourceAuthorGroupsMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\SongAlbumGroups.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\SongAlbumGroupsMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\SongListSort.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\SongSources.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\CustomSongBadgeMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\MissedNoteDotsChart.hpp">
@@ -1207,7 +1246,13 @@
     <ClInclude Include="Mods\NonStopPlayLengthMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\TuningSortMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\OfficialSongs.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">
@@ -1486,6 +1531,9 @@
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\NoteJudgedReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\SongRowReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\SongSessionReads.hpp">

@@ -18,15 +18,33 @@ TEST(PlayerMute, OnlyDuringSongPlayback) {
 TEST(PlayerMute, ShowsNewStateAndRestartsTimeout) {
 	using namespace std::chrono_literals;
 	const std::chrono::steady_clock::time_point start{};
-	for (bool player2 : { false, true }) {
-		PlayerMute::Popup popup;
-		EXPECT_TRUE(popup.Text(start).empty());
+	PlayerMute::Popup popup;
+	EXPECT_TRUE(popup.Text(start).empty());
 
-		popup.Show(player2, true, start);
-		EXPECT_EQ(popup.Text(start), player2 ? "Player 2 muted" : "Player 1 muted");
+	popup.Show("Player 2", true, start);
+	EXPECT_EQ(popup.Text(start), "Player 2 muted");
 
-		popup.Show(player2, false, start + 1s);
-		EXPECT_EQ(popup.Text(start + 3s), player2 ? "Player 2 unmuted" : "Player 1 unmuted");
-		EXPECT_TRUE(popup.Text(start + 4s).empty());
-	}
+	popup.Show("Player 2", false, start + 1s);
+	EXPECT_EQ(popup.Text(start + 3s), "Player 2 unmuted");
+	EXPECT_TRUE(popup.Text(start + 4s).empty());
+}
+
+TEST(PlayerMute, UnmutingRestoresTheVolume) {
+	PlayerMute::ChannelMute mute;
+	EXPECT_FALSE(mute.IsMuted());
+
+	EXPECT_EQ(mute.Toggle(65.f), 0.f);
+	EXPECT_TRUE(mute.IsMuted());
+
+	EXPECT_EQ(mute.Toggle(0.f), 65.f);
+	EXPECT_FALSE(mute.IsMuted());
+}
+
+TEST(PlayerMute, MutesAgainAfterTheVolumeWasTurnedUp) {
+	PlayerMute::ChannelMute mute;
+	mute.Toggle(65.f);
+
+	EXPECT_EQ(mute.Toggle(10.f), 0.f);
+	EXPECT_TRUE(mute.IsMuted());
+	EXPECT_EQ(mute.Toggle(0.f), 10.f);
 }

@@ -35,6 +35,7 @@ namespace ScoreAttackSpeedPolicy {
 			state_.store(0, std::memory_order_relaxed);
 		}
 
+		// Takes a Time_Stretch value or a speed in percent: both are 100 at normal speed.
 		void ObserveTimeStretch(bool available, float value) noexcept {
 			if (!available || !IsModifiedTimeStretch(value))
 				return;

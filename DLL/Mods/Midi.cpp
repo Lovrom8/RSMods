@@ -344,7 +344,14 @@ namespace Midi {
 		return MidiRouting::OutputsOverlap(first.output, OutputChannels(first), second.output, OutputChannels(second));
 	}
 
-	bool IsValidMidiMessage(std::vector<unsigned char>* message) {
+	// A controller sends 0 to 127. Doubling it puts 100% at 50 and leaves room to go faster.
+	void SetSpeedFromController(unsigned char value) {
+		RiffRepeater::SetSpeed(value * 2.f, true);
+		RiffRepeater::SyncTimeStretch();
+		RiffRepeater::saveNewRRSpeedToFile = true;
+	}
+
+	bool IsValidMidiMessage(std::vector<unsigned char>* message, bool controlSpeed) {
 		size_t messageSize = message->size();
 
 		if (messageSize < 1) // Empty Message
@@ -380,9 +387,8 @@ namespace Midi {
 
 				LOG_INFO("(MIDI IN) CC. Controller# = " << (int)message->at(1) << ". Value = " << std::dec << (int)message->at(2) << std::endl);
 
-				// Current Midi In mod to test | Midi RR Speed > 100%
-				RiffRepeater::SetSpeed(static_cast<float>(message->at(2) * 2), true);
-				RiffRepeater::EnableTimeStretch();
+				if (controlSpeed)
+					SetSpeedFromController(message->at(2));
 
 				// Midi In Mod already tested | Controlling WAH with expression pedal.
 					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_USWah_Auto", 1, 0x1234, 0, AkCurveInterpolation_Linear);
@@ -468,7 +474,7 @@ namespace Midi {
 		midiInputEvents.push_back(*message);
 	}
 
-	void ProcessMidiInputEvents() {
+	void ProcessMidiInputEvents(bool controlSpeed) {
 		std::deque<std::vector<unsigned char>> pending;
 		{
 			std::scoped_lock lock(midiInputMutex);
@@ -479,7 +485,7 @@ namespace Midi {
 			LOG_WARNING("(MIDI IN) Dropped " << dropped << " queued messages" << std::endl);
 
 		for (auto& message : pending)
-			IsValidMidiMessage(&message);
+			IsValidMidiMessage(&message, controlSpeed);
 	}
 
 	void ClearMidiInputEvents() {

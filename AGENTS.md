@@ -99,6 +99,8 @@ Write code for a human reader who follows it from top to bottom.
 
 - Write a function as a few short paragraphs, one per step, with a blank line between them.
   If you can't say in a few words what a paragraph does, it is doing too much.
+- Put a blank line after a loop, `if` or other block before the code that follows it, including a final
+  `return`. Related short checks can stay together, and so can a `return` and the line that works out its value.
 - Don't put several statements on one line, including inside a one-line `if`, loop or function body.
   A short guard such as `if (!device) return false;` is fine.
 - When a condition combines several checks, name the parts with local `bool`s rather than writing
@@ -109,6 +111,9 @@ Write code for a human reader who follows it from top to bottom.
 - Don't split one idea into a chain of one-line helpers that the reader has to jump between.
 - Match the surrounding code's naming and layout, but not its density. Some older code is written as
   solid blocks, and new code should not copy that.
+- In C++, own memory with `std::unique_ptr` or a container, not raw `new`/`delete`. Pointers into the game's memory
+  are not owned, so leave them raw. Use `std::shared_ptr` only when ownership is really shared, such as a snapshot
+  another thread may still be reading, and never on the audio thread.
 - Keep comments short and about the code: no investigation history, tester names or timings.
 - Put a comment above the code it explains, on its own line, not trailing at the end of one.
 

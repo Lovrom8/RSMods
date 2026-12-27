@@ -7,7 +7,7 @@
 
 // Fills in the release date the song lists sort and label by, when the game has none.
 // Official DLC gets its US release date and custom songs the date their file was last changed.
-// The game only gets official dates from Ubisoft's servers, and shows a song without a date as "NEW RELEASE".
+// The game only gets official dates from Ubisoft's servers, and shows a song without a date as "NEW".
 class SongDatesMod : public Framework::IMod {
 public:
 	MOD_ID(SongDatesMod)
