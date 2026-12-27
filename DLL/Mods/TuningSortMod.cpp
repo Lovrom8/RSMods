@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "TuningSortMod.hpp"
+#include "TuningSortInterface.hpp"
 #include "TuningSortPolicy.hpp"
 #include "../GameFolderPath.hpp"
 #include "../GameJson.hpp"
@@ -38,20 +39,26 @@ namespace {
 	SortKeyFn g_originalSortKey = nullptr;
 	TuningSortPolicy::Order g_order;
 	std::atomic<bool> g_followFile = false;
+	TuningSortInterface::AdjusterRegistry g_adjusters;
+	TuningSortInterface::RsmodsTuningSortInfo g_info{
+		sizeof(TuningSortInterface::RsmodsTuningSortInfo), TuningSortInterface::kVersion,
+		TuningSortPolicy::kLargestStockSum, 0 };
 	MemUtil::PreparedPatchSet g_patches;
 
-	// The offsets are read first: the game's function releases the caller's reference to the tuning.
+	// The offsets are read, and a registered adjuster classifies the row, before the original: it releases the tuning.
 	bool __cdecl SortKeyHook(std::uintptr_t tuning, int* sum, void* key) {
 		TuningSortPolicy::Offsets offsets{};
 		const bool read = GameJson::ReadStringOffsets(tuning, offsets);
+		const std::uint32_t classification = g_adjusters.Classify(reinterpret_cast<const void*>(tuning));
 
 		const bool result = g_originalSortKey(tuning, sum, key);
 		if (!sum)
 			return result;
 
+		const int adjustedSum = g_adjusters.Adjust(classification, *sum);
 		const TuningSortPolicy::Offsets* known = read ? &offsets : nullptr;
 		const bool followFile = g_followFile.load(std::memory_order_relaxed);
-		*sum = followFile ? g_order.Key(known, *sum) : TuningSortPolicy::GameOrderKey(known, *sum);
+		*sum = followFile ? g_order.Key(known, adjustedSum) : TuningSortPolicy::GameOrderKey(known, adjustedSum);
 		return result;
 	}
 
@@ -85,6 +92,13 @@ namespace {
 		return false;
 	}
 
+	// The flag is read by another mod's install path, which then registers instead of hooking the entry.
+	void PublishEntryOwnership() {
+		g_adjusters.SetOwnsEntry();
+		std::atomic_ref<std::uint32_t> flags(g_info.flags);
+		flags.store(TuningSortInterface::kOwnsSortEntry, std::memory_order_release);
+	}
+
 	void InstallSortKeyHook() {
 		const std::uintptr_t sortKey = GameVersion::Resolve(kSortKey);
 		if (!sortKey)
@@ -104,6 +118,9 @@ namespace {
 		g_patches.Report("(TUNING SORT) Song-list tuning order");
 		if (result != MemUtil::PatchResult::Installed && result != MemUtil::PatchResult::RollbackIncomplete)
 			g_patches.Reset();
+
+		if (result == MemUtil::PatchResult::Installed)
+			PublishEntryOwnership();
 	}
 }
 
@@ -124,6 +141,17 @@ void TuningSortMod::OnInitialize(ModContext& c) {
 
 void TuningSortMod::OnSettingsChanged(ModContext& c) {
 	g_followFile.store(c.IsOn(kFollowFile), std::memory_order_relaxed);
+}
+
+// RSXR reads this once at its install. A plain read: no allocation, lock, log or game call.
+extern "C" __declspec(dllexport) const TuningSortInterface::RsmodsTuningSortInfo* __cdecl GetTuningSortInfo() {
+	return &g_info;
+}
+
+// RSXR hands the sort its adjuster at its install. 1 when taken, 0 when refused.
+extern "C" __declspec(dllexport) std::int32_t __cdecl RegisterTuningSortAdjuster(std::uint32_t version,
+	TuningSortInterface::RsxrSortClassifyFn classify, TuningSortInterface::RsxrSortAdjustFn adjust) {
+	return g_adjusters.Register(version, classify, adjust);
 }
 
 static Framework::ModRegistrar<TuningSortMod> _tuningSortModReg;

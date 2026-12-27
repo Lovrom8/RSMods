@@ -536,6 +536,7 @@
     <ClInclude Include="Mods\PhraseBanner\phrase_progress_vtf.h" />
     <ClInclude Include="Mods\ChartPrepSpeedup.hpp" />
     <ClInclude Include="Mods\LyricsRenderSpeedup.hpp" />
+    <ClInclude Include="Mods\TuningSortInterface.hpp" />
     <ClInclude Include="Mods\TuningSortPolicy.hpp" />
     <ClInclude Include="Mods\SongSearchHooks.hpp" />
     <ClInclude Include="Mods\UltrawideRRDim.hpp" />

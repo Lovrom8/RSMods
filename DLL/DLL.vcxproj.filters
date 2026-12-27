@@ -671,6 +671,9 @@
     <ClInclude Include="Mods\LyricsRenderSpeedup.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\TuningSortInterface.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\TuningSortPolicy.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
