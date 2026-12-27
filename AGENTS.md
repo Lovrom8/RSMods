@@ -108,6 +108,9 @@ Write code for a human reader who follows it from top to bottom.
   it and deciding about it. Each helper should be a step you'd mention when explaining the function
   out loud.
 - Don't split one idea into a chain of one-line helpers that the reader has to jump between.
+- A mod's `.cpp` holds one job. When a change would add a second, such as drawing, game hooks or saved data, put it
+  in its own file as part of that change. Group state that several functions share in a named struct, not loose
+  globals. The metronome (`DLL/Mods/Metronome*`) is the example to copy.
 - Match the surrounding code's naming and layout, but not its density. Some older code is written as
   solid blocks, and new code should not copy that.
 - In C++, own memory with `std::unique_ptr` or a container, not raw `new`/`delete`. Pointers into the game's memory
