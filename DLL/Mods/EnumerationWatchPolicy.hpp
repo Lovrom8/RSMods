@@ -155,4 +155,14 @@ namespace EnumerationWatchPolicy {
 	constexpr bool ShouldRequestRefresh(bool armed, bool draining, unsigned int waitingLoads, bool slotBusy) noexcept {
 		return armed && !draining && waitingLoads == 0 && !slotBusy;
 	}
+
+	// On boot scan 1, report newly added DLC from cache misses (capped at loaded DLC);
+	// on in-session rescans, report the delta since scan start.
+	constexpr unsigned int NewDlcCount(unsigned int scanCount, unsigned int dlc,
+		unsigned int dlcAtStart, unsigned int bootCacheMisses) noexcept {
+		if (scanCount == 1)
+			return bootCacheMisses < dlc ? bootCacheMisses : dlc;
+
+		return dlc >= dlcAtStart ? dlc - dlcAtStart : 0;
+	}
 }

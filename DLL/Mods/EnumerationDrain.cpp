@@ -554,6 +554,7 @@ namespace {
 	unsigned int droppedRequests = 0;
 	unsigned int packagesAtStart = 0;
 	unsigned int dlcAtStart = 0;
+	unsigned int bootCacheMisses = 0;
 	long long queueEmptyTicks = 0;
 	unsigned int waitingAtQueueEmpty = 0;
 	double longestFrameMs = 0.0;
@@ -1852,6 +1853,12 @@ namespace {
 			LogSettings();
 			EnumerationEnvironment::LogAsync(SamplePaths(service, queueAtStart, 32));
 			EnumerationCache::Load();
+			bootCacheMisses = 0;
+			for (unsigned int index = 0; index < queueAtStart; ++index) {
+				if (!EnumerationCache::FindByPath(QueuedPath(service, index)))
+					++bootCacheMisses;
+			}
+
 			const auto begin = *reinterpret_cast<const uintptr_t*>(service + off_queueBegin);
 			const unsigned int priorityCount = EnumerationBootPriority::PartitionEngineStringQueue(
 				reinterpret_cast<unsigned char*>(begin), queueAtStart,
@@ -2022,7 +2029,7 @@ namespace {
 		unsigned int dlc = 0;
 		CountPackages(total, dlc);
 		const unsigned int registered = total >= packagesAtStart ? total - packagesAtStart : 0;
-		const unsigned int newDlc = dlc >= dlcAtStart ? dlc - dlcAtStart : 0;
+		const unsigned int newDlc = EnumerationWatchPolicy::NewDlcCount(scanCount, dlc, dlcAtStart, bootCacheMisses);
 
 		// Keep empty boot rescans silent; show UP TO DATE for later requests.
 		const bool nothingNew = registered == 0 && unchangedSkipped > 0 && rescanDeferredPaths.empty();
@@ -2223,7 +2230,9 @@ namespace {
 			const unsigned int registered = liveTotal >= packagesAtStart ? liveTotal - packagesAtStart : 0;
 			const unsigned int consumed = queueAtStart >= remaining ? queueAtStart - remaining : 0;
 			progressRegistered.store(registered, std::memory_order_release);
-			progressNewDlc.store(liveDlc >= dlcAtStart ? liveDlc - dlcAtStart : 0, std::memory_order_release);
+			progressNewDlc.store(
+				EnumerationWatchPolicy::NewDlcCount(scanCount, liveDlc, dlcAtStart, bootCacheMisses),
+				std::memory_order_release);
 			progressNotRegistered.store(consumed > registered + unchangedSkipped
 				? consumed - registered - unchangedSkipped : 0, std::memory_order_release);
 		}

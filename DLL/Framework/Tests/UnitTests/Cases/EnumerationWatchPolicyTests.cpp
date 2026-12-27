@@ -117,3 +117,13 @@ TEST(EnumerationWatchPolicy, Snapshots) {
 	EXPECT_TRUE(!IsReturnedUnregistered(true, true)) << "a normal registration needs no extra clear";
 	EXPECT_TRUE(!IsReturnedUnregistered(false, false)) << "a never-vanished duplicate is not a return";
 }
+
+TEST(EnumerationWatchPolicy, NewDlcCount) {
+	using EnumerationWatchPolicy::NewDlcCount;
+	EXPECT_EQ(NewDlcCount(1, 836, 0, 0), 0u) << "warm boot with no cache misses reports zero new DLC";
+	EXPECT_EQ(NewDlcCount(1, 839, 0, 3), 3u) << "warm boot reports cache misses as new DLC";
+	EXPECT_EQ(NewDlcCount(1, 2, 0, 5), 2u) << "boot scan caps new DLC at the loaded DLC count";
+	EXPECT_EQ(NewDlcCount(1, 836, 0, 836), 836u) << "cold boot reports all loaded DLC as new";
+	EXPECT_EQ(NewDlcCount(2, 838, 836, 0), 2u) << "in-session rescan reports delta since scan start";
+	EXPECT_EQ(NewDlcCount(2, 835, 836, 3), 0u) << "in-session rescan clamps negative delta to zero";
+}
