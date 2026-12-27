@@ -250,4 +250,10 @@ namespace LnpSites {
 	inline constexpr Span kTuningNote = { 0xE9F70, "56 8B CA E8 68 F8 FF FF 8B CA 8B F0 E8 0F F8 FF FF 85 F6 74 39 85 C0 74 35 8B 48 04 85 C9 74 26 D9 05 @D9C2E8 D8 99 94 0D 00 00 DF E0 F6 C4 41 74 1B D9 05 @E25C14 D8 99 E8 0C 00 00 DF E0 F6 C4 41 74 08 D9 86 98 0D 00 00 5E C3 D9 05 @D8F8BC 5E C3" };
 	inline constexpr Span kTuningNoteDsp = { 0xE97E0, "83 F9 05 74 11 33 C0 39 0C 85 @F587B0 74 09 40 83 F8 0A 7C F1 33 C0 C3 83 F8 FF 74 F8 85 C9 75 0A A1 @F6057C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @F6057C 8B 41 14 85 C0 74 D8 8B 40 04 C3" };
 	inline constexpr Span kTuningNoteAnalysis = { 0xE9790, "83 F9 05 74 11 33 C0 39 0C 85 @F587B0 74 09 40 83 F8 0A 7C F1 33 C0 C3 83 F8 FF 74 F8 85 C9 75 0A A1 @F6057C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @F6057C 8B 41 14 85 C0 74 D8 8B 40 08 C3" };
+
+	// The same live song header functions as the SeptSites spans of these names.
+	inline constexpr Span kStaticDataRoot = { 0x494260, "55 8B EC 51 53 56 57 33 FF 89 7D FC 8B 48 20 8B 49 08 3B CF 74 20 8B 11 8B 42 5C" };
+	inline constexpr Span kInternString = { 0x47CB80, "55 8B EC 83 E4 F8 83 EC 1C A1 @E5C240 33 C4 89 44 24 18 53 8B 5D 08 8D 44 24 04 56 89 44 24 18 8D 54 24 18 8B C1 57 89 54 24 20 8D 70 01" };
+	inline constexpr Span kInternedStringRelease = { 0x47CAE0, "80 3D @EE25FB 00 57 74 63 8B 3D @F59150 57" };
+	inline constexpr Span kJsonSetString = { 0x482E60, "55 8B EC 56 33 C0 50 6A 0C E8 72 63 07 00 8B F0 83 C4 08 85 F6 74 1D 8B 4D 10 8D 46 08 50 C7 46 04 00 00 00 00 C7 06 @DDA298 E8 F0 9C FF FF 8B CE EB 02 33 C9 89 0F" };
 }
