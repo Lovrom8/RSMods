@@ -62,7 +62,7 @@ TEST(TuningSortPolicy, GameOrderKeepsUncodedTuningsInTheirSum) {
 	EXPECT_EQ(GameOrderKey(&extreme, sum), GameOrderKey(nullptr, sum)) << "too large to code shares the unread place";
 	EXPECT_GT(GameOrderKey(nullptr, sum), Key(Offsets{ -11, -1, 0, 0, 0, 0 })) << "last within its sum";
 	EXPECT_LT(GameOrderKey(nullptr, sum), Key(Offsets{ -11, -2, 0, 0, 0, 0 })) << "before the next sum";
-	EXPECT_EQ(GameOrderKey(nullptr, 1000), INT_MAX) << "a huge sum can't overflow";
+	EXPECT_EQ(GameOrderKey(nullptr, 1000), TuningSortPolicy::MovedKey(1000)) << "a huge sum can't overflow";
 	EXPECT_EQ(GameOrderKey(nullptr, -5), GameOrderKey(nullptr, 0));
 }
 
@@ -119,6 +119,8 @@ TEST(TuningSortPolicy, SumsMovedByRsxrAreNotStock) {
 		EXPECT_TRUE(IsStockSum(GameSum(offsets)));
 
 	EXPECT_TRUE(IsStockSum(GameSum(Offsets{ -24, -24, -24, -24, -24, -24 }))) << "two octaves down on every string";
+	EXPECT_TRUE(IsStockSum(499));
+	EXPECT_FALSE(IsStockSum(500));
 
 	// RSXR adds 1000 to a 7-string chart's sum, 2000 to an 8-string one, 3000 and 4000 to 5 and 6-string basses,
 	// and a 7th or 8th string offset of up to 100 either way.
@@ -127,4 +129,72 @@ TEST(TuningSortPolicy, SumsMovedByRsxrAreNotStock) {
 	EXPECT_FALSE(IsStockSum(2000 + 12));
 	EXPECT_FALSE(IsStockSum(3000));
 	EXPECT_FALSE(IsStockSum(4000 + 5));
+}
+
+// The sums RSXR writes for each kind (kind * 1000 plus extra offsets of -100 to 100), in its order.
+constexpr int kRsxrSums[]{ 900, 1000, 1100, 1900, 2000, 2100, 2900, 3000, 3100, 3900, 4000, 4100 };
+
+TEST(TuningSortPolicy, MovedKeysSortAfterEveryStockKey) {
+	using TuningSortPolicy::MovedKey;
+
+	const int largestStock = GameOrderKey(nullptr, TuningSortPolicy::kMaxStockSum);
+	const int doubleOctaveDown = Key(Offsets{ -24, -24, -24, -24, -24, -24 });
+
+	EXPECT_GT(MovedKey(TuningSortPolicy::kLargestStockSum), largestStock);
+	EXPECT_GT(MovedKey(900), doubleOctaveDown) << "two octaves down on every string, sum 144";
+	EXPECT_GT(MovedKey(900), Key(kEStandard));
+	EXPECT_GT(MovedKey(900), GameOrderKey(nullptr, 499));
+}
+
+TEST(TuningSortPolicy, MovedKeysSortAfterTheLargestStockKeyAndEveryFileKey) {
+	using TuningSortPolicy::MovedKey;
+
+	const int largestStock = GameOrderKey(nullptr, TuningSortPolicy::kMaxStockSum);
+	auto order = FromTuningFile(TuningFile(Definition("EStandard", kEStandard)));
+	ASSERT_TRUE(order.has_value());
+
+	EXPECT_GT(MovedKey(900), largestStock);
+	EXPECT_GT(MovedKey(900), order->Key(&kEStandard, 0));
+	EXPECT_GT(MovedKey(900), order->Key(&kDropD, GameSum(kDropD)));
+}
+
+TEST(TuningSortPolicy, StockSumsAbove126ShareTheLastStockPlace) {
+	const int largestStock = GameOrderKey(nullptr, TuningSortPolicy::kMaxStockSum);
+
+	EXPECT_EQ(GameOrderKey(nullptr, 127), largestStock);
+	EXPECT_EQ(GameOrderKey(nullptr, 499), largestStock);
+	EXPECT_LT(largestStock, TuningSortPolicy::MovedKey(TuningSortPolicy::kLargestStockSum));
+}
+
+TEST(TuningSortPolicy, MovedKeysKeepRsxrsOrderAndGroups) {
+	using TuningSortPolicy::MovedKey;
+
+	for (std::size_t i = 0; i + 1 < std::size(kRsxrSums); ++i)
+		EXPECT_LT(MovedKey(kRsxrSums[i]), MovedKey(kRsxrSums[i + 1])) << "different in, different out, in order";
+
+	EXPECT_EQ(MovedKey(2000), MovedKey(2000)) << "equal in, equal out";
+	EXPECT_NE(MovedKey(1000), MovedKey(1001));
+}
+
+TEST(TuningSortPolicy, MovedKeysClampAtTheTopOfTheBand) {
+	using TuningSortPolicy::MovedKey;
+
+	EXPECT_EQ(MovedKey(0x00FFFFFE) + 1, MovedKey(0x00FFFFFF));
+	EXPECT_EQ(MovedKey(0x01000000), MovedKey(0x00FFFFFF));
+	EXPECT_EQ(MovedKey(INT_MAX), INT_MAX);
+	EXPECT_EQ(MovedKey(0x00FFFFFF), INT_MAX);
+}
+
+TEST(TuningSortPolicy, MovedRowsNeverJoinAFileOrderGroup) {
+	const auto order = FromTuningFile(TuningFile(Definition("EStandard", kEStandard) + ", "
+		+ Definition("DropD", kDropD)));
+	ASSERT_TRUE(order.has_value());
+
+	// A 7-string row whose six offsets are in the file keeps its moved sum's key, not the file tuning's.
+	EXPECT_EQ(order->Key(&kEStandard, 1000), TuningSortPolicy::MovedKey(1000));
+	EXPECT_EQ(order->Key(&kDropD, 4042), TuningSortPolicy::MovedKey(4042));
+	EXPECT_EQ(order->Key(nullptr, 2000), TuningSortPolicy::MovedKey(2000));
+
+	// A stock row with the same offsets still follows the file.
+	EXPECT_LT(order->Key(&kEStandard, 0), 0);
 }

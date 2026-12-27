@@ -41,18 +41,31 @@ namespace TuningSortPolicy {
 		return code * 2 + (offsets.back() < 0 ? 0 : 1);
 	}
 
-	// A tuning's sum from the game stays far below this. RSXR moves an extended chart's sum up by 1000 or more so it
-	// groups apart, and a row at or above this keeps the sum it was given.
+	// A tuning's sum from the game stays far below this. Another mod (RSXR) moves an extended chart's sum up by 1000 or
+	// more so it groups apart; a sum at or above this is such a row and is placed after every stock row.
 	inline constexpr int kLargestStockSum = 500;
+
+	// Stock sums use the key bands below this one, so every moved row sorts after every stock row.
+	inline constexpr int kMaxStockSum = kMaxSum - 1;
+	inline constexpr int kMovedSumMask = (1 << kCodeBits) - 1;
 
 	constexpr bool IsStockSum(int gameSum) {
 		return gameSum < kLargestStockSum;
 	}
 
+	// A moved row keeps its sum as the order inside the top band, so the other mod's order and its equal and unequal
+	// sums survive: the map is monotone and one to one up to kMovedSumMask.
+	constexpr int MovedKey(int movedSum) {
+		return (kMaxSum << kCodeBits) | std::min(movedSum, kMovedSumMask);
+	}
+
 	// The game's order with one group per tuning: its sum first, then the tuning's code. Unread offsets, or ones too
-	// large to code, keep the game's sum and share the last place in it.
+	// large to code, keep the game's sum and share the last place in it. A moved sum goes to MovedKey.
 	constexpr int GameOrderKey(const Offsets* offsets, int gameSum) {
-		const int sum = std::clamp(gameSum, 0, kMaxSum);
+		if (!IsStockSum(gameSum))
+			return MovedKey(gameSum);
+
+		const int sum = std::clamp(gameSum, 0, kMaxStockSum);
 		const std::optional<int> code = offsets ? TuningCode(*offsets) : std::nullopt;
 		return (sum << kCodeBits) | code.value_or(kUncodedTuning);
 	}
@@ -75,9 +88,9 @@ namespace TuningSortPolicy {
 		std::size_t Size() const noexcept { return count_; }
 
 		// The file's order: a listed tuning by its first place in the file, ahead of every key GameOrderKey gives.
-		// Anything else comes after, in the game's order.
+		// Anything else comes after, in the game's order. A moved sum is never a file tuning, whatever its offsets.
 		int Key(const Offsets* offsets, int gameSum) const noexcept {
-			if (offsets) {
+			if (offsets && IsStockSum(gameSum)) {
 				for (std::size_t i = 0; i < count_; ++i) {
 					if (tunings_[i] == *offsets)
 						return INT_MIN + static_cast<int>(i);

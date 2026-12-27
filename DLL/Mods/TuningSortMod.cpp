@@ -46,7 +46,7 @@ namespace {
 		const bool read = GameJson::ReadStringOffsets(tuning, offsets);
 
 		const bool result = g_originalSortKey(tuning, sum, key);
-		if (!sum || !TuningSortPolicy::IsStockSum(*sum))
+		if (!sum)
 			return result;
 
 		const TuningSortPolicy::Offsets* known = read ? &offsets : nullptr;
