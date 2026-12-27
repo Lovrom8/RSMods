@@ -10,21 +10,6 @@ namespace CrowdControl::Effects {
 	using enum Enums::EffectStatus;
 
 	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus SolidNotesCustomEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("SolidNotesCustomEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Retry;
-
-		return Success;
-	}
-
-	/// <summary>
 	/// Default colors for strings.
 	/// </summary>
 	const std::map<std::string, std::string, std::less<>> CustomColorMap = {
@@ -82,22 +67,6 @@ namespace CrowdControl::Effects {
 
 	//////////////////////////////////////////////////////////////
 
-	
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus SolidNotesRandomEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("SolidNotesRandomEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Retry;
-
-		return Success;
-	}
-
 	/// <summary>
 	/// Change the color of the strings to the ones specified in the request.
 	/// </summary>
@@ -146,22 +115,6 @@ namespace CrowdControl::Effects {
 	}
 
 	//////////////////////////////////////////////////////////////
-
-	
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus SolidNotesCustomRGBEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("SolidNotesCustomRGBEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Retry;
-
-		return Success;
-	}
 
 	/// <summary>
 	/// Change the color of the strings to the ones specified in the request.

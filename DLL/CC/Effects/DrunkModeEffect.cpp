@@ -7,22 +7,6 @@ namespace Setting = Settings::Setting;
 using namespace CrowdControl::Enums;
 
 namespace CrowdControl::Effects { // Makes some of game's object very woobly (lyrics, backgrounds, etc.)
-	
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus DrunkModeEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("DrunkModeEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Enums::EffectStatus::Retry;
-
-		return Enums::EffectStatus::Success;
-	}
-
 	/// <summary>
 	/// Drunk mode is achieved by writing different continuously values to a variable controlling the horizontal position of the camera
 	/// Loft needs to be enabled for it to have the full effect, so we also call ToggleDrunkMode

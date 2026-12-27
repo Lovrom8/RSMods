@@ -1,20 +1,18 @@
 #include "../stdafx.h"
 #include "CCEffectList.hpp"
 
-#include "Effects/BigNoteheadEffect.hpp"
 #include "Effects/ChangeToToneSlot.hpp"
 #include "Effects/DrunkModeEffect.hpp"
 #include "Effects/FYourFCEffect.hpp"
 #include "Effects/HighwayScrollSpeedEffect.hpp"
 #include "Effects/InvertedStringsEffect.hpp"
-#include "Effects/KillGuitarVolumeEffect.hpp"
-#include "Effects/KillMusicVolumeEffect.hpp"
+#include "Effects/KillVolumeEffect.hpp"
+#include "Effects/NoteheadScaleEffect.hpp"
 #include "Effects/RainbowNotesEffect.hpp"
 #include "Effects/RainbowStringsEffect.hpp"
 #include "Effects/RemoveInstrumentEffect.hpp"
 #include "Effects/RemoveNotesEffect.hpp"
 #include "Effects/ShuffleTonesEffect.hpp"
-#include "Effects/SmallNoteheadEffect.hpp"
 #include "Effects/SolidNotesEffect.hpp"
 #include "Effects/TransparentNotesEffect.hpp"
 #include "Effects/TurboSpeedEffect.hpp"
@@ -42,10 +40,10 @@ namespace CrowdControl::EffectList {
 			{ "changetoneslot3", new ChangeToToneSlot(3) },
 			{ "changetoneslot4", new ChangeToToneSlot(4) },
 			{ "shuffletones", new ShuffleTonesEffect(20000) },
-			{ "killguitarvolume", new KillGuitarVolumeEffect(10000) },
-			{ "killmusicvolume", new KillMusicVolumeEffect(10000) },
-			{ "bignoteheads", new BigNoteheadEffect(20000) },
-			{ "smallnoteheads", new SmallNoteheadEffect(20000) },
+			{ "killguitarvolume", new KillVolumeEffect(10000, Settings::Setting::Channel::Player1, 0) },
+			{ "killmusicvolume", new KillVolumeEffect(10000, Settings::Setting::Channel::Music, 2000) },
+			{ "bignoteheads", new NoteheadScaleEffect(20000, 2.5f) },
+			{ "smallnoteheads", new NoteheadScaleEffect(20000, 0.5f) },
 			{ "invertedstrings", new InvertedStringsEffect(20000) },
 			{ "halfscrollspeed", new HighwayScrollSpeedEffect(30000, 1.5) },
 			{ "doublescrollspeed", new HighwayScrollSpeedEffect(30000, 10.0) },

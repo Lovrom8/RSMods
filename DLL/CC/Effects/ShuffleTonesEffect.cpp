@@ -3,22 +3,6 @@
 #include "../../Keyboard.hpp"
 
 namespace CrowdControl::Effects { // Scales notes in a song to unusually small size TODO actually implement
-	
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus ShuffleTonesEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("ShuffleTonesEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Enums::EffectStatus::Retry;
-
-		return Enums::EffectStatus::Success;
-	}
-
 	/// <summary>
 	/// Shuffle the tone used by the player
 	/// </summary>

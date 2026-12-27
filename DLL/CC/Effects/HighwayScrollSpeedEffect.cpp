@@ -4,22 +4,6 @@
 using namespace CrowdControl::Enums;
 
 namespace CrowdControl::Effects {
-	
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus HighwayScrollSpeedEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("HighwayScrollSpeedEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Enums::EffectStatus::Retry;
-
-		return Enums::EffectStatus::Success;
-	}
-
 	/// <summary>
 	/// Change scroll speed multiplier to let the user have more, or less, time to react to the notes appearing on screen.
 	/// </summary>

@@ -1,27 +1,27 @@
 #pragma once
 
 namespace CrowdControl::Effects {
-	class KillGuitarVolumeEffect : public CCEffect
+	// Scales notes in a song to an unusual size
+	class NoteheadScaleEffect : public CCEffect
 	{
 	public:
-		explicit KillGuitarVolumeEffect(int64_t durationMilliseconds) {
+		NoteheadScaleEffect(int64_t durationMilliseconds, float noteheadScale) : scale(noteheadScale)
+		{
 			duration_ms = durationMilliseconds;
 		}
 
 		std::vector<std::string> ClaimsExclusive() const override
 		{
-			return { "player-volume" };
+			return { "note-visuals" };
 		}
-
-		Enums::EffectStatus Test(const Structs::Request& request) override;
-		void Run() override;
 
 	protected:
 		Enums::EffectStatus OnStart(const Structs::Request& request) override;
 		Enums::EffectStatus OnStop() override;
 
 	private:
-		float oldVolume = 100.0f;
-		bool ending = false;
+		static void SetNoteHeadScale(float newScale);
+
+		float scale;
 	};
 }
