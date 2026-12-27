@@ -3,6 +3,7 @@
 #include "MidiAsyncQueue.hpp"
 #include "MidiRouting.hpp"
 #include "RiffRepeater.hpp"
+#include "WhammyPitch.hpp"
 #include "../SongTuning.hpp"
 #include "../SongSession.hpp"
 
@@ -85,10 +86,6 @@ namespace Midi {
 				{AsMidiByte(78), AsMidiByte(78)} // NULL (Use for E Standard / other tunings that can't be used on the pedal)
 			};
 
-			inline std::vector<float> semiTones = {
-				24.0f, 12.0f, 7.0f, 5.0f, 2.0f, -5.0f, -7.0f, -12.0f, -24.0f, -36.0f,
-			};
-
 			void AutoTuning(Player& player, int highestTuning, float TrueTuning_Hertz);
 			void AutoTrueTuningPastLimits(Player& player, int relativeTuning, float TrueTuning_Hertz);
 			void AutoTrueTuning(Player& player, int TrueTuning_Hertz);
@@ -156,10 +153,6 @@ namespace Midi {
 				{AsMidiByte(63), AsMidiByte(84)}, // +1 OCT || +2 OCT
 			};
 
-			inline std::vector<float> semiTones = {
-				24.0f, 12.0f, 7.0f, 5.0f, 2.0f, -2.0f, -5.0f, -7.0f, -12.0f, -36.0f
-			};
-
 			// Bass Whammy
 			void AutoTuningAndTrueTuning(Player& player, int highestTuning, float TrueTuning_Hertz);
 		}
@@ -193,10 +186,6 @@ namespace Midi {
 				{AsMidiByte(16), AsMidiByte(33)}, // +b3rd || +3rd
 				{AsMidiByte(17), AsMidiByte(34)}, // +2nd || +3rd
 			};
-			inline std::vector<float> semiTones = {
-				24.0f, 12.0f, -12.0f, -24.0f, -36.0f
-			};
-
 			void AutoTuningAndTrueTuning(Player& player, int highestTuning, float TrueTuning_Hertz);
 		}
 
@@ -260,10 +249,6 @@ namespace Midi {
 				{AsMidiByte(62), AsMidiByte(83)}, // +OCT || +10th
 				{AsMidiByte(63), AsMidiByte(84)}, // +1 OCT || +2 OCT
 			};
-			inline std::vector<float> semiTones = {
-				24.0f, 12.0f, 7.0f, 5.0f, -2.0f, -5.0f, -7.0f, -12.0f, -24.0f, -36.0f
-			};
-
 			void AutoTuningAndTrueTuning(Player& player, int highestTuning, float TrueTuning_Hertz);
 		}
 	}
@@ -276,11 +261,11 @@ namespace Midi {
 	// Always add to the end of this list, even if it makes sense logically to put it in the middle.
 	// The order of this list is driven by setting data, so if you put something in the middle it ruins everyone's settings using a lower option.
 	static const std::vector<MidiPedal> supportedPedals = {
-		MidiPedal("DIGITECH Whammy DT", 11, 0, 0, true, true, Digitech::WhammyDT::semiTones, Digitech::WhammyDT::activeBypassMap, Digitech::WhammyDT::AutoTuning),
-		MidiPedal("DIGITECH Bass Whammy", 11, 0, 0, true, true, Digitech::BassWhammy::semiTones, Digitech::BassWhammy::activeBypassMap, Digitech::BassWhammy::AutoTuningAndTrueTuning),
-		MidiPedal("DIGITECH Whammy 5", 11, 0, 0, true, true, Digitech::WhammyFive::semiTones, Digitech::WhammyFive::activeBypassMap, Digitech::WhammyFive::AutoTuningAndTrueTuning),
-		MidiPedal("Software Pedal", 0, 0, 0, true, true, std::vector<float>{}, {}, Software::AutoTuning, true),
-		MidiPedal("DIGITECH Whammy 4", 11, 0, 0, true, true, Digitech::WhammyFour::semiTones, Digitech::WhammyFour::activeBypassMap, Digitech::WhammyFour::AutoTuningAndTrueTuning),
+		MidiPedal("DIGITECH Whammy DT", 11, 0, 0, true, true, Digitech::WhammyDT::activeBypassMap, Digitech::WhammyDT::AutoTuning),
+		MidiPedal("DIGITECH Bass Whammy", 11, 0, 0, true, true, Digitech::BassWhammy::activeBypassMap, Digitech::BassWhammy::AutoTuningAndTrueTuning),
+		MidiPedal("DIGITECH Whammy 5", 11, 0, 0, true, true, Digitech::WhammyFive::activeBypassMap, Digitech::WhammyFive::AutoTuningAndTrueTuning),
+		MidiPedal("Software Pedal", 0, 0, 0, true, true, {}, Software::AutoTuning, true),
+		MidiPedal("DIGITECH Whammy 4", 11, 0, 0, true, true, Digitech::WhammyFour::activeBypassMap, Digitech::WhammyFour::AutoTuningAndTrueTuning),
 	};
 
 	namespace {
@@ -1132,6 +1117,19 @@ namespace Midi {
 
 	// Digitech
 	namespace Digitech {
+		// The first whammy setting's program in Chords Mode, on the pedals that have one.
+		constexpr int kChordsModeProgram = 42;
+
+		// firstProgram is the program of the pedal's first whammy setting; the others follow it in order.
+		void BendToTuning(Player& player, std::span<const float> settings, int firstProgram, int tuning, float reference) {
+			const auto bend = WhammyPitch::BendTo(settings, WhammyPitch::TargetSemitones(tuning, reference));
+			if (!bend)
+				return;
+
+			SendProgramChange(player, AsMidiByte(firstProgram + bend->setting));
+			SendControlChange(player, AsMidiByte(bend->treadle));
+		}
+
 		namespace WhammyDT {
 			/// <summary>
 			/// Auto Tune with the pedal "Digitech Whammy DT". Tuning names (in comments) are based off a guitar in E Standard.
@@ -1264,47 +1262,7 @@ namespace Midi {
 			/// <param name="relativeTuning"> - Tuning from song minus what has already been tuned</param>
 			/// <param name="TrueTuning_Hertz"> - True tuning (non-concert pitch)</param>
 			void AutoTrueTuningPastLimits(Player& player, int relativeTuning, float TrueTuning_Hertz) {
-				int temp_PC, temp_CC;
-				float Target_Hertz, Target_Semitones;
-
-				// Find Target Hertz of combined True Tuning and Drop Tuning. If A < 260, double it before calculation.
-				if (TrueTuning_Hertz < 260.0f)
-					Target_Hertz = (float)(TrueTuning_Hertz * 2.0f * powf(2.0f, (relativeTuning / 12.0f)));
-				else
-					Target_Hertz = (float)(TrueTuning_Hertz * powf(2.0f, (relativeTuning / 12.0f)));
-
-				// Convert Target_Hertz to Semitones(relative to A440)
-				Target_Semitones = (float)(12.0f * log2(Target_Hertz / 440.0f));
-
-				// Calculate PC needed to achieve target Semitones. If-Else block :(
-				if ((roundf(Target_Semitones * 100) / 100) < -24.00f)
-					temp_PC = 9;
-				else if ((roundf(Target_Semitones * 100) / 100) < -12.00f)
-					temp_PC = 8;
-				else if ((roundf(Target_Semitones * 100) / 100) < -7.00f)
-					temp_PC = 7;
-				else if ((roundf(Target_Semitones * 100) / 100) < -5.00f)
-					temp_PC = 6;
-				else if ((roundf(Target_Semitones * 100) / 100) < 0.00f)
-					temp_PC = 5;
-				else if ((roundf(Target_Semitones * 100) / 100) < -2.00f)
-					temp_PC = 4;
-				else if ((roundf(Target_Semitones * 100) / 100) < 5.00f)
-					temp_PC = 3;
-				else if ((roundf(Target_Semitones * 100) / 100) < 7.00f)
-					temp_PC = 2;
-				else if ((roundf(Target_Semitones * 100) / 100) < 12.00f)
-					temp_PC = 1;
-				else
-					temp_PC = 0;
-
-				temp_CC = static_cast<int>(roundf(Target_Semitones * (127.0f / Digitech::WhammyDT::semiTones.at(temp_PC))));
-
-				// Does the song actually NEED us to do any changes?
-				if (temp_CC != 0) {
-					SendProgramChange(player, AsMidiByte(temp_PC));
-					SendControlChange(player, AsMidiByte(temp_CC));
-				}
+				BendToTuning(player, WhammyPitch::kWhammyDT, 0, relativeTuning, TrueTuning_Hertz);
 			}
 
 			/// <summary>
@@ -1340,51 +1298,8 @@ namespace Midi {
 			/// <param name="highestTuning"> - Highest tuned string in the current song.</param>
 			/// <param name="TrueTuning_Hertz"> - True Tuning (non-concert pitch)</param>
 			void AutoTuningAndTrueTuning(Player& player, int highestTuning, float TrueTuning_Hertz) {
-				int temp_PC, temp_CC, offset = 0;
-				float Target_Hertz, Target_Semitones;
-
-				// Chords Mode Offset
-				if (player.chordsMode)
-					offset = 42;
-
-				// Find Target Hertz of combined True Tuning and Drop Tuning. If A < 260, double it before calculation.
-				if (TrueTuning_Hertz < 260.0f)
-					Target_Hertz = (float)(TrueTuning_Hertz * 2.0f * powf(2.0f, (highestTuning / 12.0f)));
-				else
-					Target_Hertz = (float)(TrueTuning_Hertz * powf(2.0f, (highestTuning / 12.0f)));
-
-				// Convert Target_Hertz to Semitones(relative to A440)
-				Target_Semitones = (float)(12.0f * log2(Target_Hertz / 440.0f));
-
-				// Calculate PC (pre-digitech offset) needed to achieve target Semitones. If-Else block :(
-				if ((roundf(Target_Semitones * 100) / 100) < -12.00f)
-					temp_PC = 10;
-				else if ((roundf(Target_Semitones * 100) / 100) < -7.00f)
-					temp_PC = 9;
-				else if ((roundf(Target_Semitones * 100) / 100) < -5.00f)
-					temp_PC = 8;
-				else if ((roundf(Target_Semitones * 100) / 100) < -2.00f)
-					temp_PC = 7;
-				else if ((roundf(Target_Semitones * 100) / 100) < 0.00f)
-					temp_PC = 6;
-				else if ((roundf(Target_Semitones * 100) / 100) < 2.00f)
-					temp_PC = 5;
-				else if ((roundf(Target_Semitones * 100) / 100) < 5.00f)
-					temp_PC = 4;
-				else if ((roundf(Target_Semitones * 100) / 100) < 7.00f)
-					temp_PC = 3;
-				else if ((roundf(Target_Semitones * 100) / 100) < 12.00f)
-					temp_PC = 2;
-				else
-					temp_PC = 1;
-
-				temp_CC = static_cast<int>(roundf(Target_Semitones * (127.0f / Digitech::BassWhammy::semiTones.at(temp_PC - 1))));
-
-				// Does the song actually NEED us to do any changes?
-				if (temp_CC != 0) {
-					SendProgramChange(player, AsMidiByte(temp_PC + offset - 1));
-					SendControlChange(player, AsMidiByte(temp_CC));
-				}
+				const int firstProgram = player.chordsMode ? kChordsModeProgram : 0;
+				BendToTuning(player, WhammyPitch::kBassWhammy, firstProgram, highestTuning, TrueTuning_Hertz);
 			}
 		}
 		namespace WhammyFour {
@@ -1394,37 +1309,7 @@ namespace Midi {
 			/// <param name="highestTuning"> - Highest tuned string in the current song.</param>
 			/// <param name="TrueTuning_Hertz"> - True Tuning (non-concert pitch)</param>
 			void AutoTuningAndTrueTuning(Player& player, int highestTuning, float TrueTuning_Hertz) {
-				int temp_PC, temp_CC, offset = 0;
-				float Target_Hertz, Target_Semitones;
-
-				// Find Target Hertz of combined True Tuning and Drop Tuning. If A < 260, double it before calculation.
-				if (TrueTuning_Hertz < 260.0f)
-					Target_Hertz = (float)(TrueTuning_Hertz * 2.0f * powf(2.0f, (highestTuning / 12.0f)));
-				else
-					Target_Hertz = (float)(TrueTuning_Hertz * powf(2.0f, (highestTuning / 12.0f)));
-
-				// Convert Target_Hertz to Semitones(relative to A440)
-				Target_Semitones = (float)(12.0f * log2(Target_Hertz / 440.0f));
-
-				// Calculate PC needed to achieve target Semitones. If-Else block :(
-				if ((roundf(Target_Semitones * 100) / 100) < -24.00f)
-					temp_PC = 7;
-				else if ((roundf(Target_Semitones * 100) / 100) < -12.00f)
-					temp_PC = 6;
-				else if ((roundf(Target_Semitones * 100) / 100) < 0.00f)
-					temp_PC = 5;
-				else if ((roundf(Target_Semitones * 100) / 100) < 12.00f)
-					temp_PC = 4;
-				else
-					temp_PC = 3;
-
-				temp_CC = static_cast<int>(roundf(Target_Semitones * (127.0f / Digitech::WhammyFour::semiTones.at(temp_PC - 3))));
-
-				// Does the song actually NEED us to do any changes?
-				if (temp_CC != 0) {
-					SendProgramChange(player, AsMidiByte(temp_PC + offset - 1));
-					SendControlChange(player, AsMidiByte(temp_CC));
-				}
+				BendToTuning(player, WhammyPitch::kWhammyFour, 2, highestTuning, TrueTuning_Hertz);
 			}
 		}
 
@@ -1435,54 +1320,8 @@ namespace Midi {
 			/// <param name="highestTuning"> - Highest tuned string in the current song.</param>
 			/// <param name="TrueTuning_Hertz"> - True Tuning (non-concert pitch)</param>
 			void AutoTuningAndTrueTuning(Player& player, int highestTuning, float TrueTuning_Hertz) {
-				int temp_PC;
-				int temp_CC;
-				int offset = 0;
-				float Target_Hertz;
-				float Target_Semitones;
-
-				// Chords Mode Offset
-				if (player.chordsMode)
-					offset = 42;
-
-				// Find Target Hertz of combined True Tuning and Drop Tuning. If A < 260, double it before calculation.
-				if (TrueTuning_Hertz < 260.0f)
-					Target_Hertz = (float)(TrueTuning_Hertz * 2.0f * powf(2.0f, (highestTuning / 12.0f)));
-				else
-					Target_Hertz = (float)(TrueTuning_Hertz * powf(2.0f, (highestTuning / 12.0f)));
-
-				// Convert Target_Hertz to Semitones(relative to A440)
-				Target_Semitones = (float)(12.0f * log2(Target_Hertz / 440.0f));
-
-				// Calculate PC needed to achieve target Semitones. If-Else block :(
-				if ((roundf(Target_Semitones * 100) / 100) < -24.00f)
-					temp_PC = 10;
-				else if ((roundf(Target_Semitones * 100) / 100) < -12.00f)
-					temp_PC = 9;
-				else if ((roundf(Target_Semitones * 100) / 100) < -7.00f)
-					temp_PC = 8;
-				else if ((roundf(Target_Semitones * 100) / 100) < -5.00f)
-					temp_PC = 7;
-				else if ((roundf(Target_Semitones * 100) / 100) < -2.00f)
-					temp_PC = 6;
-				else if ((roundf(Target_Semitones * 100) / 100) < 0.00f)
-					temp_PC = 5;
-				else if ((roundf(Target_Semitones * 100) / 100) < 5.00f)
-					temp_PC = 4;
-				else if ((roundf(Target_Semitones * 100) / 100) < 7.00f)
-					temp_PC = 3;
-				else if ((roundf(Target_Semitones * 100) / 100) < 12.00f)
-					temp_PC = 2;
-				else
-					temp_PC = 1;
-
-				temp_CC = static_cast<int>(roundf(Target_Semitones * (127.0f / Digitech::WhammyFive::semiTones.at(temp_PC - 1))));
-
-				// Does the song actually NEED us to do any changes?
-				if (temp_CC != 0) {
-					SendProgramChange(player, AsMidiByte(temp_PC + offset - 1));
-					SendControlChange(player, AsMidiByte(temp_CC));
-				}
+				const int firstProgram = player.chordsMode ? kChordsModeProgram : 0;
+				BendToTuning(player, WhammyPitch::kWhammyFive, firstProgram, highestTuning, TrueTuning_Hertz);
 			}
 		}
 	}

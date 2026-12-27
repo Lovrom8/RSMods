@@ -1054,6 +1054,9 @@
     <ClInclude Include="Mods\MidiAsyncQueue.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\WhammyPitch.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\MidiRouting.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
