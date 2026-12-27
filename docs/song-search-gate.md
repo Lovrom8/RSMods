@@ -41,8 +41,12 @@ cannot keep blocking keys. A report does not expire while its Tick runs, however
 | Learn a Song | `0x11B7308` / `0x650500` | `0xDB8B78` / `0x251310` | `EnumerationMod`'s `SongListTickHook` |
 | Non-Stop Play | `0x11B9958` / `0x67CA10` | `0xDBB1D8` / `0x27D680` | `SongSearchHooks` |
 | Score Attack | `0x11BBE68` / `0x69D720` | `0xDBD6E8` / `0x29E2A0` | `SongSearchHooks` |
+| Shop Gear | `0x11BCAD0` / `0x6B5160` | `0xDBE348` / `0x2B5B30` | `SongSearchHooks` |
+| Shop Packs | `0x11BCCD0` / `0x6BFAB0` | `0xDBE548` / `0x2C0340` | `SongSearchHooks` |
+| Tone Designer song list | `0x11C0FD0` / `0x733930` | `0xDC2848` / `0x334430` | `SongSearchHooks` |
 
-Non-Stop Play's Tick calls Learn a Song's Tick directly, which bypasses that slot's hook, so it needs its own row.
+Non-Stop Play's and Tone Designer's Ticks call Learn a Song's Tick directly, which bypasses that slot's hook, so
+each needs its own row. Shop Gear and Shop Packs run the same search poll from their own Ticks.
 Every Tick is thiscall with no stack arguments and a plain `ret`. Each row byte-checks the Tick prologue and the
 slot pointer, and a mismatch patches nothing. Any other executable gets no hooks.
 
@@ -59,6 +63,3 @@ function, and the Learn a Song one landed on the RVA already in `LnpSites`.
 
 - The Learn a Song report lives in the song-list refresh hook, which installs only when its refresh code matches
   as well.
-- Three other screens with a search handler are not mapped (September 2022 vtables `0x11C0FB8`, `0x11BCAB8`,
-  `0x11BCCB8`; possibly the shop). Hotkeys still fire while typing there. To add one, find its vtable's slot 6 Tick
-  and add a row to `SongSearchHooks`.

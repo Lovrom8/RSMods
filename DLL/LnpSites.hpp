@@ -129,6 +129,13 @@ namespace LnpSites {
 	inline constexpr Span kNonStopPlayTick = { 0x27D680, "53 56 8B F1 E8 87 3C FD FF" };
 	inline constexpr Span kScoreAttackTickSlot = { 0xDBD6E8, "@29E2A0" };
 	inline constexpr Span kScoreAttackTick = { 0x29E2A0, "55 8B EC 83 E4 F8 83 EC 5C" };
+	// Shop Gear, Shop Packs and Tone Designer song-list Ticks; the Tone Designer one opens with a call to the LAS Tick.
+	inline constexpr Span kShopGearTickSlot = { 0xDBE348, "@2B5B30" };
+	inline constexpr Span kShopGearTick = { 0x2B5B30, "55 8B EC 83 E4 F8 83 EC 20" };
+	inline constexpr Span kShopPacksTickSlot = { 0xDBE548, "@2C0340" };
+	inline constexpr Span kShopPacksTick = { 0x2C0340, "55 8B EC 83 E4 F8 83 EC 20" };
+	inline constexpr Span kToneDesignerTickSlot = { 0xDC2848, "@334430" };
+	inline constexpr Span kToneDesignerTick = { 0x334430, "55 8B EC 83 E4 F8 83 EC 4C A1 @E5C240 33 C4 89 44 24 48 53 56 57 8B F1 E8 C2 CE F1 FF" };
 
 	// RSBootService::OnPreInit's frame budget load, and the 30.0 it loads.
 	inline constexpr Span kFrameBudgetLoad = { 0x1A598F, "DD 05 @E25CC0 8B 46 04 DD 98 B0 00 00 00" };

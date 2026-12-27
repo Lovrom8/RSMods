@@ -49,6 +49,7 @@ TEST(LnpSites, EverySpanParses) {
 		kBootCacheTimer, kBootAudioRelease, kBootMenuCleanup, kBootPhaseRead, kBootMountStepRead,
 		kSongListTickSlot, kSongListTick, kSongListRefreshFlagRead,
 		kNonStopPlayTickSlot, kNonStopPlayTick, kScoreAttackTickSlot, kScoreAttackTick,
+		kShopGearTickSlot, kShopGearTick, kShopPacksTickSlot, kShopPacksTick, kToneDesignerTickSlot, kToneDesignerTick,
 		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
 		kSustainHoldMethod2, kSustainHoldRunCalc, kSustainHold50,
@@ -145,6 +146,13 @@ TEST(LnpSites, CallTargets) {
 		<< "Non-Stop Play slot points to its Tick";
 	EXPECT_TRUE(Expand(kScoreAttackTickSlot.bytes, 0, out) && ReadU32(out, 0) == kScoreAttackTick.rva)
 		<< "Score Attack slot points to its Tick";
+	EXPECT_TRUE(Target(kToneDesignerTick, 0x19) == kSongListTick.rva) << "Tone Designer Tick calls the LAS Tick";
+	EXPECT_TRUE(Expand(kShopGearTickSlot.bytes, 0, out) && ReadU32(out, 0) == kShopGearTick.rva)
+		<< "Shop Gear slot points to its Tick";
+	EXPECT_TRUE(Expand(kShopPacksTickSlot.bytes, 0, out) && ReadU32(out, 0) == kShopPacksTick.rva)
+		<< "Shop Packs slot points to its Tick";
+	EXPECT_TRUE(Expand(kToneDesignerTickSlot.bytes, 0, out) && ReadU32(out, 0) == kToneDesignerTick.rva)
+		<< "Tone Designer slot points to its Tick";
 
 	EXPECT_TRUE(Expand(kPitchRoute.bytes, 0, out) && out.size() >= 0x40) << "pitch route span";
 	for (size_t at : { size_t(0x2C), size_t(0x3C) }) {

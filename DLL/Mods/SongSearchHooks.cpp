@@ -15,12 +15,19 @@ namespace {
 		LnpSites::Span lnpTick;
 	};
 
-	// Non-Stop Play's Tick opens with a direct call to Learn a Song's, which bypasses that slot's hook.
-	constexpr std::array<TickRow, 2> kRows = { {
+	// Non-Stop Play's and Tone Designer's Ticks open with a direct call to Learn a Song's, which bypasses that
+	// slot's hook. The shops poll the search keyboard themselves.
+	constexpr std::array<TickRow, 5> kRows = { {
 		{ "Non-Stop Play", 0x011B9958, 0x0067CA10, { 0x53, 0x56, 0x8B, 0xF1, 0xE8, 0xE7, 0x3A, 0xFD, 0xFF },
 			LnpSites::kNonStopPlayTickSlot, LnpSites::kNonStopPlayTick },
 		{ "Score Attack", 0x011BBE68, 0x0069D720, { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x5C },
 			LnpSites::kScoreAttackTickSlot, LnpSites::kScoreAttackTick },
+		{ "Shop Gear", 0x011BCAD0, 0x006B5160, { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x20 },
+			LnpSites::kShopGearTickSlot, LnpSites::kShopGearTick },
+		{ "Shop Packs", 0x011BCCD0, 0x006BFAB0, { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x20 },
+			LnpSites::kShopPacksTickSlot, LnpSites::kShopPacksTick },
+		{ "Tone Designer", 0x011C0FD0, 0x00733930, { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x4C },
+			LnpSites::kToneDesignerTickSlot, LnpSites::kToneDesignerTick },
 	} };
 
 	using TickFn = int(__fastcall*)(void*, void*);
@@ -45,6 +52,9 @@ namespace {
 	const std::array<uintptr_t, kRows.size()> kHooks = {
 		reinterpret_cast<uintptr_t>(&TickHook<0>),
 		reinterpret_cast<uintptr_t>(&TickHook<1>),
+		reinterpret_cast<uintptr_t>(&TickHook<2>),
+		reinterpret_cast<uintptr_t>(&TickHook<3>),
+		reinterpret_cast<uintptr_t>(&TickHook<4>),
 	};
 
 	struct LiveRow {
