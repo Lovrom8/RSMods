@@ -16,6 +16,7 @@ namespace {
 		kGetPitchTolerance, kDoNoteRating, kTunerSetStringFocusStore,
 		kPeakSecondInterval, kBassThresholdConstant, kBassThresholdPrecisionRead,
 		kBassThresholdHistoryRead, kBassThresholdCalibrationRead,
+		kStaticDataRoot, kInternString, kInternedStringRelease, kJsonSetString,
 	};
 }
 

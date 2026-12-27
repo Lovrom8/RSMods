@@ -68,6 +68,7 @@ TEST(LnpSites, EverySpanParses) {
 		kGetPitchTolerance, kDoNoteRating, kTunerSetStringFocusStore,
 		kPeakSecondInterval, kBassThresholdConstant, kBassThresholdPrecisionRead,
 		kBassThresholdHistoryRead, kBassThresholdCalibrationRead,
+		kStaticDataRoot, kInternString, kInternedStringRelease, kJsonSetString,
 	};
 	for (const Span& span : all) {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);
