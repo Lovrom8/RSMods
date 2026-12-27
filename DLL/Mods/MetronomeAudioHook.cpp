@@ -18,7 +18,7 @@ namespace {
 	constexpr AkUInt32 kVorbisCodecId = 4;
 	constexpr int kDecoderOutputVtableSlot = 10;
 	// The size of the jump. The installer extends it to the end of the instruction it lands in.
-	constexpr size_t kDecoderOutputStolenBytes = 5;
+	constexpr size_t kJumpLength = 5;
 
 	// The decoder's output block, filled in by its output function. Only the fields used here are named.
 	struct DecoderOutput {
@@ -220,7 +220,7 @@ namespace {
 
 		// Another decoder may already be playing, so the original has to be saved before the hook goes live.
 		const auto result = MemUtil::InstallHook(vtable[kDecoderOutputVtableSlot], &DecoderOutputHook,
-			kDecoderOutputStolenBytes, originalDecoderOutput);
+			kJumpLength, originalDecoderOutput);
 		const bool installed = result == MemUtil::PatchResult::Installed;
 
 		decoderHooked.store(installed);
@@ -242,9 +242,9 @@ namespace {
 			return;
 		}
 
-		originalFileFactory = reinterpret_cast<AkCreateFileSourceCallback*>(DetourFunction(
-			reinterpret_cast<PBYTE>(fileFactory), reinterpret_cast<PBYTE>(FileFactoryHook)));
-		pendingStatus.fetch_or(originalFileFactory != nullptr ? kFactoryHooked : kFactoryHookFailed);
+		const auto result = MemUtil::InstallHook(reinterpret_cast<uintptr_t>(fileFactory), &FileFactoryHook,
+			kJumpLength, originalFileFactory);
+		pendingStatus.fetch_or(result == MemUtil::PatchResult::Installed ? kFactoryHooked : kFactoryHookFailed);
 	}
 
 	AKRESULT __cdecl RegisterCodecHook(AkUInt32 companyId, AkUInt32 codecId,
@@ -266,9 +266,8 @@ void Metronome::AudioHook::Install(ClickMixer& clickMixer) {
 	}
 
 	mixer = &clickMixer;
-	originalRegisterCodec = reinterpret_cast<tRegisterCodec>(DetourFunction(
-		reinterpret_cast<PBYTE>(registerCodec), reinterpret_cast<PBYTE>(RegisterCodecHook)));
-	if (originalRegisterCodec == nullptr) {
+	const auto result = MemUtil::InstallHook(registerCodec, &RegisterCodecHook, kJumpLength, originalRegisterCodec);
+	if (result != MemUtil::PatchResult::Installed) {
 		LOG_ERROR("(Metronome) Couldn't hook Wwise's RegisterCodec; the metronome will be silent" << std::endl);
 		return;
 	}

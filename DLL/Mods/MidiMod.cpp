@@ -311,10 +311,6 @@ namespace {
 		return false;
 	}
 
-	uintptr_t Hook(uintptr_t target, void* hook) {
-		return reinterpret_cast<uintptr_t>(DetourFunction(reinterpret_cast<PBYTE>(target), reinterpret_cast<PBYTE>(hook)));
-	}
-
 	// The call site byte-checks its whole call, so a mismatch writes nothing.
 	void InstallScoreAttackTunerSkip() {
 		const uintptr_t completed = Offsets::func_resolveTuningCompleted.GetValue();
@@ -366,9 +362,14 @@ namespace {
 			return;
 		}
 
-		hasTuningChanged = Hook(tuningChanged, &HasTuningChanged);
-		hasCentsOffsetChanged = hasTuningChanged ? Hook(centsChanged, &HasCentsOffsetChanged) : 0;
-		if (!hasCentsOffsetChanged) {
+		// Both start PUSH EBP / MOV EBP,ESP / SUB ESP,imm8.
+		constexpr size_t kStolenBytes = 6;
+		const bool tuningHooked = MemUtil::InstallHook(tuningChanged, &HasTuningChanged, kStolenBytes, hasTuningChanged)
+			== MemUtil::PatchResult::Installed;
+		const bool centsHooked = tuningHooked
+			&& MemUtil::InstallHook(centsChanged, &HasCentsOffsetChanged, kStolenBytes, hasCentsOffsetChanged)
+				== MemUtil::PatchResult::Installed;
+		if (!centsHooked) {
 			LOG_ERROR("(MIDI) Tuner skip not installed: hooking the game's tuning checks failed" << std::endl);
 			return;
 		}
@@ -385,8 +386,11 @@ namespace {
 			LOG_WARNING("(MIDI) First-song tuner skip not installed: unexpected bytes at NeedsTuner" << std::endl);
 			return;
 		}
-		needsTuner = Hook(needsTunerAddr, &NeedsTuner);
-		if (!needsTuner) {
+
+		// The size of the jump. The installer extends it to the end of the call it lands in.
+		constexpr size_t kJumpLength = 5;
+		const auto needsTunerHook = MemUtil::InstallHook(needsTunerAddr, &NeedsTuner, kJumpLength, needsTuner);
+		if (needsTunerHook != MemUtil::PatchResult::Installed) {
 			LOG_WARNING("(MIDI) First-song tuner skip not installed: hooking NeedsTuner failed" << std::endl);
 			return;
 		}
