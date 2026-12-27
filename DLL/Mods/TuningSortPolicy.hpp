@@ -41,6 +41,14 @@ namespace TuningSortPolicy {
 		return code * 2 + (offsets.back() < 0 ? 0 : 1);
 	}
 
+	// A tuning's sum from the game stays far below this. RSXR moves an extended chart's sum up by 1000 or more so it
+	// groups apart, and a row at or above this keeps the sum it was given.
+	inline constexpr int kLargestStockSum = 500;
+
+	constexpr bool IsStockSum(int gameSum) {
+		return gameSum < kLargestStockSum;
+	}
+
 	// The game's order with one group per tuning: its sum first, then the tuning's code. Unread offsets, or ones too
 	// large to code, keep the game's sum and share the last place in it.
 	constexpr int GameOrderKey(const Offsets* offsets, int gameSum) {

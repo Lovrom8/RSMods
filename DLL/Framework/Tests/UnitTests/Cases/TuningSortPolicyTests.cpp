@@ -111,3 +111,20 @@ TEST(TuningSortPolicy, FileOrderStopsAtTheLimit) {
 	EXPECT_FALSE(order.Add(kEStandard));
 	EXPECT_EQ(order.Size(), TuningSortPolicy::kMaxTunings);
 }
+
+TEST(TuningSortPolicy, SumsMovedByRsxrAreNotStock) {
+	using TuningSortPolicy::IsStockSum;
+
+	for (const Offsets& offsets : { kEStandard, kDropD, kEbStandard, kFStandard, kDadgad, kOpenG })
+		EXPECT_TRUE(IsStockSum(GameSum(offsets)));
+
+	EXPECT_TRUE(IsStockSum(GameSum(Offsets{ -24, -24, -24, -24, -24, -24 }))) << "two octaves down on every string";
+
+	// RSXR adds 1000 to a 7-string chart's sum, 2000 to an 8-string one, 3000 and 4000 to 5 and 6-string basses,
+	// and a 7th or 8th string offset of up to 100 either way.
+	EXPECT_FALSE(IsStockSum(1000));
+	EXPECT_FALSE(IsStockSum(1000 - 100));
+	EXPECT_FALSE(IsStockSum(2000 + 12));
+	EXPECT_FALSE(IsStockSum(3000));
+	EXPECT_FALSE(IsStockSum(4000 + 5));
+}
