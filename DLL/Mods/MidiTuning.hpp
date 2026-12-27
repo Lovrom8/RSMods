@@ -52,7 +52,8 @@ namespace MidiTuning {
 			&& CanShift(shifts, tuning.offsets[1] + tuningOffset);
 	}
 
-	// Every string moved by the same amount, to a tuning whose shift the pedal can send.
+	// Every string moved by the same amount, between tunings whose shifts the pedal can send. A previous shift
+	// it cannot send means the player retuned by hand, so the guitar is not where the pedal left it.
 	inline bool CoversUniformShift(const Tuning& previous, const Tuning& current, bool bass, int tuningOffset,
 		unsigned shifts) {
 		if (!previous.offsets || !current.offsets || !previous.octaveReference || !current.octaveReference)
@@ -64,8 +65,10 @@ namespace MidiTuning {
 				return false;
 		}
 
-		return CanShift(shifts, current.offsets[0] + tuningOffset)
-			&& UniformChange(previous.offsets, current.offsets, bass);
+		const bool currentSendable = CanShift(shifts, current.offsets[0] + tuningOffset);
+		const bool previousSendable = CanShift(shifts, previous.offsets[0] + tuningOffset);
+
+		return currentSendable && previousSendable && UniformChange(previous.offsets, current.offsets, bass);
 	}
 
 	// Both tunings are standard or drop, so the pedal covers the move and the pre-song tuner can be skipped.

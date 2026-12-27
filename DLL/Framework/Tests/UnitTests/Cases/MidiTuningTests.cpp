@@ -73,6 +73,17 @@ TEST(MidiTuning, PedalMustBeAbleToSendTheShift) {
 	EXPECT_TRUE(CanShift(kEveryShift, -12));
 }
 
+TEST(MidiTuning, ManualRetuneToAnUnsendableShiftOpensTheTunerNextSong) {
+	const unsigned noEFlatTrigger = kEveryShift & ~ShiftBit(-1);
+	EXPECT_FALSE(PlaysTuningChange(false, Plain(kStandard), Plain(kEFlat), false, 0, noEFlatTrigger))
+		<< "no trigger for E flat, so the player retunes by hand";
+	EXPECT_FALSE(PlaysTuningChange(false, Plain(kEFlat), Plain(kStandard), false, 0, noEFlatTrigger))
+		<< "the next E standard song must open the tuner, the guitar is still in E flat";
+	EXPECT_FALSE(PlaysTuningChange(true, Plain(kEFlat), Plain(kStandard), false, 0, noEFlatTrigger));
+	EXPECT_TRUE(PlaysTuningChange(false, Plain(kEFlat), Plain(kStandard), false, 0, kEveryShift))
+		<< "with a trigger for E flat the pedal moved the guitar and can move it back";
+}
+
 TEST(MidiTuning, BassUsesFourStringsAndTheTuningOffset) {
 	EXPECT_TRUE(SkipsPreSongTuner(true, Plain(kBassStandard), Plain(kBassStandard), true, 0, kEveryShift))
 		<< "the two unused strings of a bass chart are ignored";
