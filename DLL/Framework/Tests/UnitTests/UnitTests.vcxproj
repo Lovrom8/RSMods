@@ -86,6 +86,7 @@
     <ClCompile Include="Cases\InputTrimPolicyTests.cpp" />
     <ClCompile Include="Cases\InstructionPatchTests.cpp" />
     <ClCompile Include="Cases\InstrumentPolicyTests.cpp" />
+    <ClCompile Include="Cases\MeasuredTuningPolicyTests.cpp" />
     <ClCompile Include="Cases\LnpSitesTests.cpp" />
     <ClCompile Include="Cases\HeldVolumeTests.cpp" />
     <ClCompile Include="Cases\LoopMuteTests.cpp" />
@@ -121,6 +122,7 @@
     <ClCompile Include="Cases\SongKeyPolicyTests.cpp" />
     <ClCompile Include="Cases\SongSessionReadsTests.cpp" />
     <ClCompile Include="Cases\SongTuningReadsTests.cpp" />
+    <ClCompile Include="Cases\TuningPitchReadsTests.cpp" />
     <ClCompile Include="Cases\MidiRoutingTests.cpp" />
     <ClCompile Include="Cases\MidiTuningTests.cpp" />
     <ClCompile Include="Cases\StallMonitorTests.cpp" />

@@ -45,6 +45,12 @@ private:
 	void PublishGateParameters();
 	bool CommitInstrumentRename();
 	void UpdateInstrumentCalibration(const std::string& menu);
+	bool DrawTuning(float unit, InstrumentPolicy::Instrument& instrument, bool enabled);
+	bool UpdateTuningSweep(InstrumentPolicy::Instrument& instrument, float midi);
+	void RecordSongTuning();
+	MeasuredTuning::Sweep tuningSweep_;
+	std::size_t tuningSweepInstrument_ = 0;
+	std::uint32_t songTuningTick_ = 0;
 	std::size_t instrumentCalibrationIndex_ = 0;
 	std::size_t instrumentCalibrationPosition_ = 0;
 	bool instrumentCalibrationPending_ = false;

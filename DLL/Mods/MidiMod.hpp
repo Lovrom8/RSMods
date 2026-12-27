@@ -102,6 +102,7 @@ private:
 	void AutoTuneInSong(Framework::ModContext& c, unsigned seat);
 	void FinishSong(Seat& seat);
 	void PublishHud(Framework::ModContext& c);
+	void PublishPedalShift() const;
 	void SendDebugMessages();
 	void DrawMenu();
 };

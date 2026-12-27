@@ -2,7 +2,9 @@
 #include "CalibrationMod.hpp"
 #include "ProfileAutoLoadMod.hpp"
 
+#include "Midi.hpp"
 #include "../CalibrationPolicy.hpp"
+#include "../GameReads/TuningPitchReads.hpp"
 #include "../CalibrationSettings.hpp"
 #include "../NoiseGatePolicy.hpp"
 #include "../DottedSlider.hpp"
@@ -57,7 +59,7 @@ namespace {
 	constexpr std::uint32_t kPlayerCount = 2;
 	constexpr std::uint32_t kProgressStride = 0x18;
 	constexpr std::uint32_t kGainStride = 4;
-	constexpr float kInstrumentPanelHeight = 366.0f;
+	constexpr float kInstrumentPanelHeight = 460.0f;
 	constexpr float kLearnAndPlayInstrumentPanelHeight = 492.0f;
 
 	enum class OverlayStage : std::uint32_t {
@@ -2153,6 +2155,23 @@ namespace {
 	// Owned by EndScene, including the deferred disable/shutdown callback.
 	std::array<GatePlayer, kPlayerCount> g_gates{};
 	std::atomic<bool> g_gateInSong{};
+
+	// The live pitch is read only once NoteDetection::GetTuningNote's bytes match.
+	std::atomic<bool> g_tuningPitchAvailable{};
+
+	// Player 1's last song tuning and the pedal shift seen with it. MainThread writes it, the panel copies it.
+	struct SongTuningRecord {
+		bool known = false;
+		MeasuredTuning::Target target{};
+		bool pedalKnown = false;
+		int pedalShift = 0;
+		bool pedalFollowsReference = false;
+
+		bool operator==(const SongTuningRecord&) const = default;
+	};
+	std::mutex g_songTuningMutex;
+	SongTuningRecord g_songTuning;
+
 	// The open gap in the low half and the selected position's accepted level (float bits) in the
 	// high half; a zero high half means no stored level, so the session's last calibration is used.
 	std::atomic<std::uint64_t> g_gateSignal{ NoiseGatePolicy::kDefaultGapDb };
@@ -2674,6 +2693,38 @@ void CalibrationMod::OnShutdown(ModContext& c) {
 
 void CalibrationMod::OnSongEnter(ModContext&) {
 	g_gateInSong.store(true, std::memory_order_release);
+	songTuningTick_ = 0;
+	const std::lock_guard lock(g_songTuningMutex);
+	g_songTuning = {};
+}
+
+// Player 1's chart tuning, reference and path, the reads MIDI auto-tuning uses, and the pedal shift once MIDI
+// has sent one. Read at most twice a second while a song plays; the record stays after the song.
+void CalibrationMod::RecordSongTuning() {
+	const auto now = GetTickCount();
+	const bool due = !songTuningTick_ || now - songTuningTick_ >= 500;
+	if (!g_gateInSong.load(std::memory_order_acquire) || !due || GameState::IsMultiplayer())
+		return;
+
+	songTuningTick_ = now;
+	const auto strings = SongTuning::GetCurrentTuning(false, 0);
+	const auto reference = SongTuning::GetArrangementReference(0, false);
+	if (!strings || !reference)
+		return;
+
+	const std::lock_guard lock(g_songTuningMutex);
+	g_songTuning.known = true;
+	g_songTuning.target.bass = SongTuning::IsOnBassPath();
+	g_songTuning.target.referenceHz = *reference;
+	for (std::size_t i = 0; i < strings->size(); ++i)
+		g_songTuning.target.offsets[i] = static_cast<signed char>((*strings)[i]);
+
+	const int shift = Midi::playerOnePedalShift.load(std::memory_order_relaxed);
+	if (shift != Midi::kNoPedalShift) {
+		g_songTuning.pedalKnown = true;
+		g_songTuning.pedalShift = shift;
+		g_songTuning.pedalFollowsReference = Midi::playerOnePedalFollowsReference.load(std::memory_order_relaxed);
+	}
 }
 
 void CalibrationMod::OnSongExit(ModContext& c) {
@@ -2712,6 +2763,7 @@ void CalibrationMod::OnTick(ModContext&) {
 	inCalibration = onCalibrationScreen;
 	UpdateCaptureEndpoint();
 	UpdateEarlyInputLabels();
+	RecordSongTuning();
 	if (!calibrating) {
 		ApplyPendingTrim();
 		if (!g_inputTrimWaitingForCalibration.load(std::memory_order_acquire))
@@ -2802,6 +2854,15 @@ bool CalibrationMod::InstallHooks() {
 	g_rmsContinue = resolve("g_rmsContinue", 0x004DE8B6, 0xDF546);
 	g_rmsClamp = resolve("g_rmsClamp", 0x01224848, 0xE260E0);
 	g_detectorGlobal = resolve("g_detectorGlobal", 0x0135F57C, 0xF6057C);
+	const bool tuningPitch = GameVersion::CheckedSite("TUNING", "tuning note", SeptSites::kTuningNote, LnpSites::kTuningNote) != 0
+		&& GameVersion::CheckedSite("TUNING", "tuning note DSP", SeptSites::kTuningNoteDsp, LnpSites::kTuningNoteDsp) != 0
+		&& GameVersion::CheckedSite("TUNING", "tuning note analysis", SeptSites::kTuningNoteAnalysis,
+			LnpSites::kTuningNoteAnalysis) != 0;
+	g_tuningPitchAvailable.store(tuningPitch, std::memory_order_release);
+	if (tuningPitch)
+		LOG_INFO("(TUNING) live pitch byte checks passed" << std::endl);
+	else
+		LOG_WARNING("(TUNING) live pitch unavailable: byte checks failed" << std::endl);
 	g_areStringsMuted = resolve("AreStringsMuted", 0x004E6160, 0x0E6DA0);
 	g_clockGlobal = resolve("g_clockGlobal", 0x0135FBFC, 0xF60BFC);
 
@@ -3983,6 +4044,196 @@ bool CalibrationMod::DrawInstrumentSelector(float unit, bool& selected) {
 	return changed;
 }
 
+namespace {
+	// The four readout lines of the TUNING section and the measurement date beside its header.
+	struct TuningLines {
+		std::array<char, 24> date{};
+		std::array<std::array<char, 160>, 4> rows{};
+	};
+
+	// Everything the lines are formatted from, so they are formatted again only when one of these changes.
+	struct TuningInputs {
+		MeasuredTuning::Measurement tuning{};
+		bool bass = false;
+		int strings = 0;
+		bool sweeping = false;
+		int sweepString = 0;
+		int sweepStrings = 0;
+		std::array<float, MeasuredTuning::kMaximumStrings> captured{};
+		float live = TuningPitchReads::kNoPitch;
+		SongTuningRecord song{};
+		bool pitchAvailable = false;
+
+		bool operator==(const TuningInputs&) const = default;
+	};
+
+	void FormatSweepLines(const TuningInputs& inputs, TuningLines& lines) {
+		std::array<char, 16> note{};
+		const int expected = MeasuredTuning::StandardOpenNote(inputs.bass, inputs.sweepStrings, inputs.sweepString);
+		TuningLabelPolicy::Writer expectedName(note);
+		MeasuredTuning::AppendStringName(expectedName, static_cast<float>(expected));
+		std::snprintf(lines.rows[0].data(), lines.rows[0].size(), "Play the open string near %s (%d of %d, low first)",
+			note.data(), inputs.sweepString + 1, inputs.sweepStrings);
+
+		if (MeasuredTuning::FormatNote(inputs.live, note))
+			std::snprintf(lines.rows[1].data(), lines.rows[1].size(), "Hearing %s", note.data());
+		else
+			std::snprintf(lines.rows[1].data(), lines.rows[1].size(), "Hearing nothing yet");
+
+		TuningLabelPolicy::Writer captured(lines.rows[2]);
+		captured.Append("Captured");
+		for (int string = 0; string < inputs.sweepString; ++string) {
+			const bool formatted = MeasuredTuning::FormatNote(inputs.captured[static_cast<std::size_t>(string)], note);
+			if (!formatted || !captured.Append(" ") || !captured.Append(note.data()))
+				break;
+		}
+
+		std::snprintf(lines.rows[3].data(), lines.rows[3].size(), "Let each string ring until it is captured");
+	}
+
+	void FormatReadoutLines(const TuningInputs& inputs, TuningLines& lines) {
+		std::array<char, 96> text{};
+		if (MeasuredTuning::FormatMeasurement(inputs.tuning, text))
+			std::snprintf(lines.rows[0].data(), lines.rows[0].size(), "Measured  %s", text.data());
+		else
+			std::snprintf(lines.rows[0].data(), lines.rows[0].size(), "Not measured: click MEASURE, then play each open string");
+
+		MeasuredTuning::Target target = inputs.song.target;
+		if (!inputs.song.known)
+			target = MeasuredTuning::Target{ .bass = inputs.bass };
+		const bool targetReadable = MeasuredTuning::FormatTarget(target, text);
+		const bool pedal = inputs.song.known && inputs.song.pedalKnown;
+		std::snprintf(lines.rows[1].data(), lines.rows[1].size(), "Target  %s %s",
+			targetReadable ? text.data() : "unreadable tuning", inputs.song.known ? "(last song)" : "(no song yet)");
+		if (pedal) {
+			const std::size_t length = std::strlen(lines.rows[1].data());
+			std::snprintf(lines.rows[1].data() + length, lines.rows[1].size() - length, " | pedal %+d st",
+				inputs.song.pedalShift);
+		}
+
+		const auto applied = pedal
+			? std::optional<float>(MeasuredTuning::AppliedCents(inputs.song.pedalShift, inputs.song.pedalFollowsReference,
+				inputs.song.target.referenceHz))
+			: std::nullopt;
+		const auto solution = MeasuredTuning::Solve(inputs.tuning, inputs.bass, inputs.strings, target, applied);
+		if (MeasuredTuning::FormatResiduals(solution, text))
+			std::snprintf(lines.rows[2].data(), lines.rows[2].size(), "Residual  %s c%s", text.data(),
+				pedal ? " with the pedal shift" : "");
+
+		std::array<char, 160> verdict{};
+		if (MeasuredTuning::FormatVerdict(solution, inputs.tuning, inputs.bass, inputs.strings, verdict))
+			std::snprintf(lines.rows[3].data(), lines.rows[3].size(), "%s", verdict.data());
+		else if (!inputs.pitchAvailable)
+			std::snprintf(lines.rows[3].data(), lines.rows[3].size(), "Live pitch unavailable on this game build");
+
+		if (!MeasuredTuning::IsMeasured(inputs.tuning))
+			return;
+
+		const __time64_t timestamp = inputs.tuning.timestamp;
+		tm local{};
+		if (_localtime64_s(&local, &timestamp) == 0)
+			std::strftime(lines.date.data(), lines.date.size(), "measured %Y-%m-%d %H:%M", &local);
+	}
+}
+
+bool CalibrationMod::UpdateTuningSweep(InstrumentPolicy::Instrument& instrument, float midi) {
+	if (!tuningSweep_.Active())
+		return false;
+
+	const bool bass = instrument.type == InstrumentPolicy::InstrumentType::Bass;
+	const bool sameProfile = tuningSweepInstrument_ == instruments_.selected
+		&& tuningSweep_.Strings() == instrument.strings && tuningSweep_.Bass() == bass;
+	if (!sameProfile) {
+		tuningSweep_.Cancel();
+		return false;
+	}
+
+	if (tuningSweep_.Update(GetTickCount(), midi) != MeasuredTuning::Sweep::Event::Finished)
+		return false;
+
+	instrument.tuning = tuningSweep_.Result(static_cast<std::int64_t>(std::time(nullptr)));
+	LOG_INFO("(TUNING) measured instrument=" << instruments_.selected << " strings=" << instrument.tuning.strings
+		<< std::endl);
+	return true;
+}
+
+bool CalibrationMod::DrawTuning(float unit, InstrumentPolicy::Instrument& instrument, bool enabled) {
+	const InstrumentPanelDrawing panel{ ImGui::GetWindowPos(), unit };
+	const bool pitchAvailable = g_tuningPitchAvailable.load(std::memory_order_acquire);
+	const bool chipEnabled = enabled && pitchAvailable;
+	if (!chipEnabled)
+		tuningSweep_.Cancel();
+
+	const float midi = pitchAvailable && tuningSweep_.Active()
+		? TuningPitchReads::ReadTuningNote(MemUtil::LiveMemory(), g_detectorGlobal) : TuningPitchReads::kNoPitch;
+	const bool measured = UpdateTuningSweep(instrument, midi);
+
+	// The song record changes only in songs; copy it without ever waiting for the lock.
+	static SongTuningRecord song;
+	{
+		std::unique_lock lock(g_songTuningMutex, std::try_to_lock);
+		if (lock.owns_lock())
+			song = g_songTuning;
+	}
+
+	TuningInputs inputs;
+	inputs.tuning = instrument.tuning;
+	inputs.bass = instrument.type == InstrumentPolicy::InstrumentType::Bass;
+	inputs.strings = instrument.strings;
+	inputs.sweeping = tuningSweep_.Active();
+	inputs.song = song;
+	inputs.pitchAvailable = pitchAvailable;
+	if (inputs.sweeping) {
+		inputs.sweepString = tuningSweep_.CurrentString();
+		inputs.sweepStrings = tuningSweep_.Strings();
+		for (int string = 0; string < inputs.sweepString; ++string)
+			inputs.captured[static_cast<std::size_t>(string)] = tuningSweep_.Captured(string);
+		inputs.live = MeasuredTuning::IsNote(midi) ? std::round(midi * 100.0f) / 100.0f : TuningPitchReads::kNoPitch;
+	}
+
+	static TuningInputs cachedInputs;
+	static TuningLines lines;
+	static bool cachedValid = false;
+	if (!cachedValid || !(inputs == cachedInputs)) {
+		cachedInputs = inputs;
+		cachedValid = true;
+		lines = {};
+		if (inputs.sweeping)
+			FormatSweepLines(inputs, lines);
+		else
+			FormatReadoutLines(inputs, lines);
+	}
+
+	constexpr float headerY = 358.0f;
+	panel.SectionHeader(headerY, "TUNING");
+	panel.text(92, headerY + 5, 10, InstrumentPanelDrawing::dim, lines.date.data());
+	panel.draw->PushClipRect(panel.point(12, headerY + 16), panel.point(402, headerY + 84), true);
+	for (std::size_t row = 0; row < lines.rows.size(); ++row)
+		panel.text(14, headerY + 20 + 15.0f * static_cast<float>(row), 13, InstrumentPanelDrawing::white, lines.rows[row].data());
+	panel.draw->PopClipRect();
+
+	const char* chip = inputs.sweeping ? "CANCEL" : "MEASURE";
+	panel.draw->AddRectFilled(panel.point(337, headerY - 2), panel.point(402, headerY + 12),
+		chipEnabled ? IM_COL32(165, 168, 168, 245) : IM_COL32(110, 114, 116, 245), 4 * unit);
+	panel.text(337 + (65 - panel.width(chip, 12)) * 0.5f, headerY, 12, IM_COL32(25, 27, 27, 255), chip);
+	ImGui::BeginDisabled(!chipEnabled);
+	if (panel.hit("##MeasureTuning", 337, headerY - 2, 65, 14)) {
+		if (inputs.sweeping) {
+			tuningSweep_.Cancel();
+		}
+		else {
+			tuningSweepInstrument_ = instruments_.selected;
+			tuningSweep_.Start(inputs.bass, instrument.strings);
+		}
+	}
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		ImGui::SetTooltip("%s", inputs.sweeping ? "Stop measuring; the saved tuning is kept"
+			: "Measure each open string of this instrument, low string first");
+	ImGui::EndDisabled();
+
+	return measured;
+}
+
 bool CalibrationMod::CommitInstrumentRename() {
 	if (!instrumentRenaming_)
 		return false;
@@ -4038,6 +4289,7 @@ void CalibrationMod::DrawInstrumentPanel() {
 	const std::string& menu = CachedCurrentMenu();
 	UpdateInstrumentCalibration(menu);
 	if (!HooksEnabled() || menu != "MissionMenu") {
+		tuningSweep_.Cancel();
 		g_instrumentFieldActive.store(false, std::memory_order_release);
 		if (CommitInstrumentRename())
 			MarkInstrumentsDirty();
@@ -4208,6 +4460,8 @@ void CalibrationMod::DrawInstrumentPanel() {
 	ImGui::BeginDisabled((readOnly && !lpGateOnly) || !instrumentFileWritable_ || instrumentCalibrationPending_);
 	changed = panel.NoiseGateSettings(instrument, lpGateOnly) || changed;
 	ImGui::EndDisabled();
+	if (!lpGateOnly)
+		changed = DrawTuning(unit, instrument, !readOnly && instrumentFileWritable_ && !instrumentCalibrationPending_) || changed;
 	PublishGateParameters();
 	if (selected && !readOnly)
 		QueueInstrumentApply();
@@ -4221,7 +4475,7 @@ void CalibrationMod::DrawInstrumentPanel() {
 			instrumentCalibrationStatus_.clear();
 	}
 	const bool compact = !lpGateOnly;
-	const float footerLineY = compact ? 350.0f : 460.0f;
+	const float footerLineY = compact ? 444.0f : 460.0f;
 	panel.line(footerLineY);
 	panel.text(12, footerLineY + (compact ? 2.0f : 8.0f), 12, InstrumentPanelDrawing::grey, instrumentRenaming_ ? "Typing a name   Enter or click away saves"
 		: !instrumentFileStatus_.empty() ? instrumentFileStatus_.c_str()

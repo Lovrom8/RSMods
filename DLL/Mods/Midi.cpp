@@ -605,7 +605,8 @@ namespace Midi {
 			return false;
 
 		player.sendFailed = false;
-		player.pedal.autoTuneFunction(player, *highest + player.tuningOffset, static_cast<float>(reference));
+		player.appliedShift = *highest + player.tuningOffset;
+		player.pedal.autoTuneFunction(player, player.appliedShift, static_cast<float>(reference));
 		player.tuned = true;
 		if (player.sendFailed) {
 			RevertAutomatedTuning(player);

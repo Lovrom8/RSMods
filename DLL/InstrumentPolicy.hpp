@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CalibrationPolicy.hpp"
+#include "MeasuredTuningPolicy.hpp"
 #include "NoiseGatePolicy.hpp"
 
 #include <algorithm>
@@ -81,6 +82,7 @@ namespace InstrumentPolicy {
 		int holdMs = static_cast<int>(NoiseGatePolicy::kDefaultHoldMs);
 		int gapDb = static_cast<int>(NoiseGatePolicy::kDefaultGapDb);
 		std::array<PositionResult, 5> positions{};
+		MeasuredTuning::Measurement tuning{};
 	};
 
 	inline void ResetGate(Instrument& instrument) noexcept {
@@ -278,6 +280,20 @@ namespace InstrumentPolicy {
 		return true;
 	}
 
+	// The measured open strings, as optional keys a file without a measurement simply lacks.
+	inline std::string SerializeTuning(const std::string& prefix, const MeasuredTuning::Measurement& tuning) {
+		if (!MeasuredTuning::IsMeasured(tuning))
+			return {};
+
+		const std::string key = prefix + "tuning.";
+		std::string text = key + "strings=" + std::to_string(tuning.strings) + "\n";
+		text += key + "bass=" + std::to_string(tuning.bass ? 1 : 0) + "\n";
+		for (int string = 0; string < tuning.strings; ++string)
+			text += key + std::to_string(string) + "=" + std::to_string(tuning.midi[static_cast<std::size_t>(string)]) + "\n";
+		text += key + "timestamp=" + std::to_string(tuning.timestamp) + "\n";
+		return text;
+	}
+
 	inline std::string Serialize(const ProfileFile& source) {
 		ProfileFile file = source;
 		Normalize(file);
@@ -315,6 +331,7 @@ namespace InstrumentPolicy {
 				text += position + "hasTrim=" + std::to_string(result.hasTrim ? 1 : 0) + "\n";
 				text += position + "trimDb=" + std::to_string(result.trimDb) + "\n";
 			}
+			text += SerializeTuning(prefix, instrument.tuning);
 		}
 		return text;
 	}
@@ -447,6 +464,28 @@ namespace InstrumentPolicy {
 						|| result.trimDb > CalibrationPolicy::kMaximumTrimDb)))
 					return false;
 				result.hasTrim = hasTrim != 0;
+			}
+
+			// No tuning keys means not measured, and so does a measurement saved without its instrument type;
+			// keys that are present must all be valid.
+			const std::string tuning = prefix + "tuning.";
+			if (values.contains(tuning + "strings") && values.contains(tuning + "bass")) {
+				auto& measurement = instrument.tuning;
+				int bass = 0;
+				const bool stringsValid = integer(tuning + "strings", measurement.strings)
+					&& measurement.strings >= MeasuredTuning::kMinimumStrings
+					&& measurement.strings <= MeasuredTuning::kMaximumStrings;
+				const bool bassValid = integer(tuning + "bass", bass) && bass >= 0 && bass <= 1;
+				const bool timestampValid = integer(tuning + "timestamp", measurement.timestamp);
+				if (!stringsValid || !bassValid || !timestampValid)
+					return false;
+
+				measurement.bass = bass != 0;
+				for (int string = 0; string < measurement.strings; ++string) {
+					auto& midi = measurement.midi[static_cast<std::size_t>(string)];
+					if (!floatValue(tuning + std::to_string(string), midi) || !MeasuredTuning::IsNote(midi))
+						return false;
+				}
 			}
 		}
 		output = std::move(parsed);

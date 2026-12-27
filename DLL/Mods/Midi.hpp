@@ -19,6 +19,8 @@ namespace Midi {
 		int lastPC = 666;
 		int lastDropPC = 0;
 		bool tuned = false;
+		// The shift in semitones the last auto-tune asked the pedal for; meaningful while tuned.
+		int appliedShift = 0;
 		bool sendFailed = false;
 
 		std::map<char, char> semiToneMap;
@@ -65,6 +67,13 @@ namespace Midi {
 	extern std::vector<MIDIOUTCAPSA> midiOutDevices;
 	// Latches once we auto-tune in the single-player tuner.
 	inline bool appliedTunerAutoTune = false;
+
+	// Player 1's pedal shift while an auto-tune holds one, for the calibration panel's tuning readout. MidiMod
+	// publishes it every tick; kNoPedalShift when no pedal holds a shift.
+	inline constexpr int kNoPedalShift = 1000;
+	inline std::atomic<int> playerOnePedalShift{ kNoPedalShift };
+	// Whether that pedal also follows the song's reference pitch.
+	inline std::atomic<bool> playerOnePedalFollowsReference{ false };
 
 	enum MidiCommands {
 		NoteOff		= 0x80,

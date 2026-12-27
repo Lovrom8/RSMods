@@ -631,6 +631,7 @@
     <ClInclude Include="GameReads\SongRowReads.hpp" />
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />
+    <ClInclude Include="GameReads\TuningPitchReads.hpp" />
     <ClInclude Include="GameFolderPath.hpp" />
     <ClInclude Include="Utf8.hpp" />
     <ClInclude Include="MidiPedal.h" />
@@ -649,6 +650,7 @@
     <ClInclude Include="InputTrimPolicy.hpp" />
     <ClInclude Include="NoiseGatePolicy.hpp" />
     <ClInclude Include="InstrumentPolicy.hpp" />
+    <ClInclude Include="MeasuredTuningPolicy.hpp" />
     <ClInclude Include="Mods\CollectColors.hpp" />
     <ClInclude Include="Mods\CustomHighwayColorsMod.hpp" />
     <ClInclude Include="Mods\CustomSongTitles.hpp" />

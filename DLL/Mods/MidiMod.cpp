@@ -584,6 +584,14 @@ void MidiMod::OnTick(ModContext& c) {
 
 	wasInTuner = tuner || (wasInTuner && MidiRouting::IsLaunchTransition(menu));
 	PublishHud(c);
+	PublishPedalShift();
+}
+
+void MidiMod::PublishPedalShift() const {
+	const auto& first = seats[0].pedal;
+	const bool holding = active && SeatAvailable(0) && first.tuned;
+	Midi::playerOnePedalShift.store(holding ? first.appliedShift : Midi::kNoPedalShift, std::memory_order_relaxed);
+	Midi::playerOnePedalFollowsReference.store(holding && first.pedal.supportsTrueTuning, std::memory_order_relaxed);
 }
 
 void MidiMod::AutoTuneInTuner(ModContext& c, unsigned index) {
@@ -677,6 +685,7 @@ void MidiMod::OnDisabled(ModContext&) {
 	for (auto& seat : seats)
 		FinishSong(seat);
 	StopMidiIn();
+	PublishPedalShift();
 }
 
 void MidiMod::OnShutdown(ModContext&) {

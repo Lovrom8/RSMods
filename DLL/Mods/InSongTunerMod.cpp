@@ -1,7 +1,7 @@
 #include "../stdafx.h"
 #include "InSongTunerMod.hpp"
 
-#include <cmath>
+#include "../GameReads/TuningPitchReads.hpp"
 
 using Framework::ModContext;
 using Framework::SettingDef;
@@ -14,29 +14,6 @@ namespace {
 	// The note detector root global both getters load; the byte checks hold it.
 	constexpr std::uint32_t kRootSeptember2022 = 0x0135F57C;
 	constexpr std::uint32_t kRootLearnAndPlayRva = 0x00F6057C;
-
-	// Player 1's NoteDetection::GetTuningNote, read instead of called: root +0x10 is the detector, its +0x4 DSP
-	// holds the tuning pitch at +0xD98, and the pitch counts only while its +0x8 analysis DSP has peak +0xD94 at
-	// least 10 and level +0xCE8 at least -70 dB. Returns -1.0, as the game does, when there is no pitch.
-	float ReadTuningNote(std::uint32_t rootGlobal) {
-		std::uint32_t root = 0, detector = 0, dsp = 0, analysis = 0, analysisDsp = 0;
-		if (!MemUtil::TryRead(rootGlobal, root) || !root
-			|| !MemUtil::TryRead(root + 0x10, detector) || !detector
-			|| !MemUtil::TryRead(detector + 0x4, dsp) || !dsp
-			|| !MemUtil::TryRead(detector + 0x8, analysis) || !analysis
-			|| !MemUtil::TryRead(analysis + 0x4, analysisDsp))
-			return -1.0f;
-
-		if (analysisDsp) {
-			float peak = 0.0f, level = 0.0f;
-			if (!MemUtil::TryRead(analysisDsp + 0xD94, peak) || !MemUtil::TryRead(analysisDsp + 0xCE8, level)
-				|| !(peak >= 10.0f) || !(level >= -70.0f))
-				return -1.0f;
-		}
-
-		float midi = -1.0f;
-		return MemUtil::TryRead(dsp + 0xD98, midi) && std::isfinite(midi) ? midi : -1.0f;
-	}
 }
 
 SettingDefs InSongTunerMod::Settings() const {
@@ -80,7 +57,8 @@ void InSongTunerMod::OnSongTick(ModContext& c) {
 	}
 
 	c.RequestFastTick();
-	Publish(c, display_.Update(static_cast<std::uint32_t>(GetTickCount()), ReadTuningNote(rootGlobal_)));
+	const float pitch = TuningPitchReads::ReadTuningNote(MemUtil::LiveMemory(), rootGlobal_);
+	Publish(c, display_.Update(static_cast<std::uint32_t>(GetTickCount()), pitch));
 }
 
 void InSongTunerMod::OnSongExit(ModContext& c) {
