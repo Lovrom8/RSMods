@@ -503,10 +503,13 @@ bool LazyVfs::Covers(const wchar_t* path) {
 	return cache.count(key) != 0;
 }
 
+void LazyVfs::DisableExistsCache() {
+	existsOn.store(false, std::memory_order_release);
+}
+
 void LazyVfs::Report(const char* when) {
 	const bool mainMenuReady = strcmp(when, "main menu ready") == 0;
 	if (mainMenuReady) {
-		existsOn.store(false, std::memory_order_release);
 		if (mainMenuReported.exchange(true, std::memory_order_acq_rel))
 			return;
 	}

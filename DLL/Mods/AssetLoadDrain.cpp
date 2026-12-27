@@ -5,8 +5,6 @@ namespace {
 	uintptr_t loaderStepFunc = 0;
 	unsigned int maxLoadsPerLoaderTick = 64;
 	bool installed = false;
-	bool scanActive = false;
-	bool bootActive = false;
 	// Written on the game thread; read on the loader thread.
 	volatile unsigned int loopActive = 0;
 	std::atomic<unsigned int> extraLoads{ 0 };
@@ -48,23 +46,10 @@ namespace {
 	}
 }
 
-namespace {
-	void UpdateActive() {
-		const bool active = scanActive || bootActive;
-		if (installed && loopActive != (active ? 1u : 0u))
-			LOG_INFO("(ASSET LOADS) Batching " << (active ? "on" : "off") << ", extra loads so far " << extraLoads.load(std::memory_order_relaxed) << std::endl);
-		loopActive = active ? 1 : 0;
-	}
-}
-
 void AssetLoadDrain::SetActive(bool active) {
-	scanActive = active;
-	UpdateActive();
-}
-
-void AssetLoadDrain::SetBootActive(bool active) {
-	bootActive = active;
-	UpdateActive();
+	if (installed && loopActive != (active ? 1u : 0u))
+		LOG_INFO("(ASSET LOADS) Batching " << (active ? "on" : "off") << ", extra loads so far " << extraLoads.load(std::memory_order_relaxed) << std::endl);
+	loopActive = active ? 1 : 0;
 }
 
 unsigned int AssetLoadDrain::ExtraSteps() {

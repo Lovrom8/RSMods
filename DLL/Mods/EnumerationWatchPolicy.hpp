@@ -146,6 +146,11 @@ namespace EnumerationWatchPolicy {
 		return wasVanished && !registered;
 	}
 
+	// A menu opened during the first scan can already have a partial list.
+	constexpr bool ShouldArmRefresh(unsigned int scan, bool menuStarted, bool addedPackages) noexcept {
+		return addedPackages && (scan > 1 || menuStarted);
+	}
+
 	// The drain requests the refresh only once nothing is installing or loading.
 	constexpr bool ShouldRequestRefresh(bool armed, bool draining, unsigned int waitingLoads, bool slotBusy) noexcept {
 		return armed && !draining && waitingLoads == 0 && !slotBusy;

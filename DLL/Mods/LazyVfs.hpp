@@ -8,5 +8,8 @@ namespace LazyVfs {
 	// True when cached boot reads make file warming unnecessary.
 	bool Covers(const wchar_t* path);
 
+	// Stop answering Exists from the boot folder cache once boot scan and MainMenu are both done.
+	void DisableExistsCache();
+
 	void Report(const char* when);
 }

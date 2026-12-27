@@ -1879,9 +1879,9 @@ namespace {
 			LOG_INFO("(ENUMERATION) Prefetch skipped: rescan, unchanged entries are popped without being opened" << std::endl);
 		HandOffBootWarmup();
 		ResetWindow();
-		AssetLoadDrain::SetActive(true);
 
 		++scanCount;
+		AssetLoadDrain::SetActive(maxPerTick != 0);
 	}
 
 	// Log hints are heuristic diagnoses.
@@ -2001,7 +2001,12 @@ namespace {
 		EndWarmWait(Now());
 		StopPrefetch();
 		EnumerationCache::MapperRefsScanEnded(scanCacheGeneration);
-		AssetLoadDrain::SetActive(false);
+		// Transition assets can outlast the package queue.
+		const bool menuReady = mainMenuReady.load(std::memory_order_acquire);
+		const bool batchTransition = maxPerTick && !menuReady;
+		AssetLoadDrain::SetActive(batchTransition);
+		if (menuReady)
+			LazyVfs::DisableExistsCache();
 		if (rescanSkip) {
 			std::sort(currentSnapshot.begin(), currentSnapshot.end());
 			if (lastSnapshotComplete) {
@@ -2039,12 +2044,19 @@ namespace {
 			EnumerationMod::RequestFollowUpScan(std::move(rescanDeferredPaths));
 			rescanDeferredPaths.clear();
 		}
-		if (scanCount > 1 && (registered > 0 || extraInstalls > unregisteredInstalls))
+		const bool menuStarted = menuReady || mainMenuSeen.load(std::memory_order_acquire);
+		const bool addedPackages = registered > 0 || extraInstalls > unregisteredInstalls;
+		if (EnumerationWatchPolicy::ShouldArmRefresh(scanCount, menuStarted, addedPackages))
 			songListRefreshArmed = true;
 		if (scanCount > 1 && returnedUnregistered > 0) {
 			songListRefreshArmed = true;
 			clearFailedKeysArmed = true;
 		}
+#ifdef _DEBUG
+		LOG_DEBUG("(BOOT DRAIN) package loads finished, menuStarted=" << menuStarted
+			<< " menuReady=" << menuReady << " refreshArmed=" << songListRefreshArmed
+			<< " assetBatching=" << batchTransition << std::endl);
+#endif
 	}
 
 	void PublishProgressEnd(unsigned int registered, unsigned int dlc, unsigned int newDlc, bool nothingNew, bool silentScan) {
@@ -2067,7 +2079,7 @@ namespace {
 		const double elapsed = MsSince(drainStartTicks);
 		const double installPhase = queueEmptyTicks ? (queueEmptyTicks - drainStartTicks) / ticksPerMs : elapsed;
 		LOG_INFO("(ENUMERATION) Scan done: " << queueAtStart << " queued, " << extraInstalls << " installed by the drain over " << drainTicks << " ticks, "
-			<< elapsed << " ms (installs " << installPhase << " ms, then " << waitingAtQueueEmpty << " loads still waiting, " << extraLoads << " extra load ticks), "
+			<< elapsed << " ms (installs " << installPhase << " ms, then " << waitingAtQueueEmpty << " loads waiting at queue empty, " << extraLoads << " extra load ticks), "
 			<< "packages total=" << total << " dlc=" << dlc << " (new " << newDlc << "), drained installs that did not register=" << unregisteredInstalls
 			<< ", open files now=" << OpenCrtFiles() << " peak=" << peakOpenFiles << " ceiling pauses=" << ceilingPauses
 			<< ", unchanged entries popped unopened=" << unchangedSkipped << ", shader scans skipped=" << shaderScansSkipped
@@ -2108,9 +2120,10 @@ namespace {
 	}
 
 	void Drain(unsigned char* service) {
-		const bool installing = service[off_installing] && QueueLength(service) > 0;
+		const unsigned int queued = QueueLength(service);
+		const bool installing = service[off_installing] && queued > 0;
 		const bool loading = WaitingLoads() > 0 || IsLoadSlotBusy(service);
-		if (draining && !installing && !loading) {
+		if (draining && queued == 0 && !loading) {
 			Finish();
 			return;
 		}
@@ -2231,13 +2244,13 @@ namespace {
 	void DrainFailed() {
 		bootPriorityGate.OnBootScanEnd();
 		PublishBootPriorityPending();
-		AssetLoadDrain::SetBootActive(false);
 		maxPerTick = 0;
 		maxLoadsPerTick = 0;
 		EnumerationPreparation::End();
 		timingInstall = false;
 		StopPrefetch();
 		AssetLoadDrain::SetActive(false);
+		LazyVfs::DisableExistsCache();
 		progressActive.store(false, std::memory_order_release);
 		LOG_ERROR("(ENUMERATION) Exception while draining, the drain is off for this session" << std::endl);
 	}
@@ -2441,17 +2454,21 @@ namespace {
 		if (!menuStampLogged && mainMenuReady.load(std::memory_order_acquire)) {
 			menuStampLogged = true;
 			menuReadySeconds.store(ProcessSeconds(), std::memory_order_release);
+			if (!draining) {
+				AssetLoadDrain::SetActive(false);
+				LazyVfs::DisableExistsCache();
+			}
 			LOG_INFO("(BOOT) summary: main menu ready " << menuReadySeconds.load()
 				<< " s after launch; source=first DLC tick after transition completion" << std::endl);
 			LOG_INFO("(BOOT DRAIN) scan=" << scanCount << " clock=process_seconds menuReady="
 				<< menuReadySeconds.load() << " menuSeen=" << mainMenuSeenSeconds.load(std::memory_order_acquire)
+				<< " scanActive=" << draining
 				<< " assetStepsAtMenuReady=" << AssetLoadDrain::ExtraSteps() << std::endl);
 			// Transition completion catches title readiness even if menu polls miss it.
 			GameState::UnlockRealMenu();
 			// Stop cached folder answers here so later DLC additions are visible.
 			LazyVfs::Report("main menu ready");
 		}
-		AssetLoadDrain::SetBootActive(maxPerTick != 0 && scanCount != 0 && !mainMenuReady.load(std::memory_order_acquire));
 		auto* service = static_cast<unsigned char*>(self);
 		if (!service) {
 			originalTick(self, edx);
@@ -2676,9 +2693,14 @@ void EnumerationDrain::NoteManualRequest() {
 
 void EnumerationDrain::NoteMenu(const std::string& menu) {
 	if (menu == "MainMenu") {
+		UplayLoginMod::NoteMainMenu();
 		if (!mainMenuSeen.load(std::memory_order_acquire)) {
 			mainMenuSeenSeconds.store(ProcessSeconds(), std::memory_order_release);
 			mainMenuSeen.store(true, std::memory_order_release);
+#ifdef _DEBUG
+			if (IsInstalled())
+				LOG_DEBUG("(ASSET LOADS) MainMenu: keep batching through transition and scan completion" << std::endl);
+#endif
 			LazyVfs::Report("main menu ready");
 		}
 	}

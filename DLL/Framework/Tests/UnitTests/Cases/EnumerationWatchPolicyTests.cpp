@@ -74,6 +74,15 @@ TEST(EnumerationWatchPolicy, RescanProbeAndFollowUp) {
 	EXPECT_TRUE(!ShouldRefreshSongList(true, 0x11)) << "pending refresh waits for the idle state";
 }
 
+TEST(EnumerationWatchPolicy, RefreshAfterPackageRegistration) {
+	using EnumerationWatchPolicy::ShouldArmRefresh;
+	EXPECT_FALSE(ShouldArmRefresh(1, false, true));
+	EXPECT_TRUE(ShouldArmRefresh(1, true, true));
+	EXPECT_FALSE(ShouldArmRefresh(1, true, false));
+	EXPECT_TRUE(ShouldArmRefresh(2, false, true));
+	EXPECT_FALSE(ShouldArmRefresh(2, true, false));
+}
+
 TEST(EnumerationWatchPolicy, SongListRefresh) {
 	EXPECT_TRUE(SongListRowCount(0x1000, 0x1000 + 3 * 0x220) == 3) << "row count from vector bounds";
 	EXPECT_TRUE(SongListRowCount(0x1000, 0x1000) == 0) << "empty vector has no rows";

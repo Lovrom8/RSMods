@@ -16,4 +16,6 @@ public:
 	static void InstallMetadataGuard();
 	// Active until the boot profile finishes loading.
 	static bool IsSourceProfileLoading();
+	// Clear boot sign-in tracking once MainMenu is reached so it cannot stick on.
+	static void NoteMainMenu();
 };

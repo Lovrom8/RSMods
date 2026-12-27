@@ -177,8 +177,10 @@ namespace {
 	PlatformTickFn sourceTick = nullptr;
 	FlowUpdateFn sourceFlow = nullptr;
 	ProfileLoadedFn sourceLoaded = nullptr;
-	ULONGLONG sourceSignInStarted = 0;
+	std::atomic<ULONGLONG> sourceSignInStarted{ 0 };
 	ULONGLONG sourceHoldStarted = 0;
+	bool sourceHoldTimedOut = false;
+	constexpr ULONGLONG kSourceHoldTimeoutMs = 4000;
 
 	bool SourceSkipEnabled() {
 		return SkipUplay();
@@ -196,7 +198,9 @@ namespace {
 			// Set native skip substate 4 before substate 0 can read credentials or create dialogs.
 			*reinterpret_cast<uint32_t*>(self + off_win32Substate) = 4;
 			skippedThisSession.store(true, std::memory_order_release);
-			sourceSignInStarted = GetTickCount64();
+			sourceSignInStarted.store(GetTickCount64(), std::memory_order_release);
+			sourceHoldStarted = 0;
+			sourceHoldTimedOut = false;
 			LOG_INFO("(UPLAY) Source sign-in bypassed saved credentials and login dialogs" << std::endl);
 		}
 		return sourceTick(service);
@@ -207,31 +211,48 @@ namespace {
 		uint32_t state = 0;
 		unsigned char shown = 0;
 		// Bypass state 18 only inside boot sign-in; other flows require its panel.
-		if (SourceSkipEnabled() && sourceSignInStarted != 0 && TryRead(self + 0x2C, state) && state == 18
+		const ULONGLONG signInStarted = sourceSignInStarted.load(std::memory_order_acquire);
+		if (SourceSkipEnabled() && signInStarted != 0 && TryRead(self + 0x2C, state) && state == 18
 			&& TryRead(self + 0x70, shown) && shown == 0) {
 			if (EnumerationDrain::IsBootNonSongInstallPending()) {
+				const ULONGLONG now = GetTickCount64();
 				if (sourceHoldStarted == 0) {
-					sourceHoldStarted = GetTickCount64();
+					sourceHoldStarted = now;
 					LOG_INFO("(UPLAY) Profile load held until boot non-song DLC packages finish installing" << std::endl);
 				}
-				return;
+				if (now - sourceHoldStarted < kSourceHoldTimeoutMs)
+					return;
+
+				if (!sourceHoldTimedOut) {
+					sourceHoldTimedOut = true;
+					LOG_WARNING("(UPLAY) Profile load hold timed out after " << now - sourceHoldStarted
+						<< " ms; continuing with profile load" << std::endl);
+				}
 			}
 			if (sourceHoldStarted != 0) {
-				LOG_INFO("(UPLAY) Profile load released after " << GetTickCount64() - sourceHoldStarted << " ms" << std::endl);
+				if (!sourceHoldTimedOut)
+					LOG_INFO("(UPLAY) Profile load released after " << GetTickCount64() - sourceHoldStarted << " ms" << std::endl);
 				sourceHoldStarted = 0;
+				sourceHoldTimedOut = false;
 			}
 			// State 19 starts native profile loading; state 18 only displays its waiting panel.
 			*reinterpret_cast<uint32_t*>(self + 0x2C) = 19;
 			LOG_INFO("(UPLAY) Source profile load bypassed loading-dialog creation and display timers" << std::endl);
 		}
+		else if (signInStarted != 0 && TryRead(self + 0x2C, state) && state == 0) {
+			sourceSignInStarted.store(0, std::memory_order_release);
+			sourceHoldStarted = 0;
+			sourceHoldTimedOut = false;
+		}
 		sourceFlow(service);
 	}
 
 	void __fastcall SourceLoaded(void* gameInterface, void*, uintptr_t profile) {
-		if (sourceSignInStarted != 0) {
-			LOG_INFO("(UPLAY) Profile loaded after source sign-in " << GetTickCount64() - sourceSignInStarted << " ms" << std::endl);
-			sourceSignInStarted = 0;
-		}
+		const ULONGLONG started = sourceSignInStarted.exchange(0, std::memory_order_acq_rel);
+		if (started != 0)
+			LOG_INFO("(UPLAY) Profile loaded after source sign-in " << GetTickCount64() - started << " ms" << std::endl);
+		sourceHoldStarted = 0;
+		sourceHoldTimedOut = false;
 		startupProfileLoaded = true;
 		// The options are loaded. Check them before the game notifies its audio listeners.
 		InputGainMod::OnProfileLoaded();
@@ -404,7 +425,13 @@ SettingDefs UplayLoginMod::Settings() const {
 	};
 }
 
-bool UplayLoginMod::IsSourceProfileLoading() { return sourceSignInStarted != 0; }
+bool UplayLoginMod::IsSourceProfileLoading() {
+	return sourceSignInStarted.load(std::memory_order_acquire) != 0;
+}
+
+void UplayLoginMod::NoteMainMenu() {
+	sourceSignInStarted.store(0, std::memory_order_release);
+}
 
 namespace {
 	// Validate relocated slots and native spans before staging any dialog hooks.
