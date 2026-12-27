@@ -447,6 +447,30 @@
     "entryTitle": "Group Songs by Album in ARTIST"
   },
   {
+    "key": "LiveHeadersEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "LiveHeadersEnabled"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Live Song Header Edits",
+    "hint": "A song header (.hsan) in the game's Data\\manifests folder overrides the installed one. With this on, changes to its text, such as a song's title, show in the song list without restarting the game, and deleting the file brings the installed text back.\nOnly the text of songs that are already installed can change. Turning this off stops watching the folder; titles already changed stay until the game restarts.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "LiveHeadersMod",
+    "entry": "LiveHeadersEnabled",
+    "heading": "Songs & Profiles",
+    "entryTitle": "Live Song Header Edits"
+  },
+  {
     "key": "AddAuthorSort",
     "ini": {
       "section": "Toggle Switches",
