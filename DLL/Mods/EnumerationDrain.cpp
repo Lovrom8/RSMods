@@ -2566,9 +2566,7 @@ void EnumerationDrain::Install() {
 	}
 	{
 		LOG_INFO("(ENUMERATION) Menu-ready original: 55 8b ec 83 e4 c0" << std::endl);
-		MemUtil::PatchResult result = MemUtil::PatchResult::Original;
-		MemUtil::TrampHook(reinterpret_cast<PBYTE>(ready), reinterpret_cast<PBYTE>(&MenuReadyHook),
-			sizeof(readyBytes), &result, &menuReadyBody);
+		const auto result = MemUtil::InstallHook(ready, &MenuReadyHook, sizeof(readyBytes), menuReadyBody);
 		switch (result) {
 		case MemUtil::PatchResult::Installed:
 			LOG_INFO("(ENUMERATION) Menu-ready hook installed" << std::endl);

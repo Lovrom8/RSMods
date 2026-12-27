@@ -206,9 +206,9 @@ void BootIntro::Remove() {
 		return;
 	}
 	LOG_INFO("(INTRO) Preload cache cleanup deferred to the menu phase" << std::endl);
-	integrateRootStageOriginal = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(reinterpret_cast<PBYTE>(integrateRootStage),
-		reinterpret_cast<PBYTE>(&IntegrateRootStageHook), sizeof(integrateRootStageExpected)));
-	if (!integrateRootStageOriginal) {
+	const auto rootStageHook = MemUtil::InstallHook(integrateRootStage, &IntegrateRootStageHook,
+		sizeof(integrateRootStageExpected), integrateRootStageOriginal);
+	if (rootStageHook != MemUtil::PatchResult::Installed) {
 		MemUtil::FailBootPatchBundle();
 		LOG_ERROR("(INTRO) Root stage hook failed; intro left in" << std::endl);
 		return;

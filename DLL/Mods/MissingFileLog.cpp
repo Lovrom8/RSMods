@@ -139,8 +139,6 @@ void MissingFileLog::Install() {
 		LOG_INFO("(VFS) Missing-file logging not available on this build" << std::endl);
 		return;
 	}
-	openOriginal = reinterpret_cast<OpenFn>(MemUtil::TrampHook(reinterpret_cast<PBYTE>(vfsOpen),
-		reinterpret_cast<PBYTE>(&OpenHook), vfsOpenStolenBytes));
-	if (!openOriginal)
+	if (MemUtil::InstallHook(vfsOpen, &OpenHook, vfsOpenStolenBytes, openOriginal) != MemUtil::PatchResult::Installed)
 		LOG_WARNING("(VFS) Missing-file logging could not be installed" << std::endl);
 }

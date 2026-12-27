@@ -420,19 +420,36 @@ namespace MemUtil {
 		std::array<Entry, 16> entries{};
 		std::atomic<size_t> count{ 0 };
 	};
+
 	// Returns the trampoline unless the source is confirmed original; check result to tell
 	// an installed hook from an incomplete rollback. original receives the trampoline before
 	// the source is written, so a hook entered mid-install never reads a null pointer.
 	PBYTE TrampHook(PBYTE src, PBYTE dst, unsigned int len, PatchResult* result = nullptr,
 		uintptr_t* original = nullptr);
+
+	// TrampHook for one hook function. original can be set even when the hook was refused, so check the result.
+	template <typename Hook, typename Entry>
+		requires std::is_function_v<Hook> && (std::is_pointer_v<Entry> || std::is_same_v<Entry, uintptr_t>)
+	PatchResult InstallHook(uintptr_t target, Hook* hook, size_t length, Entry& original) {
+		PatchResult result = PatchResult::Original;
+		TrampHook(reinterpret_cast<PBYTE>(target), reinterpret_cast<PBYTE>(hook), static_cast<unsigned int>(length),
+			&result, reinterpret_cast<uintptr_t*>(&original));
+
+		return result;
+	}
+
 	bool IsBadReadPtr(const void* pointer);
+
 	template <typename T>
 		requires std::is_trivially_copyable_v<T>
 	bool TryRead(uintptr_t address, T& value);
+
 	// Copies size bytes of game memory that can be freed under us; false when any of it can't be read.
 	bool TryReadBytes(uintptr_t source, void* destination, size_t size);
+
 	// Reads the running game through TryReadBytes, so a pointer freed under us fails the read.
 	const Framework::GameMemory& LiveMemory();
+
 	bool MatchesBytes(uintptr_t address, std::span<const unsigned char> expected);
 	uintptr_t FindDMAAddy(uintptr_t ptr, std::span<const unsigned int> offsets, bool safe = false);
 	uintptr_t ReadPtr(uintptr_t adr);

@@ -14,6 +14,7 @@
 #include <new.h>
 #include <new>
 #include <stdexcept>
+#include <utility>
 #include <TlHelp32.h>
 #include "DesktopModeRestore.hpp"
 #include "SettingEdits.hpp"
@@ -2118,6 +2119,35 @@ TEST_F(MemoryProtectionIsolated, HookRestoreFailures) {
 	EXPECT_TRUE(NT_SUCCESS(MemUtil::HookedQueryVirtualMemory(page, &info, sizeof(info))));
 	EXPECT_TRUE(!NT_SUCCESS(MemUtil::HookedQueryVirtualMemory(page, nullptr, 0)));
 	EXPECT_TRUE(VirtualFree(page, 0, MEM_RELEASE));
+}
+
+TEST_F(MemoryProtectionIsolated, InstallHookStoresTheOriginalBeforeTheWrite) {
+	// The refused case counts VirtualProtect calls, so it runs on the Wine path without a Wine stub tail.
+	if (!g_protectStub)
+		g_protectStub = MakeUnrecognisedStub();
+	const bool savedHostPolicy = std::exchange(MemoryHostPolicy().useWineApis, true);
+	TestPage hookPage(4096, PAGE_EXECUTE_READWRITE);
+	ASSERT_TRUE(hookPage);
+	memcpy(hookPage + 128, code, sizeof(code));
+	Function original = nullptr;
+	const uintptr_t hooked = reinterpret_cast<uintptr_t>(hookPage + 128);
+	EXPECT_TRUE(MemUtil::InstallHook(hooked, &Replacement, 5, original) == MemUtil::PatchResult::Installed);
+	EXPECT_TRUE(reinterpret_cast<Function>(hooked)() == 7);
+	ASSERT_TRUE(original);
+	EXPECT_TRUE(original() == 42);
+
+	// A refused write leaves the game's code alone, but the original was already stored.
+	memcpy(hookPage + 192, code, sizeof(code));
+	Function refusedOriginal = nullptr;
+	const uintptr_t refused = reinterpret_cast<uintptr_t>(hookPage + 192);
+	g_failFrom = g_protectCalls + 2;
+	const auto result = MemUtil::InstallHook(refused, &Replacement, 5, refusedOriginal);
+	g_failFrom = 0;
+	EXPECT_TRUE(result == MemUtil::PatchResult::Original);
+	EXPECT_TRUE(reinterpret_cast<Function>(refused)() == 42);
+	ASSERT_TRUE(refusedOriginal);
+	EXPECT_TRUE(refusedOriginal() == 42);
+	MemoryHostPolicy().useWineApis = savedHostPolicy;
 }
 
 TEST_F(MemoryProtectionIsolated, ExecutionSafePatch) {

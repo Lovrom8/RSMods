@@ -454,10 +454,8 @@ void UplayLoginMod::InstallMetadataGuard() {
 			downloadNoop = LnpSites::At(LnpSites::kRdvMetadataNoop);
 			downloadNoopJump = downloadNoop;
 		}
-		MemUtil::PatchResult result = MemUtil::PatchResult::Original;
-		MemUtil::TrampHook(reinterpret_cast<PBYTE>(downloadLatestMetadata),
-			reinterpret_cast<PBYTE>(&DownloadLatestMetadataHook), sizeof(downloadEntryBytes),
-			&result, &downloadTrampoline);
+		const auto result = MemUtil::InstallHook(downloadLatestMetadata, &DownloadLatestMetadataHook,
+			sizeof(downloadEntryBytes), downloadTrampoline);
 		if (result == MemUtil::PatchResult::Installed)
 			LOG_INFO("(UPLAY) RDV metadata guard installed" << std::endl);
 		else if (result == MemUtil::PatchResult::RollbackIncomplete)
@@ -506,10 +504,9 @@ void UplayLoginMod::Install() {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(UPLAY) Profile-loading dialog left visible: native hide bytes did not match" << std::endl);
 	}
-	transitionBeginTrampoline = reinterpret_cast<uintptr_t>(MemUtil::TrampHook(
-		reinterpret_cast<PBYTE>(transitionBegin), reinterpret_cast<PBYTE>(&TransitionInBegin),
-		sizeof(transitionBeginBytes)));
-	if (!transitionBeginTrampoline) {
+	const auto transitionHook = MemUtil::InstallHook(transitionBegin, &TransitionInBegin,
+		sizeof(transitionBeginBytes), transitionBeginTrampoline);
+	if (transitionHook != MemUtil::PatchResult::Installed) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(UPLAY) Early dialog skip not installed: transition hook failed" << std::endl);
 		return;

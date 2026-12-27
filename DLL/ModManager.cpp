@@ -134,11 +134,9 @@ namespace {
 		return vTable;
 	}
 
-	template <typename T>
-	void InstallD3DHook(const char* name, PBYTE target, PBYTE hook, T& original) {
-		static_assert(sizeof(T) == sizeof(uintptr_t));
-		MemUtil::PatchResult result = MemUtil::PatchResult::Original;
-		MemUtil::TrampHook(target, hook, 5, &result, reinterpret_cast<uintptr_t*>(&original));
+	template <typename Hook, typename T>
+	void InstallD3DHook(const char* name, void* target, Hook* hook, T& original) {
+		const auto result = MemUtil::InstallHook(reinterpret_cast<uintptr_t>(target), hook, 5, original);
 
 		switch (result) {
 		case MemUtil::PatchResult::Installed:
@@ -209,21 +207,21 @@ namespace ModManager {
 		}
 
 		// Publish each original before its hook can run.
-		InstallD3DHook("SetVertexDeclaration", (PBYTE)vTable[D3DInfo::SetVertexDeclaration_Index], (PBYTE)D3DHooks::Hook_SetVertexDeclaration, oSetVertexDeclaration);
-		InstallD3DHook("SetVertexShaderConstantF", (PBYTE)vTable[D3DInfo::SetVertexShaderConstantF_Index], (PBYTE)D3DHooks::Hook_SetVertexShaderConstantF, oSetVertexShaderConstantF);
-		InstallD3DHook("Reset", (PBYTE)vTable[D3DInfo::Reset_Index], (PBYTE)D3DHooks::Hook_Reset, oReset);
-		InstallD3DHook("SetVertexShader", (PBYTE)vTable[D3DInfo::SetVertexShader_Index], (PBYTE)D3DHooks::Hook_SetVertexShader, oSetVertexShader);
-		InstallD3DHook("SetPixelShader", (PBYTE)vTable[D3DInfo::SetPixelShader_Index], (PBYTE)D3DHooks::Hook_SetPixelShader, oSetPixelShader);
-		InstallD3DHook("SetStreamSource", (PBYTE)vTable[D3DInfo::SetStreamSource_Index], (PBYTE)D3DHooks::Hook_SetStreamSource, oSetStreamSource);
-		InstallD3DHook("EndScene", (PBYTE)vTable[D3DInfo::EndScene_Index], (PBYTE)D3DHooks::Hook_EndScene, oEndScene);
-		InstallD3DHook("DrawIndexedPrimitive", (PBYTE)vTable[D3DInfo::DrawIndexedPrimitive_Index], (PBYTE)D3DHooks::Hook_DIP, oDrawIndexedPrimitive);
-		InstallD3DHook("DrawPrimitive", (PBYTE)vTable[D3DInfo::DrawPrimitive_Index], (PBYTE)D3DHooks::Hook_DP, oDrawPrimitive);
-		InstallD3DHook("StretchRect", (PBYTE)vTable[D3DInfo::StretchRect_Index], (PBYTE)D3DHooks::Hook_StretchRect, oStretchRect);
-		InstallD3DHook("SetScissorRect", (PBYTE)vTable[D3DInfo::SetScissorRect_Index], (PBYTE)D3DHooks::Hook_SetScissorRect, oSetScissorRect);
-		InstallD3DHook("SetRenderTarget", (PBYTE)vTable[D3DInfo::SetRenderTarget_Index], (PBYTE)D3DHooks::Hook_SetRenderTarget, oSetRenderTarget);
-		InstallD3DHook("SetTexture", (PBYTE)vTable[D3DInfo::SetTexture_Index], (PBYTE)D3DHooks::Hook_SetTexture, oSetTexture);
-		InstallD3DHook("DrawPrimitiveUP", (PBYTE)vTable[D3DInfo::DrawPrimitiveUP_Index], (PBYTE)D3DHooks::Hook_DrawPrimitiveUP, oDrawPrimitiveUP);
-		InstallD3DHook("DrawIndexedPrimitiveUP", (PBYTE)vTable[D3DInfo::DrawIndexedPrimitiveUP_Index], (PBYTE)D3DHooks::Hook_DrawIndexedPrimitiveUP, oDrawIndexedPrimitiveUP);
+		InstallD3DHook("SetVertexDeclaration", vTable[D3DInfo::SetVertexDeclaration_Index], &D3DHooks::Hook_SetVertexDeclaration, oSetVertexDeclaration);
+		InstallD3DHook("SetVertexShaderConstantF", vTable[D3DInfo::SetVertexShaderConstantF_Index], &D3DHooks::Hook_SetVertexShaderConstantF, oSetVertexShaderConstantF);
+		InstallD3DHook("Reset", vTable[D3DInfo::Reset_Index], &D3DHooks::Hook_Reset, oReset);
+		InstallD3DHook("SetVertexShader", vTable[D3DInfo::SetVertexShader_Index], &D3DHooks::Hook_SetVertexShader, oSetVertexShader);
+		InstallD3DHook("SetPixelShader", vTable[D3DInfo::SetPixelShader_Index], &D3DHooks::Hook_SetPixelShader, oSetPixelShader);
+		InstallD3DHook("SetStreamSource", vTable[D3DInfo::SetStreamSource_Index], &D3DHooks::Hook_SetStreamSource, oSetStreamSource);
+		InstallD3DHook("EndScene", vTable[D3DInfo::EndScene_Index], &D3DHooks::Hook_EndScene, oEndScene);
+		InstallD3DHook("DrawIndexedPrimitive", vTable[D3DInfo::DrawIndexedPrimitive_Index], &D3DHooks::Hook_DIP, oDrawIndexedPrimitive);
+		InstallD3DHook("DrawPrimitive", vTable[D3DInfo::DrawPrimitive_Index], &D3DHooks::Hook_DP, oDrawPrimitive);
+		InstallD3DHook("StretchRect", vTable[D3DInfo::StretchRect_Index], &D3DHooks::Hook_StretchRect, oStretchRect);
+		InstallD3DHook("SetScissorRect", vTable[D3DInfo::SetScissorRect_Index], &D3DHooks::Hook_SetScissorRect, oSetScissorRect);
+		InstallD3DHook("SetRenderTarget", vTable[D3DInfo::SetRenderTarget_Index], &D3DHooks::Hook_SetRenderTarget, oSetRenderTarget);
+		InstallD3DHook("SetTexture", vTable[D3DInfo::SetTexture_Index], &D3DHooks::Hook_SetTexture, oSetTexture);
+		InstallD3DHook("DrawPrimitiveUP", vTable[D3DInfo::DrawPrimitiveUP_Index], &D3DHooks::Hook_DrawPrimitiveUP, oDrawPrimitiveUP);
+		InstallD3DHook("DrawIndexedPrimitiveUP", vTable[D3DInfo::DrawIndexedPrimitiveUP_Index], &D3DHooks::Hook_DrawIndexedPrimitiveUP, oDrawIndexedPrimitiveUP);
 
 		D3DHooks::InitializeCrcProvider();
 	}

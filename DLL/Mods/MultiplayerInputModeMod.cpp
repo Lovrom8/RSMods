@@ -797,19 +797,16 @@ namespace {
 			g_pickerCloseHooked = false;
 	}
 
-	template <typename Fn>
-	bool Hook(SiteId site, void* hook, Fn& original) {
-		MemUtil::PatchResult result = MemUtil::PatchResult::Original;
-		uintptr_t trampoline = 0;
-		// Six bytes: every hooked prologue starts PUSH EBP / MOV EBP,ESP / AND-or-SUB ESP,imm8, with no
-		// relative operands.
-		MemUtil::TrampHook(reinterpret_cast<PBYTE>(g_at[site]), static_cast<PBYTE>(hook), 6, &result, &trampoline);
-		if (result != MemUtil::PatchResult::Installed) {
-			LOG_ERROR("(MP INPUT) Hook failed: " << kSites[site].name << std::endl);
-			return false;
-		}
-		original = reinterpret_cast<Fn>(trampoline);
-		return true;
+	// Every hooked prologue starts PUSH EBP / MOV EBP,ESP / AND-or-SUB ESP,imm8, with no relative operands.
+	constexpr size_t kHookedPrologueLength = 6;
+
+	template <typename HookFn, typename Fn>
+	bool Hook(SiteId site, HookFn* hook, Fn& original) {
+		if (MemUtil::InstallHook(g_at[site], hook, kHookedPrologueLength, original) == MemUtil::PatchResult::Installed)
+			return true;
+
+		LOG_ERROR("(MP INPUT) Hook failed: " << kSites[site].name << std::endl);
+		return false;
 	}
 
 	bool g_hooked = false;
@@ -830,12 +827,12 @@ void MultiplayerInputModeMod::OnEnabled(ModContext&) {
 
 	// The build hook is the one that matters: without it nothing else can ever act, so it goes
 	// first and a failure there leaves the game untouched.
-	if (!Hook(ScreenBuild, reinterpret_cast<void*>(&ScreenBuildHook), g_origBuild))
+	if (!Hook(ScreenBuild, &ScreenBuildHook, g_origBuild))
 		return;
-	Hook(RowActivate, reinterpret_cast<void*>(&RowActivateHook), g_origActivate);
-	Hook(ScreenBack, reinterpret_cast<void*>(&ScreenBackHook), g_origBack);
-	Hook(IconsTick, reinterpret_cast<void*>(&IconsTickHook), g_origIconsTick);
-	Hook(SwapCables, reinterpret_cast<void*>(&SwapCablesHook), g_origSwap);
+	Hook(RowActivate, &RowActivateHook, g_origActivate);
+	Hook(ScreenBack, &ScreenBackHook, g_origBack);
+	Hook(IconsTick, &IconsTickHook, g_origIconsTick);
+	Hook(SwapCables, &SwapCablesHook, g_origSwap);
 	if (!HookSongDisconnectedTest())
 		LOG_WARNING("(MP INPUT) Song screen disconnected note not suppressed in multiplayer" << std::endl);
 	g_hooked = true;

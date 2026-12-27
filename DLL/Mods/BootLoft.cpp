@@ -128,9 +128,8 @@ void BootLoft::Install() {
         MemUtil::FailBootPatchBundle();
         return;
     }
-    frustumTrampoline = MemUtil::TrampHook(reinterpret_cast<PBYTE>(site),
-        reinterpret_cast<PBYTE>(&FrustumHook), frustumStolenBytes);
-    installed = frustumTrampoline != nullptr;
+    installed = MemUtil::InstallHook(site, &FrustumHook, frustumStolenBytes, frustumTrampoline)
+        == MemUtil::PatchResult::Installed;
     if (lnp && installed)
         LOG_INFO("(LOFT) SetViewFrustum hook installed" << std::endl);
 }
