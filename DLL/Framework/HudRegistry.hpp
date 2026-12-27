@@ -17,6 +17,7 @@ namespace Framework {
 		// Stacks upward from the bottom edge.
 		BottomRight,
 		MiddleLeft,
+		MiddleRight,
 	};
 
 	// Copyable snapshot published from the MainThread; the render thread reads copies only,

@@ -468,6 +468,9 @@
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\GuitarcadeTunerSkipMod.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="ObjectUtil.cpp" />
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../stdafx.h</PrecompiledHeaderFile>
@@ -752,6 +755,7 @@
     <ClInclude Include="Mods\TunerPitchFixMod.hpp" />
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
     <ClInclude Include="Mods\OfficialSongs.hpp" />
+    <ClInclude Include="Mods\GuitarcadeTunerSkipMod.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />

@@ -21,8 +21,7 @@ SettingDefs TunerPitchFixMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, "Fix Sharp Tuner Reading")
 			.Default("on")
-			.Hint("The game's pitch detector reads up to one step too sharp: about 4 cents on the low strings and up "
-				"to about 12 on the high ones. This corrects it, so the tuner shows the pitch the string has.")
+			.Hint("Fixes the game's pitch detector reading up to 12 cents sharp.")
 			.Heading(Framework::SettingHeading::Tuning),
 	};
 }

@@ -8,11 +8,20 @@ using Framework::SettingDef;
 using Framework::SettingDefs;
 namespace Setting = Settings::Setting;
 
+namespace {
+	constexpr char kP2Left[] = "SongAccuracyP2Left";
+}
+
 SettingDefs SongAccuracyMod::Settings() const {
 	return {
 		SettingDef::Toggle(Setting::DisplayCurrentAccuracy, "DisplayCurrentAccuracy", "Display Current Accuracy")
 			.Hint("Shows your current note-hit accuracy percentage on screen while playing.")
+			.Heading(Framework::SettingHeading::OnScreenInfo),
+		SettingDef::Toggle(kP2Left, "Player 2 Accuracy on Left Side")
+			.Default("off")
+			.Hint("Places Player 2's accuracy readout on the left side of the screen instead of the right.")
 			.Heading(Framework::SettingHeading::OnScreenInfo)
+			.WithVisibleWhen(Setting::DisplayCurrentAccuracy)
 	};
 }
 
@@ -70,8 +79,12 @@ void SongAccuracyMod::Publish(ModContext& c) const {
 		player2Snapshot.text = ss.str();
 	}
 
+	const auto player2Anchor = c.IsOn(kP2Left)
+		? Framework::HudAnchor::MiddleLeft
+		: Framework::HudAnchor::MiddleRight;
+
 	c.Hud().Set("song-accuracy", { Framework::HudAnchor::TopRight, 10 }, std::move(snapshot));
-	c.Hud().Set("song-accuracy-player2", { Framework::HudAnchor::MiddleLeft, 10 }, std::move(player2Snapshot));
+	c.Hud().Set("song-accuracy-player2", { player2Anchor, 10 }, std::move(player2Snapshot));
 }
 
 static Framework::ModRegistrar<SongAccuracyMod> _songAccuracyReg;

@@ -1,5 +1,29 @@
 [
   {
+    "key": "SkipGuitarcadeTuner",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "SkipGuitarcadeTuner"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Skip Guitarcade Tuner",
+    "hint": "Skips the pre-song tuner when launching Guitarcade games (preserves Gone Wailin' calibration).",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "GuitarcadeTunerSkipMod",
+    "entry": "SkipGuitarcadeTuner",
+    "heading": "Tuning",
+    "entryTitle": "Skip Guitarcade Tuner"
+  },
+  {
     "key": "TunerPitchFixEnabled",
     "ini": {
       "section": "Toggle Switches",
@@ -8,7 +32,7 @@
     "type": "Bool",
     "default": "on",
     "label": "Fix Sharp Tuner Reading",
-    "hint": "The game's pitch detector reads up to one step too sharp: about 4 cents on the low strings and up to about 12 on the high ones. This corrects it, so the tuner shows the pitch the string has.",
+    "hint": "Fixes the game's pitch detector reading up to 12 cents sharp.",
     "category": "Toggle Switches",
     "min": null,
     "max": null,
@@ -1351,6 +1375,33 @@
     "entry": "DisplayCurrentAccuracy",
     "heading": "On-Screen Info",
     "entryTitle": "Display Current Accuracy"
+  },
+  {
+    "key": "SongAccuracyP2Left",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "SongAccuracyP2Left"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Player 2 Accuracy on Left Side",
+    "hint": "Places Player 2's accuracy readout on the left side of the screen instead of the right.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "DisplayCurrentAccuracy",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "SongAccuracyMod",
+    "entry": "DisplayCurrentAccuracy",
+    "heading": null,
+    "entryTitle": null
   },
   {
     "key": "FpsCounterEnabled",
