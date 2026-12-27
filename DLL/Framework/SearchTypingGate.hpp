@@ -3,7 +3,9 @@
 #include <atomic>
 #include <bitset>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include "CommandTypes.hpp"
 
@@ -12,6 +14,24 @@ namespace SearchTypingGate {
 	// A song list's Tick reports its search flag every frame while the screen is up, so an older report
 	// comes from a screen that has since closed.
 	inline constexpr std::chrono::milliseconds kReportLifetime{ 250 };
+
+	// The game types into the search only while a song list's search-mode byte is set and the screen is in state
+	// 0x12 (its own condition for the keyboard poll), so a stale byte on a screen in another state never counts.
+	inline constexpr std::size_t kSearchModeOffset = 0x30;
+	inline constexpr std::size_t kScreenStateOffset = 0x10C;
+	inline constexpr std::uint32_t kSearchScreenState = 0x12;
+
+	constexpr bool IsSearchOpen(std::uint8_t searchMode, std::uint32_t screenState) noexcept {
+		return searchMode != 0 && screenState == kSearchScreenState;
+	}
+
+	// Reads both fields from a live song-list screen; only call it with the screen a Tick was given.
+	inline bool IsSearchOpen(const void* screen) noexcept {
+		const auto* bytes = static_cast<const unsigned char*>(screen);
+		std::uint32_t screenState = 0;
+		std::memcpy(&screenState, bytes + kScreenStateOffset, sizeof(screenState));
+		return IsSearchOpen(bytes[kSearchModeOffset], screenState);
+	}
 
 	// Key positions the search box types: the top-row digits, the three letter rows, Space and Backspace.
 	// The game reads them by position (DirectInput key codes, equal to the non-extended scan codes), so

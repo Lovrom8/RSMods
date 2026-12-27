@@ -23,9 +23,6 @@ namespace {
 			LnpSites::kScoreAttackTickSlot, LnpSites::kScoreAttackTick },
 	} };
 
-	// The base screen's search-mode byte: 1 while the search box is open.
-	constexpr uintptr_t kSearchModeOffset = 0x30;
-
 	using TickFn = int(__fastcall*)(void*, void*);
 
 	// Set before the slots are written, read by the hooks.
@@ -38,7 +35,7 @@ namespace {
 		if (!self)
 			return g_originalTicks[Row](self, edx);
 
-		SearchTypingGate::BeginTick(static_cast<const unsigned char*>(self)[kSearchModeOffset] != 0);
+		SearchTypingGate::BeginTick(SearchTypingGate::IsSearchOpen(self));
 		const int result = g_originalTicks[Row](self, edx);
 		SearchTypingGate::EndTick();
 

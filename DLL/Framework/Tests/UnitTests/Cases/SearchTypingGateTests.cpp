@@ -1,6 +1,7 @@
 #include "Framework/SearchTypingGate.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <thread>
 #include <vector>
@@ -94,6 +95,27 @@ TEST(SearchTypingGate, NeverSwallowsSyntheticOrExtendedKeys) {
 	extended = Key('S', kScanS);
 	extended.extended = true;
 	EXPECT_FALSE(SearchTypingGate::SwallowsKey(true, 16ms, extended));
+}
+
+TEST(SearchTypingGate, OpenNeedsTheSearchByteAndTheActiveScreenState) {
+	EXPECT_TRUE(SearchTypingGate::IsSearchOpen(1, 0x12));
+	EXPECT_FALSE(SearchTypingGate::IsSearchOpen(0, 0x12)) << "search closed";
+	EXPECT_FALSE(SearchTypingGate::IsSearchOpen(1, 0x11)) << "a stale byte on a screen that is not active";
+	EXPECT_FALSE(SearchTypingGate::IsSearchOpen(1, 0)) << "a screen being torn down";
+}
+
+TEST(SearchTypingGate, ReadsBothFieldsFromAScreen) {
+	std::array<unsigned char, 0x200> screen{};
+	EXPECT_FALSE(SearchTypingGate::IsSearchOpen(screen.data()));
+
+	screen[SearchTypingGate::kSearchModeOffset] = 1;
+	EXPECT_FALSE(SearchTypingGate::IsSearchOpen(screen.data())) << "byte set, state still 0";
+
+	screen[SearchTypingGate::kScreenStateOffset] = 0x12;
+	EXPECT_TRUE(SearchTypingGate::IsSearchOpen(screen.data()));
+
+	screen[SearchTypingGate::kScreenStateOffset] = 0x13;
+	EXPECT_FALSE(SearchTypingGate::IsSearchOpen(screen.data())) << "state changed under a set byte";
 }
 
 TEST(SearchTypingGate, OnlyWhileARecentReportSaysTheSearchIsOpen) {

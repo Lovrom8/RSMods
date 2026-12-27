@@ -26,6 +26,10 @@ is open and 0 when closed. On September 2022 the search toggle flips it and the 
 search action while it is set; open = 1 and closed = 0 were confirmed in the running game. On Learn & Play the
 same toggle and handler code read and write `+0x30`, found statically only.
 
+The game polls the keyboard only when that byte is set and the screen state at `+0x10C` is `0x12`, in every list that
+has a search (the Learn & Play Ticks test the same two fields at the same offsets), so the gate reports the search as
+open only when both hold. A stale byte on a screen that has moved on to another state does not gate.
+
 Each song list's Tick (vtable slot 6) reports the flag through `SearchTypingGate::BeginTick` and `EndTick`. The
 router ignores a report once 250 ms have passed since the Tick returned, so a screen left with its search open
 cannot keep blocking keys. A report does not expire while its Tick runs, however long the list takes to rebuild.

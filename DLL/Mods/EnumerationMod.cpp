@@ -30,8 +30,6 @@ namespace {
 	SongListTickFn g_originalSongListTick = nullptr;
 	MemUtil::PreparedPatchSet g_songListRefreshPatch;
 	bool g_songListRefreshInstallAttempted = false;
-	// The base screen's search-mode byte.
-	constexpr uintptr_t kSearchModeOffset = 0x30;
 	bool g_reportsSearchFlag = false;
 
 	// Hook-thread state for the bounded re-arm; row offsets are confirmed for the 2022 build only.
@@ -192,7 +190,7 @@ namespace {
 		auto* list = static_cast<unsigned char*>(self);
 		const bool reportsSearch = list && g_reportsSearchFlag;
 		if (reportsSearch)
-			SearchTypingGate::BeginTick(list[kSearchModeOffset] != 0);
+			SearchTypingGate::BeginTick(SearchTypingGate::IsSearchOpen(list));
 
 		if (list && g_songListRefreshPending.load(std::memory_order_acquire)) {
 			std::uint32_t state = 0;
