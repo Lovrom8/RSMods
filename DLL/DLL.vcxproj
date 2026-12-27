@@ -771,6 +771,7 @@
     <ClInclude Include="Framework\AudioInput.hpp" />
     <ClInclude Include="Framework\DeviceEvents.hpp" />
     <ClInclude Include="Framework\CacheFile.hpp" />
+    <ClInclude Include="Framework\NotificationSlot.hpp" />
     <ClInclude Include="Framework\NotificationTypes.hpp" />
     <ClInclude Include="Framework\UpdateNotice.hpp" />
     <ClInclude Include="Framework\ShaderScan.hpp" />
