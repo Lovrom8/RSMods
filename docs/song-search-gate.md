@@ -5,9 +5,15 @@ search box takes as text while a song list's search is open.
 
 ## What is dropped
 
-`SearchTypingGate::SwallowsKey` (`DLL/Framework/SearchTypingGate.hpp`) drops letters, digits, keypad digits and
-punctuation, with or without Shift. Function keys, navigation keys and combinations with Ctrl or Alt alone still
-dispatch. Ctrl and Alt together count as typing, because that is how Windows reports AltGr.
+`SearchTypingGate::SwallowsKey` (`DLL/Framework/SearchTypingGate.hpp`) drops the keys the search box types, chosen
+by key position. The game reads its keyboard through DirectInput, so it types `a` to `z`, the top-row digits and
+Space by the key's position and ignores the layout; Backspace edits the text. `KeyEvent` carries the scan code
+(lParam bits 16-23) and the gate swallows scan codes 0x02-0x0B, 0x0E, 0x10-0x19, 0x1E-0x26, 0x2C-0x32 and 0x39, with
+or without Shift. That is why it works on AZERTY, where the key labelled `,` sits at the `m` position.
+
+Never swallowed: scan code 0 (a synthetic key such as GuitarSpeak's, which the game cannot type), extended keys,
+function and navigation keys, and combinations with Ctrl or Alt alone, which are deliberate chords. Ctrl and Alt
+together count as typing, because that is how Windows reports AltGr.
 
 `CommandRouter::DispatchPending` makes the one check, before any binding is looked at. `TypedKeyFilter` remembers
 which presses were typed, so a letter still held when the search closes does not fire its hotkey on release.

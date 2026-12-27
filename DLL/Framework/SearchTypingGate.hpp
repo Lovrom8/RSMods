@@ -13,24 +13,32 @@ namespace SearchTypingGate {
 	// comes from a screen that has since closed.
 	inline constexpr std::chrono::milliseconds kReportLifetime{ 250 };
 
-	// Keys the search box takes as text: letters, digits, keypad digits and punctuation.
-	constexpr bool IsTextKey(std::uint32_t virtualKey) noexcept {
-		const bool digit = virtualKey >= '0' && virtualKey <= '9';
-		const bool letter = virtualKey >= 'A' && virtualKey <= 'Z';
-		const bool keypadDigit = virtualKey >= 0x60 && virtualKey <= 0x69;
-		const bool punctuation = (virtualKey >= 0xBA && virtualKey <= 0xC0)
-			|| (virtualKey >= 0xDB && virtualKey <= 0xDF)
-			|| virtualKey == 0xE2;
-		return digit || letter || keypadDigit || punctuation;
+	// Key positions the search box types: the top-row digits, the three letter rows, Space and Backspace.
+	// The game reads them by position (DirectInput key codes, equal to the non-extended scan codes), so
+	// the keyboard layout does not matter and a key labelled otherwise can still be one of them.
+	constexpr bool IsSearchScanCode(std::uint32_t scanCode) noexcept {
+		const bool digits = scanCode >= 0x02 && scanCode <= 0x0B;
+		const bool backspace = scanCode == 0x0E;
+		const bool topRow = scanCode >= 0x10 && scanCode <= 0x19;
+		const bool homeRow = scanCode >= 0x1E && scanCode <= 0x26;
+		const bool bottomRow = scanCode >= 0x2C && scanCode <= 0x32;
+		const bool space = scanCode == 0x39;
+		return digits || backspace || topRow || homeRow || bottomRow || space;
+	}
+
+	// Scan code 0 is a synthetic key such as GuitarSpeak's, which never reaches the game's DirectInput.
+	constexpr bool IsSearchKey(const Framework::KeyEvent& key) noexcept {
+		return key.scanCode != 0 && !key.extended && IsSearchScanCode(key.scanCode);
 	}
 
 	// True when the key goes to the search box and not to mod keybinds. Shift still types text, and so does
-	// AltGr, which Windows reports as Control and Alt together. Control or Alt alone stays available.
+	// AltGr, which Windows reports as Control and Alt together. Control or Alt alone is a deliberate chord
+	// and stays available.
 	constexpr bool SwallowsKey(bool searchOpen, std::chrono::steady_clock::duration sinceReport,
 		const Framework::KeyEvent& key) noexcept {
 		const bool searching = searchOpen && sinceReport >= std::chrono::steady_clock::duration::zero()
 			&& sinceReport <= kReportLifetime;
-		const bool typed = IsTextKey(key.virtualKey) && key.control == key.alt;
+		const bool typed = IsSearchKey(key) && key.control == key.alt;
 		return searching && typed;
 	}
 

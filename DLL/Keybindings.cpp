@@ -10,6 +10,8 @@ namespace {
 		event.shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
 		event.alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
 		event.repeat = edge == Framework::KeyEdge::Down && (lParam & (1LL << 30)) != 0;
+		event.scanCode = static_cast<std::uint32_t>((lParam >> 16) & 0xFF);
+		event.extended = (lParam & (1LL << 24)) != 0;
 		return event;
 	}
 }

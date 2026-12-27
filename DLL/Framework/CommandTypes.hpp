@@ -27,6 +27,10 @@ namespace Framework {
 		bool shift = false;
 		bool alt = false;
 		bool repeat = false;
+		// Key position as the keyboard reports it (lParam bits 16-23); 0 for a synthetic key.
+		std::uint32_t scanCode = 0;
+		// The scan code belongs to the extended half of the keyboard (lParam bit 24).
+		bool extended = false;
 	};
 
 	using KeyPredicate = std::function<bool(const ModContext&, const KeyEvent&)>;

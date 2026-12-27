@@ -266,6 +266,17 @@ TEST(CommandRouter, CommandFaultStopsRemainingBatch) {
 	EXPECT_TRUE(calls == 1 && faultedMods.size() == 1 && faultedMods.front() == &mod) << "throwing command faults its mod and suppresses its remaining queued events";
 }
 
+namespace {
+	// US layout key positions for the search gate tests.
+	constexpr unsigned int kScanS = 0x1F;
+	constexpr unsigned int kScanT = 0x14;
+
+	KeyEvent AtScan(KeyEvent event, unsigned int scanCode) {
+		event.scanCode = scanCode;
+		return event;
+	}
+}
+
 TEST(CommandRouter, DropsTypedKeysWhileTheSongSearchIsOpen) {
 	CommandRouter router;
 	ModContext context;
@@ -281,12 +292,12 @@ TEST(CommandRouter, DropsTypedKeysWhileTheSongSearchIsOpen) {
 	owner.life[&mod] = Life::Active;
 
 	SearchTypingGate::Report(true);
-	router.DispatchPending(context, { MakeKeyEvent('S'), MakeKeyEvent(0x78) }, true, owner);
+	router.DispatchPending(context, { AtScan(MakeKeyEvent('S'), kScanS), MakeKeyEvent(0x78) }, true, owner);
 	EXPECT_EQ(received, (std::vector<unsigned int>{ 0x78 })) << "a letter goes to the search box, F9 still dispatches";
 
 	received.clear();
 	SearchTypingGate::Report(false);
-	router.DispatchPending(context, { MakeKeyEvent('S') }, true, owner);
+	router.DispatchPending(context, { AtScan(MakeKeyEvent('S'), kScanS) }, true, owner);
 	EXPECT_EQ(received, (std::vector<unsigned int>{ 'S' })) << "the letter dispatches once the search closes";
 }
 
@@ -302,11 +313,30 @@ TEST(CommandRouter, DropsTheReleaseOfALetterTypedBeforeTheSearchClosed) {
 	owner.life[&mod] = Life::Active;
 
 	SearchTypingGate::Report(true);
-	router.DispatchPending(context, { MakeKeyEvent('T', KeyEdge::Down) }, true, owner);
+	router.DispatchPending(context, { AtScan(MakeKeyEvent('T', KeyEdge::Down), kScanT) }, true, owner);
 	SearchTypingGate::Report(false);
-	router.DispatchPending(context, { MakeKeyEvent('T') }, true, owner);
+	router.DispatchPending(context, { AtScan(MakeKeyEvent('T'), kScanT) }, true, owner);
 	EXPECT_EQ(calls, 0) << "the release belongs to the typed letter";
 
-	router.DispatchPending(context, { MakeKeyEvent('T', KeyEdge::Down), MakeKeyEvent('T') }, true, owner);
+	router.DispatchPending(context, { AtScan(MakeKeyEvent('T', KeyEdge::Down), kScanT), AtScan(MakeKeyEvent('T'), kScanT) }, true, owner);
 	EXPECT_EQ(calls, 1) << "a new press is a hotkey again";
+}
+
+TEST(CommandRouter, KeepsSyntheticKeysAndChordsWhileTheSongSearchIsOpen) {
+	CommandRouter router;
+	ModContext context;
+	TestMod mod;
+	std::vector<unsigned int> received;
+	UseKeys(router, { { "Letter", 'S' } });
+	router.BindSetting(&mod, "Letter", KeyEdge::Up, Availability::Active,
+		[&](ModContext&, const KeyEvent& key) { received.push_back(key.control ? 1000 + key.scanCode : key.scanCode); });
+	Owners owner;
+	owner.life[&mod] = Life::Active;
+
+	SearchTypingGate::Report(true);
+	router.DispatchPending(context, { MakeKeyEvent('S') }, true, owner);
+	router.DispatchPending(context, { AtScan(MakeKeyEvent('S', KeyEdge::Up, true), kScanS) }, true, owner);
+	SearchTypingGate::Report(false);
+
+	EXPECT_EQ(received, (std::vector<unsigned int>{ 0, 1000 + kScanS })) << "scan code 0 and a Ctrl chord both fire";
 }
