@@ -247,7 +247,7 @@ HRESULT APIENTRY D3DHooks::Hook_EndScene(IDirect3DDevice9* pDevice) {
 	Menu::RenderImGuiMenu();
 	Framework::Input().SetMouseCaptured(((Menu::menuEnabled || CalibrationMod::OverlayVisible() || CalibrationMod::InstrumentPanelVisible())
 		&& ImGui::GetIO().WantCaptureMouse) || CalibrationMod::InstrumentPanelWantsInput());
-	Framework::Input().SetKeyboardCaptured(CalibrationMod::InstrumentPanelVisible() && ImGui::GetIO().WantTextInput);
+	Framework::Input().SetKeyboardCaptured(Menu::ImGuiInit && ImGui::GetIO().WantTextInput);
 	D3D::LoadTextures(pDevice);
 	D3DHooks::CheckRecreateTextures(pDevice);
 	Framework::Draw().RunPendingReleases();

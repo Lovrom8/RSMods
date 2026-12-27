@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
@@ -14,6 +15,9 @@ namespace Framework {
 		static constexpr uint32_t kMouseStateSize = 16;
 		static constexpr uint32_t kMouseState2Size = 20;
 		static constexpr uint32_t kKeyboardStateSize = 256;
+		static constexpr uint32_t kObjectDataValueOffset = 4;
+		static constexpr uint32_t kObjectDataPrefixSize = 8;
+		static constexpr uint32_t kKeyDownBit = 0x80;
 
 		void SetMouseCaptured(bool captured) { mouseCaptured.store(captured, std::memory_order_relaxed); }
 		[[nodiscard]] bool IsMouseCaptured() const { return mouseCaptured.load(std::memory_order_relaxed); }
@@ -49,12 +53,34 @@ namespace Framework {
 			return true;
 		}
 
-		bool FilterKeyboardDeviceData(bool isKeyboard, uint32_t* itemCount) const {
-			if (!isKeyboard || itemCount == nullptr || !IsKeyboardCaptured())
+		// GetDeviceData for the keyboard. Key presses are removed and releases kept, so a key that went down
+		// before the capture started does not stay down in the game. `objectSize` is the size of one
+		// DIDEVICEOBJECTDATA, which starts with dwOfs and dwData; a press has the high bit of dwData set.
+		bool FilterKeyboardDeviceData(bool isKeyboard, void* data, uint32_t objectSize, uint32_t* itemCount) const {
+			if (!isKeyboard || data == nullptr || itemCount == nullptr || !IsKeyboardCaptured())
 				return false;
 
-			*itemCount = 0;
-			return true;
+			if (objectSize < kObjectDataPrefixSize)
+				return false;
+
+			auto* events = static_cast<unsigned char*>(data);
+			uint32_t kept = 0;
+			for (uint32_t index = 0; index < *itemCount; ++index) {
+				unsigned char* event = events + static_cast<size_t>(index) * objectSize;
+				uint32_t value = 0;
+				std::memcpy(&value, event + kObjectDataValueOffset, sizeof(value));
+				if ((value & kKeyDownBit) != 0)
+					continue;
+
+				if (kept != index)
+					std::memmove(events + static_cast<size_t>(kept) * objectSize, event, objectSize);
+
+				++kept;
+			}
+
+			const bool changed = kept != *itemCount;
+			*itemCount = kept;
+			return changed;
 		}
 
 	private:

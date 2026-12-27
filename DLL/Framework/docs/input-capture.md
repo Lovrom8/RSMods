@@ -36,5 +36,12 @@ fire mod hotkeys. The test is `ImGui::IsAnyItemActive()`, not `io.WantCaptureKey
 is on, which makes the latter true whenever the menu has focus, and that would swallow the F9
 that closes the menu.
 
+The game's own keyboard poll reads DirectInput too, so while any ImGui text field is active (`io.WantTextInput`)
+the keyboard flag is set and the hooks hide key presses from the game: `FilterKeyboardDeviceState` blanks the state
+and `FilterKeyboardDeviceData` removes the press events and keeps the releases, so a key that went down before the
+field opened is not left held. Without it, typing in the filter field also types into an open song search, and the
+Enter that ends the edit reaches the game. Hotkeys and the F9 toggle do not come from DirectInput, so they are not
+affected.
+
 Mods don't call this. Anything drawn through `MenuRegistry` is inside the menu, so the host's flag
 already covers it.

@@ -110,7 +110,7 @@ namespace DirectInputCapture
 			static_assert(sizeof(DWORD) == sizeof(uint32_t));
 			const DeviceKind kind = GetDeviceKind(self);
 			if (capture.FilterDeviceData(kind == DeviceKind::Mouse, reinterpret_cast<uint32_t*>(itemCount))
-				|| capture.FilterKeyboardDeviceData(kind == DeviceKind::Keyboard, reinterpret_cast<uint32_t*>(itemCount)))
+				|| capture.FilterKeyboardDeviceData(kind == DeviceKind::Keyboard, data, size, reinterpret_cast<uint32_t*>(itemCount)))
 				LogFirstBlock();
 
 			return result;
