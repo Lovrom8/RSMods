@@ -1365,12 +1365,7 @@ namespace ProfileSaveStreaming {
 
 		void InitializePlaynextTrim() {
 			// The replacement has the same cdecl signature, so the hook just jumps to it.
-			MemUtil::PreparedPatchRequest request{};
-			request.address = reinterpret_cast<LPVOID>(Offsets::func_playnextTrim.Get());
-			request.kind = MemUtil::PreparedPatchKind::Jump;
-			request.expectedBytes = std::span<const unsigned char>(expectedPlaynextTrim, sizeof(expectedPlaynextTrim));
-			request.replacementTarget = reinterpret_cast<uintptr_t>(TrimPlaynext);
-			request.length = sizeof(expectedPlaynextTrim);
+			const auto request = MemUtil::JumpRequest(Offsets::func_playnextTrim.Get(), expectedPlaynextTrim, &TrimPlaynext);
 			if (ApplySinglePatch(request, "(PROFILE SAVE) Playnext trim")) {
 				LOG_INFO("(PROFILE SAVE) Replaced the PlaynextStats trim" << std::endl);
 			}
@@ -1390,12 +1385,7 @@ namespace ProfileSaveStreaming {
 			}
 
 			origSave = reinterpret_cast<tSaveCall>(expectedTarget);
-			MemUtil::PreparedPatchRequest request{};
-			request.address = reinterpret_cast<LPVOID>(Offsets::ptr_profileSaveCall.Get());
-			request.kind = MemUtil::PreparedPatchKind::Call;
-			request.expectedTarget = expectedTarget;
-			request.replacementTarget = reinterpret_cast<uintptr_t>(SaveWrapper);
-			request.length = 5;
+			const auto request = MemUtil::CallRequest(Offsets::ptr_profileSaveCall.Get(), expectedTarget, &SaveWrapper);
 			if (!ApplySinglePatch(request, "(PROFILE SAVE) Profile save call")) {
 				LOG_ERROR("(PROFILE SAVE) Failed to hook profile saves, not streaming saves or loading profiles in the background" << std::endl);
 				return false;
@@ -1478,12 +1468,8 @@ namespace ProfileSaveStreaming {
 		}
 
 		void InitializeClearDocument() {
-			MemUtil::PreparedPatchRequest request{};
-			request.address = reinterpret_cast<LPVOID>(Offsets::ptr_profileLoadClearDocument.Get());
-			request.kind = MemUtil::PreparedPatchKind::Jump;
-			request.expectedBytes = std::span<const unsigned char>(expectedClearDocument, sizeof(expectedClearDocument));
-			request.replacementTarget = reinterpret_cast<uintptr_t>(loadClearDocumentHook);
-			request.length = sizeof(expectedClearDocument);
+			const auto request = MemUtil::JumpRequest(Offsets::ptr_profileLoadClearDocument.Get(), expectedClearDocument,
+				&loadClearDocumentHook);
 			if (!ApplySinglePatch(request, "(PROFILE SAVE) Profile document clear")) {
 				LOG_ERROR("(PROFILE SAVE) Failed to free the loaded profile text" << std::endl);
 			}
