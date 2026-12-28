@@ -6,7 +6,6 @@
 #include "../TuningLabelPolicy.hpp"
 
 #include <atomic>
-#include <memory>
 #include <stdexcept>
 #include <string_view>
 
@@ -406,7 +405,7 @@ namespace {
 		return wanted;
 	}
 
-	std::unique_ptr<MemUtil::PreparedPatchSet> patches;
+	MemUtil::ManagedPatchSet patches;
 
 	void ResolveSites() {
 		textLookup = GameVersion::Resolve(kTextLookup);
@@ -438,15 +437,12 @@ namespace {
 		if (requests.empty())
 			throw std::runtime_error("No tuning label site matched this game version");
 
-		auto prepared = std::make_unique<MemUtil::PreparedPatchSet>();
 		active.store(true, std::memory_order_release);
-		if (!prepared->Prepare(requests) || prepared->Commit() != MemUtil::PatchResult::Installed) {
+		if (patches.Install("(TUNING LABELS) Install", requests) != MemUtil::PatchResult::Installed) {
 			active.store(false, std::memory_order_release);
-			prepared->Report("(TUNING LABELS) Install");
 			throw std::runtime_error("Tuning labels could not be installed");
 		}
 
-		patches = std::move(prepared);
 		const auto withTuning = std::count_if(resolvedSites.begin(), resolvedSites.end(),
 			[](const ResolvedSite& site) { return site.tuning.base != Register::None; });
 		LOG_INFO("(" << kTag << ") Installed at " << requests.size() << " of " << kSiteCount << " sites; "
@@ -454,17 +450,14 @@ namespace {
 	}
 
 	void Restore() {
-		if (!patches)
+		if (!patches.IsInstalled())
 			return;
 
 		// A label request already inside a stub finishes on its own; new ones go straight to the game.
 		active.store(false, std::memory_order_release);
-		const auto result = patches->Rollback();
-		if (result != MemUtil::PatchResult::Original) {
-			patches->Report("(TUNING LABELS) Restore");
-			return;
-		}
-		patches.reset();
+		if (patches.Restore("(TUNING LABELS) Restore") != MemUtil::PatchResult::Original)
+			throw std::runtime_error("Tuning labels: the game's code could not be put back");
+
 		LOG_INFO("(" << kTag << ") Restored" << std::endl);
 	}
 }

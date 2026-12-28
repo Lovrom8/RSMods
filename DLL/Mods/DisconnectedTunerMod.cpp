@@ -6,7 +6,6 @@
 
 #include <atomic>
 #include <cstring>
-#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -523,7 +522,7 @@ namespace {
 	};
 	std::array<PushBytes, std::size(kTextPushes)> pushBytes{};
 
-	std::unique_ptr<MemUtil::PreparedPatchSet> patches;
+	MemUtil::ManagedPatchSet patches;
 
 	void ResolveFunctions() {
 		addresses.allDisconnected = Required(GameVersion::Resolve(kAllDisconnected), kAllDisconnected.name);
@@ -594,29 +593,23 @@ namespace {
 		}
 
 		prompt.Reset();
-		auto prepared = std::make_unique<MemUtil::PreparedPatchSet>();
 		active.store(true, std::memory_order_release);
-		if (!prepared->Prepare(requests) || prepared->Commit() != MemUtil::PatchResult::Installed) {
+		if (patches.Install("(DISCONNECTED TUNER) Install", requests) != MemUtil::PatchResult::Installed) {
 			active.store(false, std::memory_order_release);
-			prepared->Report("(DISCONNECTED TUNER) Install");
 			throw std::runtime_error("Disconnected tuner could not be installed");
 		}
 
-		patches = std::move(prepared);
 		LOG_INFO("(" << kTag << ") Installed at " << requests.size() << " sites" << std::endl);
 	}
 
 	void Restore() {
-		if (!patches)
+		if (!patches.IsInstalled())
 			return;
 
 		active.store(false, std::memory_order_release);
-		const auto result = patches->Rollback();
-		if (result != MemUtil::PatchResult::Original) {
-			patches->Report("(DISCONNECTED TUNER) Restore");
-			return;
-		}
-		patches.reset();
+		if (patches.Restore("(DISCONNECTED TUNER) Restore") != MemUtil::PatchResult::Original)
+			throw std::runtime_error("Disconnected tuner: the game's code could not be put back");
+
 		prompt.Reset();
 		LOG_INFO("(" << kTag << ") Restored" << std::endl);
 	}
