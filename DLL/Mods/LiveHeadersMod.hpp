@@ -28,9 +28,6 @@ private:
 
 	LiveHeaderWatcher watcher_;
 	LiveHeaderEdits::Session session_;
+	LiveHeaderEdits::ApplyGate gate_;
 	bool menuNoted_ = false;
-	bool failed_ = false;
-	std::uint32_t seenGeneration_ = 0;
-	bool again_ = false;
-	std::chrono::steady_clock::time_point againAt_{};
 };

@@ -26,7 +26,7 @@ namespace {
 SettingDefs LiveHeadersMod::Settings() const {
 	return {
 		SettingDef::Toggle(kEnabled, "Live Song Header Edits")
-			.Default("on")
+			.Default("off")
 			.Hint("A song header (.hsan) in the game's Data\\manifests folder overrides the installed one. With this on, "
 				"changes to its text, such as a song's title, show in the song list without restarting the game, and "
 				"deleting the file brings the installed text back.\n"
@@ -45,15 +45,18 @@ void LiveHeadersMod::OnInitialize(ModContext& c) {
 }
 
 void LiveHeadersMod::OnEnabled(ModContext&) {
+	gate_.Enable();
 	watcher_.Start(PathNextToGame(L"Data"));
 	LOG_INFO("(LIVE HEADERS) Watching Data\\manifests for song headers" << std::endl);
 }
 
 void LiveHeadersMod::OnDisabled(ModContext&) {
+	gate_.Disable();
 	watcher_.Stop();
 }
 
 void LiveHeadersMod::OnShutdown(ModContext&) {
+	gate_.Disable();
 	watcher_.Stop();
 }
 
@@ -68,12 +71,10 @@ void LiveHeadersMod::OnMenuTick(ModContext&) {
 void LiveHeadersMod::ApplyOnGameThread() {
 	const std::uint32_t generation = watcher_.Generation();
 	const auto now = std::chrono::steady_clock::now();
-	const bool newFiles = generation != seenGeneration_;
-	const bool retryDue = again_ && now >= againAt_;
-	if (failed_ || (!newFiles && !retryDue))
+	if (!gate_.ShouldApply(generation, now))
 		return;
 
-	seenGeneration_ = generation;
+	gate_.seenGeneration = generation;
 	const auto files = watcher_.Latest();
 	if (!files)
 		return;
@@ -83,9 +84,7 @@ void LiveHeadersMod::ApplyOnGameThread() {
 	if (outcome.listChanged)
 		EnumerationMod::RequestSongListRefresh();
 
-	again_ = outcome.again;
-	againAt_ = now + kRetryPeriod;
-	failed_ = outcome.failed;
+	gate_.Record(outcome, now, kRetryPeriod);
 }
 
 static Framework::ModRegistrar<LiveHeadersMod> _liveHeadersModReg;

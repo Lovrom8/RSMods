@@ -2,6 +2,9 @@
 
 #include "LiveHeaderEdits.hpp"
 
+#include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -215,5 +218,42 @@ namespace LiveHeaderEdits {
 		std::map<std::string, Tracked> tracked_;
 		std::map<std::string, std::string> warned_;
 		bool failed_ = false;
+	};
+
+	// Decides whether the game thread should apply a watcher generation or pending retry.
+	struct ApplyGate {
+		std::atomic<bool> enabled{ false };
+		bool failed = false;
+		std::uint32_t seenGeneration = 0;
+		bool again = false;
+		std::chrono::steady_clock::time_point againAt{};
+
+		void Enable() {
+			again = false;
+			againAt = {};
+			enabled.store(true, std::memory_order_release);
+		}
+
+		void Disable() {
+			enabled.store(false, std::memory_order_release);
+			again = false;
+			againAt = {};
+		}
+
+		bool ShouldApply(std::uint32_t generation, std::chrono::steady_clock::time_point now) const {
+			if (!enabled.load(std::memory_order_acquire) || failed)
+				return false;
+
+			const bool newFiles = generation != seenGeneration;
+			const bool retryDue = again && now >= againAt;
+			return newFiles || retryDue;
+		}
+
+		void Record(const Session::Outcome& outcome, std::chrono::steady_clock::time_point now,
+			std::chrono::steady_clock::duration retryPeriod) {
+			again = outcome.again;
+			againAt = now + retryPeriod;
+			failed = outcome.failed;
+		}
 	};
 }

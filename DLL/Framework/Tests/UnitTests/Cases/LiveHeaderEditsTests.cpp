@@ -327,3 +327,29 @@ TEST(LiveHeaderSession, ADeletedFileWhoseRestoreRetriesStaysTracked) {
 	session.Apply({}, game.Writer());
 	EXPECT_EQ(game.live, kOriginal);
 }
+
+TEST(LiveHeaderApplyGate, DisabledStateBlocksPendingGenerationAndRetry) {
+	ApplyGate gate;
+	const auto t0 = std::chrono::steady_clock::now();
+	const auto retryPeriod = std::chrono::seconds{ 1 };
+
+	EXPECT_FALSE(gate.ShouldApply(1, t0)) << "starts disabled";
+
+	gate.Enable();
+	EXPECT_TRUE(gate.ShouldApply(1, t0));
+	gate.seenGeneration = 1;
+
+	Session::Outcome retryOutcome;
+	retryOutcome.again = true;
+	gate.Record(retryOutcome, t0, retryPeriod);
+	EXPECT_TRUE(gate.ShouldApply(1, t0 + retryPeriod)) << "retry is due while enabled";
+
+	gate.Disable();
+	EXPECT_FALSE(gate.again) << "disable clears pending retry";
+	EXPECT_FALSE(gate.ShouldApply(1, t0 + retryPeriod)) << "disabled blocks pending retry";
+	EXPECT_FALSE(gate.ShouldApply(2, t0 + retryPeriod)) << "disabled blocks new generation";
+
+	gate.Enable();
+	EXPECT_FALSE(gate.ShouldApply(1, t0 + retryPeriod)) << "cleared retry does not fire on re-enable";
+	EXPECT_TRUE(gate.ShouldApply(2, t0 + retryPeriod)) << "new generation applies once re-enabled";
+}
