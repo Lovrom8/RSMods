@@ -183,10 +183,9 @@ namespace RSMods.Util
         public static string GetRsModsPath() => Path.Combine(GetRSDirectory(), "RSMods");
 
         /// <summary>
-        /// Best-effort detection of the Rocksmith 2014 install folder: the cached / persisted value, then
-        /// probing (parent of our own folder, Steam common, install registry keys, custom Steam libraries).
-        /// Returns a validated folder or an empty string when nothing is found; the "please point us at it"
-        /// prompting and shutdown-on-give-up flow live in <see cref="RSLocationResolver"/>.
+        /// The Rocksmith 2014 install folder: the cached / persisted value, or a search when there is none. A saved
+        /// folder is returned even when it no longer holds the game, because screens call this while the app runs and
+        /// must not switch installs midway; <see cref="RSLocationResolver"/> checks it once at startup.
         /// </summary>
         public static string GetRSDirectory()
         {
@@ -207,6 +206,15 @@ namespace RSMods.Util
                 return Constants.RSFolder;
             }
 
+            return DetectRSDirectory();
+        }
+
+        /// <summary>
+        /// Searches for the install folder, ignoring the saved one: the parent of our own folder, then Steam and the
+        /// registry. Returns a validated folder, or an empty string when nothing is found.
+        /// </summary>
+        public static string DetectRSDirectory()
+        {
             if (!OperatingSystem.IsWindows())
                 return MacLocations.GameFolder.IsRSFolder() ? MacLocations.GameFolder : string.Empty;
 
