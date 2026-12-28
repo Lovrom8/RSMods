@@ -223,19 +223,7 @@ namespace {
 		if (!base)
 			return {};
 
-		const std::uintptr_t address = base + where.offset;
-		EngineString text{};
-		if (!MemUtil::TryRead(address, text))
-			return {};
-
-		const std::uintptr_t start = text.endOfStorage == reinterpret_cast<char*>(address + offsetof(EngineString, finish))
-			? address : reinterpret_cast<std::uintptr_t>(text.data);
-		const std::uintptr_t end = reinterpret_cast<std::uintptr_t>(text.finish);
-		if (!start || end <= start || end - start >= buffer.size())
-			return {};
-		if (!MemUtil::TryReadBytes(start, buffer.data(), end - start))
-			return {};
-		return std::string_view(buffer.data(), end - start);
+		return EngineStringReads::Read(MemUtil::LiveMemory(), base + where.offset, buffer).value_or(std::string_view{});
 	}
 
 	bool CapoLabel(const CallFrame& frame, Source source, int offset, const TuningText& tuning, std::span<char> out) {
@@ -307,14 +295,11 @@ namespace {
 	thread_local EngineString replacementKey{};
 
 	void __stdcall SwapWrapperKey(CallFrame* frame) {
-		const auto* key = reinterpret_cast<EngineString*>(frame->eax);
-		EngineString copy{};
-		if (!MemUtil::TryRead(frame->eax, copy))
+		const auto key = EngineStringReads::Locate(MemUtil::LiveMemory(), frame->eax);
+		if (!key)
 			return;
 
-		const char* text = copy.endOfStorage == reinterpret_cast<const char*>(&key->finish)
-			? reinterpret_cast<const char*>(key) : copy.data;
-		const char* replacement = Replacement(*frame, text);
+		const char* replacement = Replacement(*frame, reinterpret_cast<const char*>(key->start));
 		if (!replacement)
 			return;
 

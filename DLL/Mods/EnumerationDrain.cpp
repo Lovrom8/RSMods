@@ -2,6 +2,7 @@
 #include "EnumerationDrain.hpp"
 #include "EnumerationMod.hpp"
 #include "EnumerationWatchPolicy.hpp"
+#include "../EngineString.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "UltrafastLoadMod.hpp"
 #include "EnumerationFrameBudget.hpp"
@@ -167,17 +168,14 @@ namespace {
 		return end > begin ? static_cast<unsigned int>((end - begin) / queueEntrySize) : 0;
 	}
 
-	// Engine string: data +0, finish +0x10, storage end +0x14.
-	// Inline storage points its end at +0x10.
 	std::string_view QueuedPath(const unsigned char* service, unsigned int index) {
 		const auto begin = *reinterpret_cast<const uintptr_t*>(service + off_queueBegin);
-		const uintptr_t entry = begin + index * queueEntrySize;
-		const auto finish = *reinterpret_cast<const char* const*>(entry + 0x10);
-		const bool inlineChars = *reinterpret_cast<const uintptr_t*>(entry + 0x14) == entry + 0x10;
-		const char* data = inlineChars ? reinterpret_cast<const char*>(entry) : *reinterpret_cast<const char* const*>(entry);
-		if (!data || finish < data)
+		const auto* entry = reinterpret_cast<const EngineString*>(begin + index * queueEntrySize);
+		const char* data = EngineStrings::Data(entry);
+		if (!data || entry->finish < data)
 			return {};
-		return std::string_view(data, static_cast<size_t>(finish - data));
+
+		return std::string_view(data, static_cast<size_t>(entry->finish - data));
 	}
 
 	std::string_view NextQueuedPath(const unsigned char* service) {

@@ -35,10 +35,10 @@ TEST(SongRowReads, ReadTextIsEmptyWhenTheStringIsUnusable) {
 	game.PutString(kStringB, std::string(kMaxText - 1, 'x'), kBuffer);
 	EXPECT_EQ(ReadText(game, kStringB).length, kMaxText - 1) << "the longest that fits";
 
-	game.Put(kStringC, StringHeader{ kStringC + 0x100, {}, kStringC + 0x80, kStringC + 0x200 });
+	game.Put(kStringC, EngineStringReads::Header{ kStringC + 0x100, {}, kStringC + 0x80, kStringC + 0x200 });
 	EXPECT_EQ(ReadText(game, kStringC).length, 0u) << "finish before start";
 
-	game.Put(kStringC, StringHeader{ kStringC + 0x100, {}, kStringC + 0x120, kStringC + 0x200 });
+	game.Put(kStringC, EngineStringReads::Header{ kStringC + 0x100, {}, kStringC + 0x120, kStringC + 0x200 });
 	EXPECT_EQ(ReadText(game, kStringC).length, 0u) << "a freed buffer";
 }
 

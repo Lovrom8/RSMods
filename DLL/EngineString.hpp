@@ -1,6 +1,8 @@
 #pragma once
 
+#include "GameReads/EngineStringReads.hpp"
 #include "MemUtil.hpp"
+
 #include <string>
 
 /// <summary>
@@ -23,25 +25,22 @@ namespace EngineStrings {
 		return str->endOfStorage == reinterpret_cast<char*>(&str->finish) ? reinterpret_cast<char*>(str) : str->data;
 	}
 
+	inline const char* Data(const EngineString* str) {
+		return Data(const_cast<EngineString*>(str));
+	}
+
 	/// <summary>
 	/// Copy a game string we don't own (it may be freed or garbage) without crashing. Returns fallback if it can't be read.
 	/// </summary>
 	inline std::string SafeRead(uintptr_t address, size_t maxLength = 256, const char* fallback = "?") {
-		EngineString str{};
-		if (!MemUtil::TryRead(address, str))
+		const auto text = EngineStringReads::Locate(MemUtil::LiveMemory(), address);
+		if (!text || text->length > maxLength)
 			return fallback;
 
-		const uintptr_t start = str.endOfStorage == reinterpret_cast<char*>(address + offsetof(EngineString, finish))
-			? address : reinterpret_cast<uintptr_t>(str.data);
-		const uintptr_t end = reinterpret_cast<uintptr_t>(str.finish);
-		if (!start || end < start || end - start > maxLength)
+		std::string copy(text->length, '\0');
+		if (!copy.empty() && !MemUtil::TryReadBytes(text->start, copy.data(), copy.size()))
 			return fallback;
 
-		std::string text(end - start, '\0');
-		for (size_t i = 0; i < text.size(); i++) {
-			if (!MemUtil::TryRead(start + i, text[i]))
-				return fallback;
-		}
-		return text;
+		return copy;
 	}
 }

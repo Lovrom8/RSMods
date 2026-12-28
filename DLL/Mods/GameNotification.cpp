@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "GameNotification.hpp"
+#include "../EngineString.hpp"
 
 #include <cstring>
 
@@ -56,31 +57,27 @@ namespace {
 			MatchesBytes(base + targets.isNotificationActiveRva, kIsActivePrologue, sizeof(kIsActivePrologue));
 	}
 
-	struct StlString {
-		unsigned char raw[0x18]{};
-	};
-	static_assert(sizeof(StlString) == 0x18);
-
-	void InitEmpty(StlString& value) {
-		std::memset(value.raw, 0, sizeof(value.raw));
-		*reinterpret_cast<char**>(value.raw + 0x10) = reinterpret_cast<char*>(&value);
-		*reinterpret_cast<char**>(value.raw + 0x14) = reinterpret_cast<char*>(&value) + 0x10;
+	void InitEmpty(EngineString& value) {
+		value = {};
+		value.finish = reinterpret_cast<char*>(&value);
+		value.endOfStorage = reinterpret_cast<char*>(&value.finish);
 	}
 
-	bool BuildString(StlString& value, const char* text, uintptr_t constructor) {
+	bool BuildString(EngineString& value, const char* text, uintptr_t constructor) {
 		InitEmpty(value);
 		const size_t length = text ? std::strlen(text) : 0;
 		if (length == 0)
 			return true;
 		if (length <= 15) {
-			std::memcpy(value.raw, text, length);
-			*reinterpret_cast<char**>(value.raw + 0x10) = reinterpret_cast<char*>(&value) + length;
+			char* local = EngineStrings::Data(&value);
+			std::memcpy(local, text, length);
+			value.finish = local + length;
 			return true;
 		}
 
 		const char* begin = text;
 		const char* end = text + length;
-		StlString* destination = &value;
+		EngineString* destination = &value;
 		__try {
 			__asm {
 				mov eax, destination
@@ -96,10 +93,12 @@ namespace {
 		return true;
 	}
 
-	void DestroyString(StlString& value, uintptr_t destructor) {
-		if (*reinterpret_cast<char**>(value.raw + 0x14) == reinterpret_cast<char*>(&value) + 0x10)
+	void DestroyString(EngineString& value, uintptr_t destructor) {
+		const bool isInline = EngineStrings::Data(&value) == reinterpret_cast<char*>(&value);
+		if (isInline)
 			return;
-		StlString* target = &value;
+
+		EngineString* target = &value;
 		__try {
 			__asm {
 				mov ecx, target
@@ -109,13 +108,9 @@ namespace {
 		__except (EXCEPTION_EXECUTE_HANDLER) {}
 	}
 
-	std::optional<std::string> CopyString(const StlString& value) {
-		const char* self = reinterpret_cast<const char*>(&value);
-		const char* end = *reinterpret_cast<char* const*>(value.raw + 0x10);
-		const char* eos = *reinterpret_cast<char* const*>(value.raw + 0x14);
-		const char* begin = eos == self + 0x10
-			? self
-			: *reinterpret_cast<char* const*>(value.raw);
+	std::optional<std::string> CopyString(const EngineString& value) {
+		const char* begin = EngineStrings::Data(&value);
+		const char* end = value.finish;
 		if (!begin || !end || end < begin || static_cast<size_t>(end - begin) > 1024)
 			return std::nullopt;
 		return std::string(begin, end);
@@ -147,8 +142,8 @@ namespace {
 		LOG_ERROR("(NOTIFY) Type 0x" << std::hex << static_cast<int>(type) << std::dec << " refused: " << reason << std::endl);
 	}
 
-	bool CallBanner(uintptr_t function, int ecxValue, int messageType, StlString* output,
-		int playerIndex, StlString* title, StlString* body, unsigned durationBits) {
+	bool CallBanner(uintptr_t function, int ecxValue, int messageType, EngineString* output,
+		int playerIndex, EngineString* title, EngineString* body, unsigned durationBits) {
 		bool succeeded = true;
 		__try {
 			__asm {
@@ -183,7 +178,7 @@ namespace {
 		return succeeded;
 	}
 
-	bool CallDismissByKey(uintptr_t function, StlString* instanceKey) {
+	bool CallDismissByKey(uintptr_t function, EngineString* instanceKey) {
 		bool succeeded = true;
 		__try {
 			__asm {
@@ -245,9 +240,9 @@ std::optional<GameNotification::Handle> GameNotification::Show(const char* title
 	if (!UiReady(base + targets->uiServiceRva))
 		return std::nullopt;
 
-	StlString output{};
-	StlString titleString{};
-	StlString bodyString{};
+	EngineString output{};
+	EngineString titleString{};
+	EngineString bodyString{};
 	InitEmpty(output);
 	if (!BuildString(titleString, title, base + targets->stringConstructorRva) ||
 		!BuildString(bodyString, body, base + targets->stringConstructorRva)) {
@@ -287,7 +282,7 @@ bool GameNotification::Dismiss(const Handle& handle) {
 	if (!UiReady(base + targets->uiServiceRva))
 		return false;
 
-	StlString instanceKey{};
+	EngineString instanceKey{};
 	if (!BuildString(instanceKey, handle.instanceKey.c_str(), base + targets->stringConstructorRva))
 		return false;
 	const bool dismissed = CallDismissByKey(base + targets->dismissByKeyRva, &instanceKey);

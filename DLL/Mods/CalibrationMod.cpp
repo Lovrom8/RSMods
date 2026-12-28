@@ -7,6 +7,7 @@
 #include "../NoiseGatePolicy.hpp"
 #include "../DottedSlider.hpp"
 #include "../GameFolderPath.hpp"
+#include "../GameReads/EngineStringReads.hpp"
 #include "../Framework/InstructionPatch.hpp"
 #include "../InputTrimPolicy.hpp"
 #include "../LnpSites.hpp"
@@ -1983,15 +1984,9 @@ namespace {
 	int __cdecl OverrideFloorRtpc(float* value, std::uintptr_t name) noexcept {
 		if (!HooksEnabled())
 			return 2;
-		std::uintptr_t end = 0;
-		std::uintptr_t storageEnd = 0;
-		if (!MemUtil::TryRead(name + 0x10, end) || !MemUtil::TryRead(name + 0x14, storageEnd))
-			return 0;
-		std::uintptr_t chars = name;
-		if (storageEnd != name + 0x10 && !MemUtil::TryRead(name, chars))
-			return 0;
+		const auto text = EngineStringReads::Locate(MemUtil::LiveMemory(), name);
 		std::array<char, 9> prefix{};
-		if (!MemUtil::TryRead(chars, prefix))
+		if (!text || !MemUtil::TryRead(text->start, prefix))
 			return 0;
 		const bool multiplayer = prefix[0] == 'M';
 		const std::uint32_t player = multiplayer ? (prefix[7] == '2' ? 1u : 0u)

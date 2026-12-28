@@ -2,6 +2,7 @@
 #include "MultiplayerInputModeMod.hpp"
 #include "BothPlayersDisconnectedMod.hpp"
 
+#include "../EngineString.hpp"
 #include "../LnpSiteCheck.hpp"
 
 #include <array>
@@ -367,11 +368,7 @@ namespace {
 	};
 
 	const char* EngineNameText(const void* name) {
-		const char* object = static_cast<const char*>(name);
-		if (!object)
-			return nullptr;
-		const bool inlineBuffer = *reinterpret_cast<const char* const*>(object + 0x14) == object + 0x10;
-		return inlineBuffer ? object : *reinterpret_cast<const char* const*>(object);
+		return name ? EngineStrings::Data(static_cast<const EngineString*>(name)) : nullptr;
 	}
 
 	bool ContainsNoCase(const char* haystack, const char* needle) {

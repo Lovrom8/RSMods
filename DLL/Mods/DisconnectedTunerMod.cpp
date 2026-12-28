@@ -283,18 +283,15 @@ namespace {
 
 	// The dialog's chosen item: 0 = "Yes", 1 = "Not now", -1 = unreadable.
 	int DialogChoice(std::uintptr_t dialog) {
-		const std::uintptr_t result = dialog + kDialogResult;
-		EngineString text{};
-		if (!dialog || !MemUtil::TryRead(result, text))
+		if (!dialog)
 			return -1;
 
-		const bool inline_ = text.endOfStorage == reinterpret_cast<char*>(result + offsetof(EngineString, finish));
-		const std::uintptr_t start = inline_ ? result : reinterpret_cast<std::uintptr_t>(text.data);
-		const std::uintptr_t end = reinterpret_cast<std::uintptr_t>(text.finish);
-		char first = 0;
-		if (!start || end != start + 1 || !MemUtil::TryRead(start, first))
-			return -1;
-		return first == '0' ? 0 : first == '1' ? 1 : -1;
+		std::array<char, 2> buffer{};
+		const auto choice = EngineStringReads::Read(MemUtil::LiveMemory(), dialog + kDialogResult, buffer);
+		if (choice == "0")
+			return 0;
+
+		return choice == "1" ? 1 : -1;
 	}
 
 	// A stage id the stage lookup can read: its text lives outside the object, like a long string's.
