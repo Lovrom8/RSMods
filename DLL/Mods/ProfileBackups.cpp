@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "ProfileBackups.hpp"
+#include "../GameFolderPath.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cwchar>
@@ -90,10 +91,10 @@ namespace ProfileBackups {
 
 		// The game folder, once it holds a local profile.
 		bool FindLocalFolder(fs::path& folder) {
-			wchar_t executable[MAX_PATH]{};
-			if (!GetModuleFileNameW(NULL, executable, MAX_PATH))
+			folder = GameFolder();
+			if (folder.empty())
 				return false;
-			folder = fs::path(executable).parent_path();
+
 			FolderState state;
 			return ReadFolder(folder, state, true) && !state.empty();
 		}
@@ -115,9 +116,7 @@ namespace ProfileBackups {
 		}
 
 		fs::path BackupRoot(DWORD account) {
-			wchar_t executable[MAX_PATH]{};
-			GetModuleFileNameW(NULL, executable, MAX_PATH);
-			return fs::path(executable).parent_path() / L"Profile_AutoBackups" / (account ? std::to_wstring(account) : L"nosteam");
+			return GameFolder() / L"Profile_AutoBackups" / (account ? std::to_wstring(account) : L"nosteam");
 		}
 
 		bool IsProfileFile(const fs::path& path) {

@@ -1,5 +1,6 @@
 #include "../stdafx.h"
 #include "EnumerationEnvironment.hpp"
+#include "../GameFolderPath.hpp"
 #include "../Utf8.hpp"
 #include <algorithm>
 #include <memory>
@@ -69,14 +70,6 @@ namespace EnumerationEnvironment {
 			while (!device.empty() && device.back() == L'\\')
 				device.pop_back();
 			return CreateFileW(device.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-		}
-
-		std::string GameFolder() {
-			wchar_t exe[MAX_PATH]{};
-			GetModuleFileNameW(nullptr, exe, MAX_PATH);
-			std::wstring folder(exe);
-			const size_t slash = folder.find_last_of(L"\\/");
-			return ToUtf8(slash == std::wstring::npos ? L"" : folder.substr(0, slash));
 		}
 
 		std::string WindowsVersion() {
@@ -223,7 +216,7 @@ namespace EnumerationEnvironment {
 
 			LOG_INFO("(ENUMERATION) Environment: " << WindowsVersion() << ", " << std::thread::hardware_concurrency() << " logical CPUs, " << MemoryLine() << std::endl);
 
-			const std::string gameFolder = GameFolder();
+			const std::string gameFolder = ToUtf8(GameFolder().native());
 			const std::wstring dlcFolder = FromUtf8(gameFolder + "\\dlc");
 			const DWORD attributes = GetFileAttributesW(dlcFolder.c_str());
 			const std::wstring dlcFinal = FinalPath(dlcFolder);

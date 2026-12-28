@@ -3,6 +3,7 @@
 #include "EnumerationMod.hpp"
 #include "EnumerationWatchPolicy.hpp"
 #include "../EngineString.hpp"
+#include "../GameFolderPath.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "UltrafastLoadMod.hpp"
 #include "EnumerationFrameBudget.hpp"
@@ -1309,12 +1310,7 @@ namespace {
 	DWORD WINAPI BootListMain(LPVOID param) {
 		BootJob* job = static_cast<BootJob*>(param);
 		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-		wchar_t exe[MAX_PATH]{};
-		GetModuleFileNameW(nullptr, exe, MAX_PATH);
-		std::wstring folder(exe);
-		const size_t slash = folder.find_last_of(L"\\/");
-		folder = (slash == std::wstring::npos ? L"" : folder.substr(0, slash + 1)) + L"dlc";
-		ListDlcFolder(folder, 0, job->paths);
+		ListDlcFolder(PathNextToGame(L"dlc").wstring(), 0, job->paths);
 
 		const size_t count = job->paths.size();
 		job->hashes.reserve(count);
@@ -2292,12 +2288,7 @@ namespace {
 	}
 
 	bool IsEarlyScanAffordable() {
-		wchar_t exe[MAX_PATH]{};
-		GetModuleFileNameW(nullptr, exe, MAX_PATH);
-		std::wstring folder(exe);
-		const size_t slash = folder.find_last_of(L"\\/");
-		folder = (slash == std::wstring::npos ? L"" : folder.substr(0, slash + 1)) + L"dlc";
-		const unsigned int count = CountDlcPsarcs(folder, earlyMaxPackages + 1);
+		const unsigned int count = CountDlcPsarcs(PathNextToGame(L"dlc").wstring(), earlyMaxPackages + 1);
 		const bool affordable = count <= earlyMaxPackages;
 		LOG_INFO("(ENUMERATION) dlc folder holds " << (affordable ? "" : "more than ") << (affordable ? count : earlyMaxPackages)
 			<< " psarcs, early scan " << (affordable ? "on" : "off") << std::endl);

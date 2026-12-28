@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "CacheStore.hpp"
 
+#include "../GameFolderPath.hpp"
 #include "../Utf8.hpp"
 
 #include <sstream>
@@ -39,15 +40,15 @@ namespace {
 	}
 
 	void LoadOnce() {
-		wchar_t exe[MAX_PATH * 2]{};
-		const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH * 2);
-		if (length == 0 || length >= MAX_PATH * 2) {
+		const std::filesystem::path exe = GameExecutablePath();
+		if (exe.empty()) {
 			LOG_WARNING("(CACHE) Cache off: could not find the game folder" << std::endl);
 			return;
 		}
-		const std::wstring path(exe, length);
-		const std::wstring folder = path.substr(0, path.find_last_of(L"\\/") + 1);
-		const auto result = store.Load(folder, Identity(folder, path), {
+
+		// Joining an empty name leaves the trailing separator that the store and the saved identity expect.
+		const std::wstring folder = (exe.parent_path() / L"").wstring();
+		const auto result = store.Load(folder, Identity(folder, exe.wstring()), {
 			{ Framework::CacheFile::kEnumeration, 1 },
 			{ Framework::CacheFile::kVfs, 1 },
 			{ Framework::CacheFile::kUpdateCheck, 1 },

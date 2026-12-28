@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "MetronomeMod.hpp"
 
+#include "../GameFolderPath.hpp"
 #include "../SongSession.hpp"
 #include "MetronomeAudioHook.hpp"
 #include "MetronomeWav.hpp"
@@ -58,11 +59,9 @@ namespace {
 		if (first == std::string::npos) return {};
 
 		std::filesystem::path soundPath = std::filesystem::path(path.substr(first, last - first + 1));
-		if (soundPath.is_relative()) {
-			wchar_t exePath[MAX_PATH] = {};
-			GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-			soundPath = std::filesystem::path(exePath).parent_path() / soundPath;
-		}
+		if (soundPath.is_relative())
+			soundPath = GameFolder() / soundPath;
+
 		return soundPath;
 	}
 
