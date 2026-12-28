@@ -33,7 +33,7 @@ namespace {
 	};
 	Addresses addresses;
 
-	std::unique_ptr<MemUtil::PreparedPatchSet> patches;
+	MemUtil::ManagedPatchSet patches;
 
 	void AssignGameStageInPlace(EngineString* str) {
 		if (!str)
@@ -146,27 +146,19 @@ void GuitarcadeTunerSkipMod::OnEnabled(ModContext&) {
 	requests.push_back(CallRequest(kChallengesResolveCall, addresses.resolveString, &ResolveStringStub));
 	requests.push_back(CallRequest(kPlaynextsAssignCall, addresses.stringAssign, &PlaynextsAssignStub));
 
-	auto set = std::make_unique<MemUtil::PreparedPatchSet>();
-	if (!set->Prepare(requests) || set->Commit() != MemUtil::PatchResult::Installed) {
-		set->Report(kTag);
+	if (patches.Install(kTag, requests) != MemUtil::PatchResult::Installed)
 		throw std::runtime_error("Guitarcade tuner skip: could not patch Guitarcade call sites");
-	}
 
-	set->Report(kTag);
-	patches = std::move(set);
 	LOG_INFO("(" << kTag << ") Installed" << std::endl);
 }
 
 void GuitarcadeTunerSkipMod::OnDisabled(ModContext&) {
-	if (!patches)
+	if (!patches.IsInstalled())
 		return;
 
-	if (patches->Rollback() != MemUtil::PatchResult::Original) {
-		patches->Report(kTag);
+	if (patches.Restore(kTag) != MemUtil::PatchResult::Original)
 		throw std::runtime_error("Guitarcade tuner skip: could not restore Guitarcade call sites");
-	}
 
-	patches.reset();
 	LOG_INFO("(" << kTag << ") Restored" << std::endl);
 }
 

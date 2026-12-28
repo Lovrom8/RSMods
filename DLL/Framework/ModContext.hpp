@@ -48,8 +48,8 @@ namespace Framework {
 		// tick with the current snapshot; publish `{ .visible = false }` to hide it. The element is torn
 		// down automatically when the mod deactivates or faults. `placement` brace-inits from a bare
 		// anchor (order 0) for single-occupant elements: Set("id", { HudAnchor::TopLeft }, snapshot).
-		void Set(std::string id, HudPlacement placement, HudText snapshot) const {
-			hud.Set(mod, std::move(id), placement, std::move(snapshot));
+		void Set(std::string_view id, HudPlacement placement, HudText snapshot) const {
+			hud.Set(mod, id, placement, std::move(snapshot));
 		}
 	};
 

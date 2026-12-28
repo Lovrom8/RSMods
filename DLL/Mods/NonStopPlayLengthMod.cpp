@@ -72,12 +72,10 @@ namespace {
 	GetLengthFn getLength = nullptr;
 	SetLengthFn setLength = nullptr;
 
-	std::unique_ptr<MemUtil::PreparedPatchSet> patches;
+	MemUtil::ManagedPatchSet patches;
 	bool optionsLoaded = false;
 	// The list the choices were built from.
 	std::string loadedList;
-	// Set when the game's code could not be put back; the mod then leaves the sites alone until the game restarts.
-	bool faulted = false;
 	// Expected and replacement bytes, kept alive while a patch set is prepared.
 	std::array<std::uint8_t, 14> labelPushBytes{};
 	std::array<std::uint8_t, 3> loopEndBytes{};
@@ -220,54 +218,34 @@ namespace {
 		return requests;
 	}
 
-	// A teardown that could not put the game's code back keeps its patch set, so nothing is rewritten over it.
-	// A patch set that could not put the game's code back is kept, so nothing is ever written over it, and the mod
-	// throws so the framework marks it faulted.
-	[[noreturn]] void Fault(std::unique_ptr<MemUtil::PreparedPatchSet> set, const char* what) {
-		set->Report(what);
-		patches = std::move(set);
-		faulted = true;
-		throw std::runtime_error("Nonstop Play length: the game's code could not be put back");
-	}
-
 	// Runs once, while the game starts (see IsEnabled), before any menu exists.
 	void Install(const ModContext& c) {
-		if (faulted)
+		if (patches.IsFaulted())
 			throw std::runtime_error("Nonstop Play length is faulted until the game restarts");
-		if (patches)
+		if (patches.IsInstalled())
 			return;
 
 		LoadOptions(c);
 		const auto requests = Requests();
 
-		auto prepared = std::make_unique<MemUtil::PreparedPatchSet>();
-		if (!prepared->Prepare(requests)) {
-			prepared->Report("(NONSTOP PLAY LENGTH) Install");
-			throw std::runtime_error("Nonstop Play length could not be installed");
-		}
-
-		const MemUtil::PatchResult result = prepared->Commit();
+		const MemUtil::PatchResult result = patches.Install("(NONSTOP PLAY LENGTH) Install", requests);
 		if (result == MemUtil::PatchResult::RollbackIncomplete)
-			Fault(std::move(prepared), "(NONSTOP PLAY LENGTH) Install");
-		if (result != MemUtil::PatchResult::Installed) {
-			prepared->Report("(NONSTOP PLAY LENGTH) Install");
+			throw std::runtime_error("Nonstop Play length: the game's code could not be put back");
+		if (result != MemUtil::PatchResult::Installed)
 			throw std::runtime_error("Nonstop Play length could not be installed");
-		}
 
-		patches = std::move(prepared);
 		LOG_INFO("(" << kTag << ") Installed at " << requests.size() << " sites with " << optionCount << " choices"
 			<< std::endl);
 	}
 
 	void Restore() {
-		if (faulted)
+		if (patches.IsFaulted())
 			throw std::runtime_error("Nonstop Play length is faulted until the game restarts");
-		if (!patches)
+		if (!patches.IsInstalled())
 			return;
 
-		if (patches->Rollback() != MemUtil::PatchResult::Original)
-			Fault(std::move(patches), "(NONSTOP PLAY LENGTH) Restore");
-		patches.reset();
+		if (patches.Restore("(NONSTOP PLAY LENGTH) Restore") != MemUtil::PatchResult::Original)
+			throw std::runtime_error("Nonstop Play length: the game's code could not be put back");
 		LOG_INFO("(" << kTag << ") Restored" << std::endl);
 	}
 

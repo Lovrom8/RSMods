@@ -32,15 +32,14 @@ namespace {
 
 	// Set before the slots are written and never changed after.
 	Comparator g_stock = nullptr;
-	bool g_installed = false;
-	MemUtil::PreparedPatchSet g_patches;
+	MemUtil::ManagedPatchSet g_patches;
 
 	// Runs on the song lists' threads.
 	bool __cdecl NewestFirstComparator(uintptr_t a, uintptr_t b) {
 		return SongTitleTies::ComesBefore(a, b, g_stock, &SongTitleTies::IsNewerRow);
 	}
 
-	bool PrepareSlots(uintptr_t stock) {
+	void InstallSlots(uintptr_t stock) {
 		const auto stockBytes = std::bit_cast<PointerBytes>(stock);
 		const auto ourBytes = std::bit_cast<PointerBytes>(&NewestFirstComparator);
 
@@ -48,7 +47,7 @@ namespace {
 		for (size_t i = 0; i < kSlots.size(); ++i) {
 			const uintptr_t slot = GameVersion::Resolve(kSlots[i]);
 			if (!slot)
-				return false;
+				return;
 
 			requests[i].address = reinterpret_cast<LPVOID>(slot);
 			requests[i].kind = MemUtil::PreparedPatchKind::PointerStore;
@@ -57,13 +56,13 @@ namespace {
 			requests[i].length = sizeof(void*);
 		}
 
-		return g_patches.Prepare(requests);
+		g_patches.Install(kGroup, requests);
 	}
 }
 
 namespace SongTitleTies {
 	uintptr_t InstalledComparator(uintptr_t stock) {
-		const bool replaced = g_installed && stock == reinterpret_cast<uintptr_t>(g_stock);
+		const bool replaced = g_patches.IsInstalled() && stock == reinterpret_cast<uintptr_t>(g_stock);
 		return replaced ? reinterpret_cast<uintptr_t>(&NewestFirstComparator) : stock;
 	}
 }
@@ -71,7 +70,7 @@ namespace SongTitleTies {
 // Before any mod's OnEnabled, so the ARTIST sort's album groups see the slot as it will stay.
 void SongTitleTiesMod::OnInitialize(ModContext&) {
 	const uintptr_t stock = GameVersion::Resolve(kComparator);
-	if (g_installed || !stock)
+	if (g_patches.IsInstalled() || g_patches.IsFaulted() || !stock)
 		return;
 
 	if (!MemUtil::MatchesBytes(stock, kComparatorBytes)) {
@@ -80,14 +79,7 @@ void SongTitleTiesMod::OnInitialize(ModContext&) {
 	}
 
 	g_stock = reinterpret_cast<Comparator>(stock);
-	const bool prepared = PrepareSlots(stock);
-	const auto result = prepared ? g_patches.Commit() : MemUtil::PatchResult::Original;
-	g_patches.Report(kGroup);
-	g_installed = result == MemUtil::PatchResult::Installed;
-
-	// After an incomplete rollback the game can still hold our pointer, so the set is kept.
-	if (!g_installed && result != MemUtil::PatchResult::RollbackIncomplete)
-		g_patches.Reset();
+	InstallSlots(stock);
 }
 
 static Framework::ModRegistrar<SongTitleTiesMod> _songTitleTiesModReg;

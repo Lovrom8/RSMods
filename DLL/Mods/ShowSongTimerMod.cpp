@@ -74,17 +74,15 @@ void ShowSongTimerMod::OnSongTick(ModContext& c) {
 	Publish(c);
 }
 
+namespace {
+	constexpr Framework::HudSlot kTimerSlot{ "song-timer", { Framework::HudAnchor::TopRight } };
+}
+
 // Publish the current snapshot to the shared HUD.
 void ShowSongTimerMod::Publish(ModContext& c) const {
 	const float seconds = shown ? SongSession::GetSongTime() : 0.f;
-
-	Framework::HudText snapshot;
-	snapshot.visible = shown && seconds != 0.f;
-	if (snapshot.visible) {
-		snapshot.text = SongTimer::FormatTime(seconds);
-	}
-
-	c.Hud().Set("song-timer", { Framework::HudAnchor::TopRight }, std::move(snapshot));
+	const bool visible = shown && seconds != 0.f;
+	kTimerSlot.Update(c, visible, visible ? SongTimer::FormatTime(seconds) : std::string{});
 }
 
 static Framework::ModRegistrar<ShowSongTimerMod> _showSongTimerReg;

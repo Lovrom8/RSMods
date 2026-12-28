@@ -79,6 +79,7 @@
     <ClCompile Include="Cases\HeadlessHostTests.cpp" />
     <ClCompile Include="Cases\HookWatchdogTests.cpp" />
     <ClCompile Include="Cases\HudRegistryTests.cpp" />
+    <ClCompile Include="Cases\HudSlotTests.cpp" />
     <ClCompile Include="Cases\IniPatchTests.cpp" />
     <ClCompile Include="Cases\InputCaptureTests.cpp" />
     <ClCompile Include="Cases\InputGainPolicyTests.cpp" />
@@ -89,6 +90,7 @@
     <ClCompile Include="Cases\HeldVolumeTests.cpp" />
     <ClCompile Include="Cases\LoopMuteTests.cpp" />
     <ClCompile Include="Cases\MainThreadInboxTests.cpp" />
+    <ClCompile Include="Cases\ManagedPatchSetTests.cpp" />
     <ClCompile Include="Cases\MemoryPatchTransactionTests.cpp" />
     <ClCompile Include="Cases\MemoryProtectionTests.cpp" />
     <ClCompile Include="Cases\MenuRegistryTests.cpp" />

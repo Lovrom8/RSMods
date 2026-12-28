@@ -806,6 +806,7 @@
     <ClInclude Include="Framework\BootPatchBundlePolicy.hpp" />
     <ClInclude Include="Framework\GameMemory.hpp" />
     <ClInclude Include="Framework\GameMemoryDump.hpp" />
+    <ClInclude Include="Framework\ManagedPatchSet.hpp" />
     <ClInclude Include="Framework\ProfilePatchPolicy.hpp" />
     <ClInclude Include="SitePatchGroup.hpp" />
     <ClInclude Include="SeptSites.hpp" />

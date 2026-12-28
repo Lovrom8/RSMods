@@ -42,7 +42,7 @@ namespace {
 	TuningSortInterface::RsmodsTuningSortInfo g_info{
 		sizeof(TuningSortInterface::RsmodsTuningSortInfo), TuningSortInterface::kVersion,
 		TuningSortPolicy::kLargestStockSum, 0 };
-	MemUtil::PreparedPatchSet g_patches;
+	MemUtil::ManagedPatchSet g_patches;
 
 	// The offsets are read, and a registered adjuster classifies the row, before the original: it releases the tuning.
 	bool __cdecl SortKeyHook(std::uintptr_t tuning, int* sum, void* key) {
@@ -72,9 +72,9 @@ namespace {
 		return TuningSortPolicy::FromTuningFile(text.str()).value_or(TuningSortPolicy::Order{});
 	}
 
-	// Stages every call's switch from the game's function to the hook; each call's bytes are checked here.
-	bool PrepareCalls(std::uintptr_t sortKey) {
-		std::array<MemUtil::PreparedPatchRequest, kCalls.size()> requests{};
+	// Builds every call's switch from the game's function to the hook.
+	bool BuildCallRequests(std::uintptr_t sortKey,
+		std::array<MemUtil::PreparedPatchRequest, kCalls.size()>& requests) {
 		for (std::size_t i = 0; i < kCalls.size(); ++i) {
 			const std::uintptr_t call = GameVersion::Resolve(kCalls[i]);
 			if (!call)
@@ -83,12 +83,7 @@ namespace {
 			requests[i] = MemUtil::CallRequest(call, sortKey, &SortKeyHook);
 		}
 
-		if (g_patches.Prepare(requests))
-			return true;
-
-		g_patches.Report("(TUNING SORT) Song-list tuning order");
-		g_patches.Reset();
-		return false;
+		return true;
 	}
 
 	// RSXR's struct, or nothing when dinput8.dll has no such export. Install path only: GetModuleHandleW and
@@ -148,14 +143,12 @@ namespace {
 
 		g_order = LoadOrder();
 		g_originalSortKey = reinterpret_cast<SortKeyFn>(sortKey);
-		if (!PrepareCalls(sortKey))
+		std::array<MemUtil::PreparedPatchRequest, kCalls.size()> requests{};
+		if (!BuildCallRequests(sortKey, requests))
 			return;
 
 		LOG_INFO("(TUNING SORT) " << g_order.Size() << " tunings in the tuning file" << std::endl);
-		const auto result = g_patches.Commit();
-		g_patches.Report("(TUNING SORT) Song-list tuning order");
-		if (result != MemUtil::PatchResult::Installed && result != MemUtil::PatchResult::RollbackIncomplete)
-			g_patches.Reset();
+		const auto result = g_patches.Install("(TUNING SORT) Song-list tuning order", requests);
 
 		if (result == MemUtil::PatchResult::Installed && chained)
 			LOG_INFO("(TUNING SORT) entry hooked by RSXR, chained" << std::endl);

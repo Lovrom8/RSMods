@@ -41,30 +41,20 @@ void ShowCurrentNoteMod::OnMenuTick(ModContext& c) {
 	Publish(c, false);
 }
 
+namespace {
+	constexpr Framework::HudSlot kSongSlot{ "current-note-song", { Framework::HudAnchor::HighwayLeft, 0 } };
+	constexpr Framework::HudSlot kMenuSlot{ "current-note-menu", { Framework::HudAnchor::MenuBanner, 0 } };
+}
+
 void ShowCurrentNoteMod::Publish(ModContext& c, bool inSong) const {
 	const bool enabled = c.IsOn(Setting::ShowCurrentNoteOnScreen);
 	std::string noteName;
-	if (enabled) {
+	if (enabled)
 		noteName = GuitarSpeak::GetCurrentNoteName();
-	}
 
-	const bool hasNote = !noteName.empty();
-
-	// In song: HighwayLeft anchor
-	Framework::HudText highwaySnapshot;
-	highwaySnapshot.visible = enabled && inSong && hasNote;
-	if (highwaySnapshot.visible) {
-		highwaySnapshot.text = noteName;
-	}
-	c.Hud().Set("current-note-song", { Framework::HudAnchor::HighwayLeft, 0 }, std::move(highwaySnapshot));
-
-	// Outside song (in menus): MenuBanner anchor
-	Framework::HudText menuSnapshot;
-	menuSnapshot.visible = enabled && !inSong && hasNote;
-	if (menuSnapshot.visible) {
-		menuSnapshot.text = "Current Note: " + noteName;
-	}
-	c.Hud().Set("current-note-menu", { Framework::HudAnchor::MenuBanner, 0 }, std::move(menuSnapshot));
+	const bool showNote = enabled && !noteName.empty();
+	kSongSlot.Update(c, showNote && inSong, showNote && inSong ? noteName : std::string{});
+	kMenuSlot.Update(c, showNote && !inSong, showNote && !inSong ? "Current Note: " + noteName : std::string{});
 }
 
 static Framework::ModRegistrar<ShowCurrentNoteMod> _showCurrentNoteReg;

@@ -2,6 +2,8 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace Framework {
@@ -81,7 +83,7 @@ namespace Framework {
 		HudRegistry& operator=(const HudRegistry&) = delete;
 
 		// MainThread: upsert this owner's element by id.
-		void Set(const IMod* owner, std::string id, HudPlacement placement, HudText snapshot);
+		void Set(const IMod* owner, std::string_view id, HudPlacement placement, HudText snapshot);
 		// MainThread: drop every element owned by this mod.
 		void RemoveMod(const IMod* owner);
 
@@ -99,4 +101,37 @@ namespace Framework {
 	};
 
 	HudRegistry& Hud();
+
+	// Lightweight value handle for a single HUD element: avoids repeating id and placement on every tick.
+	struct HudSlot {
+		std::string_view id;
+		HudPlacement placement{};
+
+		template <typename Context>
+		void Set(Context& c, std::string text,
+			int colorHex = static_cast<int>(0xFFFFFFFF), int fontHeight = 0) const {
+			HudText snapshot;
+			snapshot.visible = true;
+			snapshot.text = std::move(text);
+			snapshot.colorHex = colorHex;
+			snapshot.fontHeight = fontHeight;
+			c.Hud().Set(id, placement, std::move(snapshot));
+		}
+
+		template <typename Context>
+		void Clear(Context& c) const {
+			c.Hud().Set(id, placement, {});
+		}
+
+		template <typename Context>
+		void Update(Context& c, bool visible, std::string text,
+			int colorHex = static_cast<int>(0xFFFFFFFF), int fontHeight = 0) const {
+			if (!visible) {
+				Clear(c);
+				return;
+			}
+
+			Set(c, std::move(text), colorHex, fontHeight);
+		}
+	};
 }

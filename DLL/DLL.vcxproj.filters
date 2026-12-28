@@ -1419,6 +1419,9 @@
     <ClInclude Include="Framework\GameMemory.hpp">
       <Filter>Framework</Filter>
     </ClInclude>
+    <ClInclude Include="Framework\ManagedPatchSet.hpp">
+      <Filter>Framework</Filter>
+    </ClInclude>
     <ClInclude Include="Framework\GameMemoryDump.hpp">
       <Filter>Framework</Filter>
     </ClInclude>

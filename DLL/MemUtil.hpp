@@ -3,6 +3,7 @@
 #include "Offsets.hpp"
 #include "Framework/BootPatchBundlePolicy.hpp"
 #include "Framework/GameMemory.hpp"
+#include "Framework/ManagedPatchSet.hpp"
 #include "winternl.h"
 #include <array>
 #include <atomic>
@@ -385,6 +386,8 @@ namespace MemUtil {
 		Detail::ProtectionPath protectionPath_ = Detail::ProtectionPath::Documented;
 		bool threadExclusion_ = false;
 	};
+
+	using ManagedPatchSet = Framework::BasicManagedPatchSet<PreparedPatchSet, PreparedPatchRequest>;
 	bool PatchAdr(VersioningStruct<uintptr_t>& address, LPCVOID changeToMake, size_t len, bool addBaseHandle = false);
 	bool PatchAdr(LPVOID address, LPCVOID changeToMake, size_t len);
 	bool PatchAdr(uintptr_t address, LPCVOID changeToMake, size_t len, bool addBaseHandle);

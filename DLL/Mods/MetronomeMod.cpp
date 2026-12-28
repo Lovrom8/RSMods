@@ -27,8 +27,8 @@ namespace {
 	constexpr int kMaxVolume = 300;
 	constexpr int kMaxOffsetMs = 500;
 
-	constexpr char kIndicatorId[] = "metronome";
 	constexpr int kIndicatorOrder = 100; // Below the volume popup and mixer, which share the top-left anchor.
+	constexpr Framework::HudSlot kIndicatorSlot{ "metronome", { Framework::HudAnchor::TopLeft, kIndicatorOrder } };
 	constexpr int kClicksOnColor = static_cast<int>(0xFFFFFFFF);
 	constexpr int kClicksOffColor = static_cast<int>(0xFF9E9E9E);
 
@@ -218,17 +218,12 @@ void MetronomeMod::OnSongTick(ModContext& c) {
 
 void MetronomeMod::ShowIndicator(ModContext& c) const {
 	const bool clicksOn = !clickMixer.IsMuted();
-
-	Framework::HudText indicator;
-	indicator.visible = true;
-	indicator.text = clicksOn ? "Metronome: ON" : "Metronome: OFF";
-	indicator.colorHex = clicksOn ? kClicksOnColor : kClicksOffColor;
-
-	c.Hud().Set(kIndicatorId, { Framework::HudAnchor::TopLeft, kIndicatorOrder }, std::move(indicator));
+	kIndicatorSlot.Set(c, clicksOn ? "Metronome: ON" : "Metronome: OFF",
+		clicksOn ? kClicksOnColor : kClicksOffColor);
 }
 
 void MetronomeMod::HideIndicator(ModContext& c) const {
-	c.Hud().Set(kIndicatorId, { Framework::HudAnchor::TopLeft, kIndicatorOrder }, {});
+	kIndicatorSlot.Clear(c);
 }
 
 static Framework::ModRegistrar<MetronomeMod> _metronomeModReg;

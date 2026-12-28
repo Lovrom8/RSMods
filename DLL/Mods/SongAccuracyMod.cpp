@@ -10,6 +10,10 @@ namespace Setting = Settings::Setting;
 
 namespace {
 	constexpr char kP2Left[] = "SongAccuracyP2Left";
+
+	constexpr Framework::HudSlot kPlayer1Slot{ "song-accuracy", { Framework::HudAnchor::TopRight, 10 } };
+	constexpr Framework::HudSlot kPlayer2LeftSlot{ "song-accuracy-player2", { Framework::HudAnchor::MiddleLeft, 10 } };
+	constexpr Framework::HudSlot kPlayer2RightSlot{ "song-accuracy-player2", { Framework::HudAnchor::MiddleRight, 10 } };
 }
 
 SettingDefs SongAccuracyMod::Settings() const {
@@ -55,36 +59,32 @@ void SongAccuracyMod::OnMenuTick(ModContext& c) {
 }
 
 void SongAccuracyMod::Publish(ModContext& c) const {
-	Framework::HudText snapshot;
-	snapshot.visible = c.IsOn(Setting::DisplayCurrentAccuracy) &&
+	const bool visible = c.IsOn(Setting::DisplayCurrentAccuracy) &&
 		GameState::IsInSong() &&
 		SongSession::GetSongTime() != 0.f;
-	bool hasPlayer2 = false;
+	const auto& player2Slot = c.IsOn(kP2Left) ? kPlayer2LeftSlot : kPlayer2RightSlot;
 
-	if (snapshot.visible) {
-		hasPlayer2 = SongSession::GetCurrentPlayerPointer(1) != 0;
-		const float accuracy = ReadAccuracy();
-		std::stringstream ss;
-		if (hasPlayer2)
-			ss << "P1 ";
-		ss << std::fixed << std::setprecision(2) << accuracy << "%";
-		snapshot.text = ss.str();
+	if (!visible) {
+		kPlayer1Slot.Clear(c);
+		player2Slot.Clear(c);
+		return;
 	}
 
-	Framework::HudText player2Snapshot;
-	player2Snapshot.visible = snapshot.visible && hasPlayer2;
-	if (player2Snapshot.visible) {
-		std::stringstream ss;
-		ss << "P2 " << std::fixed << std::setprecision(2) << ReadAccuracy(1) << "%";
-		player2Snapshot.text = ss.str();
+	const bool hasPlayer2 = SongSession::GetCurrentPlayerPointer(1) != 0;
+	std::stringstream p1;
+	if (hasPlayer2)
+		p1 << "P1 ";
+	p1 << std::fixed << std::setprecision(2) << ReadAccuracy() << "%";
+	kPlayer1Slot.Set(c, p1.str());
+
+	if (!hasPlayer2) {
+		player2Slot.Clear(c);
+		return;
 	}
 
-	const auto player2Anchor = c.IsOn(kP2Left)
-		? Framework::HudAnchor::MiddleLeft
-		: Framework::HudAnchor::MiddleRight;
-
-	c.Hud().Set("song-accuracy", { Framework::HudAnchor::TopRight, 10 }, std::move(snapshot));
-	c.Hud().Set("song-accuracy-player2", { player2Anchor, 10 }, std::move(player2Snapshot));
+	std::stringstream p2;
+	p2 << "P2 " << std::fixed << std::setprecision(2) << ReadAccuracy(1) << "%";
+	player2Slot.Set(c, p2.str());
 }
 
 static Framework::ModRegistrar<SongAccuracyMod> _songAccuracyReg;

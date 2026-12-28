@@ -12,7 +12,7 @@ namespace Framework {
 		std::vector<HudElement> elements;
 		std::atomic<float> layoutAspect = 0.0f;
 
-		std::vector<HudElement>::iterator Find(const IMod* owner, const std::string& id) {
+		std::vector<HudElement>::iterator Find(const IMod* owner, std::string_view id) {
 			return std::find_if(elements.begin(), elements.end(),
 				[&](const HudElement& e) { return e.owner == owner && e.id == id; });
 		}
@@ -21,12 +21,12 @@ namespace Framework {
 	HudRegistry::HudRegistry() : impl(std::make_unique<Impl>()) {}
 	HudRegistry::~HudRegistry() = default;
 
-	void HudRegistry::Set(const IMod* owner, std::string id, HudPlacement placement, HudText snapshot) {
+	void HudRegistry::Set(const IMod* owner, std::string_view id, HudPlacement placement, HudText snapshot) {
 		std::lock_guard<std::mutex> lock(impl->mutex);
 
 		auto it = impl->Find(owner, id);
 		if (it == impl->elements.end()) {
-			impl->elements.push_back(HudElement{ owner, std::move(id), placement.anchor, placement.order, std::move(snapshot) });
+			impl->elements.push_back(HudElement{ owner, std::string(id), placement.anchor, placement.order, std::move(snapshot) });
 		}
 		else {
 			it->anchor = placement.anchor;
