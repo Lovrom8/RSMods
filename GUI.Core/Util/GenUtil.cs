@@ -1,4 +1,5 @@
 ﻿using Microsoft.Win32;
+using RS2014_Mod_Installer.Core;
 using RSMods.Core;
 using RSMods.Data;
 using System;
@@ -6,7 +7,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 
 namespace RSMods.Util
 {
@@ -141,101 +141,6 @@ namespace RSMods.Util
             return File.Exists(localProfiles);
         }
 
-        private static string GetStringValueFromRegistry(string keyName, string valueName)
-        {
-            if (!OperatingSystem.IsWindows())
-                return string.Empty;
-
-            try
-            {
-                var retValue = (string)Registry.GetValue(keyName, valueName, "");
-                return retValue ?? string.Empty;
-            }
-            catch (Exception)
-            {
-                return string.Empty;
-            }
-        }
-
-        private static List<string> GetCustomSteamappsFolders(string mainSteamPath)
-        {
-            const string libRegex = "(^\\t\"[1-9]\").*(\".*\")";
-            var libDirs = new List<string>();
-
-            string steamappsFolder = Path.Combine(mainSteamPath, "steamapps");
-            string libVdf = Path.Combine(steamappsFolder, "libraryfolders.vdf");
-
-            if (!File.Exists(libVdf))
-                return [];
-
-            foreach (string l in File.ReadAllLines(libVdf))
-            {
-                var reg = Regex.Match(l, libRegex);
-
-                if (reg.Success)
-                {
-                    string dir = reg.Groups[2].Value;
-
-                    if (dir != string.Empty)
-                    {
-                        string ndir = dir.Trim('\"');
-                        libDirs.Add(ndir);
-                    }
-                }
-            }
-
-            if (libDirs.Count == 0)
-                return [];
-
-            return libDirs;
-        }
-
-        private static string GetCustomRSFolder(string mainSteamPath)
-        {
-            var customSteamappsFolders = GetCustomSteamappsFolders(mainSteamPath);
-            string rsFolderPath = string.Empty;
-
-            if (customSteamappsFolders == null || customSteamappsFolders.Count == 0)
-                return string.Empty;
-
-            foreach (var customSteamappsFolder in customSteamappsFolders)
-            {
-                string dirPath = Path.Combine(customSteamappsFolder, "steamapps", "appmanifest_221680.acf");
-
-                if (!File.Exists(dirPath))
-                    continue;
-
-                string finalPath = Path.GetDirectoryName(dirPath);
-                if (string.IsNullOrEmpty(finalPath))
-                    continue;
-
-                rsFolderPath = Path.Combine(finalPath, "common", "Rocksmith2014");
-
-                if (rsFolderPath.IsRSFolder())
-                    return rsFolderPath;
-            }
-
-            return string.Empty;
-        }
-
-        public static string GetSteamDirectory()
-        {
-            if (!OperatingSystem.IsWindows())
-                return string.Empty;
-
-            const string steamRegPath = @"HKEY_CURRENT_USER\SOFTWARE\Valve\Steam"; //IIRC it isn't the same on X86 machines, but do we really need to support those?
-
-            return GetStringValueFromRegistry(steamRegPath, "SteamPath").Replace('/', '\\');
-        }
-
-        public static List<Tuple<string, string>> InstallRegKeys { get; set; } =
-        [
-            new(@"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Ubisoft\Rocksmith2014", "installdir"),
-            new(@"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 221680", "InstallLocation"),
-            new(@"HKEY_LOCAL_MACHINE\SOFTWARE\Ubisoft\Rocksmith2014", "InstallLocation"),
-            new(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 221680", "InstallLocation")
-        ];
-
         /// <summary>
         /// Best-effort detection of the Rocksmith save folder. Reads the cached / persisted value and,
         /// as a side effect, refreshes <see cref="Constants.SavePathDeclined"/> from the settings file.
@@ -307,47 +212,13 @@ namespace RSMods.Util
 
             try
             {
-                var rs2RootDir = string.Empty;
-                var steamRootPath = GetSteamDirectory();
-
                 // Before anything else, check whether we are sitting inside a RS install folder.
                 string startupParent = Directory.GetParent(AppContext.BaseDirectory)?.FullName;
                 if (!string.IsNullOrEmpty(startupParent) && startupParent.IsRSFolder())
                     return startupParent;
 
-                if (!string.IsNullOrEmpty(steamRootPath))
-                {
-                    rs2RootDir = Path.Combine(steamRootPath, "steamapps\\common\\Rocksmith2014");
-
-                    if (!Directory.Exists(rs2RootDir)) // RS-Folder doesn't exist
-                    {
-                        // Go through each possible registry location
-                        foreach (var installRegKey in InstallRegKeys)
-                        {
-                            var path = GetStringValueFromRegistry(installRegKey.Item1, installRegKey.Item2);
-
-                            if (!string.IsNullOrEmpty(path))
-                            {
-                                rs2RootDir = path;
-                                break;
-                            }
-                        }
-
-                        if (string.IsNullOrEmpty(rs2RootDir))
-                        {
-                            rs2RootDir = GetCustomRSFolder(steamRootPath); // Grab custom Steam library paths from .vdf file
-                        }
-
-                        if (string.IsNullOrEmpty(rs2RootDir) || !rs2RootDir.IsRSFolder()) // Nothing valid detected — the resolver prompts.
-                            return string.Empty;
-                    }
-                    else if (!rs2RootDir.IsRSFolder()) // Folder exists but the game or its cache.psarc doesn't (old install / steam left-overs) — the resolver prompts.
-                    {
-                        return string.Empty;
-                    }
-                }
-
-                return rs2RootDir;
+                string steamFolder = RocksmithInstallFolders.SteamFolder();
+                return steamFolder.Length == 0 ? string.Empty : FindRSFolder(steamFolder, RocksmithInstallFolders.FromRegistry());
             }
             catch
             {
@@ -358,12 +229,24 @@ namespace RSMods.Util
         }
 
         /// <summary>
+        /// The first real install among Steam's own folder, the registry's folders and the other Steam libraries, or an
+        /// empty string. A leftover folder doesn't end the search, because the game may have moved to another library.
+        /// </summary>
+        public static string FindRSFolder(string steamFolder, IEnumerable<string> registryFolders)
+        {
+            return registryFolders
+                .Prepend(RocksmithInstallFolders.InLibrary(steamFolder))
+                .Concat(RocksmithInstallFolders.FromSteamLibraries(steamFolder))
+                .FirstOrDefault(IsRSFolder) ?? string.Empty;
+        }
+
+        /// <summary>
         /// Best-effort probe of the Steam userdata tree for a Rocksmith (221680) profile folder.
         /// Returns an empty string when none is found; callers fall back to the resolver's prompt.
         /// </summary>
         public static string GetSteamProfilesFolderManual()
         {
-            string steamUserdataPath = Path.Combine(GetSteamDirectory(), "userdata");
+            string steamUserdataPath = Path.Combine(RocksmithInstallFolders.SteamFolder(), "userdata");
             try
             {
                 var subdirs = new DirectoryInfo(steamUserdataPath).GetDirectories(@"221680", SearchOption.AllDirectories).ToArray();
@@ -389,7 +272,7 @@ namespace RSMods.Util
             if (!OperatingSystem.IsWindows())
                 return Path.Combine(MacLocations.Home, "steam");
 
-            string steam = GetSteamDirectory();
+            string steam = RocksmithInstallFolders.SteamFolder();
             string userdata = string.IsNullOrEmpty(steam) ? string.Empty : Path.Combine(steam, "userdata");
             if (Directory.Exists(userdata))
                 return userdata;
