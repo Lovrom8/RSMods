@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RS2014_Mod_Installer.Core;
 using RSMods.Core;
 using RSMods.Core.Update;
 using RSMods.Data;
@@ -23,6 +24,7 @@ internal sealed partial class StatusViewModel : ObservableObject
     private readonly ModUpdateChecker _checker;
     private readonly IAppEnvironment _environment;
     private readonly AutoSaveService _autoSave;
+    private int _buildTicket;
 
     public StatusViewModel(IDialogService dialogs, ModUpdateChecker checker, ModUpdatesViewModel updates, IAppEnvironment environment, AutoSaveService autoSave)
     {
@@ -41,7 +43,48 @@ internal sealed partial class StatusViewModel : ObservableObject
 
     // The installed DLL decides which releases to check, so the fetch waits for the folder startup resolves.
     // Fetched once; failures degrade to a quiet retry link rather than blocking the page.
-    partial void OnRocksmithFolderChanged(string? value) => _ = LoadLatestReleaseAsync();
+    partial void OnRocksmithFolderChanged(string? value)
+    {
+        _ = RefreshBuildBadgeAsync(value);
+        _ = LoadLatestReleaseAsync();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBuildBadge))]
+    private GameBuildBadge? _buildBadge;
+
+    public bool HasBuildBadge => BuildBadge is not null;
+
+    private async Task RefreshBuildBadgeAsync(string? folder)
+    {
+        int ticket = ++_buildTicket;
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            BuildBadge = null;
+            return;
+        }
+
+        GameBuildBadge badge = await Task.Run(() =>
+        {
+            try
+            {
+                return GameBuildPresentation.Describe(GameBuilds.IdentifyInfo(folder));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return GameBuildPresentation.Describe(new GameBuildInfo
+                {
+                    Build = GameBuild.Unknown,
+                    Name = "Unknown build",
+                    Status = GameBuildStatus.Unknown,
+                    Guidance = "Could not read Rocksmith2014.exe to identify the game build."
+                });
+            }
+        });
+
+        if (ticket == _buildTicket)
+            BuildBadge = badge;
+    }
 
     [ObservableProperty]
     private string _statusMessage = "Resolving your Rocksmith 2014 install…";

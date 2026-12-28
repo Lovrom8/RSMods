@@ -1,0 +1,35 @@
+[
+  {
+    "sha256": "0D42E2FF3C7AF6843ECB81259CC64F1DDEFA1397B7CE53FDCF0A05D0B61A0DC3",
+    "name": "Remastered (September 2022)",
+    "platform": "win",
+    "depot": "221681",
+    "manifestId": "",
+    "releaseDate": "2022-09-10",
+    "branch": "public",
+    "status": "Supported",
+    "guidance": "Fully supported by RSMods."
+  },
+  {
+    "sha256": "BB056959C0C6371D4ECF78F84C5D27E2FAE93A9D0258830C2A36F33E6A2778EB",
+    "name": "Learn & Play (December 2024)",
+    "platform": "win",
+    "depot": "221681",
+    "manifestId": "",
+    "releaseDate": "2024-12-01",
+    "branch": "lp",
+    "status": "Supported",
+    "guidance": "Fully supported by RSMods."
+  },
+  {
+    "sha256": "A7258461101DA0201707F5C272BAAA62A3D3D10B3D2213C0D0F21CC83B4588DA",
+    "name": "Older Remastered build",
+    "platform": "win",
+    "depot": "221681",
+    "manifestId": "",
+    "releaseDate": "",
+    "branch": "beta",
+    "status": "Unsupported",
+    "guidance": "The RSMods DLL only patches the September 2022 Remastered and December 2024 Learn & Play builds. Switch to the Steam public branch (Properties > Betas > None), then verify game files."
+  }
+]

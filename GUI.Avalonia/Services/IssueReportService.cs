@@ -33,12 +33,8 @@ internal sealed class IssueReportService(AsioSettingsService asio)
 
         try
         {
-            GameBuild build = GameBuilds.Identify(Constants.RSFolder);
-            if (build != GameBuild.Unknown)
-                return IssueReport.RocksmithBuildName(build);
-
-            using FileStream stream = new(Path.Combine(Constants.RSFolder, "Rocksmith2014.exe"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            return IssueReport.RocksmithBuildName(build, Convert.ToHexString(SHA256.HashData(stream)));
+            GameBuildInfo info = GameBuilds.IdentifyInfo(Constants.RSFolder);
+            return IssueReport.RocksmithBuildName(info.Build, info.Sha256);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

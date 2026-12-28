@@ -15,6 +15,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="GameBuilds.json" LogicalName="RS2014_Mod_Installer.GameBuilds.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Installer.Core.Tests" />
   </ItemGroup>
 

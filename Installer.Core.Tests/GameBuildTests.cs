@@ -42,4 +42,51 @@ public sealed class GameBuildTests
             Assert.Equal(GameBuild.Unreadable, GameBuilds.Identify(temp.Path));
         }
     }
+
+    [Fact]
+    public void KnownBuilds_LoadsEmbeddedDatabase()
+    {
+        Assert.Equal(3, GameBuilds.KnownBuilds.Count);
+        Assert.Contains(GameBuilds.KnownBuilds, b => b.Build == GameBuild.September2022 && b.Status == GameBuildStatus.Supported);
+        Assert.Contains(GameBuilds.KnownBuilds, b => b.Build == GameBuild.LearnAndPlayDecember2024 && b.Status == GameBuildStatus.Supported);
+        Assert.Contains(GameBuilds.KnownBuilds, b => b.Build == GameBuild.OlderRemastered && b.Status == GameBuildStatus.Unsupported);
+    }
+
+    [Fact]
+    public void IdentifyByHash_KnownHash_IsCaseInsensitiveAndReturnsMetadata()
+    {
+        GameBuildInfo info = GameBuilds.IdentifyByHash("0d42e2ff3c7af6843ecb81259cc64f1ddefa1397b7ce53fdcf0a05d0b61a0dc3");
+
+        Assert.Equal(GameBuild.September2022, info.Build);
+        Assert.Equal(GameBuildStatus.Supported, info.Status);
+        Assert.Equal("221681", info.Depot);
+        Assert.Equal("win", info.Platform);
+        Assert.Equal("public", info.Branch);
+        Assert.False(string.IsNullOrWhiteSpace(info.Name));
+        Assert.False(string.IsNullOrWhiteSpace(info.Guidance));
+    }
+
+    [Fact]
+    public void IdentifyByHash_UnknownHash_CarriesRawNormalizedHash()
+    {
+        const string hash = "deadbeef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+        GameBuildInfo info = GameBuilds.IdentifyByHash(hash);
+
+        Assert.Equal(GameBuild.Unknown, info.Build);
+        Assert.Equal(GameBuildStatus.Unknown, info.Status);
+        Assert.Equal(hash.ToUpperInvariant(), info.Sha256);
+        Assert.False(string.IsNullOrWhiteSpace(info.Guidance));
+    }
+
+    [Fact]
+    public void IdentifyInfo_UnknownExe_ReturnsUnknownWithComputedHash()
+    {
+        using var temp = new TemporaryDirectory();
+        File.WriteAllText(Path.Combine(temp.Path, "Rocksmith2014.exe"), "not the real game");
+
+        GameBuildInfo info = GameBuilds.IdentifyInfo(temp.Path);
+
+        Assert.Equal(GameBuild.Unknown, info.Build);
+        Assert.Equal(64, info.Sha256.Length);
+    }
 }

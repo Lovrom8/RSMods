@@ -570,6 +570,46 @@
         <Setter Property="StrokeDashArray" Value="1.5,1.5" />
     </Style>
 
+    <Style Selector="Button.buildbadge">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="9,2" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.buildbadge Ellipse.buildbadgedot">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Fill" Value="{DynamicResource MutedTextBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.supported">
+        <Setter Property="BorderBrush" Value="{DynamicResource ReadyOkBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.supported Ellipse.buildbadgedot">
+        <Setter Property="Fill" Value="{DynamicResource ReadyOkBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.limited">
+        <Setter Property="BorderBrush" Value="{DynamicResource NeedsKeyBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.limited Ellipse.buildbadgedot">
+        <Setter Property="Fill" Value="{DynamicResource NeedsKeyBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.unsupported">
+        <Setter Property="BorderBrush" Value="{DynamicResource ReadyBadBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.unsupported Ellipse.buildbadgedot">
+        <Setter Property="Fill" Value="{DynamicResource ReadyBadBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.unknown">
+        <Setter Property="BorderBrush" Value="{DynamicResource NeedsKeyBrush}" />
+    </Style>
+    <Style Selector="Button.buildbadge.unknown Ellipse.buildbadgedot">
+        <Setter Property="Fill" Value="{DynamicResource NeedsKeyBrush}" />
+    </Style>
+
     <!-- v2 navigation: a page name with an optional second line. -->
     <Style Selector="Button.nav TextBlock.navsub">
         <Setter Property="FontSize" Value="11.5" />

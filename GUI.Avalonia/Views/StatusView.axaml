@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:md="https://github.com/whistyun/Markdown.Avalonia"
     xmlns:vm="clr-namespace:RSMods.ViewModels"
+    xmlns:conv="clr-namespace:RSMods.Converters"
     x:DataType="vm:StatusViewModel">
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -17,7 +18,43 @@
                 <StackPanel Spacing="12">
                     <Grid Classes="action" ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="2">
-                            <TextBlock Classes="actionname" Text="Rocksmith folder" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Classes="actionname" VerticalAlignment="Center" Text="Rocksmith folder" />
+                                <Button
+                                    Classes="buildbadge"
+                                    IsVisible="{Binding HasBuildBadge}"
+                                    Classes.supported="{Binding BuildBadge.StatusKey, FallbackValue='', Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=supported}"
+                                    Classes.limited="{Binding BuildBadge.StatusKey, FallbackValue='', Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=limited}"
+                                    Classes.unsupported="{Binding BuildBadge.StatusKey, FallbackValue='', Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=unsupported}"
+                                    Classes.unknown="{Binding BuildBadge.StatusKey, FallbackValue='', Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=unknown}"
+                                    AutomationProperties.Name="{Binding BuildBadge.AccessibleName, FallbackValue='Game build status'}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Ellipse Classes="buildbadgedot" VerticalAlignment="Center" />
+                                        <TextBlock VerticalAlignment="Center" Text="{Binding BuildBadge.BadgeText, FallbackValue=''}" />
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedLeft">
+                                            <StackPanel MaxWidth="340" Spacing="8">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding BuildBadge.BuildName, FallbackValue=''}" />
+                                                    <TextBlock Classes="muted" FontSize="12"
+                                                               IsVisible="{Binding BuildBadge.ReleaseDateText, FallbackValue='', Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                               Text="{Binding BuildBadge.ReleaseDateText, FallbackValue=''}" />
+                                                </StackPanel>
+                                                <TextBlock TextWrapping="Wrap" FontSize="13" Text="{Binding BuildBadge.Guidance, FallbackValue=''}" />
+                                                <StackPanel Spacing="6" IsVisible="{Binding BuildBadge.ShowUnknownHash, FallbackValue=False}">
+                                                    <TextBlock Classes="muted" FontSize="11" FontFamily="Consolas, Menlo, monospace"
+                                                               TextWrapping="Wrap"
+                                                               Text="{Binding BuildBadge.UnknownHash, FallbackValue=''}" />
+                                                    <Button HorizontalAlignment="Left" Content="Copy hash"
+                                                            AutomationProperties.Name="Copy executable SHA-256 hash"
+                                                            Click="OnCopyBuildHashClick" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
                             <TextBlock TextWrapping="Wrap" Text="{Binding RocksmithFolder, TargetNullValue='Resolving…'}" />
                         </StackPanel>
                         <Button
