@@ -61,13 +61,7 @@ namespace SitePatch {
 
 			patches_ = std::make_unique<MemUtil::PreparedPatchSet>();
 			const bool appended = AppendCaptured(captured_, [&](const CapturedSite& site) {
-				MemUtil::PreparedPatchRequest request{};
-				request.address = reinterpret_cast<LPVOID>(site.address);
-				request.kind = MemUtil::PreparedPatchKind::Bytes;
-				request.expectedBytes = site.original;
-				request.replacementBytes = site.replacement;
-				request.length = site.original.size();
-				return patches_->Append(request);
+				return patches_->Append(MemUtil::BytesRequest(site.address, site.original, site.replacement));
 			});
 			if (!appended) {
 				LogResult(action, MemUtil::PatchResult::Original, patches_->FailureAddress(), false);

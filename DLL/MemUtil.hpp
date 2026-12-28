@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <type_traits>
@@ -317,6 +318,46 @@ namespace MemUtil {
 		request.replacementTarget = reinterpret_cast<uintptr_t>(target);
 		request.length = expected.size();
 		return request;
+	}
+
+	// Overwrites the expected bytes at site with replacement.
+	// The request only refers to those spans, so they must outlive Prepare or Append.
+	inline PreparedPatchRequest BytesRequest(uintptr_t site, std::span<const unsigned char> expected,
+		std::span<const unsigned char> replacement) noexcept {
+		PreparedPatchRequest request{};
+		request.address = reinterpret_cast<LPVOID>(site);
+		request.kind = PreparedPatchKind::Bytes;
+		request.expectedBytes = expected;
+		request.replacementBytes = replacement;
+		request.length = replacement.size();
+		return request;
+	}
+
+	// Expands the running build's site text once, verifies the whole span against live memory, and
+	// builds a Bytes request for replacement at offset. expectedStorage receives the expected slice
+	// and must outlive Prepare or Append. Returns std::nullopt on malformed text or byte mismatch.
+	inline std::optional<PreparedPatchRequest> BytesRequest(const char* tag, const char* name,
+		const SeptSites::Span& september, const LnpSites::Span& learnAndPlay, size_t offset,
+		std::span<const unsigned char> replacement, std::vector<unsigned char>& expectedStorage) {
+		if (replacement.empty())
+			return std::nullopt;
+
+		const bool lnp = GameVersion::IsLearnAndPlay();
+		const auto base = lnp ? static_cast<std::uint32_t>(GameVersion::ModuleBase()) : 0u;
+		std::vector<unsigned char> span;
+		if (!SiteText::Expand(lnp ? learnAndPlay.bytes : september.bytes, base, span)
+			|| offset > span.size() || replacement.size() > span.size() - offset) {
+			return std::nullopt;
+		}
+
+		const Framework::GameVersion::Site site{ name, september.va, learnAndPlay.rva };
+		const std::uintptr_t address = GameVersion::CheckedSite(tag, site, span.data(), nullptr, span.size());
+		if (!address)
+			return std::nullopt;
+
+		expectedStorage.assign(span.begin() + static_cast<std::ptrdiff_t>(offset),
+			span.begin() + static_cast<std::ptrdiff_t>(offset + replacement.size()));
+		return BytesRequest(address + offset, expectedStorage, replacement);
 	}
 
 	// Preparation owns all patch and region metadata used while code is being rewritten.

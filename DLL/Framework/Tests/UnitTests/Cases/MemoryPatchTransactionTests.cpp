@@ -235,4 +235,19 @@ TEST_F(MemoryPatchTransaction, UniquePatternSearch) {
 	EXPECT_TRUE(FindPatternOffset(text.data(), text.size(), 31, pattern, mask) == text.size());
 }
 
+TEST(BytesRequest, BuildsExpectedFields) {
+	const std::array<unsigned char, 3> expected = { 0x90, 0x90, 0x90 };
+	const std::array<unsigned char, 3> replacement = { 0x31, 0xC0, 0x90 };
+	const uintptr_t site = 0x00401234;
+
+	const auto request = MemUtil::BytesRequest(site, expected, replacement);
+	EXPECT_EQ(request.address, reinterpret_cast<LPVOID>(site));
+	EXPECT_EQ(request.kind, MemUtil::PreparedPatchKind::Bytes);
+	EXPECT_EQ(request.expectedBytes.data(), expected.data());
+	EXPECT_EQ(request.expectedBytes.size(), expected.size());
+	EXPECT_EQ(request.replacementBytes.data(), replacement.data());
+	EXPECT_EQ(request.replacementBytes.size(), replacement.size());
+	EXPECT_EQ(request.length, replacement.size());
+}
+
 #endif

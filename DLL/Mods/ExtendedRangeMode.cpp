@@ -141,12 +141,9 @@ namespace {
 		if (!MemUtil::LiveMemory().ReadBytes(color, &current, sizeof(current))) return false;
 		if (memcmp(&current, &desired, sizeof(current)) == 0) return true;
 
-		MemUtil::PreparedPatchRequest request{};
-		request.address = reinterpret_cast<void*>(color);
-		request.kind = MemUtil::PreparedPatchKind::Bytes;
-		request.expectedBytes = { reinterpret_cast<const unsigned char*>(&current), sizeof(current) };
-		request.replacementBytes = { reinterpret_cast<const unsigned char*>(&desired), sizeof(desired) };
-		return patches.Append(request);
+		const std::span<const unsigned char> expected{ reinterpret_cast<const unsigned char*>(&current), sizeof(current) };
+		const std::span<const unsigned char> replacement{ reinterpret_cast<const unsigned char*>(&desired), sizeof(desired) };
+		return patches.Append(MemUtil::BytesRequest(color, expected, replacement));
 	}
 
 	bool FlushColorPatches(MemUtil::PreparedPatchSet& patches, uintptr_t expectedManager) {

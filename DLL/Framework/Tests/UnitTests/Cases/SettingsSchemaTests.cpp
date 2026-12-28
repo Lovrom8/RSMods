@@ -353,3 +353,32 @@ TEST(SettingsSchema, FactoryHelpersAndGetIntDefault) {
 	EXPECT_TRUE(freeString.choicesSource == "microphones") << "freeString choicesSource";
 	EXPECT_TRUE(freeString.editor == "CustomEditor") << "freeString editor";
 }
+
+TEST(SettingsSchema, DuplicateForPlayer2ClonesSettingsAndKeybinds) {
+	Framework::SettingDefs defs = {
+		Framework::Toggle("AutoTune", "Auto Tune"),
+		Framework::Numeric("TuningOffset", "Tuning Offset")
+			.WithVisibleWhen("AutoTune"),
+		Framework::String("MidiSetup", "MIDI Setup")
+			.WithEditor("Midi"),
+		Framework::KeyBind("KeyTuningOffset", "Change Tuning Offset", "O"),
+	};
+
+	Framework::DuplicateForPlayer2(defs, "AutoTuneP2");
+	ASSERT_EQ(defs.size(), 8u);
+
+	EXPECT_EQ(defs[4].key, "AutoTuneP2");
+	EXPECT_EQ(defs[4].ini.name, "AutoTuneP2");
+	EXPECT_EQ(defs[4].label, "Auto Tune (Player 2)");
+
+	EXPECT_EQ(defs[5].key, "TuningOffsetP2");
+	ASSERT_TRUE(defs[5].visibleWhen.has_value());
+	EXPECT_EQ(defs[5].visibleWhen->key, "AutoTuneP2");
+
+	EXPECT_EQ(defs[6].key, "MidiSetupP2");
+	EXPECT_EQ(defs[6].editor, "MidiP2");
+
+	EXPECT_EQ(defs[7].key, "KeyTuningOffsetP2");
+	EXPECT_TRUE(defs[7].def.empty());
+	EXPECT_EQ(defs[7].listedUnder, "AutoTuneP2");
+}

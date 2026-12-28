@@ -452,6 +452,30 @@ namespace Framework {
 		return SettingDef::KeyBind(key, label, defaultKey);
 	}
 
+	// Clones each setting in defs for Player 2: appends "P2" to key, ini.name and visibleWhen->key,
+	// appends " (Player 2)" to label, clears Key defaults, and appends "P2" to non-empty editor names.
+	// If keyListedUnder is non-empty, cloned Key settings get listedUnder set to keyListedUnder.
+	inline void DuplicateForPlayer2(SettingDefs& defs, std::string_view keyListedUnder = {}) {
+		const size_t firstCount = defs.size();
+		defs.reserve(firstCount * 2);
+		for (size_t i = 0; i < firstCount; ++i) {
+			SettingDef second = defs[i];
+			second.key += "P2";
+			second.ini.name += "P2";
+			second.label += " (Player 2)";
+			if (second.visibleWhen)
+				second.visibleWhen->key += "P2";
+			if (second.type == SettingType::Key) {
+				second.def.clear();
+				if (!keyListedUnder.empty())
+					second.listedUnder = std::string(keyListedUnder);
+			}
+			if (!second.editor.empty())
+				second.editor += "P2";
+			defs.push_back(std::move(second));
+		}
+	}
+
 	class IMod;
 
 	// One item in a settings list, shared by the GUI (through the manifest) and the in-game window.
