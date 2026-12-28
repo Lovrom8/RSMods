@@ -1,13 +1,16 @@
 #include "../stdafx.h"
 #include "Midi.hpp"
+#include "MidiAsyncQueue.hpp"
 #include "MidiRouting.hpp"
 #include "RiffRepeater.hpp"
 #include "../SongTuning.hpp"
 #include "../SongSession.hpp"
 
 #include <condition_variable>
-#include <deque>
 #include <mutex>
+#include <stop_token>
+#include <thread>
+#include <unordered_map>
 
 namespace Setting = Settings::Setting;
 
@@ -280,17 +283,293 @@ namespace Midi {
 		MidiPedal("DIGITECH Whammy 4", 11, 0, 0, true, true, Digitech::WhammyFour::semiTones, Digitech::WhammyFour::activeBypassMap, Digitech::WhammyFour::AutoTuningAndTrueTuning),
 	};
 
-	std::vector<MIDIOUTCAPSA> midiOutDevices;
-	static std::vector<MIDIINCAPSA> midiInDevices;
+	namespace {
+		struct DeviceSnapshot {
+			std::shared_ptr<const std::vector<MIDIOUTCAPSA>> outputs;
+			std::vector<MIDIINCAPSA> inputs;
+			uint64_t generation = 0;
+		};
 
-	void ScanDevices() {
-		midiOutDevices.assign(midiOutGetNumDevs(), {});
-		for (unsigned port = 0; port < midiOutDevices.size(); ++port)
-			midiOutGetDevCapsA(port, &midiOutDevices[port], sizeof(MIDIOUTCAPSA));
+		struct CachedMidiOut {
+			HMIDIOUT handle = nullptr;
+			std::string deviceName;
+		};
 
-		midiInDevices.assign(midiInGetNumDevs(), {});
-		for (unsigned port = 0; port < midiInDevices.size(); ++port)
-			midiInGetDevCapsA(port, &midiInDevices[port], sizeof(MIDIINCAPSA));
+		constexpr size_t kMaxPendingMidiInputEvents = 256;
+		constexpr size_t kMaxPendingMidiOutCommands = 128;
+
+		std::atomic<std::shared_ptr<const DeviceSnapshot>> deviceSnapshot;
+		MidiAsync::BoundedRingBuffer<MidiAsync::ShortMidiMessage, kMaxPendingMidiInputEvents> midiInputEvents;
+		MidiAsync::BoundedRingBuffer<MidiAsync::MidiOutCommand, kMaxPendingMidiOutCommands> midiOutQueue;
+		MidiAsync::SeatFailureTracker seatOutputFailures;
+		std::atomic<MMRESULT> lastOutputError{ MMSYSERR_NOERROR };
+
+		std::mutex workerMutex;
+		std::condition_variable_any workerWake;
+		MidiAsync::PortGenerationCoalescer desiredInputPorts;
+		uint64_t desiredScanGen = 0;
+		uint64_t desiredCloseOutputsGen = 0;
+		std::stop_source workerStop;
+		std::thread workerThread;
+		bool workerStarted = false;
+		bool workerShuttingDown = false;
+
+		void CloseCachedOutputs(std::unordered_map<int, CachedMidiOut>& openOutputs) {
+			for (auto& [port, cached] : openOutputs) {
+				if (cached.handle)
+					midiOutClose(cached.handle);
+			}
+			openOutputs.clear();
+		}
+
+		bool OpenCachedOutput(int port, std::string_view expectedName, std::unordered_map<int, CachedMidiOut>& openOutputs, HMIDIOUT& outHandle) {
+			if (port < 0 || static_cast<unsigned>(port) >= midiOutGetNumDevs()) {
+				lastOutputError.store(MMSYSERR_BADDEVICEID, std::memory_order_relaxed);
+				LOG_ERROR("(MIDI) MIDI OUT port " << port << " is out of range" << std::endl);
+				return false;
+			}
+
+			const auto it = openOutputs.find(port);
+			if (it != openOutputs.end()) {
+				if (expectedName.empty() || it->second.deviceName == expectedName) {
+					outHandle = it->second.handle;
+					return true;
+				}
+				midiOutClose(it->second.handle);
+				openOutputs.erase(it);
+			}
+
+			const UINT winPort = static_cast<UINT>(port);
+			MIDIOUTCAPSA caps{};
+			const MMRESULT capsResult = midiOutGetDevCapsA(winPort, &caps, sizeof(caps));
+			if (capsResult != MMSYSERR_NOERROR) {
+				lastOutputError.store(capsResult, std::memory_order_relaxed);
+				LOG_ERROR("(MIDI) Failed to query MIDI OUT port " << port << " (MMRESULT=" << capsResult << ")" << std::endl);
+				return false;
+			}
+
+			if (!expectedName.empty() && expectedName != caps.szPname) {
+				lastOutputError.store(MMSYSERR_BADDEVICEID, std::memory_order_relaxed);
+				LOG_ERROR("(MIDI) MIDI OUT port " << port << " device mismatch: expected '" << expectedName << "', found '" << caps.szPname << "'" << std::endl);
+				return false;
+			}
+
+			HMIDIOUT handle = nullptr;
+			const MMRESULT openResult = midiOutOpen(&handle, winPort, 0, 0, CALLBACK_NULL);
+			if (openResult != MMSYSERR_NOERROR) {
+				lastOutputError.store(openResult, std::memory_order_relaxed);
+				LOG_ERROR("(MIDI) Failed to open MIDI OUT port " << port << " (MMRESULT=" << openResult << ")" << std::endl);
+				return false;
+			}
+
+			openOutputs[port] = CachedMidiOut{ handle, caps.szPname };
+			outHandle = handle;
+			return true;
+		}
+
+		void SendCommandOnWorker(const MidiAsync::MidiOutCommand& cmd, std::unordered_map<int, CachedMidiOut>& openOutputs) {
+			const std::string_view expectedName = cmd.DeviceNameView();
+			HMIDIOUT handle = nullptr;
+			if (!OpenCachedOutput(cmd.port, expectedName, openOutputs, handle)) {
+				seatOutputFailures.RecordFailure(cmd.seat);
+				return;
+			}
+
+			MMRESULT sendResult = midiOutShortMsg(handle, cmd.packet);
+			if (sendResult == MMSYSERR_NOERROR) {
+				lastOutputError.store(MMSYSERR_NOERROR, std::memory_order_relaxed);
+				return;
+			}
+
+			// Reopen once on send failure in case the driver reset the handle.
+			const auto it = openOutputs.find(cmd.port);
+			if (it != openOutputs.end()) {
+				midiOutClose(it->second.handle);
+				openOutputs.erase(it);
+			}
+
+			if (!OpenCachedOutput(cmd.port, expectedName, openOutputs, handle)) {
+				seatOutputFailures.RecordFailure(cmd.seat);
+				LOG_ERROR("(MIDI) Failed to reopen MIDI OUT port " << cmd.port << std::endl);
+				return;
+			}
+
+			sendResult = midiOutShortMsg(handle, cmd.packet);
+			lastOutputError.store(sendResult, std::memory_order_relaxed);
+			if (sendResult != MMSYSERR_NOERROR) {
+				seatOutputFailures.RecordFailure(cmd.seat);
+				LOG_ERROR("(MIDI) Failed to send MIDI OUT message on port " << cmd.port << " (MMRESULT=" << sendResult << ")" << std::endl);
+				const auto retryIt = openOutputs.find(cmd.port);
+				if (retryIt != openOutputs.end()) {
+					midiOutClose(retryIt->second.handle);
+					openOutputs.erase(retryIt);
+				}
+			}
+		}
+
+		void ScanDevicesOnWorker(uint64_t generation) {
+			auto outputs = std::make_shared<std::vector<MIDIOUTCAPSA>>(midiOutGetNumDevs());
+			for (unsigned port = 0; port < outputs->size(); ++port)
+				midiOutGetDevCapsA(port, &(*outputs)[port], sizeof(MIDIOUTCAPSA));
+
+			auto snapshot = std::make_shared<DeviceSnapshot>();
+			snapshot->outputs = std::move(outputs);
+			snapshot->inputs.assign(midiInGetNumDevs(), {});
+			for (unsigned port = 0; port < snapshot->inputs.size(); ++port)
+				midiInGetDevCapsA(port, &snapshot->inputs[port], sizeof(MIDIINCAPSA));
+
+			snapshot->generation = generation;
+			deviceSnapshot.store(std::move(snapshot), std::memory_order_release);
+		}
+	}
+
+	void RespondToMidiIn(double, std::vector<unsigned char>* message, void* userData);
+
+	namespace {
+		void ApplyInputPortsOnWorker(const std::array<int, 2>& targetPorts,
+			std::array<std::unique_ptr<RtMidiIn>, 2>& openInputs,
+			std::array<int, 2>& openPorts) {
+			for (size_t i = 0; i < openInputs.size(); ++i) {
+				if (openPorts[i] != targetPorts[i]) {
+					openInputs[i].reset();
+					openPorts[i] = -1;
+				}
+			}
+
+			const unsigned numInputs = midiInGetNumDevs();
+			for (size_t i = 0; i < openInputs.size(); ++i) {
+				const int port = targetPorts[i];
+				if (port < 0 || openPorts[i] == port)
+					continue;
+
+				if (static_cast<unsigned>(port) >= numInputs) {
+					LOG_ERROR("No MIDI IN ports available!" << std::endl);
+					continue;
+				}
+
+				// An unplugged or busy device must not throw out of this thread (that ends the game).
+				try {
+					auto midiin = std::make_unique<RtMidiIn>();
+					midiin->openPort(static_cast<unsigned int>(port));
+					midiin->setCallback(&RespondToMidiIn, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+					midiin->ignoreTypes(false, false, true);
+					openInputs[i] = std::move(midiin);
+					openPorts[i] = port;
+				}
+				catch (RtMidiError& error) {
+					LOG_ERROR("(MIDI) Couldn't listen to MIDI IN device " << port << ": " << error.getMessage() << std::endl);
+				}
+			}
+		}
+
+		void MidiWorkerLoop(std::stop_token stop) {
+			uint64_t appliedScanGen = 0;
+			uint64_t appliedInputGen = 0;
+			uint64_t appliedCloseOutputsGen = 0;
+			std::array<std::unique_ptr<RtMidiIn>, 2> openInputs;
+			std::array<int, 2> openInputPorts{ -1, -1 };
+			std::unordered_map<int, CachedMidiOut> openOutputs;
+
+			auto drainOutputs = [&]() {
+				unsigned dropped = 0;
+				midiOutQueue.Drain([&](const MidiAsync::MidiOutCommand& cmd) {
+					SendCommandOnWorker(cmd, openOutputs);
+				}, dropped);
+				if (dropped)
+					LOG_WARNING("(MIDI OUT) Dropped " << dropped << " queued messages" << std::endl);
+			};
+
+			while (!stop.stop_requested()) {
+				uint64_t targetScanGen = appliedScanGen;
+				uint64_t targetCloseOutputsGen = appliedCloseOutputsGen;
+				std::array<int, 2> targetInputPorts = openInputPorts;
+				uint64_t targetInputGen = appliedInputGen;
+				bool hasOutputWork = false;
+
+				{
+					std::unique_lock lock(workerMutex);
+					workerWake.wait(lock, stop, [&] {
+						return desiredScanGen != appliedScanGen
+							|| desiredInputPorts.HasPendingUpdate(appliedInputGen)
+							|| desiredCloseOutputsGen != appliedCloseOutputsGen
+							|| !midiOutQueue.EmptyFast();
+					});
+
+					if (stop.stop_requested())
+						break;
+
+					targetScanGen = desiredScanGen;
+					targetCloseOutputsGen = desiredCloseOutputsGen;
+					if (desiredInputPorts.HasPendingUpdate(appliedInputGen)) {
+						const auto [ports, gen] = desiredInputPorts.Snapshot();
+						targetInputPorts = ports;
+						targetInputGen = gen;
+					}
+					hasOutputWork = !midiOutQueue.EmptyFast();
+				}
+
+				// Always drain queued output commands first so tuning/revert messages are not delayed by device scans or input opens.
+				if (hasOutputWork || targetCloseOutputsGen != appliedCloseOutputsGen)
+					drainOutputs();
+
+				if (targetCloseOutputsGen != appliedCloseOutputsGen) {
+					CloseCachedOutputs(openOutputs);
+					appliedCloseOutputsGen = targetCloseOutputsGen;
+				}
+
+				if (stop.stop_requested())
+					break;
+
+				if (targetScanGen != appliedScanGen) {
+					ScanDevicesOnWorker(targetScanGen);
+					appliedScanGen = targetScanGen;
+				}
+
+				if (stop.stop_requested())
+					break;
+
+				if (targetInputGen != appliedInputGen) {
+					ApplyInputPortsOnWorker(targetInputPorts, openInputs, openInputPorts);
+					appliedInputGen = targetInputGen;
+				}
+			}
+
+			drainOutputs();
+
+			for (auto& input : openInputs)
+				input.reset();
+
+			CloseCachedOutputs(openOutputs);
+		}
+
+		void EnsureWorkerStartedLocked() {
+			if (workerStarted || workerShuttingDown)
+				return;
+
+			workerStarted = true;
+			workerThread = std::thread(MidiWorkerLoop, workerStop.get_token());
+		}
+	}
+
+	void RequestDeviceScan() {
+		{
+			std::scoped_lock lock(workerMutex);
+			if (workerShuttingDown)
+				return;
+			++desiredScanGen;
+			EnsureWorkerStartedLocked();
+		}
+		workerWake.notify_one();
+	}
+
+	uint64_t GetDeviceSnapshotGeneration() {
+		const auto snapshot = deviceSnapshot.load(std::memory_order_acquire);
+		return snapshot ? snapshot->generation : 0;
+	}
+
+	std::shared_ptr<const std::vector<MIDIOUTCAPSA>> GetOutputDevices() {
+		const auto snapshot = deviceSnapshot.load(std::memory_order_acquire);
+		return snapshot ? snapshot->outputs : nullptr;
 	}
 
 	template<class Device>
@@ -307,7 +586,11 @@ namespace Midi {
 	}
 
 	int FindInput(std::string_view name, bool legacy) {
-		return name.empty() ? -1 : FindPort(midiInDevices, name, legacy);
+		if (name.empty())
+			return -1;
+
+		const auto snapshot = deviceSnapshot.load(std::memory_order_acquire);
+		return snapshot ? FindPort(snapshot->inputs, name, legacy) : -1;
 	}
 
 	void Configure(Player& player, const Setup& setup, bool legacy) {
@@ -316,9 +599,12 @@ namespace Midi {
 			return;
 
 		player.pedal = supportedPedals[setup.pedal - 1];
-		player.output = FindPort(midiOutDevices, setup.output, legacy);
-		if (player.output >= 0)
-			player.outputName = midiOutDevices[player.output].szPname;
+		const auto outputs = GetOutputDevices();
+		if (outputs) {
+			player.output = FindPort(*outputs, setup.output, legacy);
+			if (player.output >= 0)
+				player.outputName = (*outputs)[player.output].szPname;
+		}
 		player.chordsMode = setup.chords;
 		player.pedal.PC_Channel = AsMidiByte(setup.channel);
 		player.pedal.CC_Channel = AsMidiByte(setup.channel);
@@ -361,33 +647,33 @@ namespace Midi {
 		RiffRepeater::saveNewRRSpeedToFile = true;
 	}
 
-	bool IsValidMidiMessage(std::vector<unsigned char>* message, bool controlSpeed) {
-		size_t messageSize = message->size();
+	bool IsValidMidiMessage(const MidiAsync::ShortMidiMessage& message, bool controlSpeed) {
+		const size_t messageSize = message.length;
 
 		if (messageSize < 1) // Empty Message
 			return false;
 
-		switch (message->at(0)) {
+		switch (message.data[0]) {
 			case MidiCommands::NoteOff:
 				if (messageSize != 3) {
 					LOG_ERROR("(MIDI IN) Invalid NoteOff" << std::endl);
 					return false;
 				}
-				LOG_INFO("(MIDI IN) NoteOff. Key = " << (int)message->at(1) << ". Velocity = " << (int)message->at(2) << std::endl);
+				LOG_INFO("(MIDI IN) NoteOff. Key = " << static_cast<int>(message.data[1]) << ". Velocity = " << static_cast<int>(message.data[2]) << std::endl);
 				break;
 			case MidiCommands::NoteOn:
 				if (messageSize != 3) {
 					LOG_ERROR("(MIDI IN) Invalid NoteOn" << std::endl);
 					return false;
 				}
-				LOG_INFO("(MIDI IN) NoteOn. Key = " << (int)message->at(1) << ". Velocity = " << (int)message->at(2) << std::endl);
+				LOG_INFO("(MIDI IN) NoteOn. Key = " << static_cast<int>(message.data[1]) << ". Velocity = " << static_cast<int>(message.data[2]) << std::endl);
 				break;
 			case MidiCommands::AfterTouch:
 				if (messageSize != 3) {
 					LOG_ERROR("(MIDI IN) Invalid AfterTouch" << std::endl);
 					return false;
 				}
-				LOG_INFO("(MIDI IN) AfterTouch. Key = " << (int)message->at(1) << ". Touch = " << (int)message->at(2) << std::endl);
+				LOG_INFO("(MIDI IN) AfterTouch. Key = " << static_cast<int>(message.data[1]) << ". Touch = " << static_cast<int>(message.data[2]) << std::endl);
 				break;
 			case MidiCommands::CC:
 				if (messageSize != 3) {
@@ -395,38 +681,17 @@ namespace Midi {
 					return false;
 				}
 
-				LOG_INFO("(MIDI IN) CC. Controller# = " << (int)message->at(1) << ". Value = " << std::dec << (int)message->at(2) << std::endl);
+				LOG_INFO("(MIDI IN) CC. Controller# = " << static_cast<int>(message.data[1]) << ". Value = " << std::dec << static_cast<int>(message.data[2]) << std::endl);
 
 				if (controlSpeed)
-					SetSpeedFromController(message->at(2));
-
-				// Midi In Mod already tested | Controlling WAH with expression pedal.
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_USWah_Auto", 1, 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_USWah_Auto", 1, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_USWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_USWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Bass_Pedal_BassWah_Auto", 1, 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Bass_Pedal_BassWah_Auto", 1, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Bass_Pedal_BassWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Bass_Pedal_BassWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_ModernWah_Auto", 1, 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_ModernWah_Auto", 1, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_ModernWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_ModernWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_UKWah_Auto", 1, 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_UKWah_Auto", 1, AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_UKWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), 0x1234, 0, AkCurveInterpolation_Linear);
-					//WwiseVariables::Wwise_Sound_SetRTPCValue_Char("Pedal_UKWah_Sens", ceil((int)message->at(2) / 127.f * 100.f), AK_INVALID_GAME_OBJECT, 0, AkCurveInterpolation_Linear);
+					SetSpeedFromController(message.data[2]);
 				break;
 			case MidiCommands::PC:
 				if (messageSize != 2) {
 					LOG_ERROR("(MIDI IN) Invalid PC" << std::endl);
 					return false;
 				}
-				LOG_INFO("(MIDI IN) PC. Instrument# = " << (int)message->at(1) << std::endl);
+				LOG_INFO("(MIDI IN) PC. Instrument# = " << static_cast<int>(message.data[1]) << std::endl);
 				break;
 			case MidiCommands::Pressure:
 				if (messageSize != 2) {
@@ -439,120 +704,135 @@ namespace Midi {
 					LOG_ERROR("(MIDI IN) Invalid PitchBend" << std::endl);
 					return false;
 				}
-				LOG_INFO("(MIDI IN) PitchBend. LSB = " << (int)message->at(1) << ". MSB = " << (int)message->at(2) << std::endl);
+				LOG_INFO("(MIDI IN) PitchBend. LSB = " << static_cast<int>(message.data[1]) << ". MSB = " << static_cast<int>(message.data[2]) << std::endl);
 				break;
 			default:
-				if (message->at(0) >= 0xF0) { // System Command
+				if (message.data[0] >= 0xF0) { // System Command
 					LOG_INFO("(MIDI IN) System: ");
 					for (size_t i = 0; i < messageSize; i++) {
-						LOG_NOHEAD ((int)message->at(i) << " ");
+						LOG_NOHEAD(static_cast<int>(message.data[i]) << " ");
 					}
 					LOG_NOHEAD("" << std::endl);
 				}
 				else { // Unknown Midi Command
 					LOG_WARNING("(MIDI IN) Unknown: ");
 					for (size_t i = 0; i < messageSize; i++) {
-						LOG_NOHEAD((int)message->at(i) << " ");
+						LOG_NOHEAD(static_cast<int>(message.data[i]) << " ");
 					}
 					LOG_NOHEAD("" << std::endl);
-					return false; 
+					return false;
 				}
 				break;
 		}
 		return true;
 	}
 
-	namespace {
-		// RtMidi calls back on its own thread, but handling a message touches game state (Riff Repeater speed, Wwise),
-		// so the callback only queues and MainThread handles the queue. Bounded, oldest dropped, so a flooding
-		// controller can't grow it without limit.
-		constexpr size_t kMaxPendingMidiInputEvents = 256;
-		std::mutex midiInputMutex;
-		std::deque<std::vector<unsigned char>> midiInputEvents;
-		std::atomic<unsigned> droppedMidiInputEvents{ 0 };
-	}
-
-	void RespondToMidiIn(double, std::vector<unsigned char>* message, void*) {
+	void RespondToMidiIn(double, std::vector<unsigned char>* message, void* userData) {
 		if (!message || message->empty())
 			return;
 
-		std::scoped_lock lock(midiInputMutex);
-		if (midiInputEvents.size() >= kMaxPendingMidiInputEvents) {
-			midiInputEvents.pop_front();
-			droppedMidiInputEvents.fetch_add(1, std::memory_order_relaxed);
-		}
-		midiInputEvents.push_back(*message);
+		MidiAsync::ShortMidiMessage packed;
+		const size_t copyLen = std::min<size_t>(message->size(), packed.data.size());
+		for (size_t i = 0; i < copyLen; ++i)
+			packed.data[i] = (*message)[i];
+		packed.length = static_cast<uint8_t>(copyLen);
+		packed.seat = static_cast<int>(reinterpret_cast<uintptr_t>(userData));
+
+		midiInputEvents.PushDropOldest(packed);
 	}
 
 	void ProcessMidiInputEvents(bool controlSpeed) {
-		std::deque<std::vector<unsigned char>> pending;
-		{
-			std::scoped_lock lock(midiInputMutex);
-			pending.swap(midiInputEvents);
-		}
+		unsigned dropped = 0;
+		midiInputEvents.Drain([controlSpeed](const MidiAsync::ShortMidiMessage& message) {
+			IsValidMidiMessage(message, controlSpeed);
+		}, dropped);
 
-		if (const unsigned dropped = droppedMidiInputEvents.exchange(0, std::memory_order_relaxed))
+		if (dropped)
 			LOG_WARNING("(MIDI IN) Dropped " << dropped << " queued messages" << std::endl);
-
-		for (auto& message : pending)
-			IsValidMidiMessage(&message, controlSpeed);
 	}
 
 	void ClearMidiInputEvents() {
-		std::scoped_lock lock(midiInputMutex);
-		midiInputEvents.clear();
-		droppedMidiInputEvents.store(0, std::memory_order_relaxed);
+		midiInputEvents.Clear();
+		seatOutputFailures.Clear();
 	}
 
-	void ListenToMidiIn(std::stop_token stop, int port) {
-		if (port < 0 || static_cast<unsigned>(port) >= midiInGetNumDevs()) {
-			LOG_ERROR("No MIDI IN ports available!" << std::endl);
-			return;
+	void SetDesiredInputPorts(std::array<int, 2> ports) {
+		bool changed = false;
+		{
+			std::scoped_lock lock(workerMutex);
+			if (workerShuttingDown)
+				return;
+			changed = desiredInputPorts.SetDesiredPorts(ports);
+			if (changed)
+				EnsureWorkerStartedLocked();
+		}
+		if (changed)
+			workerWake.notify_one();
+	}
+
+	bool ConsumeOutputFailure(int seat) {
+		return seatOutputFailures.ConsumeFailure(seat);
+	}
+
+	void CloseOutputs() {
+		bool notify = false;
+		{
+			std::scoped_lock lock(workerMutex);
+			if (workerStarted && !workerShuttingDown) {
+				++desiredCloseOutputsGen;
+				notify = true;
+			}
+		}
+		if (notify)
+			workerWake.notify_one();
+	}
+
+	void Shutdown() {
+		std::thread threadToJoin;
+		{
+			std::scoped_lock lock(workerMutex);
+			workerShuttingDown = true;
+			workerStop.request_stop();
+			if (workerThread.joinable())
+				threadToJoin = std::move(workerThread);
 		}
 
-		// An unplugged or busy device must not throw out of this thread (that ends the game).
-		std::unique_ptr<RtMidiIn> midiin;
-		try {
-			midiin = std::make_unique<RtMidiIn>();
-			midiin->openPort(port);
-			midiin->setCallback(&RespondToMidiIn);
-			midiin->ignoreTypes(false, false, true);
-		}
-		catch (RtMidiError& error) {
-			LOG_ERROR("(MIDI) Couldn't listen to MIDI IN device " << port << ": " << error.getMessage() << std::endl);
-			return;
-		}
+		workerWake.notify_all();
+		if (threadToJoin.joinable())
+			threadToJoin.join();
 
-		// The port stays open (and the callback live) until MidiMod stops this thread; closing it goes with midiin.
-		std::mutex waitMutex;
-		std::condition_variable_any wake;
-		std::unique_lock lock(waitMutex);
-		wake.wait(lock, stop, [] { return false; });
+		midiInputEvents.Clear();
+		seatOutputFailures.Clear();
 	}
 
 	template<size_t Size>
 	static bool SendMessage(const Player& player, const std::array<unsigned char, Size>& message) {
-		if (player.output < 0 || static_cast<unsigned>(player.output) >= midiOutGetNumDevs())
-			return false;
-
-		const UINT port = static_cast<UINT>(player.output);
-		if (!player.outputName.empty()) {
-			MIDIOUTCAPSA caps{};
-			if (midiOutGetDevCapsA(port, &caps, sizeof(caps)) != MMSYSERR_NOERROR || player.outputName != caps.szPname)
-				return false;
-		}
-
-		HMIDIOUT output = nullptr;
-		const MMRESULT opened = midiOutOpen(&output, port, 0, 0, CALLBACK_NULL);
-		if (opened != MMSYSERR_NOERROR)
+		if (player.output < 0)
 			return false;
 
 		DWORD packet = 0;
 		for (size_t i = 0; i < Size; ++i)
 			packet |= static_cast<DWORD>(message[i]) << (i * 8);
-		const MMRESULT sent = midiOutShortMsg(output, packet);
-		midiOutClose(output);
-		return sent == MMSYSERR_NOERROR;
+
+		MidiAsync::MidiOutCommand cmd;
+		cmd.port = player.output;
+		cmd.seat = player.seat;
+		cmd.SetDeviceName(player.outputName);
+		cmd.packet = static_cast<uint32_t>(packet);
+
+		{
+			std::scoped_lock lock(workerMutex);
+			if (workerShuttingDown)
+				return false;
+			if (!midiOutQueue.TryPush(cmd)) {
+				LOG_ERROR("(MIDI OUT) Output queue full; refusing message for port " << player.output << std::endl);
+				return false;
+			}
+			EnsureWorkerStartedLocked();
+		}
+
+		workerWake.notify_one();
+		return true;
 	}
 
 	bool SendProgramChange(Player& player, char program, char alternativeChannel) {
@@ -605,6 +885,7 @@ namespace Midi {
 			return false;
 
 		player.sendFailed = false;
+		player.revertFailedLogged = false;
 		player.pedal.autoTuneFunction(player, *highest + player.tuningOffset, static_cast<float>(reference));
 		player.tuned = true;
 		if (player.sendFailed) {
@@ -657,35 +938,84 @@ namespace Midi {
 		if (!player.tuned)
 			return;
 
+		if (player.output < 0) {
+			player.revertFailedLogged = false;
+			player.tuned = false;
+			player.sentSemitoneInThisSong = false;
+			player.sentTrueTuningInThisSong = false;
+			player.lastPC = 666;
+			player.lastCC = 0;
+			player.lastDropPC = 0;
+			return;
+		}
+
+		bool allSent = true;
+
 		if (player.pedal.softwarePedal) {
 			if (player.sentSemitoneInThisSong) {
+				bool sent = true;
 				if (player.sendSemitoneCommand == programChangeStatus)
-					SendProgramChange(player, AsMidiByte(player.semiToneShutoffTrigger));
+					sent = SendProgramChange(player, AsMidiByte(player.semiToneShutoffTrigger));
 				else if (player.sendSemitoneCommand == controlChangeStatus)
-					SendControlChange(player, AsMidiByte(player.semiToneShutoffTrigger));
+					sent = SendControlChange(player, AsMidiByte(player.semiToneShutoffTrigger));
+
+				if (sent)
+					player.sentSemitoneInThisSong = false;
+				else
+					allSent = false;
 			}
 			if (player.sentTrueTuningInThisSong) {
 				const auto trigger = AsMidiByte(player.trueTuningShutoffTrigger);
 				const auto channel = AsMidiByte(player.sendTrueTuningChannel);
+				bool sent = true;
 				if (player.sendTrueTuningCommand == programChangeStatus)
-					SendProgramChange(player, trigger, channel);
+					sent = SendProgramChange(player, trigger, channel);
 				else if (player.sendTrueTuningCommand == controlChangeStatus)
-					SendControlChange(player, trigger, AsMidiByte(player.trueTuningBank), channel);
+					sent = SendControlChange(player, trigger, AsMidiByte(player.trueTuningBank), channel);
+
+				if (sent)
+					player.sentTrueTuningInThisSong = false;
+				else
+					allSent = false;
 			}
 		}
 		else if (player.lastPC != 666) {
 			const auto& bypass = player.pedal.activeBypassMap;
 			const int lastPC = player.lastPC;
 			if (player.lastDropPC && player.lastDropPC != lastPC) {
-				if (const auto it = bypass.find(AsMidiByte(player.lastDropPC)); it != bypass.end())
-					SendProgramChange(player, it->second);
+				if (const auto it = bypass.find(AsMidiByte(player.lastDropPC)); it != bypass.end()) {
+					if (SendProgramChange(player, it->second))
+						player.lastDropPC = 0;
+					else
+						allSent = false;
+				}
 			}
-			if (const auto it = bypass.find(AsMidiByte(lastPC)); it != bypass.end())
-				SendProgramChange(player, it->second);
-			if (player.lastCC)
-				SendControlChange(player, 0);
+			if (const auto it = bypass.find(AsMidiByte(lastPC)); it != bypass.end()) {
+				if (SendProgramChange(player, it->second))
+					player.lastPC = 666;
+				else
+					allSent = false;
+			}
+			else {
+				player.lastPC = 666;
+			}
+			if (player.lastCC) {
+				if (SendControlChange(player, 0))
+					player.lastCC = 0;
+				else
+					allSent = false;
+			}
 		}
 
+		if (!allSent) {
+			if (!player.revertFailedLogged) {
+				player.revertFailedLogged = true;
+				LOG_WARNING("(MIDI) Port " << player.output << " failed to enqueue revert messages; will retry" << std::endl);
+			}
+			return;
+		}
+
+		player.revertFailedLogged = false;
 		player.tuned = false;
 		player.sentSemitoneInThisSong = false;
 		player.sentTrueTuningInThisSong = false;

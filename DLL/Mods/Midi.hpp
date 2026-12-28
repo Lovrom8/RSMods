@@ -1,7 +1,10 @@
 #pragma once
 
+#include <array>
 #include <atomic>
-#include <stop_token>
+#include <cstdint>
+#include <memory>
+#include <vector>
 
 #include "../MidiPedal.h"
 #include <mmeapi.h>
@@ -12,6 +15,7 @@ namespace Midi {
 	struct Player {
 		MidiPedal pedal;
 		int output = -1;
+		int seat = -1;
 		std::string outputName;
 		int tuningOffset = 0;
 		bool chordsMode = false;
@@ -20,6 +24,7 @@ namespace Midi {
 		int lastDropPC = 0;
 		bool tuned = false;
 		bool sendFailed = false;
+		bool revertFailedLogged = false;
 
 		std::map<char, char> semiToneMap;
 		std::map<int, char> trueTuningMap;
@@ -47,7 +52,9 @@ namespace Midi {
 		bool operator==(const Setup&) const = default;
 	};
 
-	void ScanDevices();
+	void RequestDeviceScan();
+	uint64_t GetDeviceSnapshotGeneration();
+	std::shared_ptr<const std::vector<MIDIOUTCAPSA>> GetOutputDevices();
 	void Configure(Player& player, const Setup& setup, bool legacy);
 	bool OutputsOverlap(const Player& first, const Player& second);
 	int FindInput(std::string_view name, bool legacy);
@@ -57,12 +64,14 @@ namespace Midi {
 	bool SendProgramChange(Player& player, char programChange, char channel = kUnusedMidiSelector);
 	bool SendControlChange(Player& player, char value, char controller = kUnusedMidiSelector, char channel = kUnusedMidiSelector);
 	std::string GetTuningOffsetName(int offset);
-	void ListenToMidiIn(std::stop_token stop, int port);
+	void SetDesiredInputPorts(std::array<int, 2> ports);
+	bool ConsumeOutputFailure(int seat);
+	void CloseOutputs();
+	void Shutdown();
 	// Logs the queued input. With controlSpeed on, a control change also sets the song speed.
 	void ProcessMidiInputEvents(bool controlSpeed);
 	void ClearMidiInputEvents();
 
-	extern std::vector<MIDIOUTCAPSA> midiOutDevices;
 	// Latches once we auto-tune in the single-player tuner.
 	inline bool appliedTunerAutoTune = false;
 

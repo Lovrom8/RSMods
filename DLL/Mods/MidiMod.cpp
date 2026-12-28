@@ -467,8 +467,8 @@ void MidiMod::OnSettingsChanged(ModContext& c) {
 		return;
 	if (c.IsOn(Setting::AutoTuneForSong))
 		InstallTunerGate();
-	Midi::ScanDevices();
-	debugDevices.store(std::make_shared<const std::vector<MIDIOUTCAPSA>>(Midi::midiOutDevices));
+
+	Midi::RequestDeviceScan();
 
 	for (unsigned index = 0; index < seats.size(); ++index) {
 		auto& seat = seats[index];
@@ -486,19 +486,40 @@ void MidiMod::OnSettingsChanged(ModContext& c) {
 		};
 
 		const bool enabled = c.IsOn(key(Setting::AutoTuneForSong));
-		Midi::Player configured;
-		Midi::Configure(configured, setup, index == 0);
-		const bool outputChanged = configured.output != seat.pedal.output || configured.outputName != seat.pedal.outputName;
-		if (setup != seat.setup || enabled != seat.enabled || outputChanged) {
+		if (setup != seat.setup || enabled != seat.enabled) {
 			FinishSong(seat);
 			seat.setup = setup;
-			seat.pedal = std::move(configured);
+			seat.pedal = Midi::Player{};
+			seat.pedal.seat = static_cast<int>(index);
 		}
 		seat.enabled = enabled;
 		seat.automatic = c.When(key(Setting::AutoTuneForSongWhen)) == When::Tuner;
 		seat.pedal.tuningOffset = c.Int(key(Setting::TuningOffset));
-		seat.inputPort = Midi::FindInput(setup.input, index == 0);
 		seat.showOffset = Settings::GetKeyBind(key(Setting::Key::TuningOffset)) != 0;
+	}
+
+	skipDropTunings = c.IsOn("AutoTuneSkipDropTuner");
+	ApplyDeviceSnapshot();
+}
+
+void MidiMod::ApplyDeviceSnapshot() {
+	appliedDeviceGen = Midi::GetDeviceSnapshotGeneration();
+	debugDevices.store(Midi::GetOutputDevices());
+
+	for (unsigned index = 0; index < seats.size(); ++index) {
+		auto& seat = seats[index];
+		const int savedOffset = seat.pedal.tuningOffset;
+		Midi::Player configured;
+		Midi::Configure(configured, seat.setup, index == 0);
+		configured.seat = static_cast<int>(index);
+		configured.tuningOffset = savedOffset;
+
+		const bool outputChanged = configured.output != seat.pedal.output || configured.outputName != seat.pedal.outputName;
+		if (outputChanged || !seat.pedal.pedal.autoTuneFunction) {
+			FinishSong(seat);
+			seat.pedal = std::move(configured);
+		}
+		seat.inputPort = Midi::FindInput(seat.setup.input, index == 0);
 	}
 
 	const bool overlap = seats[0].enabled && Midi::OutputsOverlap(seats[0].pedal, seats[1].pedal);
@@ -508,7 +529,6 @@ void MidiMod::OnSettingsChanged(ModContext& c) {
 			LOG_WARNING("(MIDI) Player 2 output overlaps Player 1. Choose a different port or MIDI channel." << std::endl);
 	}
 	sharedChannel = overlap && seats[1].enabled;
-	skipDropTunings = c.IsOn("AutoTuneSkipDropTuner");
 	RefreshGate();
 }
 
@@ -546,10 +566,24 @@ void MidiMod::OnTick(ModContext& c) {
 		LOG_INFO("(MIDI) Skipped pre-song tuner for Standard/Drop tuning" << std::endl);
 
 	const auto& menu = GameState::currentMenu;
+	if (Midi::GetDeviceSnapshotGeneration() != appliedDeviceGen)
+		ApplyDeviceSnapshot();
 	multiplayer = MultiplayerHere();
 	multiplayerFlow = MidiTuning::IsMultiplayerFlow(menu, multiplayerFlow.load());
 	UpdateInputs();
 	Midi::ProcessMidiInputEvents(ControllerSetsSpeed(c));
+	for (unsigned index = 0; index < seats.size(); ++index) {
+		if (Midi::ConsumeOutputFailure(static_cast<int>(index)) && seats[index].pedal.tuned) {
+			auto& pedal = seats[index].pedal;
+			pedal.tuned = false;
+			pedal.sentSemitoneInThisSong = false;
+			pedal.sentTrueTuningInThisSong = false;
+			pedal.lastPC = 666;
+			pedal.lastCC = 0;
+			pedal.lastDropPC = 0;
+			LOG_WARNING("(MIDI) Player " << index + 1 << " output send failed on worker; resetting tuned state" << std::endl);
+		}
+	}
 	SendDebugMessages();
 
 	const bool tuner = GameState::Menus::IsInPreSongTuner();
@@ -681,10 +715,12 @@ void MidiMod::OnDisabled(ModContext&) {
 	for (auto& seat : seats)
 		FinishSong(seat);
 	StopMidiIn();
+	Midi::CloseOutputs();
 }
 
 void MidiMod::OnShutdown(ModContext&) {
-	StopMidiIn();
+	desiredInputs = { -1, -1 };
+	Midi::Shutdown();
 }
 
 void MidiMod::UpdateInputs() {
@@ -694,24 +730,16 @@ void MidiMod::UpdateInputs() {
 		second = -1;
 
 	const std::array desired{ first, second };
-	if (inputs[0].port == first && inputs[1].port == second)
+	if (desiredInputs == desired)
 		return;
 
-	StopMidiIn();
-	for (size_t i = 0; i < inputs.size(); ++i) {
-		if (desired[i] < 0)
-			continue;
-
-		inputs[i].port = desired[i];
-		inputs[i].thread = std::jthread(Midi::ListenToMidiIn, desired[i]);
-	}
+	desiredInputs = desired;
+	Midi::SetDesiredInputPorts(desired);
 }
 
 void MidiMod::StopMidiIn() {
-	for (auto& input : inputs) {
-		input.thread = {};
-		input.port = -1;
-	}
+	desiredInputs = { -1, -1 };
+	Midi::SetDesiredInputPorts(desiredInputs);
 	Midi::ClearMidiInputEvents();
 }
 

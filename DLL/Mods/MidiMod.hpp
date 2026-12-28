@@ -1,8 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <optional>
-#include <thread>
 
 #include "../Framework/Framework.hpp"
 #include "../GameState.hpp"
@@ -77,13 +77,9 @@ private:
 		bool automatic = false;
 	};
 
-	struct InputListener {
-		int port = -1;
-		std::jthread thread;
-	};
-
 	std::array<Seat, 2> seats;
-	std::array<InputListener, 2> inputs;
+	std::array<int, 2> desiredInputs{ -1, -1 };
+	uint64_t appliedDeviceGen = 0;
 	bool active = false;
 	bool multiplayer = false;
 	bool sharedChannel = false;
@@ -95,6 +91,7 @@ private:
 
 	bool MultiplayerHere() const;
 	bool SeatAvailable(unsigned seat) const;
+	void ApplyDeviceSnapshot();
 	void RefreshGate();
 	void UpdateInputs();
 	void StopMidiIn();
