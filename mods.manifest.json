@@ -1,5 +1,56 @@
 [
   {
+    "key": "MenuSpeedEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "MenuSpeedEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Menu Speed",
+    "hint": "Speeds up menus, camera moves and fades. Songs and games play at normal speed. Time the game counts in menus may run faster too.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "MenuSpeedMod",
+    "entry": "MenuSpeedEnabled",
+    "heading": "Game & Window",
+    "entryTitle": "Menu Speed"
+  },
+  {
+    "key": "MenuSpeedMultiplier",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "MenuSpeedMultiplier"
+    },
+    "type": "Int",
+    "default": "3",
+    "label": "Menu Speed Multiplier",
+    "hint": "How many times faster the game runs outside of songs.",
+    "category": "Mod Settings",
+    "min": 1,
+    "max": 10,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "MenuSpeedEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MenuSpeedMod",
+    "entry": "MenuSpeedEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "SkipGuitarcadeTuner",
     "ini": {
       "section": "Toggle Switches",

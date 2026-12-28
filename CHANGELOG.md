@@ -1,6 +1,12 @@
 RSMods Version History
 ----------------------
 
+Unreleased:
+
+Added a "Menu Speed" option that runs menus, camera moves and fades
+faster (3x by default, up to 10x). Songs and games play at normal speed.
+It is off by default. Time the game counts in menus may run faster too.
+
 2.1:
 
 Added independent MIDI Auto Tune settings for Player 2.  Each

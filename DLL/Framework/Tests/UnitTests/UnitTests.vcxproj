@@ -84,6 +84,7 @@
     <ClCompile Include="Cases\IniPatchTests.cpp" />
     <ClCompile Include="Cases\InputCaptureTests.cpp" />
     <ClCompile Include="Cases\InputGainPolicyTests.cpp" />
+    <ClCompile Include="Cases\MenuSpeedPolicyTests.cpp" />
     <ClCompile Include="Cases\InputTrimPolicyTests.cpp" />
     <ClCompile Include="Cases\InstructionPatchTests.cpp" />
     <ClCompile Include="Cases\InstrumentPolicyTests.cpp" />

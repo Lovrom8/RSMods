@@ -190,6 +190,10 @@ Every mod is switched on and off in the configurator (`RSMods.exe`, in the `RSMo
 * **Start RS on secondary monitor**
   * Makes Rocksmith run on your second monitor. Though, make sure to pay attention to the tooltips!
 
+* **Menu Speed**
+  * Runs menus, camera moves and fades up to 10 times faster (3x by default). Songs and games play at normal speed.
+  * Off by default. It speeds up the game's clocks, so time the game counts in menus may run faster too.
+
 * **Both Players Disconnected**
   * Lets multiplayer start when both profiles have Disconnected selected. Restart the game after switching it on.
 
@@ -437,6 +441,8 @@ Numeric values used by the DLL (`customSettings`). Times are **milliseconds** un
 | `VolumeControlInterval` | `5` | e.g. `1`–`100` | % step for volume keys. |
 | `SecondaryMonitorXPosition` | `0` | int | Virtual desktop X of secondary monitor top-left. |
 | `SecondaryMonitorYPosition` | `0` | int | Virtual desktop Y of secondary monitor top-left. |
+| `MenuSpeedEnabled` | `off` | on/off | Run menus, camera moves and fades faster. |
+| `MenuSpeedMultiplier` | `3` | 1-10 | How many times faster. Songs and games stay at normal speed. |
 | `SeparateNoteColorsMode` | `0` | `0` / `1` / `2` | `0` = same as strings, `1` = stock note colors, `2` = custom note colors. |
 | `OverrideInputVolume` | `17` | `0`–`100` | Input volume override (Rocksmith’s stock “default” is 17). |
 | `AlternativeOutputSampleRate` | `48000` | e.g. `44100`, `48000` | Used when `AltOutputSampleRate = on`. |
