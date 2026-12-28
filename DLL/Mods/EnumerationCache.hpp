@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Framework/CacheFile.hpp"
 #include "EnumerationPackage.hpp"
 
 // Cache file-derived preparation data; ownership and engine registration remain native.
@@ -14,47 +15,7 @@ namespace EnumerationCache {
 	constexpr uint32_t kMaxKey = 4096;
 	constexpr size_t kMaxFile = 64u * 1024 * 1024;
 
-	namespace Format {
-		inline void Put32(std::vector<unsigned char>& out, uint32_t value) {
-			const auto* bytes = reinterpret_cast<const unsigned char*>(&value);
-			out.insert(out.end(), bytes, bytes + sizeof(value));
-		}
-		inline void Put64(std::vector<unsigned char>& out, uint64_t value) {
-			const auto* bytes = reinterpret_cast<const unsigned char*>(&value);
-			out.insert(out.end(), bytes, bytes + sizeof(value));
-		}
-		inline void PutBytes(std::vector<unsigned char>& out, const void* data, size_t size) {
-			Put32(out, static_cast<uint32_t>(size));
-			const auto* bytes = static_cast<const unsigned char*>(data);
-			out.insert(out.end(), bytes, bytes + size);
-		}
-
-		struct Reader {
-			const unsigned char* data;
-			size_t size;
-			size_t at = 0;
-			bool Get32(uint32_t& value) {
-				if (size - at < sizeof(value)) return false;
-				std::memcpy(&value, data + at, sizeof(value));
-				at += sizeof(value);
-				return true;
-			}
-			bool Get64(uint64_t& value) {
-				if (size - at < sizeof(value)) return false;
-				std::memcpy(&value, data + at, sizeof(value));
-				at += sizeof(value);
-				return true;
-			}
-			template <typename T>
-			bool GetBytes(T& out, uint32_t limit) {
-				uint32_t count = 0;
-				if (!Get32(count) || count > limit || size - at < count) return false;
-				out.assign(data + at, data + at + count);
-				at += count;
-				return true;
-			}
-		};
-	}
+	namespace Format = Framework::CacheFile;
 
 	inline std::vector<unsigned char> Serialize(const std::string& identity,
 		const std::vector<const EnumerationPackage::Record*>& records) {
@@ -74,7 +35,7 @@ namespace EnumerationCache {
 			Format::PutBytes(out, record->appid.data(), record->appid.size());
 			Format::PutBytes(out, record->mapperRefs.data(), record->mapperRefs.size());
 		}
-		Format::Put64(out, EnumerationPackage::Fnv64(out.data(), out.size()));
+		Format::Put64(out, Format::Fnv64(out.data(), out.size()));
 		return out;
 	}
 
@@ -89,7 +50,7 @@ namespace EnumerationCache {
 		const size_t body = bytes.size() - 8;
 		uint64_t trailer = 0;
 		std::memcpy(&trailer, bytes.data() + body, sizeof(trailer));
-		if (trailer != EnumerationPackage::Fnv64(bytes.data(), body)) {
+		if (trailer != Format::Fnv64(bytes.data(), body)) {
 			reason = "damaged (trailer mismatch)";
 			return false;
 		}

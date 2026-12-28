@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../Framework/CacheFile.hpp"
 #include "EnumerationPackageFilter.hpp"
 
 #pragma comment(lib, "bcrypt.lib")
@@ -186,14 +187,8 @@ namespace EnumerationPackage {
 		return std::nullopt;
 	}
 
-	// 64-bit FNV-1a over raw encrypted index bytes.
-	inline uint64_t Fnv64(const unsigned char* data, size_t size, uint64_t hash = 14695981039346656037ull) {
-		for (size_t i = 0; i < size; ++i) {
-			hash ^= data[i];
-			hash *= 1099511628211ull;
-		}
-		return hash;
-	}
+	// The index hash runs over the raw encrypted index bytes.
+	using Framework::CacheFile::Fnv64;
 
 	inline bool Open(const std::wstring& path, Package& package) {
 		const long long start = Clock();
