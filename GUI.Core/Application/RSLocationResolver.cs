@@ -1,4 +1,6 @@
 #nullable enable
+using System;
+using System.IO;
 using System.Threading.Tasks;
 using RSMods.Core;
 using RSMods.Data;
@@ -15,14 +17,21 @@ namespace RSMods
     public static class RSLocationResolver
     {
         /// <summary>
-        /// Resolves the Rocksmith install folder. Auto-detects first; if that fails, asks the user to point
-        /// us at it. The install folder is mandatory, so giving up requests application shutdown.
+        /// Resolves the Rocksmith install folder. Uses the saved folder, or searches when that no longer holds the
+        /// game; if both fail, asks the user to point us at it. A saved folder on a missing drive may still be the right
+        /// one, so that asks without searching. The install folder is mandatory, so giving up requests application
+        /// shutdown. Tests pass their own <paramref name="search"/>.
         /// </summary>
-        public static async Task<string> ResolveRSFolderAsync(IDialogService dialogs, IAppEnvironment environment)
+        public static async Task<string> ResolveRSFolderAsync(
+            IDialogService dialogs, IAppEnvironment environment, Func<string>? search = null)
         {
-            string detected = GenUtil.GetRSDirectory();
+            search ??= GenUtil.DetectRSDirectory;
 
-            if (!string.IsNullOrEmpty(detected) && detected.IsRSFolder())
+            string detected = GenUtil.GetRSDirectory();
+            if (!detected.IsRSFolder() && !IsOnMissingDrive(detected))
+                detected = search();
+
+            if (detected.IsRSFolder())
                 return Constants.RSFolder = GenUtil.NormalizePath(detected);
 
             await dialogs.ShowErrorAsync(
@@ -125,6 +134,12 @@ namespace RSMods
             Constants.SavePath = GenUtil.NormalizePath(folder);
             Constants.SavePathDeclined = false;
             return Constants.SavePath;
+        }
+
+        private static bool IsOnMissingDrive(string folder)
+        {
+            string? drive = Path.GetPathRoot(folder);
+            return !string.IsNullOrEmpty(drive) && !Directory.Exists(drive);
         }
 
         private static async Task<string> PickRSFolderAsync(IDialogService dialogs, string? startPath)

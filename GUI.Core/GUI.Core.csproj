@@ -92,6 +92,8 @@
     <Compile Include="..\Installer.Core\ExistingNativeMod.cs" Link="Rocksmith\ExistingNativeMod.cs" />
     <!-- The installer's check of which game build is installed, shown on the Home page. -->
     <Compile Include="..\Installer.Core\GameBuild.cs" Link="Rocksmith\GameBuild.cs" />
+    <!-- Where Steam and the registry say the game is installed. -->
+    <Compile Include="..\Installer.Core\RocksmithInstallFolders.cs" Link="Rocksmith\RocksmithInstallFolders.cs" />
   </ItemGroup>
 
   <ItemGroup>
