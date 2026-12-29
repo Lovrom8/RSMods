@@ -15,6 +15,8 @@
 #include <vector>
 
 namespace PickupPositionModel {
+	// Bump when the feature layout or extraction changes; saved rows of another version load as untrained.
+	inline constexpr int kFeatureVersion = 1;
 	inline constexpr std::size_t kHarmonics = 30;
 	inline constexpr std::size_t kCurvePoints = 37;
 	inline constexpr float kCurveFirstMm = 20.0f;
