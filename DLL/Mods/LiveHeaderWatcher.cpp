@@ -13,6 +13,7 @@ using LiveHeaderEdits::Files;
 
 namespace {
 	constexpr auto kPollPeriod = std::chrono::seconds{ 1 };
+	constexpr auto kBootSettleDelay = std::chrono::seconds{ 2 };
 	constexpr wchar_t kHeaderExtension[] = L".hsan";
 
 	struct Stamp {
@@ -229,6 +230,7 @@ void LiveHeaderWatcher::Stop() {
 
 void LiveHeaderWatcher::NoteMenuReached() {
 	menuReached_.store(true, std::memory_order_release);
+	wake_.notify_all();
 }
 
 std::shared_ptr<const Files> LiveHeaderWatcher::Latest() const {
@@ -242,6 +244,16 @@ std::uint32_t LiveHeaderWatcher::Generation() const {
 void LiveHeaderWatcher::Run(std::stop_token stop, std::filesystem::path dataFolder) {
 	// Reading packages is background work next to a running game.
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+
+	{
+		std::unique_lock lock(waitMutex_);
+		wake_.wait(lock, stop, [this] { return menuReached_.load(std::memory_order_acquire); });
+		if (stop.stop_requested())
+			return;
+
+		// Let the main menu and initial enumeration settle before the first poll.
+		wake_.wait_for(lock, stop, kBootSettleDelay, [] { return false; });
+	}
 
 	Scanner scanner(std::move(dataFolder), menuReached_, stop);
 	while (!stop.stop_requested()) {
