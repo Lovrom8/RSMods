@@ -6,15 +6,26 @@
 #include <filesystem>
 #include <iterator>
 
+// The running Rocksmith2014.exe, or empty when Windows doesn't give a usable path.
+inline std::filesystem::path GameExecutablePath() {
+	wchar_t executable[MAX_PATH * 2]{};
+	const DWORD length = GetModuleFileNameW(nullptr, executable, static_cast<DWORD>(std::size(executable)));
+	if (!length || length >= std::size(executable))
+		return {};
+
+	return executable;
+}
+
+// Without a trailing separator. Empty when the executable's path is unknown.
+inline std::filesystem::path GameFolder() {
+	return GameExecutablePath().parent_path();
+}
+
 // Files RSMods keeps next to Rocksmith2014.exe. The working folder depends on how the game was started, so a
 // relative path could read or create a different file. GameFolderPathTests keeps every .ini name in the DLL going
 // through here.
 inline std::filesystem::path PathNextToGame(const wchar_t* fileName) {
-	wchar_t executable[MAX_PATH * 2]{};
-	const DWORD length = GetModuleFileNameW(nullptr, executable, static_cast<DWORD>(std::size(executable)));
-	if (!length || length >= std::size(executable))
-		return fileName;
-	return std::filesystem::path(executable).replace_filename(fileName);
+	return GameFolder() / fileName;
 }
 
 // The one "is RS_ASIO installed" decision. A loaded RS_ASIO.dll is the strongest signal; before it loads (RS_ASIO

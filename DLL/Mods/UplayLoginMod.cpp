@@ -2,9 +2,11 @@
 #include "UplayLoginMod.hpp"
 #include "EnumerationDrain.hpp"
 #include "InputGainMod.hpp"
+#include "../GameReads/EngineStringReads.hpp"
 #include "../GameState.hpp"
 #include "../SettingEdits.hpp"
 #include "../LnpSiteCheck.hpp"
+#include <array>
 #include <atomic>
 
 using Framework::Enum;
@@ -95,20 +97,15 @@ namespace {
 	constexpr char skipLoginKey[] = "RendezVous.SkipLogin";
 	using ConfigBoolFn = bool(__thiscall*)(void* gameInterface, const void* key, bool fallback);
 
-	// STLport string: data +0, end +0x10, storage end +0x14; inline storage ends at +0x10.
-	bool KeyIs(const void* key, const char* expected, size_t length) {
-		const uintptr_t self = reinterpret_cast<uintptr_t>(key);
-		uintptr_t heap = 0, finish = 0, storageEnd = 0;
-		if (!TryRead(self, heap) || !TryRead(self + 0x10, finish) || !TryRead(self + 0x14, storageEnd))
-			return false;
-		const uintptr_t start = storageEnd == self + 0x10 ? self : heap;
-		if (finish < start || finish - start != length || MemUtil::IsBadReadPtr(reinterpret_cast<void*>(start)))
-			return false;
-		return memcmp(reinterpret_cast<const void*>(start), expected, length) == 0;
+	// The buffer only fits text as long as expected, so anything longer reads as different.
+	template <size_t Size>
+	bool KeyIs(const void* key, const char (&expected)[Size]) {
+		std::array<char, Size> buffer{};
+		return EngineStringReads::Read(MemUtil::LiveMemory(), reinterpret_cast<uintptr_t>(key), buffer) == expected;
 	}
 
 	bool __fastcall ConfigBoolHook(void* gameInterface, void*, const void* key, bool fallback) {
-		if (KeyIs(key, skipLoginKey, sizeof(skipLoginKey) - 1)) {
+		if (KeyIs(key, skipLoginKey)) {
 			const bool skip = SkipUplay();
 			if (!skip) {
 				const bool nativeSkip = reinterpret_cast<ConfigBoolFn>(configBool)(gameInterface, key, fallback);
@@ -301,7 +298,7 @@ namespace {
 		if (!TryRead(dialog, vtable) || vtable != listVtable
 			|| !TryRead(dialog + off_state, state) || state != stateInputReady
 			|| !TryRead(dialog + off_inputEnabled, input) || input == 0
-			|| !KeyIs(reinterpret_cast<const void*>(dialog + off_dialogId), connectingId, sizeof(connectingId) - 1)
+			|| !KeyIs(reinterpret_cast<const void*>(dialog + off_dialogId), connectingId)
 			|| !SavedLoginPending())
 			return;
 
@@ -325,8 +322,7 @@ namespace {
 		if (TryRead(self, vtable)) {
 			// Hide this dialog id before transition because state 18 does not consume its listener.
 			if (hideLoadingDialogReady && !startupProfileLoaded && vtable == listVtable
-				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), loadingProfileId,
-					sizeof(loadingProfileId) - 1)) {
+				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), loadingProfileId)) {
 				reinterpret_cast<HideDialogFn>(hideDialog)(reinterpret_cast<const void*>(self + off_dialogId));
 				LOG_INFO("(UPLAY) Hid the profile-loading dialog without resolving a listener" << std::endl);
 				return;
@@ -337,12 +333,12 @@ namespace {
 				if (!SkipUplay())
 					skippedThisSession.store(false, std::memory_order_release);
 			} else if (vtable == listVtable
-				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), connectingId, sizeof(connectingId) - 1))
+				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), connectingId))
 				connectingCancelled = false;
 		}
 		if (SkipUplay() && TryRead(self, vtable)) {
 			if (vtable == listVtable && !connectingCancelled
-				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), connectingId, sizeof(connectingId) - 1)
+				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), connectingId)
 				&& SavedLoginPending()) {
 				connectingCancelled = true;
 				reinterpret_cast<CancelFn>(dialogCancel)(dialog);

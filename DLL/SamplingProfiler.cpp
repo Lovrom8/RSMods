@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SamplingProfiler.hpp"
+#include "GameFolderPath.hpp"
 
 namespace SamplingProfiler {
 	namespace {
@@ -16,14 +17,6 @@ namespace SamplingProfiler {
 		HANDLE sampler = nullptr;
 		std::string label;
 		ULONGLONG startTime = 0;
-
-		std::string PathNextToGame(const std::string& fileName) {
-			char executable[MAX_PATH]{};
-			GetModuleFileNameA(NULL, executable, MAX_PATH);
-			std::string path(executable);
-			path.resize(path.find_last_of("\\/") + 1);
-			return path + fileName;
-		}
 
 		constexpr ULONGLONG reportIntervalMs = 10000;
 
@@ -110,7 +103,7 @@ namespace SamplingProfiler {
 				callers[samples[i].caller]++;
 			}
 
-			std::ofstream file(PathNextToGame("RSMods_profile_" + label + ".txt"));
+			std::ofstream file(GameFolder() / ("RSMods_profile_" + label + ".txt"));
 			file << label << ": " << count << " samples over " << (GetTickCount64() - startTime) / 1000.0 << "s" << (inProgress ? " (still running)" : "") << "\n\n";
 			file << "Top instructions:\n";
 			WriteTop(file, eips, count, 2000);
@@ -120,7 +113,7 @@ namespace SamplingProfiler {
 	}
 
 	bool Enabled() {
-		static const bool enabled = std::ifstream(PathNextToGame("RSMods_profiling.txt")).good();
+		static const bool enabled = std::ifstream(PathNextToGame(L"RSMods_profiling.txt")).good();
 		return enabled;
 	}
 

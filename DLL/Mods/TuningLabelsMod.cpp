@@ -6,7 +6,6 @@
 #include "../TuningLabelPolicy.hpp"
 
 #include <atomic>
-#include <memory>
 #include <stdexcept>
 #include <string_view>
 
@@ -224,19 +223,7 @@ namespace {
 		if (!base)
 			return {};
 
-		const std::uintptr_t address = base + where.offset;
-		EngineString text{};
-		if (!MemUtil::TryRead(address, text))
-			return {};
-
-		const std::uintptr_t start = text.endOfStorage == reinterpret_cast<char*>(address + offsetof(EngineString, finish))
-			? address : reinterpret_cast<std::uintptr_t>(text.data);
-		const std::uintptr_t end = reinterpret_cast<std::uintptr_t>(text.finish);
-		if (!start || end <= start || end - start >= buffer.size())
-			return {};
-		if (!MemUtil::TryReadBytes(start, buffer.data(), end - start))
-			return {};
-		return std::string_view(buffer.data(), end - start);
+		return EngineStringReads::Read(MemUtil::LiveMemory(), base + where.offset, buffer).value_or(std::string_view{});
 	}
 
 	bool CapoLabel(const CallFrame& frame, Source source, int offset, const TuningText& tuning, std::span<char> out) {
@@ -308,14 +295,11 @@ namespace {
 	thread_local EngineString replacementKey{};
 
 	void __stdcall SwapWrapperKey(CallFrame* frame) {
-		const auto* key = reinterpret_cast<EngineString*>(frame->eax);
-		EngineString copy{};
-		if (!MemUtil::TryRead(frame->eax, copy))
+		const auto key = EngineStringReads::Locate(MemUtil::LiveMemory(), frame->eax);
+		if (!key)
 			return;
 
-		const char* text = copy.endOfStorage == reinterpret_cast<const char*>(&key->finish)
-			? reinterpret_cast<const char*>(key) : copy.data;
-		const char* replacement = Replacement(*frame, text);
+		const char* replacement = Replacement(*frame, reinterpret_cast<const char*>(key->start));
 		if (!replacement)
 			return;
 
@@ -406,7 +390,7 @@ namespace {
 		return wanted;
 	}
 
-	std::unique_ptr<MemUtil::PreparedPatchSet> patches;
+	MemUtil::ManagedPatchSet patches;
 
 	void ResolveSites() {
 		textLookup = GameVersion::Resolve(kTextLookup);
@@ -438,15 +422,12 @@ namespace {
 		if (requests.empty())
 			throw std::runtime_error("No tuning label site matched this game version");
 
-		auto prepared = std::make_unique<MemUtil::PreparedPatchSet>();
 		active.store(true, std::memory_order_release);
-		if (!prepared->Prepare(requests) || prepared->Commit() != MemUtil::PatchResult::Installed) {
+		if (patches.Install("(TUNING LABELS) Install", requests) != MemUtil::PatchResult::Installed) {
 			active.store(false, std::memory_order_release);
-			prepared->Report("(TUNING LABELS) Install");
 			throw std::runtime_error("Tuning labels could not be installed");
 		}
 
-		patches = std::move(prepared);
 		const auto withTuning = std::count_if(resolvedSites.begin(), resolvedSites.end(),
 			[](const ResolvedSite& site) { return site.tuning.base != Register::None; });
 		LOG_INFO("(" << kTag << ") Installed at " << requests.size() << " of " << kSiteCount << " sites; "
@@ -454,17 +435,14 @@ namespace {
 	}
 
 	void Restore() {
-		if (!patches)
+		if (!patches.IsInstalled())
 			return;
 
 		// A label request already inside a stub finishes on its own; new ones go straight to the game.
 		active.store(false, std::memory_order_release);
-		const auto result = patches->Rollback();
-		if (result != MemUtil::PatchResult::Original) {
-			patches->Report("(TUNING LABELS) Restore");
-			return;
-		}
-		patches.reset();
+		if (patches.Restore("(TUNING LABELS) Restore") != MemUtil::PatchResult::Original)
+			throw std::runtime_error("Tuning labels: the game's code could not be put back");
+
 		LOG_INFO("(" << kTag << ") Restored" << std::endl);
 	}
 }

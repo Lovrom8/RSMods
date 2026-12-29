@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Framework/GameMemory.hpp"
+#include "EngineStringReads.hpp"
 
 #include <algorithm>
 #include <array>
@@ -37,34 +37,14 @@ namespace SongRowReads {
 		}
 	};
 
-	// A game string as it lies in memory. Short text is stored in the string itself, starting at data; storage then
-	// points at the string's own finish field.
-	struct StringHeader {
-		GameAddress data;
-		std::array<GameAddress, 3> inlineRest;
-		GameAddress finish;
-		GameAddress storage;
-	};
-	static_assert(sizeof(StringHeader) == 0x18);
-
 	// Empty when the string can't be read or doesn't fit.
 	inline Text ReadText(const GameMemory& memory, GameAddress address) {
-		const auto header = memory.Read<StringHeader>(address);
-		if (!header)
-			return {};
-
-		const bool isInline = header->storage == address + offsetof(StringHeader, finish);
-		const GameAddress start = isInline ? address : header->data;
-		const bool hasText = start && header->finish > start;
-		const bool fits = header->finish - start < kMaxText;
-		if (!hasText || !fits)
-			return {};
-
 		Text text;
-		text.length = header->finish - start;
-		if (!memory.ReadBytes(start, text.chars.data(), text.length))
+		const auto read = EngineStringReads::Read(memory, address, text.chars);
+		if (!read)
 			return {};
 
+		text.length = read->size();
 		return text;
 	}
 

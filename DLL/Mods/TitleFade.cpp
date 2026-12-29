@@ -2,8 +2,12 @@
 #include "TitleFade.hpp"
 #include "TitleFadeBytes.hpp"
 #include "UltrafastLoadMod.hpp"
+#include "../GameReads/EngineStringReads.hpp"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <string_view>
 
 namespace {
 	uintptr_t kFileOpenEx = 0;
@@ -11,6 +15,7 @@ namespace {
 	// push ebp; mov ebp,esp; push esi; mov esi,ecx; cmp dword ptr [esi+8],0, the same on both builds.
 	constexpr size_t kFileReadStolenBytes = 10;
 	constexpr uintptr_t kFileNameOffset = 0x0C;
+	constexpr size_t kMaxFileName = 1024;
 	constexpr char kTitleFileToken[] = "titlescreen";
 	constexpr char kMainMenuFileToken[] = "\\mainmenu.gfx";
 	using FileReadFn = int(__thiscall*)(void* file, void* buffer, int length);
@@ -31,38 +36,23 @@ namespace {
 		return value >= 'A' && value <= 'Z' ? static_cast<unsigned char>(value + ('a' - 'A')) : value;
 	}
 
-	bool NameContains(uintptr_t file, const char* token, size_t tokenLength) {
-		const uintptr_t name = file + kFileNameOffset;
-		uintptr_t heap = 0, end = 0, storageEnd = 0;
-		if (!MemUtil::TryRead(name, heap) || !MemUtil::TryRead(name + 0x10, end)
-			|| !MemUtil::TryRead(name + 0x14, storageEnd))
+	// The token is lowercase.
+	bool NameContains(uintptr_t file, std::string_view token) {
+		std::array<char, kMaxFileName + 1> buffer;
+		const auto name = EngineStringReads::Read(MemUtil::LiveMemory(), file + kFileNameOffset, buffer);
+		if (!name)
 			return false;
 
-		const uintptr_t data = storageEnd == name + 0x10 ? name : heap;
-		if (!data || end < data || end - data > 1024)
-			return false;
-
-		__try {
-			const size_t length = static_cast<size_t>(end - data);
-			const auto* path = reinterpret_cast<const unsigned char*>(data);
-			for (size_t offset = 0; offset + tokenLength <= length; ++offset) {
-				bool match = true;
-				for (size_t i = 0; i < tokenLength && match; ++i)
-					match = LowerAscii(path[offset + i]) == static_cast<unsigned char>(token[i]);
-				if (match)
-					return true;
-			}
-			return false;
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {
-			return false;
-		}
+		const auto matches = [](char character, char wanted) {
+			return LowerAscii(static_cast<unsigned char>(character)) == static_cast<unsigned char>(wanted);
+		};
+		return std::search(name->begin(), name->end(), token.begin(), token.end(), matches) != name->end();
 	}
 
 	const GfxDurationBytes::Site* MovieSite(uintptr_t file) {
-		if (NameContains(file, kTitleFileToken, sizeof(kTitleFileToken) - 1))
+		if (NameContains(file, kTitleFileToken))
 			return &TitleFadeBytes::kSite;
-		if (NameContains(file, kMainMenuFileToken, sizeof(kMainMenuFileToken) - 1))
+		if (NameContains(file, kMainMenuFileToken))
 			return &MainMenuFadeBytes::kSite;
 		return nullptr;
 	}

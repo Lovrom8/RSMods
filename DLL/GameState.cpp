@@ -301,8 +301,8 @@ namespace GameState {
 			return Contains(currentMenu, fastRRModes) || IsPlayingSplitLearnASong(currentMenu);
 		}
 
-		bool IsInOnlineModes() {
-			return Contains(currentMenu, onlineModes);
+		bool IsInOnlineModes(std::string_view menu) {
+			return Contains(menu, onlineModes);
 		}
 
 		bool IsInGuitarcadeGame() {

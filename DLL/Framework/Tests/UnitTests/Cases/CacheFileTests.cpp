@@ -53,6 +53,23 @@ namespace {
 	}
 }
 
+// Saved caches and the enumeration cache inside them depend on this layout.
+TEST(CacheFile, BytesOnDiskStayTheSame) {
+	std::vector<unsigned char> out;
+	Put32(out, 0x01020304);
+	Put64(out, 0x1112131415161718);
+	PutBytes(out, "ab", 2);
+
+	const std::vector<unsigned char> expected = {
+		0x04, 0x03, 0x02, 0x01,
+		0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11,
+		0x02, 0x00, 0x00, 0x00, 'a', 'b',
+	};
+	EXPECT_EQ(out, expected);
+	EXPECT_EQ(Fnv64("foobar", 6), 0x85944171f73967e8ull);
+	EXPECT_EQ(Fnv64("bar", 3, Fnv64("foo", 3)), Fnv64("foobar", 6));
+}
+
 TEST(CacheFile, RoundTrip) {
 	const auto bytes = SampleFile();
 	const auto parsed = Parse(bytes, identity, versions);

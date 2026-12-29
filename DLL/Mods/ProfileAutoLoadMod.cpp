@@ -1,8 +1,11 @@
 #include "../stdafx.h"
 #include "ProfileAutoLoadMod.hpp"
+#include "../GameReads/EngineStringReads.hpp"
 #include "../GameState.hpp"
 #include "../SettingEdits.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -24,7 +27,7 @@ namespace {
 	constexpr uintptr_t profileEntrySize = 0x38;
 	constexpr unsigned int maxProfiles = 64;
 	constexpr uintptr_t off_entryLastModified = 0x28;
-	// PlayerName uses string end +0x10 and inline sentinel +0x14.
+	// PlayerName is an engine string (see EngineString.hpp).
 	// Name matching is disabled on Learn & Play because its layout is unsupported.
 	constexpr uintptr_t off_entryName = 0x10;
 	constexpr size_t maxNameLength = 64;
@@ -47,23 +50,16 @@ namespace {
 	}
 
 	bool ReadName(uintptr_t entry, std::string& name) {
-		const uintptr_t self = entry + off_entryName;
-		uintptr_t heap = 0, finish = 0, storageEnd = 0;
-		if (!TryRead(self, heap) || !TryRead(self + 0x10, finish) || !TryRead(self + 0x14, storageEnd))
+		std::array<char, maxNameLength + 1> buffer{};
+		const auto text = EngineStringReads::Read(MemUtil::LiveMemory(), entry + off_entryName, buffer);
+		if (!text)
 			return false;
-		const bool inlineText = storageEnd == self + 0x10;
-		const uintptr_t start = inlineText ? self : heap;
-		if (finish < start || finish - start > maxNameLength || (inlineText && finish > self + 0x10)
-			|| (!inlineText && storageEnd < finish))
+
+		const bool printable = std::ranges::all_of(*text, [](unsigned char c) { return c >= 0x20 && c != 0x7F; });
+		if (!printable)
 			return false;
-		const size_t length = finish - start;
-		name.assign(length, '\0');
-		for (size_t i = 0; i < length; ++i) {
-			unsigned char c = 0;
-			if (!TryRead(start + i, c) || c < 0x20 || c == 0x7F)
-				return false;
-			name[i] = static_cast<char>(c);
-		}
+
+		name = *text;
 		return true;
 	}
 

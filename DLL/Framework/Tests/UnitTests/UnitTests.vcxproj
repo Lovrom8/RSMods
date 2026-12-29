@@ -68,6 +68,7 @@
     <ClCompile Include="Cases\DesktopModeRestoreTests.cpp" />
     <ClCompile Include="Cases\DrawRegistryTests.cpp" />
     <ClCompile Include="Cases\EnumerationPackageTests.cpp" />
+    <ClCompile Include="Cases\EngineStringReadsTests.cpp" />
     <ClCompile Include="Cases\EnumerationPackageFilterTests.cpp" />
     <ClCompile Include="Cases\EnumerationWatchPolicyTests.cpp" />
     <ClCompile Include="Cases\ExtendedRangePolicyTests.cpp" />

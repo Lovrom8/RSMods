@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "EnumerationCache.hpp"
 #include "CacheStore.hpp"
+#include "../GameFolderPath.hpp"
 #include "../Utf8.hpp"
 
 #include <atomic>
@@ -74,14 +75,13 @@ namespace {
 	void LoadOnce() {
 		const long long start = EnumerationPackage::Clock();
 		CacheStore& store = RSModsCache::Shared();
-		wchar_t exe[MAX_PATH * 2]{};
-		const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH * 2);
-		if (!store.Ready() || length == 0 || length >= MAX_PATH * 2) {
+		const std::filesystem::path exe = GameExecutablePath();
+		if (!store.Ready() || exe.empty()) {
 			LOG_WARNING("(ENUMERATION) Cache off: could not find the game folder" << std::endl);
 			return;
 		}
 		cacheFile = store.Path();
-		identity = Identity(std::wstring(exe, length));
+		identity = Identity(exe.wstring());
 
 		std::vector<unsigned char> bytes;
 		if (!store.Take(Framework::CacheFile::kEnumeration, bytes)) {

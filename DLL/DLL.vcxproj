@@ -637,6 +637,7 @@
     <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
     <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />
+    <ClInclude Include="GameReads\EngineStringReads.hpp" />
     <ClInclude Include="GameReads\SongRowReads.hpp" />
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />

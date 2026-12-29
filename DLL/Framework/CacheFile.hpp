@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -21,8 +22,11 @@ namespace Framework::CacheFile {
 	constexpr uint32_t kVfs = 2;
 	constexpr uint32_t kUpdateCheck = 3;
 
-	inline uint64_t Fnv64(const void* data, size_t size) {
-		uint64_t hash = 0xcbf29ce484222325ull;
+	// The file is little-endian, so numbers are copied as they lie in memory.
+	static_assert(std::endian::native == std::endian::little);
+
+	// Pass the hash of earlier data to continue it.
+	inline uint64_t Fnv64(const void* data, size_t size, uint64_t hash = 0xcbf29ce484222325ull) {
 		const auto* bytes = static_cast<const unsigned char*>(data);
 		for (size_t i = 0; i < size; ++i) {
 			hash ^= bytes[i];
@@ -32,13 +36,13 @@ namespace Framework::CacheFile {
 	}
 
 	inline void Put32(std::vector<unsigned char>& out, uint32_t value) {
-		for (int i = 0; i < 4; ++i)
-			out.push_back(static_cast<unsigned char>(value >> (8 * i)));
+		const auto* bytes = reinterpret_cast<const unsigned char*>(&value);
+		out.insert(out.end(), bytes, bytes + sizeof(value));
 	}
 
 	inline void Put64(std::vector<unsigned char>& out, uint64_t value) {
-		for (int i = 0; i < 8; ++i)
-			out.push_back(static_cast<unsigned char>(value >> (8 * i)));
+		const auto* bytes = reinterpret_cast<const unsigned char*>(&value);
+		out.insert(out.end(), bytes, bytes + sizeof(value));
 	}
 
 	inline void PutBytes(std::vector<unsigned char>& out, const void* data, size_t size) {
@@ -47,7 +51,7 @@ namespace Framework::CacheFile {
 		out.insert(out.end(), bytes, bytes + size);
 	}
 
-	// Bounds-checked little-endian reader.
+	// Bounds-checked reader.
 	struct Reader {
 		const unsigned char* data;
 		size_t size;
@@ -55,19 +59,15 @@ namespace Framework::CacheFile {
 
 		size_t Left() const { return size - at; }
 		bool Get32(uint32_t& value) {
-			if (Left() < 4) return false;
-			value = 0;
-			for (int i = 0; i < 4; ++i)
-				value |= static_cast<uint32_t>(data[at + i]) << (8 * i);
-			at += 4;
+			if (Left() < sizeof(value)) return false;
+			std::memcpy(&value, data + at, sizeof(value));
+			at += sizeof(value);
 			return true;
 		}
 		bool Get64(uint64_t& value) {
-			if (Left() < 8) return false;
-			value = 0;
-			for (int i = 0; i < 8; ++i)
-				value |= static_cast<uint64_t>(data[at + i]) << (8 * i);
-			at += 8;
+			if (Left() < sizeof(value)) return false;
+			std::memcpy(&value, data + at, sizeof(value));
+			at += sizeof(value);
 			return true;
 		}
 		template <typename T>

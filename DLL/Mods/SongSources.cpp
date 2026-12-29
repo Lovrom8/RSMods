@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "SongSources.hpp"
 
+#include "../GameFolderPath.hpp"
 #include "../GameReads/SongRowReads.hpp"
 #include "../MemUtil.hpp"
 #include "../SongKeyPolicy.hpp"
@@ -249,21 +250,8 @@ namespace {
 		FindClose(search);
 	}
 
-	std::wstring GameFolder() {
-		wchar_t executable[MAX_PATH]{};
-		if (!GetModuleFileNameW(nullptr, executable, MAX_PATH))
-			return {};
-
-		const std::wstring path = executable;
-		const size_t slash = path.find_last_of(L"\\/");
-		if (slash == std::wstring::npos)
-			return {};
-
-		return path.substr(0, slash);
-	}
-
 	std::vector<std::wstring> SongPackagePaths() {
-		const std::wstring folder = GameFolder();
+		const std::wstring folder = GameFolder().wstring();
 		if (folder.empty())
 			return {};
 

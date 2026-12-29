@@ -1515,6 +1515,9 @@
     <ClInclude Include="GameReads\RecordedReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
+    <ClInclude Include="GameReads\EngineStringReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
     <ClInclude Include="GameReads\SongRowReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>

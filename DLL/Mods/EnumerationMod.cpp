@@ -2,6 +2,7 @@
 #include "EnumerationMod.hpp"
 #include "EnumerationDrain.hpp"
 #include "EnumerationWatchPolicy.hpp"
+#include "../GameFolderPath.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "../Framework/SearchTypingGate.hpp"
 
@@ -472,10 +473,8 @@ void EnumerationMod::MonitorDlcDirectory(std::stop_token st) {
 	using namespace std::chrono;
 	using EnumerationWatchPolicy::Clock;
 
-	wchar_t executable[MAX_PATH]{};
-	const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
-	const auto folder = length && length < MAX_PATH
-		? std::filesystem::path(executable).parent_path() / L"dlc" : std::filesystem::path{};
+	const auto gameFolder = GameFolder();
+	const auto folder = gameFolder.empty() ? std::filesystem::path{} : gameFolder / L"dlc";
 
 	UniqueHandle stopEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));
 	UniqueHandle changeEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));

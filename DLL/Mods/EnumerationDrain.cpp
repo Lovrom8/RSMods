@@ -2,6 +2,8 @@
 #include "EnumerationDrain.hpp"
 #include "EnumerationMod.hpp"
 #include "EnumerationWatchPolicy.hpp"
+#include "../EngineString.hpp"
+#include "../GameFolderPath.hpp"
 #include "../LnpSiteCheck.hpp"
 #include "UltrafastLoadMod.hpp"
 #include "EnumerationFrameBudget.hpp"
@@ -167,17 +169,14 @@ namespace {
 		return end > begin ? static_cast<unsigned int>((end - begin) / queueEntrySize) : 0;
 	}
 
-	// Engine string: data +0, finish +0x10, storage end +0x14.
-	// Inline storage points its end at +0x10.
 	std::string_view QueuedPath(const unsigned char* service, unsigned int index) {
 		const auto begin = *reinterpret_cast<const uintptr_t*>(service + off_queueBegin);
-		const uintptr_t entry = begin + index * queueEntrySize;
-		const auto finish = *reinterpret_cast<const char* const*>(entry + 0x10);
-		const bool inlineChars = *reinterpret_cast<const uintptr_t*>(entry + 0x14) == entry + 0x10;
-		const char* data = inlineChars ? reinterpret_cast<const char*>(entry) : *reinterpret_cast<const char* const*>(entry);
-		if (!data || finish < data)
+		const auto* entry = reinterpret_cast<const EngineString*>(begin + index * queueEntrySize);
+		const char* data = EngineStrings::Data(entry);
+		if (!data || entry->finish < data)
 			return {};
-		return std::string_view(data, static_cast<size_t>(finish - data));
+
+		return std::string_view(data, static_cast<size_t>(entry->finish - data));
 	}
 
 	std::string_view NextQueuedPath(const unsigned char* service) {
@@ -1311,12 +1310,7 @@ namespace {
 	DWORD WINAPI BootListMain(LPVOID param) {
 		BootJob* job = static_cast<BootJob*>(param);
 		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-		wchar_t exe[MAX_PATH]{};
-		GetModuleFileNameW(nullptr, exe, MAX_PATH);
-		std::wstring folder(exe);
-		const size_t slash = folder.find_last_of(L"\\/");
-		folder = (slash == std::wstring::npos ? L"" : folder.substr(0, slash + 1)) + L"dlc";
-		ListDlcFolder(folder, 0, job->paths);
+		ListDlcFolder(PathNextToGame(L"dlc").wstring(), 0, job->paths);
 
 		const size_t count = job->paths.size();
 		job->hashes.reserve(count);
@@ -2294,12 +2288,7 @@ namespace {
 	}
 
 	bool IsEarlyScanAffordable() {
-		wchar_t exe[MAX_PATH]{};
-		GetModuleFileNameW(nullptr, exe, MAX_PATH);
-		std::wstring folder(exe);
-		const size_t slash = folder.find_last_of(L"\\/");
-		folder = (slash == std::wstring::npos ? L"" : folder.substr(0, slash + 1)) + L"dlc";
-		const unsigned int count = CountDlcPsarcs(folder, earlyMaxPackages + 1);
+		const unsigned int count = CountDlcPsarcs(PathNextToGame(L"dlc").wstring(), earlyMaxPackages + 1);
 		const bool affordable = count <= earlyMaxPackages;
 		LOG_INFO("(ENUMERATION) dlc folder holds " << (affordable ? "" : "more than ") << (affordable ? count : earlyMaxPackages)
 			<< " psarcs, early scan " << (affordable ? "on" : "off") << std::endl);

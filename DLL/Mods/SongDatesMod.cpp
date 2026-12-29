@@ -167,11 +167,10 @@ namespace {
 
 	void __cdecl FillReleaseDate(uintptr_t entry, uint32_t dateOffset) {
 		const uintptr_t field = entry + dateOffset;
-		EngineString date{};
-		if (!MemUtil::TryRead(field, date)) return;
-		const char* text = date.endOfStorage == reinterpret_cast<char*>(field + offsetof(EngineString, finish))
-			? reinterpret_cast<char*>(field) : date.data;
-		if (date.finish != text) return; // The game already has a date.
+		const auto date = EngineStringReads::Locate(MemUtil::LiveMemory(), field);
+		// Only an empty date is ours to fill in; anything else is the game's.
+		if (!date || date->length != 0)
+			return;
 
 		const std::string key = SongKeyPolicy::Lower(EngineStrings::SafeRead(entry, 128, ""));
 		SYSTEMTIME when{};

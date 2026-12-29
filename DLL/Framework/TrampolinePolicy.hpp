@@ -10,7 +10,7 @@ namespace Framework::Trampoline {
 	// Bytes read past a span, so its last instruction (at most 15 bytes) decodes from the snapshot.
 	constexpr size_t kDecodeSlack = 14;
 
-	enum class Verdict { Copy, RelocateLeading, Refuse };
+	enum class Verdict { Copy, Relocate, Refuse };
 
 	// What the decoder reported for one instruction of the stolen span.
 	struct Instruction {
@@ -33,22 +33,22 @@ namespace Framework::Trampoline {
 	}
 
 	// An instruction with no target, or a dynamic one (indirect jump or call, return), has no
-	// operand relative to its own address and is copied as is. The only relocation is a leading
-	// E8/E9 rel32; every other relative branch, call or operand is refused.
+	// operand relative to its own address and is copied as is. An E8/E9 rel32 is relocated; every
+	// other relative branch, call or operand is refused.
 	constexpr Verdict Classify(const Instruction& instruction) noexcept {
 		if (instruction.length == 0 || instruction.length > 15)
 			return Verdict::Refuse;
 		if (!instruction.hasTarget || instruction.dynamicTarget)
 			return instruction.extra == 0 ? Verdict::Copy : Verdict::Refuse;
-		if (instruction.offset == 0 && instruction.length == 5 && instruction.extra == 0
+		if (instruction.length == 5 && instruction.extra == 0
 			&& (instruction.opcode == 0xE8 || instruction.opcode == 0xE9))
-			return Verdict::RelocateLeading;
+			return Verdict::Relocate;
 		return Verdict::Refuse;
 	}
 
-	// A leading jump may not land in the bytes it replaces. A leading call may not land in them or
-	// at their end: a call to the next instruction reads its own return address, which the gateway moves.
-	constexpr bool LeadingTargetAllowed(unsigned char opcode, std::uintptr_t target,
+	// A moved jump may not land in the replaced bytes. A moved call may not land in them or at their
+	// end: a call to the next instruction reads its own return address, which the gateway moves.
+	constexpr bool RelativeTargetAllowed(unsigned char opcode, std::uintptr_t target,
 		std::uintptr_t source, size_t spanLength) noexcept {
 		if (spanLength > (std::numeric_limits<std::uintptr_t>::max)() - source)
 			return false;

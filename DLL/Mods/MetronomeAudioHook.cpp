@@ -17,6 +17,8 @@ namespace {
 	constexpr AkUInt32 kAudiokineticCompanyId = 0;
 	constexpr AkUInt32 kVorbisCodecId = 4;
 	constexpr int kDecoderOutputVtableSlot = 10;
+	// The size of the jump. The installer extends it to the end of the instruction it lands in.
+	constexpr size_t kJumpLength = 5;
 
 	// The decoder's output block, filled in by its output function. Only the fields used here are named.
 	struct DecoderOutput {
@@ -42,6 +44,8 @@ namespace {
 		const void* timeInfo, unsigned long statusFlags, void* userData);
 
 	constexpr unsigned char kOutputCallbackPrologue[] = { 0x55, 0x8B, 0xEC, 0x56, 0x8B, 0x75, 0x1C, 0x57, 0x8D, 0x7E, 0x10, 0x57, 0xFF, 0x15 };
+	// push ebp; mov ebp,esp; push esi; mov esi,[ebp+1Ch].
+	constexpr size_t kOutputCallbackStolenBytes = 7;
 
 	// The callback's code up to its copy, with the import and jump addresses masked. Finds it in game versions whose
 	// address isn't known (Learn & Play). The ring offsets stay literal: a differently laid out ring doesn't match.
@@ -90,6 +94,7 @@ namespace {
 	std::atomic<bool> factoryHookAttempted = false;
 	std::atomic<bool> decoderHookAttempted = false;
 	std::atomic<bool> decoderHooked = false;
+	std::atomic<bool> outputHooked = false;
 	std::atomic<uintptr_t> outputRing = 0;
 	constexpr float kNoChartTime = -1e9f;
 	constexpr double kChartTimeToleranceSeconds = 1.0; // The timer is read every 250 ms; the audio runs on meanwhile.
@@ -195,9 +200,12 @@ namespace {
 			return;
 		}
 
-		originalOutputCallback = reinterpret_cast<OutputCallback>(DetourFunction(
-			reinterpret_cast<PBYTE>(target), reinterpret_cast<PBYTE>(OutputCallbackHook)));
-		pendingStatus.fetch_or(originalOutputCallback != nullptr ? kOutputHookInstalled : kOutputHookFailed);
+		// The audio thread may already be calling this, so the original has to be saved before the hook goes live.
+		const auto result = MemUtil::InstallHook(target, &OutputCallbackHook, kOutputCallbackStolenBytes, originalOutputCallback);
+		const bool installed = result == MemUtil::PatchResult::Installed;
+
+		outputHooked.store(installed);
+		pendingStatus.fetch_or(installed ? kOutputHookInstalled : kOutputHookFailed);
 	}
 
 	// Every Vorbis file decoder shares one vtable, so hooking the first decoder's output covers them all.
@@ -210,10 +218,13 @@ namespace {
 			return;
 		}
 
-		originalDecoderOutput = reinterpret_cast<DecoderOutputFunction>(DetourFunction(
-			reinterpret_cast<PBYTE>(vtable[kDecoderOutputVtableSlot]), reinterpret_cast<PBYTE>(DecoderOutputHook)));
-		decoderHooked.store(originalDecoderOutput != nullptr);
-		pendingStatus.fetch_or(originalDecoderOutput != nullptr ? kDecoderHooked : kDecoderHookFailed);
+		// Another decoder may already be playing, so the original has to be saved before the hook goes live.
+		const auto result = MemUtil::InstallHook(vtable[kDecoderOutputVtableSlot], &DecoderOutputHook,
+			kJumpLength, originalDecoderOutput);
+		const bool installed = result == MemUtil::PatchResult::Installed;
+
+		decoderHooked.store(installed);
+		pendingStatus.fetch_or(installed ? kDecoderHooked : kDecoderHookFailed);
 	}
 
 	IAkSoftwareCodec* __cdecl FileFactoryHook(void* context) {
@@ -231,9 +242,9 @@ namespace {
 			return;
 		}
 
-		originalFileFactory = reinterpret_cast<AkCreateFileSourceCallback*>(DetourFunction(
-			reinterpret_cast<PBYTE>(fileFactory), reinterpret_cast<PBYTE>(FileFactoryHook)));
-		pendingStatus.fetch_or(originalFileFactory != nullptr ? kFactoryHooked : kFactoryHookFailed);
+		const auto result = MemUtil::InstallHook(reinterpret_cast<uintptr_t>(fileFactory), &FileFactoryHook,
+			kJumpLength, originalFileFactory);
+		pendingStatus.fetch_or(result == MemUtil::PatchResult::Installed ? kFactoryHooked : kFactoryHookFailed);
 	}
 
 	AKRESULT __cdecl RegisterCodecHook(AkUInt32 companyId, AkUInt32 codecId,
@@ -255,9 +266,8 @@ void Metronome::AudioHook::Install(ClickMixer& clickMixer) {
 	}
 
 	mixer = &clickMixer;
-	originalRegisterCodec = reinterpret_cast<tRegisterCodec>(DetourFunction(
-		reinterpret_cast<PBYTE>(registerCodec), reinterpret_cast<PBYTE>(RegisterCodecHook)));
-	if (originalRegisterCodec == nullptr) {
+	const auto result = MemUtil::InstallHook(registerCodec, &RegisterCodecHook, kJumpLength, originalRegisterCodec);
+	if (result != MemUtil::PatchResult::Installed) {
 		LOG_ERROR("(Metronome) Couldn't hook Wwise's RegisterCodec; the metronome will be silent" << std::endl);
 		return;
 	}
@@ -267,7 +277,7 @@ void Metronome::AudioHook::Install(ClickMixer& clickMixer) {
 }
 
 bool Metronome::AudioHook::IsHooked() {
-	return decoderHooked.load() && originalOutputCallback != nullptr;
+	return decoderHooked.load() && outputHooked.load();
 }
 
 void Metronome::AudioHook::SetChartTime(float seconds) {
