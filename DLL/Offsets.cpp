@@ -137,6 +137,8 @@ void Offsets::Initialize() {
 	ptr_multiplayerDuetVTable = { {0x011A04C8, baseHandle + 0x00DA1CE0} };
 	ptr_learnASongCountersVTable = { {0x0119F838, baseHandle + 0x00DA1048} };
 	ptr_scoreAttackCountersVTable = { {0x0119F9F8, baseHandle + 0x00DA1208} };
+	// GameComponentMissedBeat: its constructor stores it after the base vtable (c7 06 ? ? ? ? 89 5e 50)
+	ptr_missedBeatComponentVTable = { {0x011D1628, baseHandle + 0x00DD2E50} };
 	ptr_timeStretchComponentVTable = { {0x0119FE98, baseHandle + 0x00DA16A8} };
 
 	ptr_previewName = { {0x00F5F514, 0x00F60514} };							// Memory | Look for "Play_", add all results, then go scrolling through songs till you find an entry changing. Then pointer map with ptr_previewNameOffsets.

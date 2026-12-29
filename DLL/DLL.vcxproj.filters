@@ -410,6 +410,9 @@
     <ClCompile Include="Mods\BassDetectionThresholdMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\WaitOnMissedNotesMod.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -666,6 +669,9 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="DetectionAccuracyPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="WaitOnMissedNotesPolicy.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="DetectionSitePatch.hpp">
@@ -1252,6 +1258,9 @@
     <ClInclude Include="Mods\BassDetectionThresholdMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\WaitOnMissedNotesMod.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1522,6 +1531,9 @@
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\SongSessionReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\MissedNoteReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\SongTuningReads.hpp">

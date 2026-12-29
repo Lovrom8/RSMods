@@ -139,6 +139,7 @@
     <ClCompile Include="Cases\TuningLabelPolicyTests.cpp" />
     <ClCompile Include="Cases\NonStopPlayLengthPolicyTests.cpp" />
     <ClCompile Include="Cases\DetectionAccuracyPolicyTests.cpp" />
+    <ClCompile Include="Cases\WaitOnMissedNotesTests.cpp" />
     <ClCompile Include="Cases\TuningPromptPolicyTests.cpp" />
     <ClCompile Include="Cases\GuitarcadeTunerSkipTests.cpp" />
     <ClCompile Include="Cases\UpdateNoticeTests.cpp" />

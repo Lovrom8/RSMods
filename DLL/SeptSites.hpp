@@ -78,4 +78,15 @@ namespace SeptSites {
 	// PrizeManager::GetLockedSongKeyNames early-exit check (cmp byte ptr [edi+0x68], 0; jne epilogue).
 	// Patching the jne to an unconditional jmp skips both mission-locked bonus songs and Uplay RS2REWARD02.
 	inline constexpr Span kLockedSongKeysBranch = { 0x0050FF0E, "80 7F 68 00 0F 85 1A 04 00 00" };
+
+	// Wait on missed notes. The Learn a Song game's Tick slot and its prologue, GamePlaysong::DispatchGameFlags through
+	// its active flags test (thiscall set, clear; ret 8), GuitarcadeBindings::NDGetOnsetNote (EAX is the player, the
+	// onset note comes back in EAX), GameComponentMissedBeat::Missed through its NoteRating store at +0x28, and
+	// noteRating::DoNoteRating's chord read (chord record at +0x1C, six MIDI notes from +0x10).
+	inline constexpr Span kLasGameTickSlot = { 0x011B3198, "@006233D0" };
+	inline constexpr Span kLasGameTick = { 0x006233D0, "55 8B EC 83 E4 F8 83 EC 44 A1 @0125B240 33 C4 89 44 24 40 53 56 57" };
+	inline constexpr Span kDispatchGameFlags = { 0x007DE070, "55 8B EC 83 EC 0C 53 56 57 8B 3D @0135F54C 8B F1 C7 45 F8 00 00 00 00 89 7D F4 85 FF 74 09 8B 07 8B 50 04 8B CF FF D2 0F B7 86 90 03 00 00 83 F8 04 72 09 C6 45 FF 01 83 F8 06 76 04 C6 45 FF 00 F6 46 0C 01 8B 5D 0C 8B 45 08 0F 84 87 00 00 00 A8 01 74 35 85 C0 74 1C 8B 4E 10 23 C8 3B C8" };
+	inline constexpr Span kOnsetNote = { 0x0048DC40, "83 E8 00 57 74 11 48 74 07 B9 05 00 00 00 EB 09 B9 02 00 00 00 EB 02 33 C9 E8 A2 AE 05 00 85 C0 74 1C D9 05 @0119A1EC 8D 48 40 51 8B F8 D9 1C 24 C7 01 FF FF FF FF E8 A4 73 05 00 EB 03 83 C8 FF 3B 05 @012F6920 74 07 A3 @012F6920 5F C3" };
+	inline constexpr Span kMissedBeatStore = { 0x007F2F10, "55 8B EC 51 53 8B 5D 08 57 56 E8 11 01 00 00 80 7E 44 00 C6 46 3C 00 74 15 8B 46 50 85 C0 74 0A 6A 00 E8 39 B4 FB FF 83 C4 04 C6 46 44 00 8B 7E 0C 89 7D 08 85 FF 0F 84 D1 00 00 00 80 7B 52 00 0F 85 C7 00 00 00 6A 2C FF 15 @010B75E0 83 C4 04 85 C0 74 07 E8 16 58 FC FF EB 02 33 C0 89 46 28" };
+	inline constexpr Span kNoteRatingChordRead = { 0x007B8832, "8B 7E 1C 32 C0 83 CB FF 85 FF 0F 84 9C 01 00 00 39 5E 10 0F 8F 84 01 00 00 8D 55 E4 83 C7 10 C7 45 C8 06 00 00 00 8B 0F 3B CB" };
 }
