@@ -352,10 +352,12 @@ namespace PickupPositionModel {
 		std::vector<double> power_;
 	};
 
-	// A labelled training row: features of a confirmed note on a physically confirmed position.
+	// A labelled training row: features of a confirmed note on a physically confirmed position. Rows collected
+	// from songs carry a lower weight than prompted ones.
 	struct Row {
 		FeatureVector values{};
 		std::uint8_t position = 0;
+		float weight = 1.0f;
 	};
 
 	struct Model {
@@ -418,19 +420,20 @@ namespace PickupPositionModel {
 
 		inline bool UsableRow(const Row& row) noexcept {
 			const bool finite = std::all_of(row.values.begin(), row.values.end(), [](float v) { return std::isfinite(v); });
-			return finite && row.position < kMaxPositions;
+			return finite && row.position < kMaxPositions && std::isfinite(row.weight) && row.weight > 0.0f;
 		}
 
 		inline void FitScaling(std::span<const Row* const> rows, Model& model) {
 			for (std::size_t f = 0; f < kFeatures; ++f) {
 				double sum = 0.0;
 				double squares = 0.0;
+				double count = 0.0;
 				for (const Row* row : rows) {
-					sum += row->values[f];
-					squares += static_cast<double>(row->values[f]) * row->values[f];
+					sum += static_cast<double>(row->weight) * row->values[f];
+					squares += static_cast<double>(row->weight) * row->values[f] * row->values[f];
+					count += row->weight;
 				}
 
-				const double count = static_cast<double>(rows.size());
 				const double mean = sum / count;
 				const double deviation = std::sqrt((std::max)(0.0, squares / count - mean * mean));
 				model.mean[f] = static_cast<float>(mean);
@@ -446,13 +449,13 @@ namespace PickupPositionModel {
 		}
 
 		inline bool FitCentroids(std::span<const Row* const> rows, Model& model) {
-			std::array<std::size_t, kMaxPositions> counts{};
+			std::array<double, kMaxPositions> counts{};
 			for (const Row* row : rows)
-				++counts[row->position];
+				counts[row->position] += row->weight;
 
 			model.classes = 0;
 			for (std::uint8_t position = 0; position < kMaxPositions; ++position) {
-				if (counts[position] == 0)
+				if (counts[position] <= 0.0)
 					continue;
 
 				std::array<double, kFeatures> sum{};
@@ -462,11 +465,11 @@ namespace PickupPositionModel {
 
 					const FeatureVector z = Standardized(row->values, model);
 					for (std::size_t f = 0; f < kFeatures; ++f)
-						sum[f] += z[f];
+						sum[f] += static_cast<double>(row->weight) * z[f];
 				}
 
 				for (std::size_t f = 0; f < kFeatures; ++f)
-					model.centroids[model.classes][f] = static_cast<float>(sum[f] / static_cast<double>(counts[position]));
+					model.centroids[model.classes][f] = static_cast<float>(sum[f] / counts[position]);
 				model.positions[model.classes] = position;
 				++model.classes;
 			}
@@ -486,7 +489,9 @@ namespace PickupPositionModel {
 		// Pooled within-class covariance, shrunk towards its mean variance, inverted.
 		inline bool FitPrecision(std::span<const Row* const> rows, Model& model) {
 			Matrix covariance(kFeatures * kFeatures, 0.0);
+			double totalWeight = 0.0;
 			for (const Row* row : rows) {
+				totalWeight += row->weight;
 				const FeatureVector z = Standardized(row->values, model);
 				const FeatureVector& centroid = model.centroids[ClassOf(model, row->position)];
 				std::array<double, kFeatures> residual{};
@@ -494,12 +499,11 @@ namespace PickupPositionModel {
 					residual[f] = static_cast<double>(z[f]) - centroid[f];
 				for (std::size_t i = 0; i < kFeatures; ++i) {
 					for (std::size_t j = 0; j < kFeatures; ++j)
-						covariance[i * kFeatures + j] += residual[i] * residual[j];
+						covariance[i * kFeatures + j] += static_cast<double>(row->weight) * residual[i] * residual[j];
 				}
 			}
 
-			const std::size_t freedom = rows.size() > model.classes ? rows.size() - model.classes : 1;
-			const double dof = static_cast<double>(freedom);
+			const double dof = (std::max)(1.0, totalWeight - static_cast<double>(model.classes));
 			double trace = 0.0;
 			for (std::size_t i = 0; i < kFeatures; ++i)
 				trace += covariance[i * kFeatures + i] / dof;
