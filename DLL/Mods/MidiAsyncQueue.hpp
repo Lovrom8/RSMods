@@ -7,7 +7,9 @@
 #include <cstdint>
 #include <mutex>
 #include <string_view>
+#include <system_error>
 #include <utility>
+#include <vector>
 
 namespace MidiAsync {
 	struct ShortMidiMessage {
@@ -21,6 +23,7 @@ namespace MidiAsync {
 
 		int port = -1;
 		int seat = -1;
+		uint64_t attemptGeneration = 0;
 		std::array<char, kMaxDeviceNameLength + 1> deviceName{};
 		uint32_t packet = 0;
 
@@ -174,31 +177,81 @@ namespace MidiAsync {
 		uint64_t generation = 0;
 	};
 
-	// Tracks per-seat worker output failures so MainThread can reset stale tuned state.
+	// Keeps retired players until their revert commands have been queued.
+	template<typename Player>
+	class RevertRetryQueue {
+	public:
+		void Add(Player&& player) {
+			pending.push_back(std::move(player));
+		}
+
+		template<typename Retry>
+		void RetryPending(Retry&& retry) {
+			for (auto& player : pending)
+				retry(player);
+
+			std::erase_if(pending, [](const Player& player) { return !player.tuned; });
+		}
+
+		bool Empty() const noexcept {
+			return pending.empty();
+		}
+
+		bool CanClose(bool outputQueueEmpty) const noexcept {
+			return pending.empty() && outputQueueEmpty;
+		}
+
+	private:
+		std::vector<Player> pending;
+	};
+
+	// A failed worker launch can be retried by the next request.
+	template<typename Launch>
+	bool TryStartWorker(bool& started, Launch&& launch) noexcept {
+		if (started)
+			return true;
+
+		try {
+			std::forward<Launch>(launch)();
+		}
+		catch (const std::system_error&) {
+			return false;
+		}
+
+		started = true;
+		return true;
+	}
+
+	// Tracks the newest failed tuning attempt for each seat.
 	class SeatFailureTracker {
 	public:
 		static constexpr int kMaxSeats = 32;
 
-		void RecordFailure(int seat) noexcept {
-			if (seat < 0 || seat >= kMaxSeats)
+		void RecordFailure(int seat, uint64_t generation) noexcept {
+			if (seat < 0 || seat >= kMaxSeats || generation == 0)
 				return;
 
-			mask.fetch_or(1u << static_cast<unsigned>(seat), std::memory_order_release);
+			auto& failed = generations[static_cast<size_t>(seat)];
+			uint64_t previous = failed.load(std::memory_order_relaxed);
+			while (previous < generation && !failed.compare_exchange_weak(previous, generation,
+				std::memory_order_release, std::memory_order_relaxed)) {
+			}
 		}
 
-		bool ConsumeFailure(int seat) noexcept {
+		bool ConsumeFailure(int seat, uint64_t generation) noexcept {
 			if (seat < 0 || seat >= kMaxSeats)
 				return false;
 
-			const uint32_t bit = 1u << static_cast<unsigned>(seat);
-			return (mask.fetch_and(~bit, std::memory_order_acq_rel) & bit) != 0;
+			return generations[static_cast<size_t>(seat)].exchange(0, std::memory_order_acq_rel)
+				== generation && generation != 0;
 		}
 
 		void Clear() noexcept {
-			mask.store(0, std::memory_order_release);
+			for (auto& generation : generations)
+				generation.store(0, std::memory_order_release);
 		}
 
 	private:
-		std::atomic<uint32_t> mask{ 0 };
+		std::array<std::atomic<uint64_t>, kMaxSeats> generations{};
 	};
 }

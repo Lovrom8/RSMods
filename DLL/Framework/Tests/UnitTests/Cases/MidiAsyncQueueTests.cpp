@@ -7,6 +7,7 @@
 using MidiAsync::BoundedRingBuffer;
 using MidiAsync::MidiOutCommand;
 using MidiAsync::PortGenerationCoalescer;
+using MidiAsync::RevertRetryQueue;
 using MidiAsync::SeatFailureTracker;
 using MidiAsync::ShortMidiMessage;
 
@@ -197,11 +198,13 @@ TEST(MidiAsyncQueue, MidiOutCommandSeatDefaultsAndPreservesSeat) {
 	MidiOutCommand p1{};
 	p1.port = 0;
 	p1.seat = 0;
+	p1.attemptGeneration = 4;
 	p1.packet = 0x000001C0u;
 
 	MidiOutCommand p2{};
 	p2.port = 1;
 	p2.seat = 1;
+	p2.attemptGeneration = 9;
 	p2.packet = 0x000002C0u;
 
 	ASSERT_TRUE(queue.TryPush(p1));
@@ -210,31 +213,94 @@ TEST(MidiAsyncQueue, MidiOutCommandSeatDefaultsAndPreservesSeat) {
 	MidiOutCommand out{};
 	ASSERT_TRUE(queue.TryPop(out));
 	EXPECT_EQ(out.seat, 0);
+	EXPECT_EQ(out.attemptGeneration, 4u);
 	ASSERT_TRUE(queue.TryPop(out));
 	EXPECT_EQ(out.seat, 1);
+	EXPECT_EQ(out.attemptGeneration, 9u);
 }
 
 TEST(MidiAsyncQueue, SeatFailureTrackerRecordsAndConsumesPerSeat) {
 	SeatFailureTracker tracker;
 
 	// Invalid seats are ignored safely.
-	tracker.RecordFailure(-1);
-	tracker.RecordFailure(SeatFailureTracker::kMaxSeats);
-	EXPECT_FALSE(tracker.ConsumeFailure(-1));
-	EXPECT_FALSE(tracker.ConsumeFailure(SeatFailureTracker::kMaxSeats));
-	EXPECT_FALSE(tracker.ConsumeFailure(0));
-	EXPECT_FALSE(tracker.ConsumeFailure(1));
+	tracker.RecordFailure(-1, 1);
+	tracker.RecordFailure(SeatFailureTracker::kMaxSeats, 1);
+	tracker.RecordFailure(0, 0);
+	EXPECT_FALSE(tracker.ConsumeFailure(-1, 1));
+	EXPECT_FALSE(tracker.ConsumeFailure(SeatFailureTracker::kMaxSeats, 1));
+	EXPECT_FALSE(tracker.ConsumeFailure(0, 1));
+	EXPECT_FALSE(tracker.ConsumeFailure(1, 1));
 
 	// Recording seat 0 does not affect seat 1, and consuming clears only that seat.
-	tracker.RecordFailure(0);
-	EXPECT_FALSE(tracker.ConsumeFailure(1));
-	EXPECT_TRUE(tracker.ConsumeFailure(0));
-	EXPECT_FALSE(tracker.ConsumeFailure(0));
+	tracker.RecordFailure(0, 2);
+	EXPECT_FALSE(tracker.ConsumeFailure(1, 2));
+	EXPECT_TRUE(tracker.ConsumeFailure(0, 2));
+	EXPECT_FALSE(tracker.ConsumeFailure(0, 2));
 
 	// Multiple seats can fail independently and Clear resets all of them.
-	tracker.RecordFailure(0);
-	tracker.RecordFailure(1);
+	tracker.RecordFailure(0, 3);
+	tracker.RecordFailure(1, 4);
 	tracker.Clear();
-	EXPECT_FALSE(tracker.ConsumeFailure(0));
-	EXPECT_FALSE(tracker.ConsumeFailure(1));
+	EXPECT_FALSE(tracker.ConsumeFailure(0, 3));
+	EXPECT_FALSE(tracker.ConsumeFailure(1, 4));
+}
+
+TEST(MidiAsyncQueue, OldOutputFailureDoesNotInvalidateNewTune) {
+	SeatFailureTracker tracker;
+	tracker.RecordFailure(0, 7);
+	EXPECT_FALSE(tracker.ConsumeFailure(0, 8));
+
+	tracker.RecordFailure(0, 8);
+	tracker.RecordFailure(0, 7);
+	EXPECT_TRUE(tracker.ConsumeFailure(0, 8));
+	EXPECT_FALSE(tracker.ConsumeFailure(0, 8));
+}
+
+TEST(MidiAsyncQueue, FailedRevertIsRetainedUntilRetryBeforeClose) {
+	struct Player {
+		bool tuned = true;
+		int port = 1;
+	};
+
+	RevertRetryQueue<Player> reverts;
+	Player oldPlayer;
+	reverts.Add(std::move(oldPlayer));
+	oldPlayer = Player{ false, 2 };
+	EXPECT_FALSE(reverts.CanClose(true));
+
+	int attempts = 0;
+	reverts.RetryPending([&](Player& player) {
+		++attempts;
+		EXPECT_EQ(player.port, 1);
+		if (attempts == 2)
+			player.tuned = false;
+	});
+	EXPECT_FALSE(reverts.Empty());
+	EXPECT_FALSE(reverts.CanClose(true));
+
+	reverts.RetryPending([&](Player& player) {
+		++attempts;
+		player.tuned = false;
+	});
+	EXPECT_EQ(attempts, 2);
+	EXPECT_TRUE(reverts.Empty());
+	EXPECT_FALSE(reverts.CanClose(false));
+	EXPECT_TRUE(reverts.CanClose(true));
+}
+
+TEST(MidiAsyncQueue, WorkerStartFlagRetriesAfterThreadConstructionError) {
+	bool started = false;
+	int launches = 0;
+	const auto launch = [&] {
+		++launches;
+		if (launches == 1)
+			throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+	};
+
+	EXPECT_FALSE(MidiAsync::TryStartWorker(started, launch));
+	EXPECT_FALSE(started);
+	EXPECT_TRUE(MidiAsync::TryStartWorker(started, launch));
+	EXPECT_TRUE(started);
+	EXPECT_TRUE(MidiAsync::TryStartWorker(started, launch));
+	EXPECT_EQ(launches, 2);
 }

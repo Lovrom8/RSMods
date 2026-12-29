@@ -573,7 +573,8 @@ void MidiMod::OnTick(ModContext& c) {
 	UpdateInputs();
 	Midi::ProcessMidiInputEvents(ControllerSetsSpeed(c));
 	for (unsigned index = 0; index < seats.size(); ++index) {
-		if (Midi::ConsumeOutputFailure(static_cast<int>(index)) && seats[index].pedal.tuned) {
+		const auto generation = seats[index].pedal.attemptGeneration;
+		if (Midi::ConsumeOutputFailure(static_cast<int>(index), generation) && seats[index].pedal.tuned) {
 			auto& pedal = seats[index].pedal;
 			pedal.tuned = false;
 			pedal.sentSemitoneInThisSong = false;
@@ -628,7 +629,8 @@ void MidiMod::AutoTuneInTuner(ModContext& c, unsigned index) {
 	auto& seat = seats[index];
 	// Session Mode has no song chart to process a manual request later.
 	const bool manualSession = seat.attempt.manualRequested && GameState::currentMenu.starts_with("SessionMode_");
-	if ((!seat.automatic && !manualSession) || seat.pedal.tuned || seat.attempt.tunerFailed)
+	if ((!seat.automatic && !manualSession) || seat.pedal.tuned || seat.attempt.tunerFailed
+		|| Midi::HasPendingRevert(static_cast<int>(index)))
 		return;
 	if (seat.pedal.output < 0 || !seat.pedal.pedal.supportsDropTuning) {
 		if (index == 0 && !multiplayer)
@@ -678,7 +680,8 @@ void MidiMod::AutoTuneInSong(ModContext& c, unsigned index) {
 
 	auto& attempt = seat.attempt;
 	const bool requested = seat.automatic ? MidiTuning::AllowSongFallback(attempt.tunerFailed) : attempt.manualRequested;
-	if (!requested || attempt.songAttempted || seat.pedal.tuned || seat.pedal.output < 0)
+	if (!requested || attempt.songAttempted || seat.pedal.tuned || seat.pedal.output < 0
+		|| Midi::HasPendingRevert(static_cast<int>(index)))
 		return;
 
 	const auto now = Clock::now();
@@ -700,6 +703,16 @@ void MidiMod::AutoTuneInSong(ModContext& c, unsigned index) {
 
 void MidiMod::FinishSong(Seat& seat) {
 	Midi::RevertAutomatedTuning(seat.pedal);
+	if (seat.pedal.tuned) {
+		const int seatIndex = seat.pedal.seat;
+		const int offset = seat.pedal.tuningOffset;
+		Midi::RetireFailedRevert(seat.pedal);
+		seat.pedal = Midi::Player{};
+		Midi::Configure(seat.pedal, seat.setup, seatIndex == 0);
+		seat.pedal.seat = seatIndex;
+		seat.pedal.tuningOffset = offset;
+	}
+
 	seat.attempt = {};
 	seat.song = {};
 }

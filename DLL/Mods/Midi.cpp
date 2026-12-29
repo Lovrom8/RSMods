@@ -302,6 +302,7 @@ namespace Midi {
 		MidiAsync::BoundedRingBuffer<MidiAsync::ShortMidiMessage, kMaxPendingMidiInputEvents> midiInputEvents;
 		MidiAsync::BoundedRingBuffer<MidiAsync::MidiOutCommand, kMaxPendingMidiOutCommands> midiOutQueue;
 		MidiAsync::SeatFailureTracker seatOutputFailures;
+		std::array<uint64_t, 2> nextAttemptGenerations{};
 		std::atomic<MMRESULT> lastOutputError{ MMSYSERR_NOERROR };
 
 		std::mutex workerMutex;
@@ -313,6 +314,8 @@ namespace Midi {
 		std::thread workerThread;
 		bool workerStarted = false;
 		bool workerShuttingDown = false;
+		std::vector<Player> retiredPlayers;
+		std::array<std::atomic<unsigned>, 2> pendingRevertCounts{};
 
 		void CloseCachedOutputs(std::unordered_map<int, CachedMidiOut>& openOutputs) {
 			for (auto& [port, cached] : openOutputs) {
@@ -371,7 +374,7 @@ namespace Midi {
 			const std::string_view expectedName = cmd.DeviceNameView();
 			HMIDIOUT handle = nullptr;
 			if (!OpenCachedOutput(cmd.port, expectedName, openOutputs, handle)) {
-				seatOutputFailures.RecordFailure(cmd.seat);
+				seatOutputFailures.RecordFailure(cmd.seat, cmd.attemptGeneration);
 				return;
 			}
 
@@ -389,7 +392,7 @@ namespace Midi {
 			}
 
 			if (!OpenCachedOutput(cmd.port, expectedName, openOutputs, handle)) {
-				seatOutputFailures.RecordFailure(cmd.seat);
+				seatOutputFailures.RecordFailure(cmd.seat, cmd.attemptGeneration);
 				LOG_ERROR("(MIDI) Failed to reopen MIDI OUT port " << cmd.port << std::endl);
 				return;
 			}
@@ -397,7 +400,7 @@ namespace Midi {
 			sendResult = midiOutShortMsg(handle, cmd.packet);
 			lastOutputError.store(sendResult, std::memory_order_relaxed);
 			if (sendResult != MMSYSERR_NOERROR) {
-				seatOutputFailures.RecordFailure(cmd.seat);
+				seatOutputFailures.RecordFailure(cmd.seat, cmd.attemptGeneration);
 				LOG_ERROR("(MIDI) Failed to send MIDI OUT message on port " << cmd.port << " (MMRESULT=" << sendResult << ")" << std::endl);
 				const auto retryIt = openOutputs.find(cmd.port);
 				if (retryIt != openOutputs.end()) {
@@ -469,6 +472,7 @@ namespace Midi {
 			std::array<std::unique_ptr<RtMidiIn>, 2> openInputs;
 			std::array<int, 2> openInputPorts{ -1, -1 };
 			std::unordered_map<int, CachedMidiOut> openOutputs;
+			MidiAsync::RevertRetryQueue<Player> pendingReverts;
 
 			auto drainOutputs = [&]() {
 				unsigned dropped = 0;
@@ -479,7 +483,7 @@ namespace Midi {
 					LOG_WARNING("(MIDI OUT) Dropped " << dropped << " queued messages" << std::endl);
 			};
 
-			while (!stop.stop_requested()) {
+			while (true) {
 				uint64_t targetScanGen = appliedScanGen;
 				uint64_t targetCloseOutputsGen = appliedCloseOutputsGen;
 				std::array<int, 2> targetInputPorts = openInputPorts;
@@ -492,10 +496,13 @@ namespace Midi {
 						return desiredScanGen != appliedScanGen
 							|| desiredInputPorts.HasPendingUpdate(appliedInputGen)
 							|| desiredCloseOutputsGen != appliedCloseOutputsGen
+							|| !retiredPlayers.empty()
 							|| !midiOutQueue.EmptyFast();
 					});
 
-					if (stop.stop_requested())
+					const bool outputDone = midiOutQueue.EmptyFast() && retiredPlayers.empty()
+						&& pendingReverts.Empty();
+					if (stop.stop_requested() && outputDone)
 						break;
 
 					targetScanGen = desiredScanGen;
@@ -506,27 +513,32 @@ namespace Midi {
 						targetInputGen = gen;
 					}
 					hasOutputWork = !midiOutQueue.EmptyFast();
+					for (auto& player : retiredPlayers)
+						pendingReverts.Add(std::move(player));
+					retiredPlayers.clear();
 				}
 
 				// Always drain queued output commands first so tuning/revert messages are not delayed by device scans or input opens.
 				if (hasOutputWork || targetCloseOutputsGen != appliedCloseOutputsGen)
 					drainOutputs();
 
-				if (targetCloseOutputsGen != appliedCloseOutputsGen) {
+				pendingReverts.RetryPending([&](Player& player) {
+					RevertAutomatedTuning(player);
+					if (!player.tuned)
+						pendingRevertCounts[static_cast<size_t>(player.seat)].fetch_sub(1,
+							std::memory_order_release);
+				});
+
+				const bool revertsQueued = pendingReverts.CanClose(midiOutQueue.EmptyFast());
+				if (targetCloseOutputsGen != appliedCloseOutputsGen && revertsQueued) {
 					CloseCachedOutputs(openOutputs);
 					appliedCloseOutputsGen = targetCloseOutputsGen;
 				}
-
-				if (stop.stop_requested())
-					break;
 
 				if (targetScanGen != appliedScanGen) {
 					ScanDevicesOnWorker(targetScanGen);
 					appliedScanGen = targetScanGen;
 				}
-
-				if (stop.stop_requested())
-					break;
 
 				if (targetInputGen != appliedInputGen) {
 					ApplyInputPortsOnWorker(targetInputPorts, openInputs, openInputPorts);
@@ -542,24 +554,29 @@ namespace Midi {
 			CloseCachedOutputs(openOutputs);
 		}
 
-		void EnsureWorkerStartedLocked() {
+		bool EnsureWorkerStartedLocked() {
 			if (workerStarted || workerShuttingDown)
-				return;
+				return workerStarted;
 
-			workerStarted = true;
-			workerThread = std::thread(MidiWorkerLoop, workerStop.get_token());
+			return MidiAsync::TryStartWorker(workerStarted, [] {
+				workerThread = std::thread(MidiWorkerLoop, workerStop.get_token());
+			});
 		}
 	}
 
 	void RequestDeviceScan() {
+		bool started = false;
 		{
 			std::scoped_lock lock(workerMutex);
 			if (workerShuttingDown)
 				return;
 			++desiredScanGen;
-			EnsureWorkerStartedLocked();
+			started = EnsureWorkerStartedLocked();
 		}
-		workerWake.notify_one();
+		if (started)
+			workerWake.notify_one();
+		else
+			LOG_ERROR("(MIDI) Could not start MIDI worker for device scan" << std::endl);
 	}
 
 	uint64_t GetDeviceSnapshotGeneration() {
@@ -758,20 +775,44 @@ namespace Midi {
 
 	void SetDesiredInputPorts(std::array<int, 2> ports) {
 		bool changed = false;
+		bool started = false;
 		{
 			std::scoped_lock lock(workerMutex);
 			if (workerShuttingDown)
 				return;
 			changed = desiredInputPorts.SetDesiredPorts(ports);
-			if (changed)
-				EnsureWorkerStartedLocked();
+			if (changed || !workerStarted)
+				started = EnsureWorkerStartedLocked();
 		}
-		if (changed)
+		if (started)
 			workerWake.notify_one();
+		else if (changed)
+			LOG_ERROR("(MIDI) Could not start MIDI worker for input ports" << std::endl);
 	}
 
-	bool ConsumeOutputFailure(int seat) {
-		return seatOutputFailures.ConsumeFailure(seat);
+	bool ConsumeOutputFailure(int seat, uint64_t attemptGeneration) {
+		return seatOutputFailures.ConsumeFailure(seat, attemptGeneration);
+	}
+
+	void RetireFailedRevert(Player& player) {
+		if (!player.tuned)
+			return;
+
+		{
+			std::scoped_lock lock(workerMutex);
+			retiredPlayers.push_back(std::move(player));
+			pendingRevertCounts[static_cast<size_t>(retiredPlayers.back().seat)].fetch_add(1,
+				std::memory_order_release);
+		}
+
+		workerWake.notify_one();
+	}
+
+	bool HasPendingRevert(int seat) {
+		if (seat < 0 || static_cast<size_t>(seat) >= pendingRevertCounts.size())
+			return false;
+
+		return pendingRevertCounts[static_cast<size_t>(seat)].load(std::memory_order_acquire) != 0;
 	}
 
 	void CloseOutputs() {
@@ -791,7 +832,6 @@ namespace Midi {
 		std::thread threadToJoin;
 		{
 			std::scoped_lock lock(workerMutex);
-			workerShuttingDown = true;
 			workerStop.request_stop();
 			if (workerThread.joinable())
 				threadToJoin = std::move(workerThread);
@@ -801,6 +841,10 @@ namespace Midi {
 		if (threadToJoin.joinable())
 			threadToJoin.join();
 
+		{
+			std::scoped_lock lock(workerMutex);
+			workerShuttingDown = true;
+		}
 		midiInputEvents.Clear();
 		seatOutputFailures.Clear();
 	}
@@ -817,6 +861,7 @@ namespace Midi {
 		MidiAsync::MidiOutCommand cmd;
 		cmd.port = player.output;
 		cmd.seat = player.seat;
+		cmd.attemptGeneration = player.attemptGeneration;
 		cmd.SetDeviceName(player.outputName);
 		cmd.packet = static_cast<uint32_t>(packet);
 
@@ -824,11 +869,12 @@ namespace Midi {
 			std::scoped_lock lock(workerMutex);
 			if (workerShuttingDown)
 				return false;
+			if (!EnsureWorkerStartedLocked())
+				return false;
 			if (!midiOutQueue.TryPush(cmd)) {
 				LOG_ERROR("(MIDI OUT) Output queue full; refusing message for port " << player.output << std::endl);
 				return false;
 			}
-			EnsureWorkerStartedLocked();
 		}
 
 		workerWake.notify_one();
@@ -886,6 +932,8 @@ namespace Midi {
 
 		player.sendFailed = false;
 		player.revertFailedLogged = false;
+		if (player.seat >= 0 && static_cast<size_t>(player.seat) < nextAttemptGenerations.size())
+			player.attemptGeneration = ++nextAttemptGenerations[static_cast<size_t>(player.seat)];
 		player.pedal.autoTuneFunction(player, *highest + player.tuningOffset, static_cast<float>(reference));
 		player.tuned = true;
 		if (player.sendFailed) {

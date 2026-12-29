@@ -16,6 +16,7 @@ namespace Midi {
 		MidiPedal pedal;
 		int output = -1;
 		int seat = -1;
+		uint64_t attemptGeneration = 0;
 		std::string outputName;
 		int tuningOffset = 0;
 		bool chordsMode = false;
@@ -65,7 +66,9 @@ namespace Midi {
 	bool SendControlChange(Player& player, char value, char controller = kUnusedMidiSelector, char channel = kUnusedMidiSelector);
 	std::string GetTuningOffsetName(int offset);
 	void SetDesiredInputPorts(std::array<int, 2> ports);
-	bool ConsumeOutputFailure(int seat);
+	bool ConsumeOutputFailure(int seat, uint64_t attemptGeneration);
+	void RetireFailedRevert(Player& player);
+	bool HasPendingRevert(int seat);
 	void CloseOutputs();
 	void Shutdown();
 	// Logs the queued input. With controlSpeed on, a control change also sets the song speed.
