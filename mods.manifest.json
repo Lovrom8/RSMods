@@ -3734,7 +3734,7 @@
     },
     "type": "Bool",
     "default": "off",
-    "label": "Toggle Loft",
+    "label": "Toggle loft off",
     "hint": "Disables the game background, amps and noise-reactive speaker rings.\nBest used with Venue Mode off (setting in game).\nUsed by a lot of Rocksmith streamers to make it easy to Luma Key out the game background.\nThe player just sees an all-black background when this is enabled.\nOptions for turning the loft off only when in a song, when the game first starts up, or on a key press.",
     "category": "Toggle Switches",
     "min": null,
@@ -3748,7 +3748,7 @@
     "mod": "LoftMod",
     "entry": "ToggleLoftEnabled",
     "heading": "Highway & Scenery",
-    "entryTitle": "Toggle Loft"
+    "entryTitle": "Toggle loft off"
   },
   {
     "key": "ToggleLoftWhen",
@@ -3758,7 +3758,7 @@
     },
     "type": "Enum",
     "default": "manual",
-    "label": "Toggle Loft Mode",
+    "label": "Toggle loft off mode",
     "hint": "Turn the loft off via hotkey, as soon as the game starts up, or only when in a song.",
     "category": "Toggle Switches",
     "min": null,
@@ -3789,7 +3789,7 @@
     },
     "type": "Key",
     "default": "T",
-    "label": "Toggle Loft",
+    "label": "Toggle loft off",
     "hint": "",
     "category": "Keybinds",
     "min": null,
