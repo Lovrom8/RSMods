@@ -60,6 +60,8 @@ namespace PickupPositionModel {
 		Untrained,
 		OutOfSet,
 		LowConfidence,
+		// Another legal fingering of the same pitch fits the current position: the chart's string may be wrong.
+		AlternateFingering,
 	};
 
 	// One note: the window starts just after the onset; string and fret come from the chart or the prompt.
@@ -220,8 +222,7 @@ namespace PickupPositionModel {
 			// As the reference does: trust the measured pitch only within a semitone of the chart's.
 			const bool nearChart = std::fabs(features.centsOff) < 100.0f;
 			const double f0 = nearChart ? features.measuredF0 : note.expectedF0;
-			HarmonicLevels levels{};
-			features.harmonicity = static_cast<float>(TrackHarmonics(f0, note.sampleRate, levels));
+			features.harmonicity = static_cast<float>(TrackHarmonics(f0, note.sampleRate, levels_));
 
 			if (features.harmonicity < kMinimumHarmonicity)
 				return Abstained(features, Abstain::NonPeriodic);
@@ -229,11 +230,21 @@ namespace PickupPositionModel {
 				return Abstained(features, Abstain::OffPitch);
 
 			auto values = std::span<float, kFeatures>(features.values);
-			if (!CurveFeatures(levels, note.vibratingLengthMm, values.first<kCurvePoints>()))
+			if (!CurveFeatures(levels_, note.vibratingLengthMm, values.first<kCurvePoints>()))
 				return Abstained(features, Abstain::TooFewHarmonics);
 
-			ShapeFeatures(levels, values.last<kShapeHarmonics>());
+			ShapeFeatures(levels_, values.last<kShapeHarmonics>());
 			return features;
+		}
+
+		// The last extracted note's features as if it had been fretted at another vibrating length: the same
+		// harmonic levels, only the mm curve recomputed. No FFT; valid until the next Extract.
+		NoteFeatures AtLength(const NoteFeatures& features, float lengthMm) const noexcept {
+			NoteFeatures moved = features;
+			auto curve = std::span<float, kFeatures>(moved.values).first<kCurvePoints>();
+			if (!CurveFeatures(levels_, lengthMm, curve))
+				moved.reason = Abstain::TooFewHarmonics;
+			return moved;
 		}
 
 	private:
@@ -350,6 +361,7 @@ namespace PickupPositionModel {
 
 		std::vector<std::complex<double>> spectrum_;
 		std::vector<double> power_;
+		HarmonicLevels levels_{};
 	};
 
 	// A labelled training row: features of a confirmed note on a physically confirmed position. Rows collected
@@ -552,24 +564,29 @@ namespace PickupPositionModel {
 			return true;
 		}
 
-		inline float NearestDistance(const Model& model, const FeatureVector& z) noexcept {
-			double nearest = std::numeric_limits<double>::infinity();
-			for (std::size_t c = 0; c < model.classes; ++c) {
-				std::array<double, kFeatures> d{};
-				for (std::size_t f = 0; f < kFeatures; ++f)
-					d[f] = static_cast<double>(z[f]) - model.centroids[c][f];
+		// Mahalanobis distance from standardized features to one class's centroid.
+		inline float DistanceTo(const Model& model, const FeatureVector& z, std::size_t c) noexcept {
+			std::array<double, kFeatures> d{};
+			for (std::size_t f = 0; f < kFeatures; ++f)
+				d[f] = static_cast<double>(z[f]) - model.centroids[c][f];
 
-				double squared = 0.0;
-				for (std::size_t i = 0; i < kFeatures; ++i) {
-					double row = 0.0;
-					for (std::size_t j = 0; j < kFeatures; ++j)
-						row += static_cast<double>(model.precision[i][j]) * d[j];
-					squared += d[i] * row;
-				}
-				nearest = (std::min)(nearest, squared);
+			double squared = 0.0;
+			for (std::size_t i = 0; i < kFeatures; ++i) {
+				double row = 0.0;
+				for (std::size_t j = 0; j < kFeatures; ++j)
+					row += static_cast<double>(model.precision[i][j]) * d[j];
+				squared += d[i] * row;
 			}
 
-			return static_cast<float>(std::sqrt((std::max)(0.0, nearest)));
+			return static_cast<float>(std::sqrt((std::max)(0.0, squared)));
+		}
+
+		inline float NearestDistance(const Model& model, const FeatureVector& z) noexcept {
+			float nearest = std::numeric_limits<float>::infinity();
+			for (std::size_t c = 0; c < model.classes; ++c)
+				nearest = (std::min)(nearest, DistanceTo(model, z, c));
+
+			return nearest;
 		}
 
 		inline double Percentile(std::vector<double> values, double fraction) {
@@ -630,6 +647,16 @@ namespace PickupPositionModel {
 		}
 
 		return model;
+	}
+
+	// Distance from a note to one position's class, in the units of the out-of-set limit. Infinite when the note
+	// abstained before the model, the model is untrained, or it was not fitted on that position.
+	inline float ClassDistance(const Model& model, const NoteFeatures& features, std::uint8_t position) noexcept {
+		const std::size_t c = Detail::ClassOf(model, position);
+		if (features.reason != Abstain::None || !model.trained || c == model.classes)
+			return std::numeric_limits<float>::infinity();
+
+		return Detail::DistanceTo(model, Detail::Standardized(features.values, model), c);
 	}
 
 	struct Vote {

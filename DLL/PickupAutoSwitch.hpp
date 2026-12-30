@@ -3,18 +3,25 @@
 // Auto pickup switching for one instrument: the evidence accumulator behind a stale-model pause. When a long run
 // of clean charted notes stops matching the fitted model (strings, cable, tone knob or another guitar; the cause is
 // not known), Auto pauses, takes no further evidence, and the notes stop training the session pool until the player
-// resumes. Pure policy, portable, no allocation.
+// resumes. A note the chart puts on one string but the player fretted on another can still land inside another
+// position's class; the alternate-fingering guard turns such a vote into an abstention. Pure policy, portable, no
+// allocation.
 
 #include "PickupPositionModel.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 
 namespace PickupAutoSwitch {
 	using PickupPositionModel::Abstain;
+	using PickupPositionModel::Extractor;
 	using PickupPositionModel::Model;
+	using PickupPositionModel::NoteFeatures;
 	using PickupPositionModel::Vote;
 
 	// Far longer than the three-note switch rule: about 17 s of notes at three a second.
@@ -134,4 +141,82 @@ namespace PickupAutoSwitch {
 		StaleModelMonitor monitor_;
 		State state_ = State::Running;
 	};
+
+	// Another string sounds the same pitch when its nearest fret is within this many semitones of it.
+	inline constexpr float kSamePitchSemitones = 0.25f;
+	// An alternative explains an opposing vote only when it is this much closer to the current position's class
+	// than the charted fingering is to the class it voted for, in Mahalanobis units, and no farther from it than
+	// the fit's cross-validated median.
+	inline constexpr float kAlternativeMargin = 0.5f;
+
+	// Where a note can be fretted on this instrument now.
+	struct Fretboard {
+		// Sounding pitch of each open string in the current tuning, lowest string first.
+		std::span<const float> openStringsHz;
+		float scaleLengthMm = 648.0f;
+		int capo = 0;
+		int highestFret = 22;
+	};
+
+	struct Fingering {
+		int string = 0;
+		int fret = 0;
+	};
+
+	// The fret that sounds the charted pitch on another string, when that string can reach it above the capo.
+	inline std::optional<int> SamePitchFret(const Fretboard& board, Fingering charted, int string) noexcept {
+		const float chartedOpenHz = board.openStringsHz[static_cast<std::size_t>(charted.string)];
+		const float pitch = chartedOpenHz * std::exp2(static_cast<float>(charted.fret) / 12.0f);
+		const float semitones = 12.0f * std::log2(pitch / board.openStringsHz[static_cast<std::size_t>(string)]);
+		const float fret = std::round(semitones);
+		const bool samePitch = std::fabs(semitones - fret) < kSamePitchSemitones;
+		const bool reachable = fret >= static_cast<float>(board.capo) && fret <= static_cast<float>(board.highestFret);
+		if (!samePitch || !reachable)
+			return std::nullopt;
+
+		return static_cast<int>(fret);
+	}
+
+	// The alternative fits the current position as well as an ordinary calibration note does, and better than the
+	// charted fingering fits the position it voted for.
+	inline bool ExplainsVote(const Model& model, const NoteFeatures& alternative, std::uint8_t current,
+		const Vote& vote) noexcept {
+		const float distance = PickupPositionModel::ClassDistance(model, alternative, current);
+		const bool strongFit = distance <= model.baselineDistance;
+		const bool closer = distance + kAlternativeMargin <= vote.distance;
+		return strongFit && closer;
+	}
+
+	// Run on every clean charted note before it reaches AutoSwitch::Add, with the extractor that just measured it;
+	// a note it abstains on is also kept out of session profiling. Only an in-set, confident vote against the current
+	// position is checked: each other string that can sound the pitch costs one mm curve (37 x 30 cosines) and one
+	// class distance (49 x 49), with no FFT. When one of them explains the vote, the vote becomes
+	// Abstain::AlternateFingering. Returns the number of fingerings scored.
+	inline std::size_t GuardAlternateFingering(const Model& model, const Extractor& extractor, const NoteFeatures& features,
+		const Fretboard& board, Fingering charted, std::uint8_t current, Vote& vote) noexcept {
+		const int strings = static_cast<int>(board.openStringsHz.size());
+		const bool opposing = vote.reason == Abstain::None && vote.position != current;
+		const bool onTheBoard = charted.string >= 0 && charted.string < strings;
+		if (!opposing || !onTheBoard)
+			return 0;
+
+		std::size_t scored = 0;
+		for (int string = 0; string < strings; ++string) {
+			if (string == charted.string)
+				continue;
+
+			const auto fret = SamePitchFret(board, charted, string);
+			if (!fret)
+				continue;
+
+			++scored;
+			const float lengthMm = PickupPositionModel::VibratingLengthMm(board.scaleLengthMm, *fret);
+			if (ExplainsVote(model, extractor.AtLength(features, lengthMm), current, vote)) {
+				vote.reason = Abstain::AlternateFingering;
+				break;
+			}
+		}
+
+		return scored;
+	}
 }

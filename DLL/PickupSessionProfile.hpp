@@ -40,6 +40,8 @@ namespace PickupSessionProfile {
 		std::uint8_t position = 0;
 		// Auto was paused for changed input (PickupAutoSwitch::State::InputChanged) when this note was played.
 		bool inputChanged = false;
+		// The live alternate-fingering guard abstained: the note was probably fretted on another string.
+		bool alternateFingering = false;
 	};
 
 	// Oldest rows are replaced first once a position is full, so the pool follows the current setup.
@@ -62,7 +64,7 @@ namespace PickupSessionProfile {
 	inline bool Eligible(const SongNote& note, const PickupPositionModel::Vote& vote) noexcept {
 		using PickupPositionModel::Abstain;
 		const bool labelled = note.charted && note.manualPosition && note.position < PickupPositionModel::kMaxPositions;
-		const bool clean = note.features.reason == Abstain::None;
+		const bool clean = note.features.reason == Abstain::None && !note.alternateFingering;
 		const bool inCalibration = vote.reason == Abstain::None || vote.reason == Abstain::LowConfidence;
 		return labelled && clean && inCalibration;
 	}

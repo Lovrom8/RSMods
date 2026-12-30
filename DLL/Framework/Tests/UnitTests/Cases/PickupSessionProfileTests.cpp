@@ -237,3 +237,25 @@ TEST(PickupSessionProfile, SongWhileAutoPausedForChangedInputIsRejected) {
 	EXPECT_TRUE(pool.rows[4].empty());
 	EXPECT_EQ(pool.acceptedSongs[4], 0u);
 }
+
+// Notes the live guard explained as another fingering neither train the position nor count against the song.
+TEST(PickupSessionProfile, AlternateFingeringNotesAreNotProfiled) {
+	Random random{};
+	const Model model = TrainedModel(random);
+	std::vector<SongNote> notes;
+	for (int i = 0; i < 30; ++i)
+		notes.push_back(Played(random, i % 5 < 2 ? 4 : 0, 0));
+	Pool control{};
+	ASSERT_EQ(CollectSong(model, notes, control).verdict, Verdict::Disagreed);
+
+	for (int i = 0; i < 30; ++i)
+		notes[static_cast<std::size_t>(i)].alternateFingering = i % 5 < 2;
+	Pool pool{};
+	const SongResult result = CollectSong(model, notes, pool);
+
+	EXPECT_EQ(result.verdict, Verdict::Added);
+	EXPECT_EQ(result.disagreeing, 0u);
+	EXPECT_EQ(result.added, pool.rows[0].size());
+	EXPECT_LE(result.added, 18u);
+	EXPECT_TRUE(pool.rows[4].empty());
+}
