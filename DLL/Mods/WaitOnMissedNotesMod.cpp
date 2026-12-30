@@ -43,6 +43,8 @@ namespace {
 
 	// MainThread arms and disarms; the hook reads it.
 	std::atomic<bool> g_armed{ false };
+	// MainThread requests a tracked-game reset on song exit or re-enable; the hook consumes it.
+	std::atomic<bool> g_resetRequested{ false };
 
 	// The hook counts; MainThread logs each wait and reports the totals when the song ends.
 	std::atomic<std::uint32_t> g_waits{ 0 };
@@ -83,6 +85,13 @@ namespace {
 		Policy::Waiter waiter;
 	};
 	TrackedGame g_tracked;
+
+	void ResetTracked() {
+		g_tracked.game = 0;
+		g_tracked.counters = 0;
+		g_tracked.missedBeat = 0;
+		g_tracked.waiter.Reset();
+	}
 
 	// The slot store. Never reset after it commits: the game can be inside the hook at any time.
 	MemUtil::PreparedPatchSet g_slotPatch;
@@ -178,10 +187,13 @@ namespace {
 
 	// One step of the wait, after the game's own Tick. Reads a few cached addresses, allocates nothing and never logs.
 	void StepWait() {
+		if (g_resetRequested.exchange(false, std::memory_order_acquire))
+			ResetTracked();
+
 		const bool armed = g_armed.load(std::memory_order_relaxed);
 		if (!armed && !g_tracked.waiter.Holding()) {
 			// Re-arming starts from a fresh miss count, so an old miss never stops the song.
-			g_tracked.game = 0;
+			ResetTracked();
 			return;
 		}
 
@@ -189,8 +201,7 @@ namespace {
 		const GameAddress game = ActiveLearnASongGame(memory);
 		const auto flags = Reads::GameFlags(memory, game);
 		if (!game || !flags) {
-			g_tracked.game = 0;
-			g_tracked.waiter.Reset();
+			ResetTracked();
 			return;
 		}
 
@@ -287,6 +298,7 @@ void WaitOnMissedNotesMod::OnEnabled(ModContext&) {
 	if (!g_installed)
 		Install();
 
+	g_resetRequested.store(true, std::memory_order_release);
 	g_armed.store(true, std::memory_order_relaxed);
 }
 
@@ -315,6 +327,7 @@ void WaitOnMissedNotesMod::OnSongExit(ModContext&) {
 	if (waits || failed)
 		LOG_INFO("(" << kTag << ") " << waits << " waits, " << resumes << " resumed, " << failed << " freeze calls refused" << std::endl);
 
+	g_resetRequested.store(true, std::memory_order_release);
 	g_waits.fetch_sub(waits, std::memory_order_relaxed);
 	g_resumes.fetch_sub(resumes, std::memory_order_relaxed);
 	loggedWaits_ = 0;
