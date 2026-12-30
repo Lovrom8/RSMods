@@ -11,7 +11,6 @@
 #include "../Framework/InstructionPatch.hpp"
 #include "../InputTrimPolicy.hpp"
 #include "../LnpSites.hpp"
-#include "../Menu.hpp"
 #include "../PickupCaptureRing.hpp"
 #include "../SettingEdits.hpp"
 #include "../SongSession.hpp"
@@ -4612,8 +4611,8 @@ const std::string& CalibrationMod::PickupChipStatus(const PickupWorker::Progress
 	return pickupChipStatus_;
 }
 
-// Render thread. Shows in the bottom-right corner above Rocksmith's bottom button row when the F9 menu is active,
-// in a song's pause menu, or when toggled via its key during a song. Never shows on MissionMenu where the
+// Render thread. Shows in the bottom-right corner above Rocksmith's bottom button row in a song's pause menu
+// or when toggled via its key during a song. Never shows on MissionMenu where the
 // instrument panel integrates the same Auto status and button directly.
 void CalibrationMod::DrawPickupChip() {
 	const std::string& menu = CachedCurrentMenu();
@@ -4621,7 +4620,7 @@ void CalibrationMod::DrawPickupChip() {
 	const bool pausedInSong = Contains(menu, kSongPauseMenus);
 	const bool inSong = g_gateInSong.load(std::memory_order_acquire);
 	const bool toggledInSong = g_pickupChipOpen.load(std::memory_order_relaxed) && (inSong || pausedInSong);
-	const bool shown = !onMissionMenu && (Menu::menuEnabled || pausedInSong || toggledInSong);
+	const bool shown = !onMissionMenu && (pausedInSong || toggledInSong);
 	const bool available = HooksEnabled() && GameVersion::Current() == Framework::GameVersion::Build::September2022
 		&& instruments_.selected < instruments_.instruments.size();
 	const auto& io = ImGui::GetIO();
