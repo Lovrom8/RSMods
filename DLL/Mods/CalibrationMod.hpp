@@ -3,6 +3,7 @@
 #include "../Framework/Framework.hpp"
 #include "../MemUtil.hpp"
 #include "../InstrumentPolicy.hpp"
+#include "../PickupTrainingFile.hpp"
 
 #include <array>
 #include <atomic>
@@ -54,6 +55,7 @@ private:
 	std::string resultInstrumentName_;
 	std::string resultInstrumentPosition_;
 	void LoadInstruments();
+	void LoadPickupTraining();
 	void SaveInstruments();
 	void MarkInstrumentsDirty();
 	void FlushInstruments(bool now);
@@ -67,6 +69,10 @@ private:
 	bool instrumentRenameFocus_ = false;
 	std::array<char, InstrumentPolicy::kMaximumNameBytes + 1> instrumentName_{};
 	InstrumentPolicy::ProfileFile instruments_ = InstrumentPolicy::DefaultFile();
+	std::filesystem::path pickupTrainingFile_;
+	// False when the file was refused at boot, so it is never written over.
+	bool pickupTrainingWritable_ = true;
+	PickupTrainingFile::TrainingFile pickupTraining_;
 	std::size_t instrumentPosition_ = 4;
 	static constexpr std::size_t kInterfaceLineCapacity = 128;
 	std::array<std::array<std::atomic<char>, kInterfaceLineCapacity>, 2> playerInputLines_{};

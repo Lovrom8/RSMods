@@ -2537,6 +2537,7 @@ void CalibrationMod::OnInitialize(ModContext& c) {
 	c.Draw().RegisterFrame([](IDirect3DDevice9*) { TickGates(); });
 	c.Draw().RegisterTextureLifecycle({}, [] { RestoreGates(); });
 	LoadInstruments();
+	LoadPickupTraining();
 	PublishGateParameters();
 	if (instruments_.selected < instruments_.instruments.size())
 		QueueInstrumentApply();
@@ -4370,6 +4371,39 @@ void CalibrationMod::LoadInstruments() {
 	instrumentDefaultInitialized_ = true;
 	LOG_INFO("(INSTRUMENT) loaded profiles=" << instruments_.instruments.size()
 		<< " selected=" << instruments_.selected << std::endl);
+}
+
+// Guitar pickup training, 2022 only. Instruments that came without an id get one above every id the training file
+// uses, and are saved so the pair stays consistent.
+void CalibrationMod::LoadPickupTraining() {
+	pickupTrainingFile_ = PathNextToGame(L"RSMods.pickup-training.ini");
+	if (GameVersion::Current() != Framework::GameVersion::Build::September2022) {
+		pickupTrainingWritable_ = false;
+		LOG_INFO("(PICKUP) training skipped: pickup switching runs on the 2022 game only" << std::endl);
+		return;
+	}
+
+	const DWORD attributes = GetFileAttributesW(pickupTrainingFile_.c_str());
+	const bool exists = attributes != INVALID_FILE_ATTRIBUTES || GetLastError() != ERROR_FILE_NOT_FOUND;
+	if (exists) {
+		std::ifstream input(pickupTrainingFile_, std::ios::binary | std::ios::ate);
+		const auto size = input ? input.tellg() : std::streampos(-1);
+		const bool sized = size >= 0 && static_cast<std::size_t>(size) <= PickupTrainingFile::kMaximumFileBytes;
+		std::string text(sized ? static_cast<std::size_t>(size) : 0, '\0');
+		input.seekg(0);
+		const bool read = sized && input.read(text.data(), static_cast<std::streamsize>(text.size()));
+		if (!read || !PickupTrainingFile::Parse(text, pickupTraining_)) {
+			pickupTrainingWritable_ = false;
+			LOG_WARNING("(PICKUP) training file unreadable, too large or of another version; kept as it is" << std::endl);
+		}
+	}
+
+	const auto before = instruments_.nextId;
+	InstrumentPolicy::AssignIds(instruments_, PickupTrainingFile::FirstFreeId(pickupTraining_));
+	if (instruments_.nextId != before && instrumentDefaultInitialized_)
+		MarkInstrumentsDirty();
+	LOG_INFO("(PICKUP) training instruments=" << pickupTraining_.instruments.size()
+		<< " writable=" << pickupTrainingWritable_ << std::endl);
 }
 
 // A burst of clicks writes the file once, half a second after the last change.

@@ -2,7 +2,6 @@
 
 #include "CalibrationPolicy.hpp"
 #include "NoiseGatePolicy.hpp"
-#include "PickupPositionModel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -69,42 +68,6 @@ namespace InstrumentPolicy {
 			&& gapDb <= static_cast<int>(NoiseGatePolicy::kMaximumGapDb));
 	}
 
-	// 30-40 accepted notes per position plus headroom; a fully trained five-way instrument stays near 130 KB of
-	// the 1 MB file limit.
-	inline constexpr std::size_t kMaximumTrainingRows = 48;
-
-	// Feature rows of confirmed notes, per pickup position. Rows saved under another feature version, or damaged,
-	// load as untrained; their lines are kept verbatim so that saving the file never drops them silently.
-	struct PickupTraining {
-		std::array<std::vector<PickupPositionModel::FeatureVector>, 5> rows{};
-		std::vector<std::pair<std::string, std::string>> keptLines;
-	};
-
-	inline bool HasPickupTraining(const PickupTraining& training) noexcept {
-		return std::any_of(training.rows.begin(), training.rows.end(), [](const auto& rows) { return !rows.empty(); });
-	}
-
-	// Recording a new row is the player's explicit training, so it replaces any kept stale training.
-	inline bool AddTrainingRow(PickupTraining& training, std::size_t position, const PickupPositionModel::FeatureVector& row) {
-		const bool finite = std::all_of(row.begin(), row.end(), [](float value) { return std::isfinite(value); });
-		if (position >= training.rows.size() || !finite || training.rows[position].size() >= kMaximumTrainingRows)
-			return false;
-
-		training.keptLines.clear();
-		training.rows[position].push_back(row);
-		return true;
-	}
-
-	inline std::vector<PickupPositionModel::Row> TrainingRows(const PickupTraining& training) {
-		std::vector<PickupPositionModel::Row> rows;
-		for (std::size_t position = 0; position < training.rows.size(); ++position) {
-			for (const auto& values : training.rows[position])
-				rows.push_back({ values, static_cast<std::uint8_t>(position) });
-		}
-
-		return rows;
-	}
-
 	struct Instrument {
 		std::string name;
 		InstrumentType type = InstrumentType::Guitar;
@@ -118,7 +81,8 @@ namespace InstrumentPolicy {
 		int holdMs = static_cast<int>(NoiseGatePolicy::kDefaultHoldMs);
 		int gapDb = static_cast<int>(NoiseGatePolicy::kDefaultGapDb);
 		std::array<PositionResult, 5> positions{};
-		PickupTraining pickupTraining{};
+		// Names the instrument in RSMods.pickup-training.ini. 0 until AssignIds gives it one; never reused.
+		std::uint32_t id = 0;
 	};
 
 	inline void ResetGate(Instrument& instrument) noexcept {
@@ -131,6 +95,8 @@ namespace InstrumentPolicy {
 	struct ProfileFile {
 		std::vector<Instrument> instruments;
 		std::size_t selected = 0;
+		// The next id AssignIds or AddInstrument hands out; it only grows, so a deleted instrument's id stays retired.
+		std::uint32_t nextId = 1;
 	};
 
 	enum class CalibrationStage : std::uint32_t { Idle, Measuring, Publishing, Ready, Captured };
@@ -316,113 +282,18 @@ namespace InstrumentPolicy {
 		return true;
 	}
 
-	inline std::string EncodeFeatureRow(const PickupPositionModel::FeatureVector& row) {
-		std::string text;
-		std::array<char, 32> buffer{};
-		for (std::size_t f = 0; f < row.size(); ++f) {
-			if (f > 0)
-				text += ',';
-
-			const auto written = std::to_chars(buffer.data(), buffer.data() + buffer.size(), row[f]);
-			text.append(buffer.data(), written.ptr);
-		}
-
-		return text;
-	}
-
-	inline bool DecodeFeatureRow(std::string_view text, PickupPositionModel::FeatureVector& row) {
-		const char* cursor = text.data();
-		const char* const end = text.data() + text.size();
-		for (std::size_t f = 0; f < row.size(); ++f) {
-			if (f > 0 && (cursor == end || *cursor++ != ','))
-				return false;
-
-			const auto parsed = std::from_chars(cursor, end, row[f]);
-			if (parsed.ec != std::errc{} || !std::isfinite(row[f]))
-				return false;
-			cursor = parsed.ptr;
-		}
-
-		return cursor == end;
-	}
-
-	// The rows under the current feature version, or the kept lines of training this build cannot read.
-	inline std::string SerializePickupTraining(const std::string& prefix, const PickupTraining& training) {
-		const std::string key = prefix + "pickupModel.";
-		std::string text;
-		if (!HasPickupTraining(training)) {
-			for (const auto& [suffix, value] : training.keptLines)
-				text += key + suffix + "=" + value + "\n";
-			return text;
-		}
-
-		text += key + "version=" + std::to_string(PickupPositionModel::kFeatureVersion) + "\n";
-		for (std::size_t position = 0; position < training.rows.size(); ++position) {
-			const auto& rows = training.rows[position];
-			if (rows.empty())
-				continue;
-
-			const std::string positionKey = key + "position." + std::to_string(position) + ".";
-			text += positionKey + "count=" + std::to_string(rows.size()) + "\n";
-			for (std::size_t r = 0; r < rows.size(); ++r)
-				text += positionKey + "row." + std::to_string(r) + "=" + EncodeFeatureRow(rows[r]) + "\n";
-		}
-
-		return text;
-	}
-
-	inline bool ReadPickupRows(const std::map<std::string, std::string>& values, const std::string& key,
-		PickupTraining& training) {
-		const auto version = values.find(key + "version");
-		if (version == values.end() || version->second != std::to_string(PickupPositionModel::kFeatureVersion))
-			return false;
-
-		for (std::size_t position = 0; position < training.rows.size(); ++position) {
-			const std::string positionKey = key + "position." + std::to_string(position) + ".";
-			const auto count = values.find(positionKey + "count");
-			if (count == values.end())
-				continue;
-
-			std::size_t rows = 0;
-			const auto parsed = std::from_chars(count->second.data(), count->second.data() + count->second.size(), rows);
-			const bool countValid = parsed.ec == std::errc{} && parsed.ptr == count->second.data() + count->second.size()
-				&& rows <= kMaximumTrainingRows;
-			if (!countValid)
-				return false;
-
-			training.rows[position].resize(rows);
-			for (std::size_t r = 0; r < rows; ++r) {
-				const auto row = values.find(positionKey + "row." + std::to_string(r));
-				if (row == values.end() || !DecodeFeatureRow(row->second, training.rows[position][r]))
-					return false;
-			}
-		}
-
-		return true;
-	}
-
-	// Never fails the file: unreadable training leaves the instrument untrained with its lines kept.
-	inline void ParsePickupTraining(const std::map<std::string, std::string>& values, const std::string& prefix,
-		PickupTraining& training) {
-		const std::string key = prefix + "pickupModel.";
-		training = PickupTraining{};
-		if (ReadPickupRows(values, key, training))
-			return;
-
-		training = PickupTraining{};
-		for (auto line = values.lower_bound(key); line != values.end() && line->first.starts_with(key); ++line)
-			training.keptLines.emplace_back(line->first.substr(key.size()), line->second);
-	}
-
 	inline std::string Serialize(const ProfileFile& source) {
 		ProfileFile file = source;
 		Normalize(file);
 		std::string text = "schema=1\nselected=" + std::to_string(file.selected)
-			+ "\ncount=" + std::to_string(file.instruments.size()) + "\n";
+			+ "\ncount=" + std::to_string(file.instruments.size())
+			+ "\nnextId=" + std::to_string(file.nextId) + "\n";
 		for (std::size_t i = 0; i < file.instruments.size(); ++i) {
 			const auto& instrument = file.instruments[i];
 			const std::string prefix = "instrument." + std::to_string(i) + ".";
 			text += prefix + "name=" + EncodeValue(instrument.name) + "\n";
+			if (instrument.id)
+				text += prefix + "id=" + std::to_string(instrument.id) + "\n";
 			text += prefix + "type=" + std::to_string(static_cast<int>(instrument.type)) + "\n";
 			text += prefix + "strings=" + std::to_string(instrument.strings) + "\n";
 			text += prefix + "switch=" + std::to_string(static_cast<int>(instrument.pickupSwitch)) + "\n";
@@ -451,7 +322,6 @@ namespace InstrumentPolicy {
 				text += position + "hasTrim=" + std::to_string(result.hasTrim ? 1 : 0) + "\n";
 				text += position + "trimDb=" + std::to_string(result.trimDb) + "\n";
 			}
-			text += SerializePickupTraining(prefix, instrument.pickupTraining);
 		}
 		return text;
 	}
@@ -505,6 +375,8 @@ namespace InstrumentPolicy {
 
 		ProfileFile parsed{};
 		parsed.selected = static_cast<std::size_t>(selected);
+		std::uint32_t nextId = 0;
+		parsed.nextId = integer("nextId", nextId) && nextId > 0 ? nextId : 1;
 		parsed.instruments.resize(static_cast<std::size_t>(count));
 		for (int i = 0; i < count; ++i) {
 			auto& instrument = parsed.instruments[static_cast<std::size_t>(i)];
@@ -585,7 +457,13 @@ namespace InstrumentPolicy {
 					return false;
 				result.hasTrim = hasTrim != 0;
 			}
-			ParsePickupTraining(values, prefix, instrument.pickupTraining);
+			// Ids are optional: a missing, damaged or repeated one reads as 0 and AssignIds replaces it.
+			std::uint32_t id = 0;
+			const bool hasId = integer(prefix + "id", id) && id > 0;
+			const bool repeated = std::any_of(parsed.instruments.begin(), parsed.instruments.begin() + i,
+				[&](const Instrument& earlier) { return earlier.id == id; });
+			if (hasId && !repeated)
+				instrument.id = id;
 		}
 		output = std::move(parsed);
 		return true;
@@ -607,10 +485,27 @@ namespace InstrumentPolicy {
 			file.selected = file.selected == 0 ? file.instruments.size() - 1 : file.selected - 1;
 	}
 
+	// Gives every instrument without an id a new one, at or above firstFree. The caller passes the ids the training
+	// file already uses there, so an instrument that arrives without an id never inherits another one's training.
+	inline void AssignIds(ProfileFile& file, std::uint32_t firstFree) noexcept {
+		std::uint32_t next = (std::max)(file.nextId, firstFree);
+		for (const auto& instrument : file.instruments)
+			next = (std::max)(next, instrument.id + 1);
+
+		for (auto& instrument : file.instruments) {
+			if (!instrument.id)
+				instrument.id = next++;
+		}
+
+		file.nextId = next;
+	}
+
 	inline bool AddInstrument(ProfileFile& file) {
 		if (file.instruments.size() >= kMaximumProfiles)
 			return false;
+		AssignIds(file, 1);
 		Instrument instrument{};
+		instrument.id = file.nextId++;
 		instrument.name = "Instrument " + std::to_string(file.instruments.size() + 1);
 		file.instruments.push_back(std::move(instrument));
 		file.selected = file.instruments.size() - 1;

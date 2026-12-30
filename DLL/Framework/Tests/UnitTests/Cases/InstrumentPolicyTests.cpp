@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string>
 
 namespace {
@@ -532,127 +531,44 @@ TEST(InstrumentPolicy, PiezoFileFormat) {
 		<< "piezo is named Piezo in the panel";
 }
 
-namespace {
-	PickupPositionModel::FeatureVector TrainingRow(float seed) {
-		PickupPositionModel::FeatureVector row{};
-		for (std::size_t f = 0; f < row.size(); ++f)
-			row[f] = std::sin(seed * 7.13f + static_cast<float>(f) * 0.37f) * 0.1234567f + seed * 1e-7f;
-		return row;
-	}
+// Ids name instruments in the pickup training file, so they survive a save, never repeat, and are never reused.
+TEST(InstrumentPolicy, InstrumentIdsRoundTripAndAreNeverReused) {
+	auto file = InstrumentPolicy::DefaultFile();
+	InstrumentPolicy::AssignIds(file, 1);
+	ASSERT_TRUE(InstrumentPolicy::AddInstrument(file));
+	ASSERT_TRUE(InstrumentPolicy::AddInstrument(file));
+	EXPECT_EQ(file.instruments[0].id, 1u);
+	EXPECT_EQ(file.instruments[1].id, 2u);
+	EXPECT_EQ(file.instruments[2].id, 3u);
 
-	InstrumentPolicy::ProfileFile TrainedSource() {
-		auto source = SampleSource();
-		auto& training = source.instruments.front().pickupTraining;
-		for (int i = 0; i < 3; ++i) {
-			EXPECT_TRUE(InstrumentPolicy::AddTrainingRow(training, 0, TrainingRow(static_cast<float>(i))));
-			EXPECT_TRUE(InstrumentPolicy::AddTrainingRow(training, 4, TrainingRow(static_cast<float>(10 + i))));
-		}
-		return source;
-	}
+	ASSERT_TRUE(InstrumentPolicy::DeleteSelected(file));
+	ASSERT_TRUE(InstrumentPolicy::AddInstrument(file));
+	EXPECT_EQ(file.instruments[2].id, 4u) << "a deleted instrument's id stays retired";
 
-	// Kept lines come back in key order, so a comparison of their content ignores line order.
-	std::vector<std::string> SortedLines(const std::string& text) {
-		std::vector<std::string> lines;
-		std::istringstream stream(text);
-		for (std::string line; std::getline(stream, line);)
-			lines.push_back(line);
-		std::sort(lines.begin(), lines.end());
-		return lines;
-	}
-
-	std::string ReplaceLine(std::string text, const std::string& key, const std::string& replacement) {
-		const std::size_t start = text.find(key);
-		const std::size_t end = text.find('\n', start);
-		return text.replace(start, end - start, replacement);
-	}
+	InstrumentPolicy::ProfileFile parsed{};
+	ASSERT_TRUE(InstrumentPolicy::Parse(InstrumentPolicy::Serialize(file), parsed));
+	EXPECT_EQ(parsed.nextId, 5u);
+	EXPECT_EQ(parsed.instruments[2].id, 4u);
+	EXPECT_EQ(InstrumentPolicy::Serialize(parsed), InstrumentPolicy::Serialize(file));
 }
 
-TEST(InstrumentPolicy, PickupTrainingRoundTripsExactly) {
-	const auto source = TrainedSource();
-	const std::string text = InstrumentPolicy::Serialize(source);
-	EXPECT_NE(text.find("instrument.0.pickupModel.version=1\n"), std::string::npos);
+// A file from before ids, or with a repeated id, gets new ones above every id the training file uses.
+TEST(InstrumentPolicy, MissingOrRepeatedIdsGetFreshOnes) {
+	auto source = SampleSource();
+	source.instruments.push_back(source.instruments.front());
+	std::string text = InstrumentPolicy::Serialize(source);
+	ASSERT_EQ(text.find(".id="), std::string::npos);
 
 	InstrumentPolicy::ProfileFile parsed{};
 	ASSERT_TRUE(InstrumentPolicy::Parse(text, parsed));
-	const auto& rows = parsed.instruments.front().pickupTraining.rows;
-	EXPECT_EQ(rows, source.instruments.front().pickupTraining.rows);
-	EXPECT_TRUE(rows[1].empty());
-	EXPECT_EQ(InstrumentPolicy::Serialize(parsed), text);
-}
+	EXPECT_EQ(parsed.instruments[0].id, 0u);
+	InstrumentPolicy::AssignIds(parsed, 7);
+	EXPECT_EQ(parsed.instruments[0].id, 7u);
+	EXPECT_EQ(parsed.instruments[1].id, 8u);
+	EXPECT_EQ(parsed.nextId, 9u);
 
-TEST(InstrumentPolicy, UntrainedInstrumentWritesNoPickupKeys) {
-	EXPECT_EQ(InstrumentPolicy::Serialize(SampleSource()).find("pickupModel"), std::string::npos);
-}
-
-TEST(InstrumentPolicy, PickupTrainingOfAnotherVersionLoadsUntrainedAndIsKept) {
-	const std::string text = ReplaceLine(InstrumentPolicy::Serialize(TrainedSource()),
-		"instrument.0.pickupModel.version=", "instrument.0.pickupModel.version=99");
-
-	InstrumentPolicy::ProfileFile parsed{};
-	ASSERT_TRUE(InstrumentPolicy::Parse(text, parsed));
-	const auto& training = parsed.instruments.front().pickupTraining;
-	EXPECT_FALSE(InstrumentPolicy::HasPickupTraining(training));
-	EXPECT_EQ(parsed.instruments.front().gateOffsetDb, 12);
-	EXPECT_EQ(SortedLines(InstrumentPolicy::Serialize(parsed)), SortedLines(text));
-}
-
-TEST(InstrumentPolicy, PickupTrainingWithoutVersionLoadsUntrained) {
-	const std::string text = ReplaceLine(InstrumentPolicy::Serialize(TrainedSource()),
-		"instrument.0.pickupModel.version=", "instrument.0.pickupModel.note=old");
-
-	InstrumentPolicy::ProfileFile parsed{};
-	ASSERT_TRUE(InstrumentPolicy::Parse(text, parsed));
-	EXPECT_FALSE(InstrumentPolicy::HasPickupTraining(parsed.instruments.front().pickupTraining));
-	EXPECT_EQ(SortedLines(InstrumentPolicy::Serialize(parsed)), SortedLines(text));
-}
-
-TEST(InstrumentPolicy, CorruptPickupRowsLoadUntrainedAndAreKept) {
-	const std::string good = InstrumentPolicy::Serialize(TrainedSource());
-	const std::string row = "instrument.0.pickupModel.position.4.row.1=";
-	const std::string count = "instrument.0.pickupModel.position.0.count=";
-	const std::array<std::string, 5> damaged = {
-		ReplaceLine(good, row, row + "0.5,abc"),
-		ReplaceLine(good, row, row + "0.5"),
-		ReplaceLine(good, row, row + "nan" + std::string(",0").append(96, '0')),
-		ReplaceLine(good, count, count + "4"),
-		ReplaceLine(good, count, count + "999"),
-	};
-
-	for (const auto& text : damaged) {
-		InstrumentPolicy::ProfileFile parsed{};
-		ASSERT_TRUE(InstrumentPolicy::Parse(text, parsed));
-		EXPECT_FALSE(InstrumentPolicy::HasPickupTraining(parsed.instruments.front().pickupTraining));
-		EXPECT_EQ(parsed.instruments.front().name, "Jazz = % two");
-		EXPECT_EQ(SortedLines(InstrumentPolicy::Serialize(parsed)), SortedLines(text));
-	}
-}
-
-TEST(InstrumentPolicy, NewTrainingReplacesKeptLines) {
-	const std::string text = ReplaceLine(InstrumentPolicy::Serialize(TrainedSource()),
-		"instrument.0.pickupModel.version=", "instrument.0.pickupModel.version=99");
-	InstrumentPolicy::ProfileFile parsed{};
-	ASSERT_TRUE(InstrumentPolicy::Parse(text, parsed));
-	auto& training = parsed.instruments.front().pickupTraining;
-
-	ASSERT_TRUE(InstrumentPolicy::AddTrainingRow(training, 2, TrainingRow(1.0f)));
-	EXPECT_TRUE(training.keptLines.empty());
-	const std::string saved = InstrumentPolicy::Serialize(parsed);
-	EXPECT_EQ(saved.find("version=99"), std::string::npos);
-	EXPECT_NE(saved.find("instrument.0.pickupModel.position.2.count=1\n"), std::string::npos);
-}
-
-TEST(InstrumentPolicy, TrainingRowsAreCappedAndFinite) {
-	InstrumentPolicy::PickupTraining training{};
-	auto broken = TrainingRow(1.0f);
-	broken[3] = std::numeric_limits<float>::quiet_NaN();
-	EXPECT_FALSE(InstrumentPolicy::AddTrainingRow(training, 0, broken));
-	EXPECT_FALSE(InstrumentPolicy::AddTrainingRow(training, 5, TrainingRow(1.0f)));
-
-	for (std::size_t i = 0; i < InstrumentPolicy::kMaximumTrainingRows; ++i)
-		EXPECT_TRUE(InstrumentPolicy::AddTrainingRow(training, 1, TrainingRow(static_cast<float>(i))));
-	EXPECT_FALSE(InstrumentPolicy::AddTrainingRow(training, 1, TrainingRow(1.0f)));
-
-	const auto rows = InstrumentPolicy::TrainingRows(training);
-	EXPECT_EQ(rows.size(), InstrumentPolicy::kMaximumTrainingRows);
-	EXPECT_EQ(rows.front().position, 1);
+	parsed.instruments[1].id = 7;
+	ASSERT_TRUE(InstrumentPolicy::Parse(InstrumentPolicy::Serialize(parsed), parsed));
+	EXPECT_EQ(parsed.instruments[0].id, 7u);
+	EXPECT_EQ(parsed.instruments[1].id, 0u) << "the repeated id is dropped";
 }
