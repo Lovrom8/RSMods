@@ -2772,7 +2772,6 @@ void CalibrationMod::OnSettingsChanged(ModContext& c) {
 	const bool pickupAutoUnlocked = pickupView.running && pickupView.progress.autoAvailable;
 	if (requestedAuto && !pickupAutoUnlocked) {
 		g_pickupAuto.store(false, std::memory_order_release);
-		SettingEdits::Apply({ kPickupAuto, kSettingsSection, kPickupAuto, "off", "Automatic Pickup Switching" });
 		LOG_INFO("(PICKUP) Auto refused: not yet unlocked" << std::endl);
 	}
 	else {
