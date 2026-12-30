@@ -680,6 +680,9 @@
     <ClInclude Include="PickupCaptureRing.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
+    <ClInclude Include="PickupGhostChart.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
     <ClInclude Include="PickupNoteSegmenter.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>

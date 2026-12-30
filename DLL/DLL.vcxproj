@@ -968,6 +968,7 @@
     <ClInclude Include="DetectionAccuracyPolicy.hpp" />
     <ClInclude Include="WaitOnMissedNotesPolicy.hpp" />
     <ClInclude Include="PickupCaptureRing.hpp" />
+    <ClInclude Include="PickupGhostChart.hpp" />
     <ClInclude Include="PickupNoteSegmenter.hpp" />
     <ClInclude Include="PickupSession.hpp" />
     <ClInclude Include="PickupSongNotes.hpp" />

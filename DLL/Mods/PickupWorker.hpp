@@ -55,6 +55,10 @@ public:
 	// MainThread: the song player and its chart, both 0 outside a song.
 	void PublishSong(std::uint32_t player, std::uint32_t chart) noexcept;
 
+	// The next ghost song trains the selected instrument: its notes are labelled from the cell table, saved as rows
+	// per position, and recorded with one noise clip per position under RSMods.pickup-recordings.
+	void ArmGhostTraining() noexcept { ghostArmRequests_.fetch_add(1, std::memory_order_release); }
+
 private:
 	struct Loop;
 	void Run(std::stop_token stop, PickupTrainingFile::TrainingFile training);
@@ -65,6 +69,7 @@ private:
 	void PublishProgress(const PickupSession::Session& session) noexcept;
 	void PublishDecision(std::uint32_t instrument, std::uint8_t slot) noexcept;
 	void SaveTraining(const PickupTrainingFile::TrainingFile& training);
+	void SaveRecordings(const PickupSession::GhostResult& ghost);
 
 	std::jthread thread_;
 	std::filesystem::path file_;
@@ -81,4 +86,5 @@ private:
 	std::atomic<std::uint32_t> progressFlags_{ 0 };
 	std::array<std::atomic<std::uint32_t>, 5> progressSlots_{};
 	std::atomic<std::uint32_t> trainingSaves_{ 0 };
+	std::atomic<std::uint32_t> ghostArmRequests_{ 0 };
 };

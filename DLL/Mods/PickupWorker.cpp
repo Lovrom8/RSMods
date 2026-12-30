@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <span>
 #include <string>
 #include <utility>
@@ -66,6 +67,30 @@ namespace {
 			<< " available=" << session.CurrentProgress().autoAvailable << std::endl);
 		return true;
 	}
+
+	// Mono 32-bit float WAV.
+	bool WriteWav(const std::filesystem::path& path, std::span<const float> samples, std::uint32_t sampleRate) {
+		std::ofstream file(path, std::ios::binary | std::ios::trunc);
+		const auto put32 = [&](std::uint32_t value) { file.write(reinterpret_cast<const char*>(&value), 4); };
+		const auto put16 = [&](std::uint16_t value) { file.write(reinterpret_cast<const char*>(&value), 2); };
+		const auto bytes = static_cast<std::uint32_t>(samples.size() * sizeof(float));
+		file.write("RIFF", 4);
+		put32(36 + bytes);
+		file.write("WAVEfmt ", 8);
+		put32(16);
+		put16(3);
+		put16(1);
+		put32(sampleRate);
+		put32(sampleRate * 4u);
+		put16(4);
+		put16(32);
+		file.write("data", 4);
+		put32(bytes);
+		file.write(reinterpret_cast<const char*>(samples.data()), bytes);
+		return static_cast<bool>(file);
+	}
+
+	constexpr std::array<const char*, 5> kPhysicalNames{ "neck", "neck-middle", "middle", "bridge-middle", "bridge" };
 
 	void LogSong(const PickupSession::SongSummary& summary) {
 		using PickupPositionModel::Abstain;
@@ -172,6 +197,7 @@ struct PickupWorker::Loop {
 	std::vector<float> block = std::vector<float>(kDrainBlock);
 	std::uint64_t seenConfig = 0;
 	std::uint64_t seenSong = 0;
+	std::uint32_t seenGhostArms = 0;
 	bool chartPending = false;
 	bool listening = false;
 	std::uint32_t dropped = 0;
@@ -193,6 +219,13 @@ void PickupWorker::Run(std::stop_token stop, PickupTrainingFile::TrainingFile tr
 }
 
 void PickupWorker::FollowConfig(Loop& loop) {
+	const std::uint32_t arms = ghostArmRequests_.load(std::memory_order_acquire);
+	if (arms != loop.seenGhostArms) {
+		loop.seenGhostArms = arms;
+		loop.session.ArmGhost();
+		LOG_INFO("(PICKUP) ghost training armed for instrument " << loop.session.Configured().instrument << std::endl);
+	}
+
 	const std::uint64_t config = config_.load(std::memory_order_acquire);
 	if (config == loop.seenConfig || !(config & kConfigValid))
 		return;
@@ -210,6 +243,8 @@ void PickupWorker::FollowSong(Loop& loop) {
 			LogSong(loop.session.EndSong());
 			if (loop.session.TakeTrainingChanged())
 				SaveTraining(loop.session.Stored());
+			if (const auto ghost = loop.session.TakeGhostResult())
+				SaveRecordings(*ghost);
 			PublishProgress(loop.session);
 		}
 		loop.seenSong = song;
@@ -222,7 +257,7 @@ void PickupWorker::FollowSong(Loop& loop) {
 
 // Outside a trained song the capture is not wanted, and whatever the ring still holds is stale.
 void PickupWorker::DrainCapture(Loop& loop) {
-	const bool wanted = loop.session.InSong() && loop.session.CurrentProgress().trained;
+	const bool wanted = loop.session.WantsCapture();
 	captureWanted_->store(wanted, std::memory_order_relaxed);
 	const std::uint32_t rate = ring_->SampleRate();
 	if (!loop.segmenter || loop.segmenter->SampleRate() != rate)
@@ -243,6 +278,7 @@ void PickupWorker::DrainCapture(Loop& loop) {
 		const auto clock = SongSessionReads::SongTime(MemUtil::LiveMemory(), Player(loop.seenSong));
 		const double songTime = clock ? *clock : PickupNotes::kNoSongTime;
 		const std::span<const float> samples(loop.block.data(), count);
+		loop.session.OnSamples(samples, songTime, rate);
 		loop.segmenter->Append(samples, songTime, [&](const PickupNotes::Segment& segment) { OnSegment(loop, segment, rate); });
 	}
 }
@@ -255,6 +291,36 @@ void PickupWorker::OnSegment(Loop& loop, const PickupNotes::Segment& segment, st
 	PublishDecision(loop.session.Configured().instrument, *switched);
 	LOG_INFO("(PICKUP) Auto switch to slot " << static_cast<int>(*switched) << " at song time "
 		<< segment.onsetSongTime << std::endl);
+}
+
+// One WAV per recorded cell and one noise clip per position, per instrument; a new ghost song writes over the last.
+void PickupWorker::SaveRecordings(const PickupSession::GhostResult& ghost) {
+	const auto folder = file_.parent_path() / L"RSMods.pickup-recordings" / ("instrument-" + std::to_string(ghost.instrument));
+	std::error_code error;
+	std::filesystem::create_directories(folder, error);
+	if (error) {
+		LOG_WARNING("(PICKUP) recordings not saved: " << error.message() << std::endl);
+		return;
+	}
+
+	std::size_t written = 0;
+	for (const auto& note : ghost.notes) {
+		const std::string name = std::string(kPhysicalNames[note.label.physicalPosition]) + "-cell"
+			+ std::to_string(note.label.cell) + "-s" + std::to_string(note.label.string) + "f" + std::to_string(note.label.fret)
+			+ (note.reason == PickupPositionModel::Abstain::None ? "" : "-abstained") + ".wav";
+		if (WriteWav(folder / name, note.samples, ghost.sampleRate))
+			++written;
+	}
+
+	for (std::size_t block = 0; block < ghost.noise.size(); ++block) {
+		const auto physical = PickupGhostChart::kBlocks[block].physicalPosition;
+		if (WriteWav(folder / (std::string(kPhysicalNames[physical]) + "-noise.wav"), ghost.noise[block], ghost.sampleRate))
+			++written;
+	}
+
+	LOG_INFO("(PICKUP) ghost training instrument=" << ghost.instrument << " rows neck=" << ghost.rows[0]
+		<< " middle=" << ghost.rows[2] << " bridge=" << ghost.rows[4] << " stored=" << ghost.stored[0] << ghost.stored[2]
+		<< ghost.stored[4] << " recordings=" << written << std::endl);
 }
 
 void PickupWorker::SaveTraining(const PickupTrainingFile::TrainingFile& training) {

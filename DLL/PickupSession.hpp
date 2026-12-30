@@ -2,11 +2,12 @@
 
 // The pickup worker's state for player one, without the thread, the capture or the game: the selected instrument's
 // model fitted from its training, Auto switching on charted notes in a song, and the song's notes profiled into
-// the session pool when it ends. Labels only ever come from a position the player chose. Portable; it allocates, so
-// it runs on the worker, never on a game thread.
+// the session pool when it ends. Labels only ever come from a position the player chose, or, in an armed ghost song,
+// from its cell table. Portable; it allocates, so it runs on the worker, never on a game thread.
 
 #include "InstrumentPolicy.hpp"
 #include "PickupAutoSwitch.hpp"
+#include "PickupGhostChart.hpp"
 #include "PickupNoteSegmenter.hpp"
 #include "PickupPositionModel.hpp"
 #include "PickupSessionProfile.hpp"
@@ -55,6 +56,23 @@ namespace PickupSession {
 		std::array<SlotProgress, PickupPositionModel::kMaxPositions> slot{};
 	};
 
+	// One ghost cell as it was played: its label, the segment as captured and whether its features were clean.
+	struct GhostNote {
+		PickupGhostChart::Label label{};
+		std::vector<float> samples;
+		Abstain reason = Abstain::None;
+	};
+
+	// What a ghost song recorded, for the worker to save: rows per physical position, each position's noise clip.
+	struct GhostResult {
+		std::uint32_t instrument = 0;
+		std::uint32_t sampleRate = 48000;
+		std::array<std::size_t, PickupPositionModel::kMaxPositions> rows{};
+		std::array<bool, PickupPositionModel::kMaxPositions> stored{};
+		std::vector<GhostNote> notes;
+		std::array<std::vector<float>, PickupGhostChart::kBlocks.size()> noise{};
+	};
+
 	struct SongSummary {
 		std::size_t segments = 0;
 		std::size_t charted = 0;
@@ -86,7 +104,18 @@ namespace PickupSession {
 
 		const Config& Configured() const noexcept { return config_; }
 
+		// The next ghost chart trains the configured instrument's prompted rows instead of switching.
+		void ArmGhost() noexcept { ghostArmed_ = true; }
+		bool GhostArmed() const noexcept { return ghostArmed_; }
+
 		void BeginSong(std::vector<PickupSongNotes::Target> targets, const std::array<int, 6>& openStrings) {
+			ghost_ = ghostArmed_ && config_.eligible && PickupGhostChart::IsGhostChart(targets);
+			if (ghost_) {
+				ghostArmed_ = false;
+				ghostResult_ = GhostResult{ config_.instrument };
+				ghostRows_ = {};
+				ghostSeen_ = {};
+			}
 			targets_ = std::move(targets);
 			for (std::size_t s = 0; s < openStrings.size(); ++s)
 				openHz_[s] = PickupSongNotes::MidiHz(static_cast<float>(openStrings[s]));
@@ -98,10 +127,36 @@ namespace PickupSession {
 		}
 
 		bool InSong() const noexcept { return inSong_; }
+		bool Ghost() const noexcept { return ghost_; }
+
+		// The capture is worth reading: a song with a model to run, or a ghost song to record.
+		bool WantsCapture() const noexcept { return inSong_ && (model_.trained || ghost_); }
+
+		// Every drained block of a ghost song, for the noise clip of the block being counted in.
+		void OnSamples(std::span<const float> samples, double songTimeAtEnd, std::uint32_t sampleRate) {
+			if (!ghost_)
+				return;
+
+			const auto block = PickupGhostChart::NoiseBlockAt(songTimeAtEnd);
+			if (!block)
+				return;
+
+			const double seconds = PickupGhostChart::kNoiseFromBeforeFirstNote - PickupGhostChart::kNoiseUntilBeforeFirstNote;
+			const auto capacity = static_cast<std::size_t>(seconds * sampleRate);
+			auto& noise = ghostResult_.noise[*block];
+			const std::size_t take = (std::min)(samples.size(), capacity - (std::min)(noise.size(), capacity));
+			noise.insert(noise.end(), samples.begin(), samples.begin() + static_cast<std::ptrdiff_t>(take));
+			ghostResult_.sampleRate = sampleRate;
+		}
 
 		// One note segment of the song. The new position when Auto switched on it.
 		std::optional<std::uint8_t> OnSegment(const PickupNotes::Segment& segment, std::uint32_t sampleRate) {
 			++summary_.segments;
+			if (ghost_) {
+				RecordGhostNote(segment, sampleRate);
+				return std::nullopt;
+			}
+
 			const auto* target = PickupSongNotes::TargetFor(targets_, segment.onsetSongTime);
 			const auto window = PickupNotes::ClassifierWindow(segment, sampleRate);
 			if (!inSong_ || !config_.eligible || !model_.trained || !target || window.empty())
@@ -123,10 +178,17 @@ namespace PickupSession {
 			return auto_->Position();
 		}
 
-		// Profiles the song's hand-labelled notes into the session pool and refits when the song was accepted.
+		// Profiles the song's hand-labelled notes into the session pool and refits when the song was accepted. A ghost
+		// song instead replaces the prompted rows of every position it recorded enough clean notes on.
 		SongSummary EndSong() {
 			inSong_ = false;
 			targets_.clear();
+			if (ghost_) {
+				ghost_ = false;
+				StoreGhostRows();
+				return std::exchange(summary_, {});
+			}
+
 			auto* training = Training(config_.instrument);
 			if (model_.trained && training && !songNotes_.empty()) {
 				auto pool = PickupTrainingFile::SongPool(*training, config_.pickupSwitch);
@@ -148,6 +210,9 @@ namespace PickupSession {
 
 		// True once after the training changed, so the caller saves it.
 		bool TakeTrainingChanged() noexcept { return std::exchange(trainingChanged_, false); }
+
+		// The last ghost song's recordings, once.
+		std::optional<GhostResult> TakeGhostResult() { return std::exchange(ghostDone_, std::nullopt); }
 
 	private:
 		PickupTrainingFile::InstrumentTraining* Training(std::uint32_t instrument) noexcept {
@@ -216,6 +281,47 @@ namespace PickupSession {
 			return { features, vote };
 		}
 
+		// The cell table labels the note; the features use the cell's string and fret in E standard.
+		void RecordGhostNote(const PickupNotes::Segment& segment, std::uint32_t sampleRate) {
+			const auto label = PickupGhostChart::LabelAt(segment.onsetSongTime);
+			const auto window = PickupNotes::ClassifierWindow(segment, sampleRate);
+			if (!label || window.empty() || ghostSeen_[label->block][label->cell])
+				return;
+
+			ghostSeen_[label->block][label->cell] = true;
+			PickupPositionModel::NoteInput input{};
+			input.samples = window;
+			input.sampleRate = static_cast<float>(sampleRate);
+			input.expectedF0 = PickupSongNotes::MidiHz(static_cast<float>(openMidi_[static_cast<std::size_t>(label->string)] + label->fret));
+			input.vibratingLengthMm = PickupPositionModel::VibratingLengthMm(kScaleLengthMm, label->fret);
+			const auto features = extractor_.Extract(input);
+
+			auto& rows = ghostRows_[label->physicalPosition];
+			if (features.reason == Abstain::None && rows.size() < PickupTrainingFile::kMaximumPromptedRows)
+				rows.push_back(features.values);
+			ghostResult_.notes.push_back({ *label, std::vector<float>(segment.samples.begin(), segment.samples.end()),
+				features.reason });
+			ghostResult_.sampleRate = sampleRate;
+		}
+
+		void StoreGhostRows() {
+			auto& training = PickupTrainingFile::FindOrAdd(training_, ghostResult_.instrument);
+			for (std::size_t position = 0; position < ghostRows_.size(); ++position) {
+				ghostResult_.rows[position] = ghostRows_[position].size();
+				if (ghostRows_[position].size() < PickupPositionModel::kMinimumRowsPerPosition)
+					continue;
+
+				training.positions[position].prompted = std::move(ghostRows_[position]);
+				ghostResult_.stored[position] = true;
+				trainingChanged_ = true;
+			}
+
+			ghostDone_ = std::move(ghostResult_);
+			ghostResult_ = {};
+			if (trainingChanged_)
+				Refit();
+		}
+
 		PickupTrainingFile::TrainingFile training_;
 		bool trainingChanged_ = false;
 		Config config_{};
@@ -231,5 +337,12 @@ namespace PickupSession {
 		std::array<float, 6> openHz_{};
 		std::vector<PickupSessionProfile::SongNote> songNotes_;
 		SongSummary summary_{};
+
+		bool ghostArmed_ = false;
+		bool ghost_ = false;
+		std::array<std::vector<PickupPositionModel::FeatureVector>, PickupPositionModel::kMaxPositions> ghostRows_{};
+		std::array<std::array<bool, PickupGhostChart::kCells.size()>, PickupGhostChart::kBlocks.size()> ghostSeen_{};
+		GhostResult ghostResult_{};
+		std::optional<GhostResult> ghostDone_;
 	};
 }

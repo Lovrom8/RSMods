@@ -4455,6 +4455,14 @@ void CalibrationMod::StartPickupWorker() {
 	pickupTraining_ = {};
 }
 
+// HOOK (ghost song, G0/G1): the calibration action that starts the ghost song by call arms the training here first,
+// then starts the song. The worker then labels the ghost chart's notes from its cell table, saves the rows per
+// instrument and physical position, and records each note and one noise clip per position. Nothing calls it until
+// the start-by-call route is proven.
+void CalibrationMod::BeginGhostTraining() {
+	pickupWorker_.ArmGhostTraining();
+}
+
 // MainThread: player one's song player and chart while a song plays, 0 in the menus and the pre-song tuner.
 void CalibrationMod::PublishPickupSong() {
 	if (!pickupWorker_.Running())

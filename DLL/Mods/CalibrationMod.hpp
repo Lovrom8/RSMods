@@ -59,6 +59,7 @@ private:
 	void LoadPickupTraining();
 	void AssignInstrumentIds();
 	void StartPickupWorker();
+	void BeginGhostTraining();
 	void PublishPickupSong();
 	void PublishPickupConfig() noexcept;
 	void ApplyPickupDecision();
