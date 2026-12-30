@@ -3,8 +3,10 @@ RSMods Version History
 
 Unreleased:
 
-Added a "Menu Speed" option that runs menu animations and fades up to 10 times faster. It is off by default
-and takes effect the next time you start the game.
+Added a "Menu Speed" option that runs menus, tuners, camera moves and fades
+faster (3x by default, up to 10x). It can also speed up animations while you
+play a song (2x by default). Both are off by default. Guitarcade, Session Mode
+and videos stay at normal speed.
 
 2.1:
 

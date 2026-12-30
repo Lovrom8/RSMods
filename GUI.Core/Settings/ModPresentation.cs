@@ -196,7 +196,7 @@ public static class ModPresentation
         ["MicrophoneVolumeOverrideMod"] = "Sets the input volume Rocksmith uses for your cable.",
         ["LoftMod"] = "Replaces the venue background with a black background. Works with the game's Venue Mode off.",
         ["LaunchOnExternalMonitorMod"] = "Launches Rocksmith on a secondary monitor.",
-        ["MenuSpeedMod"] = "Speeds up menu animations and fades.",
+        ["MenuSpeedMod"] = "Speeds up menus, camera moves and fades.",
         ["GuitarSpeakMod"] = "Maps guitar notes to in-game menu controls.",
         ["GreenScreenWallMod"] = "Replaces the venue wall while keeping the amplifiers visible. Works with the game's Venue Mode off.",
         ["GameFixesMod"] = "Fixes Rocksmith crashes and bugs, each switched on separately.",
