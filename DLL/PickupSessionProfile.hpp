@@ -4,10 +4,12 @@
 // labels with string and fret, played on a position the player chose by hand, that pass the abstain rules and sit
 // inside the calibration distribution qualify. They go to a capped pool kept apart from the prompted training and
 // fitted at a lower weight. A song whose notes disagree with the model is rejected whole: the player probably
-// switched without saying. Pure policy, portable.
+// switched without saying. So is a song during which Auto paused for changed input: the model no longer describes
+// what the player hears. Pure policy, portable.
 
 #include "PickupPositionModel.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -36,6 +38,8 @@ namespace PickupSessionProfile {
 		// The position was set by the player; a position Auto chose never labels a row.
 		bool manualPosition = false;
 		std::uint8_t position = 0;
+		// Auto was paused for changed input (PickupAutoSwitch::State::InputChanged) when this note was played.
+		bool inputChanged = false;
 	};
 
 	// Oldest rows are replaced first once a position is full, so the pool follows the current setup.
@@ -45,7 +49,7 @@ namespace PickupSessionProfile {
 		std::array<std::size_t, PickupPositionModel::kMaxPositions> acceptedSongs{};
 	};
 
-	enum class Verdict : std::uint8_t { Added, Untrained, TooFewNotes, Disagreed };
+	enum class Verdict : std::uint8_t { Added, Untrained, TooFewNotes, Disagreed, InputChanged };
 
 	struct SongResult {
 		Verdict verdict = Verdict::Untrained;
@@ -79,6 +83,13 @@ namespace PickupSessionProfile {
 		SongResult result{};
 		if (!model.trained)
 			return result;
+
+		const bool inputChanged = std::any_of(notes.begin(), notes.end(),
+			[](const SongNote& note) { return note.inputChanged; });
+		if (inputChanged) {
+			result.verdict = Verdict::InputChanged;
+			return result;
+		}
 
 		std::vector<const SongNote*> eligible;
 		for (const SongNote& note : notes) {
