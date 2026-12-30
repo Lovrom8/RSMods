@@ -51,6 +51,9 @@ namespace PickupTrainingFile {
 
 	struct TrainingFile {
 		std::vector<InstrumentTraining> instruments;
+		// Blocks this build cannot load (another feature version, a damaged header or row, a repeat), byte for
+		// byte and in file order; saving writes them back after the training it can read.
+		std::vector<std::string> keptBlocks;
 	};
 
 	inline const InstrumentTraining* Find(const TrainingFile& file, std::uint32_t instrument) noexcept {
@@ -249,9 +252,15 @@ namespace PickupTrainingFile {
 		return true;
 	}
 
+	struct Line {
+		std::string_view text;
+		// Where the line starts in the file, so a block can be kept byte for byte.
+		std::size_t start = 0;
+	};
+
 	// The lines of the text without their line ends, empty lines dropped.
-	inline std::vector<std::string_view> Lines(std::string_view text) {
-		std::vector<std::string_view> lines;
+	inline std::vector<Line> Lines(std::string_view text) {
+		std::vector<Line> lines;
 		std::size_t start = 0;
 		while (start < text.size()) {
 			const std::size_t end = text.find('\n', start);
@@ -259,13 +268,23 @@ namespace PickupTrainingFile {
 			if (!line.empty() && line.back() == '\r')
 				line.remove_suffix(1);
 			if (!line.empty())
-				lines.push_back(line);
+				lines.push_back({ line, start });
 			if (end == std::string_view::npos)
 				break;
 			start = end + 1;
 		}
 
 		return lines;
+	}
+
+	inline bool Attached(const TrainingFile& file, const BlockHeader& header) noexcept {
+		const auto* training = Find(file, header.instrument);
+		if (!training)
+			return false;
+
+		const auto& stored = training->positions[header.position];
+		return header.source == Source::Prompted ? !stored.prompted.empty()
+			: !stored.song.empty() || stored.acceptedSongs > 0;
 	}
 
 	inline void Attach(TrainingFile& file, const BlockHeader& header, std::vector<FeatureVector>&& rows) {
@@ -281,28 +300,37 @@ namespace PickupTrainingFile {
 	}
 
 	// False when the whole file is refused: too large, or not a version this build writes. A refused file is never
-	// written over. A block this build cannot read is skipped.
+	// written over. A block this build cannot read is kept verbatim.
 	inline bool Parse(std::string_view text, TrainingFile& output) {
 		if (text.size() > kMaximumFileBytes)
 			return false;
 
 		const auto lines = Lines(text);
-		if (lines.empty() || lines.front() != "pickupTraining=" + std::to_string(kFileVersion))
+		if (lines.empty() || lines.front().text != "pickupTraining=" + std::to_string(kFileVersion))
 			return false;
 
 		TrainingFile parsed{};
 		std::size_t index = 1;
 		while (index < lines.size()) {
 			std::size_t end = index + 1;
-			while (end < lines.size() && !lines[end].starts_with("block="))
+			while (end < lines.size() && !lines[end].text.starts_with("block="))
 				++end;
 
-			const std::vector<std::string_view> block(lines.begin() + static_cast<std::ptrdiff_t>(index),
-				lines.begin() + static_cast<std::ptrdiff_t>(end));
+			std::vector<std::string_view> block;
+			for (std::size_t line = index; line < end; ++line)
+				block.push_back(lines[line].text);
+
 			BlockHeader header{};
 			std::vector<FeatureVector> rows;
-			if (ReadBlock(block, header, rows))
+			const bool readable = ReadBlock(block, header, rows) && !Attached(parsed, header);
+			if (readable && !rows.empty())
 				Attach(parsed, header, std::move(rows));
+			else if (readable && header.songs > 0)
+				Attach(parsed, header, {});
+			else if (!readable) {
+				const std::size_t to = end < lines.size() ? lines[end].start : text.size();
+				parsed.keptBlocks.emplace_back(text.substr(lines[index].start, to - lines[index].start));
+			}
 			index = end;
 		}
 
@@ -338,6 +366,12 @@ namespace PickupTrainingFile {
 			if (text.size() > kMaximumFileBytes)
 				return std::nullopt;
 		}
+
+		for (const auto& kept : file.keptBlocks)
+			text += kept;
+
+		if (text.size() > kMaximumFileBytes)
+			return std::nullopt;
 
 		return text;
 	}

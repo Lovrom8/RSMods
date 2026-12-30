@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <vector>
 
 namespace {
 	using namespace PickupTrainingFile;
@@ -144,4 +145,52 @@ TEST(PickupTrainingFile, NewInstrumentsStartAboveTrainedIds) {
 	EXPECT_EQ(FirstFreeId(file), 10u);
 	EXPECT_EQ(file.instruments.size(), 2u);
 	EXPECT_EQ(&FindOrAdd(file, 9), &file.instruments.front());
+}
+
+// The review's cases in this file's terms: a header without its row count, a future feature version, a damaged
+// row, a wrong count, a repeated block, Windows line ends and a last line without one. None of them loads, and
+// saving writes each back byte for byte, in file order, after the training that does load.
+TEST(PickupTrainingFile, UnreadableBlocksAreKeptByteForByteInOrder) {
+	const std::string row = "row=" + EncodeRow(TrainingRow(1.0f)) + "\n";
+	const std::vector<std::string> kept = {
+		"block=3,1,prompted,1\n" + row,
+		"block=3,2,prompted,99,1,0,0\n" + row + "row=" + EncodeRow(TrainingRow(2.0f)) + "\n",
+		"block=3,3,prompted,1,1,0,0\nrow=0.5,abc\n",
+		"block=3,4,song,1,2,0,1\r\n" + row.substr(0, row.size() - 1) + "\r\n",
+		"block=3,0,prompted,1,1,0,0\n" + row,
+		"block=3,1,song,1,0,0,0\nnote=from a later build",
+	};
+	const std::string good = "block=3,0,prompted,1,1,0,0\n" + row;
+	const std::string text = "pickupTraining=1\n" + kept[0] + kept[1] + good + kept[2] + kept[3] + kept[4] + kept[5];
+
+	TrainingFile parsed{};
+	ASSERT_TRUE(Parse(text, parsed));
+	ASSERT_EQ(parsed.instruments.size(), 1u);
+	EXPECT_EQ(parsed.instruments.front().positions[0].prompted.size(), 1u);
+	EXPECT_TRUE(parsed.instruments.front().positions[1].prompted.empty());
+	ASSERT_EQ(parsed.keptBlocks, kept);
+
+	const auto saved = Serialize(parsed);
+	ASSERT_TRUE(saved);
+	std::string expected = "pickupTraining=1\n" + good;
+	for (const auto& block : kept)
+		expected += block;
+	EXPECT_EQ(*saved, expected);
+
+	TrainingFile again{};
+	ASSERT_TRUE(Parse(*saved, again));
+	EXPECT_EQ(Serialize(again), saved);
+}
+
+// New training for the same position is written next to the kept block, which stays as it was.
+TEST(PickupTrainingFile, NewTrainingLeavesKeptBlocksAlone) {
+	const std::string future = "block=3,2,prompted,99,1,0,0\nrow=1,2,3\n";
+	TrainingFile parsed{};
+	ASSERT_TRUE(Parse("pickupTraining=1\n" + future, parsed));
+	ASSERT_TRUE(AddPromptedRow(FindOrAdd(parsed, 3), 2, TrainingRow(1.0f)));
+
+	const auto saved = Serialize(parsed);
+	ASSERT_TRUE(saved);
+	EXPECT_NE(saved->find("block=3,2,prompted,1,1,0,0\n"), std::string::npos);
+	EXPECT_EQ(saved->substr(saved->size() - future.size()), future);
 }
