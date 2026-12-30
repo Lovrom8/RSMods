@@ -1,5 +1,29 @@
 [
   {
+    "key": "UnlockBonusSongs",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "UnlockBonusSongs"
+    },
+    "type": "Bool",
+    "default": "on",
+    "label": "Unlock Bonus & Uplay Songs",
+    "hint": "Unlocks the 9 mission-locked bonus songs and the Uplay reward song in all song lists without modifying your save profile.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "UnlockBonusSongsMod",
+    "entry": "UnlockBonusSongs",
+    "heading": "Songs & Profiles",
+    "entryTitle": "Unlock Bonus & Uplay Songs"
+  },
+  {
     "key": "SkipGuitarcadeTuner",
     "ini": {
       "section": "Toggle Switches",
