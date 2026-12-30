@@ -11,6 +11,7 @@
 #include "Mods/DxvkFrameBudget.hpp"
 #include "Mods/BootLoft.hpp"
 #include "Mods/TitleFade.hpp"
+#include "Mods/MenuSpeedMod.hpp"
 #include "Mods/UplayLoginMod.hpp"
 #include "Mods/ProfileAutoLoadMod.hpp"
 #include "Mods/BootIntro.hpp"
@@ -413,6 +414,10 @@ static void InstallBootPatches() {
 
 	if (UltrafastLoad::Enabled()) {
 		InstallBundle(Bundle::BootIntro, [] { StageMember(Member::BootIntro, BootIntro::Remove); });
+	}
+
+	// Menu Speed patches movies through the same read hook as the title fade.
+	if (UltrafastLoad::Enabled() || MenuSpeed::Factor() > 1) {
 		InstallBundle(Bundle::TitleFade, [] { StageMember(Member::TitleFade, TitleFade::Install); });
 	}
 

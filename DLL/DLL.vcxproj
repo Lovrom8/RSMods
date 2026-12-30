@@ -495,9 +495,6 @@
     <ClCompile Include="Mods\MenuSpeedMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
-    <ClCompile Include="Mods\MenuSpeedClocks.cpp">
-      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
-    </ClCompile>
     <ClCompile Include="ObjectUtil.cpp" />
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../stdafx.h</PrecompiledHeaderFile>
@@ -634,7 +631,6 @@
     <ClInclude Include="SettingEdits.hpp" />
     <ClInclude Include="IniPatch.hpp" />
     <ClInclude Include="SongKeyPolicy.hpp" />
-    <ClInclude Include="MenuSpeedPolicy.hpp" />
     <ClInclude Include="ScoreAttackReturnPolicy.hpp" />
     <ClInclude Include="GameReads\ExtendedRangeReads.hpp" />
     <ClInclude Include="GameReads\RecordedReads.hpp" />
@@ -791,7 +787,7 @@
     <ClInclude Include="Mods\OfficialSongs.hpp" />
     <ClInclude Include="Mods\GuitarcadeTunerSkipMod.hpp" />
     <ClInclude Include="Mods\MenuSpeedMod.hpp" />
-    <ClInclude Include="Mods\MenuSpeedClocks.hpp" />
+    <ClInclude Include="Mods\MenuSpeedBytes.hpp" />
     <ClInclude Include="Mods\SongDatesOfficial.inc" />
     <ClInclude Include="Framework\GamePhase.hpp" />
     <ClInclude Include="Framework\CommandCollisionDiagnostics.hpp" />

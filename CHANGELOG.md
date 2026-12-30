@@ -3,9 +3,8 @@ RSMods Version History
 
 Unreleased:
 
-Added a "Menu Speed" option that runs menus, camera moves and fades
-faster (3x by default, up to 10x). Songs and games play at normal speed.
-It is off by default. Time the game counts in menus may run faster too.
+Added a "Menu Speed" option that runs menu animations and fades up to 10 times faster. It is off by default
+and takes effect the next time you start the game.
 
 2.1:
 

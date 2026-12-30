@@ -1,5 +1,7 @@
 #include "../stdafx.h"
 #include "TitleFade.hpp"
+#include "MenuSpeedBytes.hpp"
+#include "MenuSpeedMod.hpp"
 #include "TitleFadeBytes.hpp"
 #include "UltrafastLoadMod.hpp"
 #include "../GameReads/EngineStringReads.hpp"
@@ -30,6 +32,10 @@ namespace {
 	std::atomic<bool> g_mainMenuDone = false;
 	std::atomic<bool> g_loggedMainMenuReload = false;
 	std::atomic<bool> g_loggedPositionLost = false;
+	std::atomic<bool> g_loggedMenuSpeed = false;
+	// The hook is shared with Menu Speed, so the fades have their own switch.
+	bool g_fades = false;
+	int g_menuSpeed = 1;
 
 
 	unsigned char LowerAscii(unsigned char value) {
@@ -50,6 +56,8 @@ namespace {
 	}
 
 	const GfxDurationBytes::Site* MovieSite(uintptr_t file) {
+		if (!g_fades)
+			return nullptr;
 		if (NameContains(file, kTitleFileToken))
 			return &TitleFadeBytes::kSite;
 		if (NameContains(file, kMainMenuFileToken))
@@ -99,7 +107,7 @@ namespace {
 
 
 
-	int __fastcall FileRead(void* file, void*, void* buffer, int length) {
+	int ReadWithFades(void* file, void* buffer, int length) {
 		const GfxDurationBytes::Site* site = MovieSite(reinterpret_cast<uintptr_t>(file));
 		const bool titleFile = site == &TitleFadeBytes::kSite;
 		const bool mainMenuFile = site == &MainMenuFadeBytes::kSite;
@@ -159,10 +167,53 @@ namespace {
 		}
 		return result;
 	}
+
+	const MenuSpeedBytes::Movie* MenuMovie(uintptr_t file) {
+		if (g_menuSpeed <= 1)
+			return nullptr;
+
+		std::array<char, kMaxFileName + 1> buffer;
+		const auto name = EngineStringReads::Read(MemUtil::LiveMemory(), file + kFileNameOffset, buffer);
+		return name ? MenuSpeedBytes::Find(std::string_view(name->data(), name->size())) : nullptr;
+	}
+
+	// Scales whatever part of the movie's three tween clocks this read returned.
+	int __fastcall FileRead(void* file, void*, void* buffer, int length) {
+		const MenuSpeedBytes::Movie* movie = MenuMovie(reinterpret_cast<uintptr_t>(file));
+		int64_t start = -1;
+		const bool positioned = movie && ReadPosition(file, MenuSpeedBytes::Site(*movie, 0, 1), start);
+		const int result = ReadWithFades(file, buffer, length);
+		if (!positioned || result <= 0 || result > length || start + result > movie->fileSize)
+			return result;
+
+		for (size_t clock = 0; clock < movie->clocks.size(); ++clock) {
+			const GfxDurationBytes::Site site = MenuSpeedBytes::Site(*movie, clock, g_menuSpeed);
+			if (!GfxDurationBytes::DurationMask(site, static_cast<uint32_t>(start), static_cast<size_t>(result)))
+				continue;
+
+			std::array<unsigned char, GfxDurationBytes::kActionSize> action{};
+			const auto source = ReadSourceAction(file, site, start + result, action);
+			if (source == SourceActionResult::PositionLost) {
+				if (!g_loggedPositionLost.exchange(true))
+					LOG_ERROR("(MENU SPEED) Stream position lost; returning native read failure" << std::endl);
+				return 0;
+			}
+
+			if (source == SourceActionResult::Read
+				&& GfxDurationBytes::PatchFragment(site, { static_cast<unsigned char*>(buffer), static_cast<size_t>(result) },
+					static_cast<uint32_t>(start), action)
+				&& !g_loggedMenuSpeed.exchange(true))
+				LOG_INFO("(MENU SPEED) Menu animations run at " << g_menuSpeed << "x" << std::endl);
+		}
+
+		return result;
+	}
 }
 
 void TitleFade::Install() {
-	if (!UltrafastLoad::Enabled())
+	g_fades = UltrafastLoad::Enabled();
+	g_menuSpeed = MenuSpeed::Factor();
+	if (!g_fades && g_menuSpeed <= 1)
         return;
     const bool supported = GameVersion::IsLearnAndPlay() || GameVersion::IsSeptember2022();
     if (!supported) {

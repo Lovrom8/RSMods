@@ -419,9 +419,6 @@
     <ClCompile Include="Mods\MenuSpeedMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
-    <ClCompile Include="Mods\MenuSpeedClocks.cpp">
-      <Filter>Mods</Filter>
-    </ClCompile>
     <ClCompile Include="MemUtil.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1267,7 +1264,7 @@
     <ClInclude Include="Mods\MenuSpeedMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
-    <ClInclude Include="Mods\MenuSpeedClocks.hpp">
+    <ClInclude Include="Mods\MenuSpeedBytes.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\SongDatesOfficial.inc">
