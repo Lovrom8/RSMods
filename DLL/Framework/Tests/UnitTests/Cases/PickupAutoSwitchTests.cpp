@@ -124,7 +124,7 @@ TEST(PickupAutoSwitch, SteadyMatchingNotesNeverPause) {
 	ASSERT_TRUE(SyntheticModel().trained);
 	Random random{ 2024u };
 	Extractor extractor{};
-	AutoSwitch policy(SyntheticModel(), kMiddle);
+	AutoSwitch policy(SyntheticModel(), kMiddle, OnStaleModel::Pause);
 
 	for (std::size_t i = 0; i < 4 * kDriftWindow; ++i) {
 		policy.Add(NoteOver(extractor, random, kPickupMm[kMiddle]));
@@ -138,7 +138,7 @@ TEST(PickupAutoSwitch, SteadyMatchingNotesNeverPause) {
 TEST(PickupAutoSwitch, AnotherPickupCombPauses) {
 	Random random{ 31u };
 	Extractor extractor{};
-	AutoSwitch policy(SyntheticModel(), kNeck);
+	AutoSwitch policy(SyntheticModel(), kNeck, OnStaleModel::Pause);
 
 	for (std::size_t i = 0; i < kDriftWindow + 30 && policy.Status() == State::Running; ++i)
 		policy.Add(NoteOver(extractor, random, 130.0f));
@@ -146,11 +146,25 @@ TEST(PickupAutoSwitch, AnotherPickupCombPauses) {
 	EXPECT_EQ(policy.Status(), State::InputChanged);
 }
 
+// The pause is off by default: the same changed comb keeps Auto running, and the monitor still measures the drift.
+TEST(PickupAutoSwitch, DefaultPolicyDoesNotPauseOnDrift) {
+	Random random{ 31u };
+	Extractor extractor{};
+	AutoSwitch policy(SyntheticModel(), kNeck);
+
+	for (std::size_t i = 0; i < kDriftWindow + 30; ++i) {
+		policy.Add(NoteOver(extractor, random, 130.0f));
+		ASSERT_EQ(policy.Status(), State::Running) << "note " << i;
+	}
+
+	EXPECT_GE(policy.Monitor().MedianDistance() - SyntheticModel().baselineDistance, kDriftDistance);
+}
+
 // The tone knob turned down on the neck pickup: a low-pass at 800 Hz instead of the pickup's own 5 kHz.
 TEST(PickupAutoSwitch, ToneKnobLowPassPauses) {
 	Random random{ 47u };
 	Extractor extractor{};
-	AutoSwitch policy(SyntheticModel(), kNeck);
+	AutoSwitch policy(SyntheticModel(), kNeck, OnStaleModel::Pause);
 
 	for (std::size_t i = 0; i < kDriftWindow + 30 && policy.Status() == State::Running; ++i)
 		policy.Add(NoteOver(extractor, random, kPickupMm[kNeck], 800.0f));
@@ -162,7 +176,7 @@ TEST(PickupAutoSwitch, ToneKnobLowPassPauses) {
 TEST(PickupAutoSwitch, RealSwitchToATrainedPositionIsNotDrift) {
 	Random random{ 58u };
 	Extractor extractor{};
-	AutoSwitch policy(SyntheticModel(), kNeck);
+	AutoSwitch policy(SyntheticModel(), kNeck, OnStaleModel::Pause);
 	for (std::size_t i = 0; i < kDriftWindow; ++i)
 		policy.Add(NoteOver(extractor, random, kPickupMm[kNeck]));
 	ASSERT_EQ(policy.Position(), kNeck);
@@ -180,7 +194,7 @@ TEST(PickupAutoSwitch, RealSwitchToATrainedPositionIsNotDrift) {
 }
 
 TEST(PickupAutoSwitch, PausedPolicyTakesNoEvidence) {
-	AutoSwitch policy(BaselineModel(), kNeck);
+	AutoSwitch policy(BaselineModel(), kNeck, OnStaleModel::Pause);
 	ASSERT_TRUE(FeedDrift(policy));
 
 	for (int i = 0; i < 10; ++i)
@@ -192,7 +206,7 @@ TEST(PickupAutoSwitch, PausedPolicyTakesNoEvidence) {
 
 // Two bridge votes before the pause would make a third switch at once if they survived it.
 TEST(PickupAutoSwitch, ResumeClearsTheEvidence) {
-	AutoSwitch control(BaselineModel(), kNeck);
+	AutoSwitch control(BaselineModel(), kNeck, OnStaleModel::Pause);
 	control.Add(StrongVote(kBridge));
 	control.Add(StrongVote(kBridge));
 	for (int i = 0; i < 10; ++i)
@@ -200,7 +214,7 @@ TEST(PickupAutoSwitch, ResumeClearsTheEvidence) {
 	ASSERT_EQ(control.Status(), State::Running);
 	EXPECT_TRUE(control.Add(StrongVote(kBridge)));
 
-	AutoSwitch policy(BaselineModel(), kNeck);
+	AutoSwitch policy(BaselineModel(), kNeck, OnStaleModel::Pause);
 	policy.Add(StrongVote(kBridge));
 	policy.Add(StrongVote(kBridge));
 	ASSERT_TRUE(FeedDrift(policy));
@@ -212,7 +226,7 @@ TEST(PickupAutoSwitch, ResumeClearsTheEvidence) {
 }
 
 TEST(PickupAutoSwitch, ResumeStartsTheWindowOver) {
-	AutoSwitch policy(BaselineModel(), kNeck);
+	AutoSwitch policy(BaselineModel(), kNeck, OnStaleModel::Pause);
 	ASSERT_TRUE(FeedDrift(policy));
 	policy.Resume();
 
@@ -225,7 +239,7 @@ TEST(PickupAutoSwitch, ResumeStartsTheWindowOver) {
 }
 
 TEST(PickupAutoSwitch, ManualChangeDoesNotResume) {
-	AutoSwitch policy(BaselineModel(), kNeck);
+	AutoSwitch policy(BaselineModel(), kNeck, OnStaleModel::Pause);
 	ASSERT_TRUE(FeedDrift(policy));
 	policy.Reset(kBridge);
 
@@ -254,7 +268,7 @@ TEST(PickupAutoSwitch, PauseNeedsBothTheDistanceRiseAndTheOutOfSetShare) {
 // Clipped notes never reached the model, and a guarded note's distance is the wrong fingering's.
 TEST(PickupAutoSwitch, NotesTheModelNeverMeasuredAreNotCounted) {
 	for (const Abstain reason : { Abstain::Clipped, Abstain::AlternateFingering }) {
-		AutoSwitch policy(BaselineModel(), kNeck);
+		AutoSwitch policy(BaselineModel(), kNeck, OnStaleModel::Pause);
 		Vote vote = OutOfSetVote();
 		vote.reason = reason;
 		for (std::size_t i = 0; i < 2 * kDriftWindow; ++i)
@@ -265,7 +279,7 @@ TEST(PickupAutoSwitch, NotesTheModelNeverMeasuredAreNotCounted) {
 }
 
 TEST(PickupAutoSwitch, ModelWithoutABaselineNeverPauses) {
-	AutoSwitch policy(Model{}, kNeck);
+	AutoSwitch policy(Model{}, kNeck, OnStaleModel::Pause);
 
 	EXPECT_FALSE(FeedDrift(policy));
 }

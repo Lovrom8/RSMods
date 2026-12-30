@@ -1,11 +1,11 @@
 #pragma once
 
-// Auto pickup switching for one instrument: the evidence accumulator behind a stale-model pause. When a long run
-// of clean charted notes stops matching the fitted model (strings, cable, tone knob or another guitar; the cause is
-// not known), Auto pauses, takes no further evidence, and the notes stop training the session pool until the player
-// resumes. A note the chart puts on one string but the player fretted on another can still land inside another
-// position's class; the alternate-fingering guard turns such a vote into an abstention. Pure policy, portable, no
-// allocation.
+// Auto pickup switching for one instrument: the evidence accumulator behind an optional stale-model pause. When a
+// long run of clean charted notes stops matching the fitted model (strings, cable, tone knob or another guitar; the
+// cause is not known), a pausing policy takes no further evidence, and the notes stop training the session pool until
+// the player resumes; the pause is off by default (kOnStaleModel). A note the chart puts on one string but the player
+// fretted on another can still land inside another position's class; the alternate-fingering guard turns such a vote
+// into an abstention. Pure policy, portable, no allocation.
 
 #include "PickupPositionModel.hpp"
 
@@ -38,6 +38,12 @@ namespace PickupAutoSwitch {
 		// "Input changed - Auto paused": the notes no longer match the model, for a reason the model cannot name.
 		InputChanged,
 	};
+
+	enum class OnStaleModel : std::uint8_t { Continue, Pause };
+	// Off: the drift thresholds come from the synthetic model, not from recordings. On held-out EGFxSet streams the
+	// pause fired in 18 of 30 unchanged ten-minute streams and caught 2 of 29 real switches, which it then blocked.
+	// The monitor still measures, so a calibrated threshold can turn the pause back on.
+	inline constexpr OnStaleModel kOnStaleModel = OnStaleModel::Continue;
 
 	// Compares the last kDriftWindow notes that reached the model with the fit's cross-validated baseline.
 	class StaleModelMonitor {
@@ -103,8 +109,9 @@ namespace PickupAutoSwitch {
 
 	class AutoSwitch {
 	public:
-		AutoSwitch(const Model& model, std::uint8_t current, float margin = PickupPositionModel::kMinimumMargin) noexcept
-			: evidence_(current, margin), monitor_(model) {}
+		AutoSwitch(const Model& model, std::uint8_t current, OnStaleModel onStale = kOnStaleModel,
+			float margin = PickupPositionModel::kMinimumMargin) noexcept
+			: evidence_(current, margin), monitor_(model), onStale_(onStale) {}
 
 		// Every clean charted note's vote, in order. True when this vote changed the position. While paused, and on
 		// the note that pauses, nothing reaches the evidence.
@@ -112,7 +119,8 @@ namespace PickupAutoSwitch {
 			if (state_ == State::InputChanged)
 				return false;
 
-			if (monitor_.Observe(vote)) {
+			const bool stale = monitor_.Observe(vote);
+			if (stale && onStale_ == OnStaleModel::Pause) {
 				state_ = State::InputChanged;
 				return false;
 			}
@@ -139,6 +147,7 @@ namespace PickupAutoSwitch {
 	private:
 		PickupPositionModel::EvidenceAccumulator evidence_;
 		StaleModelMonitor monitor_;
+		OnStaleModel onStale_ = kOnStaleModel;
 		State state_ = State::Running;
 	};
 
