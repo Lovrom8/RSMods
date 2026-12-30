@@ -34,6 +34,10 @@ public:
 	static bool OverlayVisible() noexcept;
 	static bool InstrumentPanelVisible() noexcept;
 	static bool InstrumentPanelWantsInput() noexcept;
+	static bool PickupChipVisible() noexcept;
+
+private:
+	static bool InstrumentPanelShown() noexcept;
 
 private:
 	bool InstallHooks();
@@ -61,6 +65,11 @@ private:
 	void StartPickupWorker();
 	void BeginGhostTraining();
 	void PublishPickupSong();
+	void ApplyPickupAutoRequest();
+	void DrawPickupChip();
+	const std::string& PickupChipStatus(const PickupWorker::ProgressView& view, const InstrumentPolicy::Instrument& instrument);
+	std::uint64_t pickupChipKey_ = ~0ull;
+	std::string pickupChipStatus_;
 	void PublishPickupConfig() noexcept;
 	void ApplyPickupDecision();
 	void SaveInstruments();

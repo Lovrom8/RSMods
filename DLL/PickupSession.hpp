@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -72,6 +73,25 @@ namespace PickupSession {
 		std::vector<GhostNote> notes;
 		std::array<std::vector<float>, PickupGhostChart::kBlocks.size()> noise{};
 	};
+
+	// The chip's status line: what still stands between the player and Auto.
+	inline std::string StatusLine(const Progress& progress, SwitchType pickupSwitch) {
+		if (!progress.trained)
+			return "Not trained yet";
+		if (progress.autoAvailable)
+			return "Auto ready";
+
+		for (std::size_t slot = 0; slot < progress.slots; ++slot) {
+			const auto& shown = progress.slot[slot];
+			if (shown.weight <= 0.0f || shown.ready)
+				continue;
+
+			return std::string(InstrumentPolicy::PositionName(pickupSwitch, slot)) + ": " + std::to_string(shown.songs)
+				+ " of " + std::to_string(PickupSessionProfile::kSongsForAuto) + " songs";
+		}
+
+		return "Not trained yet";
+	}
 
 	struct SongSummary {
 		std::size_t segments = 0;

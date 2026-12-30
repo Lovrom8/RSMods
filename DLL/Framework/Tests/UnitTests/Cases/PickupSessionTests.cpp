@@ -267,3 +267,18 @@ TEST(PickupSession, ArmedTrainingWaitsForTheGhostChart) {
 	EXPECT_FALSE(session.Ghost());
 	EXPECT_TRUE(session.GhostArmed());
 }
+
+TEST(PickupSession, StatusLineNamesWhatStillLocksAuto) {
+	Progress progress{};
+	EXPECT_EQ(StatusLine(progress, SwitchType::ThreeWay), "Not trained yet");
+
+	progress.trained = true;
+	progress.slots = 3;
+	progress.slot[0] = { 30.0f, 0, true };
+	progress.slot[1] = { 0.0f, 0, false };
+	progress.slot[2] = { 12.0f, 1, false };
+	EXPECT_EQ(StatusLine(progress, SwitchType::ThreeWay), "Bridge: 1 of 3 songs");
+
+	progress.autoAvailable = true;
+	EXPECT_EQ(StatusLine(progress, SwitchType::ThreeWay), "Auto ready");
+}

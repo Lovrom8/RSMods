@@ -150,13 +150,14 @@ std::optional<PickupWorker::Decision> PickupWorker::TakeDecision() noexcept {
 PickupWorker::ProgressView PickupWorker::Progress() const noexcept {
 	ProgressView view{};
 	const std::uint32_t flags = progressFlags_.load(std::memory_order_acquire);
+	auto& progress = view.progress;
 	view.running = flags & 1u;
-	view.trained = flags & 2u;
-	view.autoAvailable = flags & 4u;
-	view.slots = (std::min)(flags >> 4, 5u);
-	for (std::size_t s = 0; s < view.slots; ++s) {
+	progress.trained = flags & 2u;
+	progress.autoAvailable = flags & 4u;
+	progress.slots = (std::min)(flags >> 4, 5u);
+	for (std::size_t s = 0; s < progress.slots; ++s) {
 		const std::uint32_t slot = progressSlots_[s].load(std::memory_order_relaxed);
-		view.slot[s] = { static_cast<float>(slot & 0xFFFFu) * 0.5f, (slot >> 16) & 0xFFu, ((slot >> 24) & 1u) != 0 };
+		progress.slot[s] = { static_cast<float>(slot & 0xFFFFu) * 0.5f, (slot >> 16) & 0xFFu, ((slot >> 24) & 1u) != 0 };
 	}
 
 	return view;

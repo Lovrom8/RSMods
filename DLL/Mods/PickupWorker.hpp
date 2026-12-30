@@ -22,18 +22,9 @@ public:
 		std::uint8_t slot = 0;
 	};
 
-	struct SlotView {
-		float weight = 0.0f;
-		std::uint32_t songs = 0;
-		bool ready = false;
-	};
-
 	struct ProgressView {
 		bool running = false;
-		bool trained = false;
-		bool autoAvailable = false;
-		std::uint32_t slots = 0;
-		std::array<SlotView, 5> slot{};
+		PickupSession::Progress progress{};
 	};
 
 	~PickupWorker();
