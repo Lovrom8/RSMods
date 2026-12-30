@@ -51,7 +51,7 @@ namespace MenuSpeedPolicy {
 			return ReadAt(real, [] {});
 		}
 
-		// pause runs while the reader holds a copy it has not checked yet, so tests can change the speed there.
+		// pause runs halfway through the copy, so tests can change the speed there.
 		template <typename Pause>
 		T ReadAt(T real, Pause pause) noexcept {
 			return Read(Snapshot(pause).At(real));
@@ -89,9 +89,11 @@ namespace MenuSpeedPolicy {
 			for (;;) {
 				const Slot& slot = slots_[current_.load(std::memory_order_acquire)];
 				const std::uint32_t before = slot.version.load(std::memory_order_acquire);
-				const Anchor anchor{ slot.real.load(std::memory_order_relaxed), slot.scaled.load(std::memory_order_relaxed),
-					slot.factor.load(std::memory_order_relaxed) };
+				Anchor anchor;
+				anchor.real = slot.real.load(std::memory_order_relaxed);
 				pause();
+				anchor.scaled = slot.scaled.load(std::memory_order_relaxed);
+				anchor.factor = slot.factor.load(std::memory_order_relaxed);
 				std::atomic_thread_fence(std::memory_order_acquire);
 
 				if ((before & 1u) == 0 && slot.version.load(std::memory_order_relaxed) == before)
