@@ -21,7 +21,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <locale>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -167,19 +169,19 @@ namespace PickupTrainingFile {
 	}
 
 	inline bool DecodeRow(std::string_view text, FeatureVector& row) {
-		const char* cursor = text.data();
-		const char* const end = text.data() + text.size();
+		// Older Apple libc++ lacks floating-point from_chars. Training files always use a decimal point.
+		std::istringstream input{ std::string(text) };
+		input.imbue(std::locale::classic());
+		input >> std::noskipws;
 		for (std::size_t f = 0; f < row.size(); ++f) {
-			if (f > 0 && (cursor == end || *cursor++ != ','))
+			if (f > 0 && input.get() != ',')
 				return false;
 
-			const auto parsed = std::from_chars(cursor, end, row[f]);
-			if (parsed.ec != std::errc{} || !std::isfinite(row[f]))
+			if (input.peek() == '+' || !(input >> row[f]) || !std::isfinite(row[f]))
 				return false;
-			cursor = parsed.ptr;
 		}
 
-		return cursor == end;
+		return input.peek() == std::char_traits<char>::eof();
 	}
 
 	enum class Source : std::uint8_t { Prompted, Song };
