@@ -300,6 +300,30 @@
     "entryTitle": null
   },
   {
+    "key": "WaitOnMissedNotes",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "WaitOnMissedNotes"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Wait on Missed Notes",
+    "hint": "In Learn a Song and Riff Repeater, the song stops on a note you miss and goes on when you play it, the way the lessons wait. The miss still counts in your accuracy. Pausing ends the wait.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "WaitOnMissedNotesMod",
+    "entry": "WaitOnMissedNotes",
+    "heading": "Practice",
+    "entryTitle": "Wait on Missed Notes"
+  },
+  {
     "key": "BassDetectionThresholdEnabled",
     "ini": {
       "section": "Toggle Switches",
@@ -5084,6 +5108,57 @@
       "key": "CalibrationModEnabled",
       "equals": "on"
     },
+    "editor": null,
+    "editedBy": null,
+    "mod": "CalibrationMod",
+    "entry": "CalibrationModEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "CalibrationPickupAuto",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "CalibrationPickupAuto"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Automatic Pickup Switching",
+    "hint": "Guitar, 2022 game: in songs, follows the pickup you play on from the charted notes and moves the instrument panel's position with it. Unlocks once every trained position has 30 calibration notes or 3 songs played on it by hand. Never writes the game profile.",
+    "category": "Mod Settings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "CalibrationModEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "CalibrationMod",
+    "entry": "CalibrationModEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "CalibrationPickupChipKey",
+    "ini": {
+      "section": "Keybinds",
+      "name": "CalibrationPickupChipKey"
+    },
+    "type": "Key",
+    "default": "K",
+    "label": "Show Pickup Switching",
+    "hint": "",
+    "category": "Keybinds",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
     "editor": null,
     "editedBy": null,
     "mod": "CalibrationMod",
