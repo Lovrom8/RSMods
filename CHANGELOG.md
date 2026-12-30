@@ -5,8 +5,8 @@ Unreleased:
 
 Added a "Menu Speed" option that runs menus, tuners, camera moves and fades
 faster (3x by default, up to 10x). It can also speed up animations while you
-play a song (2x by default). Both are off by default. Guitarcade, Session Mode
-and videos stay at normal speed.
+play a song (2x by default). Both are off by default. Guitarcade rounds, Session
+Mode and videos stay at normal speed.
 
 2.1:
 

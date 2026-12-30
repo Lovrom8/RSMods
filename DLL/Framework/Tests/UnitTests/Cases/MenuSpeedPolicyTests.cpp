@@ -8,19 +8,24 @@ using MenuSpeedPolicy::Speed;
 
 TEST(MenuSpeedPolicy, MenusAndTunersRunAtMenuSpeed) {
 	for (const char* menu : { "MainMenu", "LearnASong_Pause", "Tuner", "LearnASong_PreSongTuner" })
-		EXPECT_EQ(Speed(menu, 3, 1), 3) << menu;
+		EXPECT_EQ(Speed(menu, 3, 1, false), 3) << menu;
 }
 
 TEST(MenuSpeedPolicy, SongsRunAtTheirOwnSpeed) {
 	for (const char* menu : { "LearnASong_Game", "NonStopPlay_Game", "ScoreAttack_Game", "Split_Game" }) {
-		EXPECT_EQ(Speed(menu, 3, 1), 1) << menu;
-		EXPECT_EQ(Speed(menu, 3, 2), 2) << menu;
+		EXPECT_EQ(Speed(menu, 3, 1, false), 1) << menu;
+		EXPECT_EQ(Speed(menu, 3, 2, false), 2) << menu;
 	}
 }
 
 TEST(MenuSpeedPolicy, GamesAndVideosAlwaysRunAtNormalSpeed) {
-	for (const char* menu : { "Guitarcade_Game", "SessionMode_Game", "GuidedExperience_Game", "VideoPlayer" })
-		EXPECT_EQ(Speed(menu, 3, 2), 1) << menu;
+	for (const char* menu : { "SessionMode_Game", "GuidedExperience_Game", "VideoPlayer" })
+		EXPECT_EQ(Speed(menu, 3, 2, false), 1) << menu;
+}
+
+TEST(MenuSpeedPolicy, GuitarcadeRunsNormallyOnlyDuringARound) {
+	EXPECT_EQ(Speed("Guitarcade_Game", 3, 2, true), 1);
+	EXPECT_EQ(Speed("Guitarcade_Game", 3, 2, false), 3);
 }
 
 TEST(MenuSpeedPolicy, ClockScalesOnlyTheTimeAfterTheSpeedChanged) {

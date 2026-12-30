@@ -10,19 +10,22 @@
 // How fast Menu Speed runs on each screen, and the clock it scales, with no game calls, so both are testable.
 namespace MenuSpeedPolicy {
 	// The game runs its own logic by the clock on these, and videos keep time with their sound.
-	inline constexpr std::array<std::string_view, 4> normalSpeedMenus = {
-		"Guitarcade_Game",
+	inline constexpr std::array<std::string_view, 3> normalSpeedMenus = {
 		"SessionMode_Game",
 		"GuidedExperience_Game",
 		"VideoPlayer"
 	};
 
 	// songFactor is 1 unless the player asked for faster animations in songs. Pause menus and tuners are menus.
-	constexpr int Speed(std::string_view menu, int menuFactor, int songFactor) noexcept {
+	// Guitarcade keeps one menu name for its rounds and score screens, so the caller says whether a round is on.
+	constexpr int Speed(std::string_view menu, int menuFactor, int songFactor, bool guitarcadeRound) noexcept {
 		for (const std::string_view normal : normalSpeedMenus) {
 			if (menu.find(normal) != std::string_view::npos)
 				return 1;
 		}
+
+		if (menu.find("Guitarcade_Game") != std::string_view::npos)
+			return guitarcadeRound ? 1 : menuFactor;
 
 		return menu.ends_with("_Game") ? songFactor : menuFactor;
 	}

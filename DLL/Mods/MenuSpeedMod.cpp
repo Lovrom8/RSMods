@@ -7,6 +7,7 @@
 #include "../GameState.hpp"
 #include "../MenuSpeedPolicy.hpp"
 #include "MenuSpeedClocks.hpp"
+#include "MenuSpeedGuitarcade.hpp"
 
 using Framework::ModContext;
 using Framework::SettingDef;
@@ -63,6 +64,9 @@ void MenuSpeedMod::OnEnabled(ModContext& c) {
 	if (!MenuSpeedClocks::Install())
 		throw std::runtime_error("Menu Speed could not hook the game's clocks");
 
+	// Without these hooks only Guitarcade's score screens stay slow.
+	MenuSpeedGuitarcade::Install();
+
 	ReadSettings(c);
 }
 
@@ -90,7 +94,11 @@ void MenuSpeedMod::ReadSettings(const ModContext& c) {
 
 // MainThread keeps currentMenu up to date, so reading it here copies nothing.
 void MenuSpeedMod::UpdateSpeed() const {
-	MenuSpeedClocks::SetSpeed(MenuSpeedPolicy::Speed(GameState::currentMenu, menuFactor_, songFactor_));
+	if (!GameState::currentMenu.starts_with("Guitarcade"))
+		MenuSpeedGuitarcade::Reset();
+
+	MenuSpeedClocks::SetSpeed(MenuSpeedPolicy::Speed(GameState::currentMenu, menuFactor_, songFactor_,
+		MenuSpeedGuitarcade::RoundLive()));
 }
 
 static Framework::ModRegistrar<MenuSpeedMod> _menuSpeedModReg;
