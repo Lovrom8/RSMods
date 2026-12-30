@@ -1,5 +1,110 @@
 [
   {
+    "key": "MenuSpeedEnabled",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "MenuSpeedEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Menu Speed",
+    "hint": "Speeds up menus, tuners, camera moves and fades. Time the game counts in menus runs faster too.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": null,
+    "editor": null,
+    "editedBy": null,
+    "mod": "MenuSpeedMod",
+    "entry": "MenuSpeedEnabled",
+    "heading": "Game & Window",
+    "entryTitle": "Menu Speed"
+  },
+  {
+    "key": "MenuSpeedMultiplier",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "MenuSpeedMultiplier"
+    },
+    "type": "Int",
+    "default": "3",
+    "label": "Menu Speed Multiplier",
+    "hint": "How many times faster the game runs outside of songs.",
+    "category": "Mod Settings",
+    "min": 1,
+    "max": 10,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "MenuSpeedEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MenuSpeedMod",
+    "entry": "MenuSpeedEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "MenuSpeedInSongs",
+    "ini": {
+      "section": "Toggle Switches",
+      "name": "MenuSpeedInSongs"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Speed Up Song Animations",
+    "hint": "Also speeds up camera moves and effects while you play a song. The song and note detection are not affected.",
+    "category": "Toggle Switches",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "MenuSpeedEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MenuSpeedMod",
+    "entry": "MenuSpeedEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
+    "key": "MenuSpeedSongMultiplier",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "MenuSpeedSongMultiplier"
+    },
+    "type": "Int",
+    "default": "2",
+    "label": "Song Animation Multiplier",
+    "hint": "How many times faster animations run during a song.",
+    "category": "Mod Settings",
+    "min": 1,
+    "max": 10,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "MenuSpeedInSongs",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "MenuSpeedMod",
+    "entry": "MenuSpeedEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "SkipGuitarcadeTuner",
     "ini": {
       "section": "Toggle Switches",
