@@ -2312,13 +2312,27 @@ namespace {
 			expected, RelativeCall(address, hook));
 	}
 
-	void LogOriginal(const Framework::InstructionPatch::CapturedSite& site) {
-		std::ostringstream bytes;
-		for (const std::uint8_t byte : site.original)
-			bytes << std::uppercase << std::hex << std::setw(2) << std::setfill('0')
+	std::string HexBytes(const std::vector<std::uint8_t>& bytes) {
+		std::ostringstream text;
+		for (const std::uint8_t byte : bytes)
+			text << std::uppercase << std::hex << std::setw(2) << std::setfill('0')
 				<< static_cast<unsigned>(byte) << ' ';
+
+		return text.str();
+	}
+
+	void LogOriginal(const Framework::InstructionPatch::CapturedSite& site) {
 		LOG_INFO("(CALIBRATION) original " << site.name << " @0x" << std::hex << site.address
-			<< " bytes=" << bytes.str() << std::dec << std::endl);
+			<< " bytes=" << HexBytes(site.original) << std::dec << std::endl);
+	}
+
+	// What sits at the input execute entry when its guard fails, so the log shows a foreign detour.
+	std::string ExecuteEntryText(std::uintptr_t execute) {
+		std::array<std::uint8_t, 5> entry{};
+		if (!execute || !MemUtil::TryRead(execute, entry))
+			return "unreadable";
+
+		return HexBytes(std::vector<std::uint8_t>(entry.begin(), entry.end()));
 	}
 
 	bool InstallInputTrim() {
@@ -2375,10 +2389,12 @@ namespace {
 		const bool mappingMatches = callback && mappingExpanded
 			&& MemUtil::MatchesBytes(callback + 0x1E, mapping);
 		if (!executeMatches || !copyMatches || !siteMatches || !g_inputTrimModeTable || !mappingMatches) {
+			const std::string entry = executeMatches ? std::string() : " executeEntry=" + ExecuteEntryText(execute);
 			LOG_WARNING("(INPUT TRIM) guard mismatch: execute=" << executeMatches
 				<< " copy=" << copyMatches << " site=" << siteMatches
 				<< " modeTable=" << (g_inputTrimModeTable != 0)
 				<< " mappingExpanded=" << mappingExpanded << " callback=" << mappingMatches
+				<< entry
 				<< "; trim off" << std::endl);
 			return false;
 		}
