@@ -53,7 +53,7 @@ TEST(LnpSites, EverySpanParses) {
 		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
 		kSustainHoldMethod2, kSustainHoldRunCalc, kSustainHold50,
-		kGateProfileFloatReader, kGateGuitarClass, kGateRtpcWriter, kGateDetectorChain, kGateDetectorLevel,
+		kGateProfileFloatReader, kGateProfileFloatWriter, kGateInputRtpcs, kGateGuitarClass, kGateRtpcWriter, kGateDetectorChain, kGateDetectorLevel,
 		kCalibrationRms, kCalibrationMuteP1, kCalibrationMuteP2,
 		kCalibrationBeginInput,
 		kCaptureInputList, kCaptureInputActive, kCaptureInputName, kCaptureGainWriter,
@@ -96,6 +96,10 @@ TEST(LnpSites, OperandsRelocate) {
 		EXPECT_TRUE(Expand(kGateRtpcWriter.bytes, base, out) && out.size() == 16
 			&& out[8] == static_cast<unsigned char>(base + 0xF58654u)
 			&& out[11] == static_cast<unsigned char>((base + 0xF58654u) >> 24)) << "gate RTPC writer relocates";
+		EXPECT_TRUE(Expand(kGateInputRtpcs.bytes, base, out) && out.size() == 23
+			&& ReadU32(out, 7) == base + 0xE5C240u) << "input RTPC updater cookie relocates";
+		EXPECT_TRUE(Expand(kGateProfileFloatWriter.bytes, base, out) && out.size() == 25
+			&& ReadU32(out, 10) == base + 0xF614CCu) << "profile writer options global relocates";
 		EXPECT_TRUE(Expand(kGateDetectorChain.bytes, base, out) && out.size() == 31
 			&& out[1] == static_cast<unsigned char>(base + 0xF6057Cu)
 			&& out[17] == static_cast<unsigned char>(base + 0xF6057Cu)) << "gate detector chain relocates both roots";

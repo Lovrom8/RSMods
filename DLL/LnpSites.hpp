@@ -62,6 +62,10 @@ namespace LnpSites {
 	// resolver (player in ECX), the RTPC writer (string in EAX, float on the stack), and the
 	// detector chain root +0x10/+0x14 -> +0x4 DSP whose +0xCE8 float is the live level.
 	inline constexpr Span kGateProfileFloatReader = { 0x462020, "55 8B EC 83 EC 08 A1 @F614CC 53 56 57 50 8B" };
+	// The profile float writer (cdecl player, key, float) and the input RTPC updater (cdecl player, gain, floor)
+	// the saved-instrument apply calls; same bodies as the 2022 functions at 0x00862530 and 0x00589B60.
+	inline constexpr Span kGateProfileFloatWriter = { 0x462570, "55 8B EC 83 E4 C0 83 EC 34 A1 @F614CC 53 56 57 50 8B 45 08 8D 7C 24 3C" };
+	inline constexpr Span kGateInputRtpcs = { 0x18B2F0, "55 8B EC 83 EC 38 A1 @E5C240 33 C5 89 45 F8 8B 45 08 56 83 F8 05" };
 	inline constexpr Span kGateGuitarClass = { 0x195620, "55 8B EC 83 E4 F8 83 EC 1C A1 @E5C240 33 C4" };
 	inline constexpr Span kGateRtpcWriter = { 0x3CF5C0, "55 8B EC 51 57 8B F8 A1 @F58654 85 C0 0F 84" };
 	inline constexpr Span kGateDetectorChain = { 0x0EA5B2, "A1 @F6057C 8B 40 10 EB 0E 83 F9 02 75 E5 8B 0D @F6057C 8B 41 14 85 C0 74 D8 8B 40 04" };

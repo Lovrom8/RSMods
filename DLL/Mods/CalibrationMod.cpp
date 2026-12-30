@@ -198,6 +198,8 @@ namespace {
 	std::mutex g_instrumentProfileNameMutex;
 	std::string g_instrumentProfileName;
 	std::uintptr_t g_readProfileFloat = 0;
+	// The input RTPC updater the saved-instrument apply calls; 0 when its bytes were not verified.
+	std::uintptr_t g_updateInputRtpcs = 0;
 	std::atomic<std::uint64_t> g_instrumentApply{};
 	static_assert(decltype(g_instrumentApply)::is_always_lock_free);
 	std::atomic<bool> g_selectedInstrumentAvailable{};
@@ -1223,22 +1225,15 @@ namespace {
 		}
 	}
 
+	// True when the span's bytes are in the live Learn & Play image at its RVA.
+	bool LpSpanMatches(const LnpSites::Span& span) {
+		std::vector<unsigned char> expected;
+		return LnpSites::Expand(span.bytes, static_cast<std::uint32_t>(GameVersion::ModuleBase()), expected)
+			&& MemUtil::MatchesBytes(GameVersion::ModuleBase() + span.rva, expected);
+	}
+
 	// Learn & Play's profile reader is plain cdecl: (player, key, float*) -> AL.
 	std::uintptr_t g_lpReadProfileFloat = 0;
-
-	bool ReadGateFloor(const char* key, float* value, std::uint32_t player) noexcept {
-		if (!g_lpReadProfileFloat)
-			return ReadCurrentProfileFloat(key, value, player);
-		bool found = false;
-		__try {
-			found = reinterpret_cast<bool(__cdecl*)(std::uint32_t, const char*, float*)>(
-				g_lpReadProfileFloat)(player, key, value);
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {
-			return false;
-		}
-		return found && std::isfinite(*value);
-	}
 
 	// 2022 takes the player on the stack, Learn & Play in ECX; both leave the stack to the caller.
 	__declspec(naked) int __cdecl CallGuitarClass(std::uintptr_t /*function*/, std::uint32_t /*player*/) {
@@ -1253,6 +1248,17 @@ namespace {
 
 	bool ReadCurrentProfileFloat(const char* key, float* value, std::uint32_t player) noexcept {
 		bool found = false;
+		if (g_lpReadProfileFloat) {
+			__try {
+				found = reinterpret_cast<bool(__cdecl*)(std::uint32_t, const char*, float*)>(
+					g_lpReadProfileFloat)(player, key, value);
+			}
+			__except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+			return found && std::isfinite(*value);
+		}
+
 		__try {
 			__asm {
 				mov eax, player
@@ -1516,7 +1522,7 @@ namespace {
 	}
 
 	void ApplySelectedInstrument() noexcept {
-		if (!HooksEnabled() || !g_readProfileFloat)
+		if (!HooksEnabled() || !g_readProfileFloat || !g_updateInputRtpcs)
 			return;
 		auto packed = g_instrumentApply.load(std::memory_order_acquire);
 		if (!packed)
@@ -1550,7 +1556,7 @@ namespace {
 		if (writeFloor)
 			setProperty(0, floorKey, floor);
 		using UpdateInputRtpcs = void(__cdecl*)(std::uint32_t, float, float);
-		reinterpret_cast<UpdateInputRtpcs>(0x00589B60)(0, gain, floor);
+		reinterpret_cast<UpdateInputRtpcs>(g_updateInputRtpcs)(0, gain, floor);
 		g_currentInstrumentTick.store(0, std::memory_order_relaxed);
 		SampleCurrentInstrument();
 		LOG_INFO("(INSTRUMENT) applied " << floorKey << '=' << floor << (writeFloor ? " written" : " kept")
@@ -2216,7 +2222,7 @@ namespace {
 			if (!gate.ready) {
 				const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), player);
 				if ((guitarClass != 1 && guitarClass != 2)
-					|| !ReadGateFloor(InstrumentPolicy::FloorKey(guitarClass == 2), &gate.savedFloor, player))
+					|| !ReadCurrentProfileFloat(InstrumentPolicy::FloorKey(guitarClass == 2), &gate.savedFloor, player))
 					continue;
 				gate.ready = true;
 				gate.written = gate.savedFloor;
@@ -2942,6 +2948,7 @@ bool CalibrationMod::InstallHooks() {
 			&& MemUtil::MatchesBytes(Offsets::func_resolveGuitarClass.GetValue(), guitarClassBytes)
 			&& MemUtil::MatchesBytes(kSetPropertyFloat, profileWriterBytes)
 			&& MemUtil::MatchesBytes(0x00589B60, inputRtpcBytes) ? 0x00862030 : 0;
+		g_updateInputRtpcs = g_readProfileFloat ? 0x00589B60 : 0;
 		const std::array<unsigned char, 12> rtpcWriterBytes{
 			0x55, 0x8B, 0xEC, 0x51, 0x57, 0x8B, 0xF8, 0xA1, 0x54, 0x76, 0x35, 0x01 };
 		gateAvailable = g_readProfileFloat && MemUtil::MatchesBytes(0x007CEA30, rtpcWriterBytes);
@@ -3016,6 +3023,13 @@ bool CalibrationMod::InstallHooks() {
 			}
 		}
 		g_lpReadProfileFloat = gateAvailable ? base + LnpSites::kGateProfileFloatReader.rva : 0;
+		g_readProfileFloat = g_lpReadProfileFloat;
+
+		const bool writerVerified = kSetPropertyFloat == base + LnpSites::kGateProfileFloatWriter.rva
+			&& LpSpanMatches(LnpSites::kGateProfileFloatWriter);
+		const bool updaterVerified = LpSpanMatches(LnpSites::kGateInputRtpcs);
+		g_updateInputRtpcs = g_readProfileFloat && writerVerified && updaterVerified
+			? base + LnpSites::kGateInputRtpcs.rva : 0;
 	}
 	LOG_INFO("(GATE) controller " << (gateAvailable ? "available" : "unavailable: byte checks failed")
 		<< std::endl);
@@ -3034,7 +3048,7 @@ bool CalibrationMod::InstallHooks() {
 		g_gateAvailable.store(gateAvailable, std::memory_order_release);
 		patches_ = std::move(patches);
 		hooksInstalled_ = true;
-		LOG_INFO("(CALIBRATION) installed 2022 hooks" << std::endl);
+		LOG_INFO("(CALIBRATION) installed " << (isLp ? "Learn & Play" : "2022") << " hooks" << std::endl);
 		return true;
 	}
 
