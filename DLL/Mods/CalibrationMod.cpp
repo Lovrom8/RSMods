@@ -13,6 +13,7 @@
 #include "../LnpSites.hpp"
 #include "../PickupCaptureRing.hpp"
 #include "../SettingEdits.hpp"
+#include "../SongSession.hpp"
 #include "../VersioningStruct.h"
 
 #include <algorithm>
@@ -41,6 +42,7 @@ using Framework::SettingDefs;
 namespace {
 	constexpr char kEnabled[] = "CalibrationModEnabled";
 	constexpr char kInputTrimEnabled[] = "CalibrationInputTrimEnabled";
+	constexpr char kPickupAuto[] = "CalibrationPickupAuto";
 	constexpr char kOffset[] = "CalibrationNoiseFloorOffsetDb";
 	constexpr char kOffsetP2[] = "CalibrationNoiseFloorOffsetDbP2";
 	constexpr char kSettingsSection[] = "Mod Settings";
@@ -625,6 +627,8 @@ namespace {
 		std::atomic<std::uint32_t> clips{};
 	};
 	std::array<CaptureTapPlayer, 2> g_captureTaps{};
+	// The Automatic Pickup Switching setting, read on the render thread.
+	std::atomic<bool> g_pickupAuto{ false };
 	// Player one's raw samples for the pickup worker, pushed only while it runs.
 	PickupCapture::Ring g_pickupCapture;
 	std::atomic<bool> g_pickupCaptureWanted{ false };
@@ -2476,6 +2480,13 @@ SettingDefs CalibrationMod::Settings() const {
 			.Hint("Applies a relative digital trim after calibration so hot or quiet instruments sit near -18 dBFS.")
 			.WithVisibleWhen(kEnabled)
 			.Heading(Framework::SettingHeading::Audio),
+		SettingDef::Toggle(kPickupAuto, kPickupAuto, "Automatic Pickup Switching", kSettingsSection,
+			"Mod Settings", "off")
+			.Hint("Guitar, 2022 game: in songs, follows the pickup you play on from the charted notes and moves the "
+				"instrument panel's position with it. Unlocks once every trained position has 30 calibration notes or "
+				"3 songs played on it by hand. Never writes the game profile.")
+			.WithVisibleWhen(kEnabled)
+			.Heading(Framework::SettingHeading::Audio),
 		SettingDef::Numeric(kOffset, "Noise Floor Offset")
 			.Ini(kSettingsSection, kOffset)
 			.Default("0")
@@ -2526,6 +2537,7 @@ void CalibrationMod::CopyPlayerInputLine(std::uint32_t player, char* destination
 void CalibrationMod::OnInitialize(ModContext& c) {
 	g_showResults.store(c.IsOn(CalibrationSettings::kResultsPopup), std::memory_order_release);
 	g_inputTrimEnabled.store(c.IsOn(kInputTrimEnabled), std::memory_order_release);
+	g_pickupAuto.store(c.IsOn(kPickupAuto), std::memory_order_release);
 	LoadRsAsioInputConfig();
 	const int margins[2] = { CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
 		CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)) };
@@ -2731,6 +2743,7 @@ void CalibrationMod::OnSongExit(ModContext& c) {
 
 void CalibrationMod::OnSettingsChanged(ModContext& c) {
 	g_showResults.store(c.IsOn(CalibrationSettings::kResultsPopup), std::memory_order_release);
+	g_pickupAuto.store(c.IsOn(kPickupAuto), std::memory_order_release);
 	const bool trimEnabled = c.IsOn(kInputTrimEnabled);
 	if (g_inputTrimEnabled.exchange(trimEnabled, std::memory_order_acq_rel) != trimEnabled)
 		PublishInputTrim(g_selectedTrim.load(std::memory_order_acquire));
@@ -2767,6 +2780,7 @@ void CalibrationMod::OnTick(ModContext&) {
 	inCalibration = onCalibrationScreen;
 	UpdateCaptureEndpoint();
 	UpdateEarlyInputLabels();
+	PublishPickupSong();
 	if (!calibrating) {
 		ApplyPendingTrim();
 		if (!g_inputTrimWaitingForCalibration.load(std::memory_order_acquire))
@@ -4441,6 +4455,17 @@ void CalibrationMod::StartPickupWorker() {
 	pickupTraining_ = {};
 }
 
+// MainThread: player one's song player and chart while a song plays, 0 in the menus and the pre-song tuner.
+void CalibrationMod::PublishPickupSong() {
+	if (!pickupWorker_.Running())
+		return;
+
+	const bool playing = g_gateInSong.load(std::memory_order_acquire) && !GameState::Menus::IsInPreSongTuner();
+	const auto player = playing ? SongSession::GetCurrentPlayerPointer(0) : 0;
+	const auto chart = player ? SongSession::GetChart(0) : 0;
+	pickupWorker_.PublishSong(static_cast<std::uint32_t>(player), static_cast<std::uint32_t>(chart));
+}
+
 // Render thread, every frame: packs the selected instrument for the worker. No allocation, logging or locks.
 void CalibrationMod::PublishPickupConfig() noexcept {
 	PickupSession::Config config{};
@@ -4459,6 +4484,7 @@ void CalibrationMod::PublishPickupConfig() noexcept {
 		config.pickupSwitch = instrument.pickupSwitch;
 		config.slot = static_cast<std::uint8_t>(position);
 		config.autoChosen = pickupAutoChosen_;
+		config.autoOn = g_pickupAuto.load(std::memory_order_relaxed);
 		config.eligible = instrument.type == InstrumentPolicy::InstrumentType::Guitar && !instrument.piezo
 			&& instrument.id != 0;
 	}
