@@ -471,6 +471,9 @@
     <ClCompile Include="Mods\WaitOnMissedNotesMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\PickupWorker.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\DetectionTweakerMod.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -642,6 +645,7 @@
     <ClInclude Include="GameReads\SongSessionReads.hpp" />
     <ClInclude Include="GameReads\MissedNoteReads.hpp" />
     <ClInclude Include="GameReads\SongTuningReads.hpp" />
+    <ClInclude Include="GameReads\ChartNoteReads.hpp" />
     <ClInclude Include="GameFolderPath.hpp" />
     <ClInclude Include="Utf8.hpp" />
     <ClInclude Include="MidiPedal.h" />
@@ -788,6 +792,7 @@
     <ClInclude Include="Mods\TunerPitchFixMod.hpp" />
     <ClInclude Include="Mods\BassDetectionThresholdMod.hpp" />
     <ClInclude Include="Mods\WaitOnMissedNotesMod.hpp" />
+    <ClInclude Include="Mods\PickupWorker.hpp" />
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp" />
     <ClInclude Include="Mods\OfficialSongs.hpp" />
     <ClInclude Include="Mods\GuitarcadeTunerSkipMod.hpp" />
@@ -962,6 +967,14 @@
     <ClInclude Include="NonStopPlayLengthPolicy.hpp" />
     <ClInclude Include="DetectionAccuracyPolicy.hpp" />
     <ClInclude Include="WaitOnMissedNotesPolicy.hpp" />
+    <ClInclude Include="PickupCaptureRing.hpp" />
+    <ClInclude Include="PickupNoteSegmenter.hpp" />
+    <ClInclude Include="PickupSession.hpp" />
+    <ClInclude Include="PickupSongNotes.hpp" />
+    <ClInclude Include="PickupTrainingFile.hpp" />
+    <ClInclude Include="PickupPositionModel.hpp" />
+    <ClInclude Include="PickupAutoSwitch.hpp" />
+    <ClInclude Include="PickupSessionProfile.hpp" />
     <ClInclude Include="DetectionSitePatch.hpp" />
     <ClInclude Include="TuningPromptPolicy.hpp" />
     <ClInclude Include="MemUtil.hpp" />

@@ -413,6 +413,9 @@
     <ClCompile Include="Mods\WaitOnMissedNotesMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\PickupWorker.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\ScoreAttackReturnMod.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -672,6 +675,30 @@
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="WaitOnMissedNotesPolicy.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupCaptureRing.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupNoteSegmenter.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupSession.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupSongNotes.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupTrainingFile.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupPositionModel.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupAutoSwitch.hpp">
+      <Filter>Main Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PickupSessionProfile.hpp">
       <Filter>Main Headers</Filter>
     </ClInclude>
     <ClInclude Include="DetectionSitePatch.hpp">
@@ -1261,6 +1288,9 @@
     <ClInclude Include="Mods\WaitOnMissedNotesMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Mods\PickupWorker.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
     <ClInclude Include="Mods\ScoreAttackReturnMod.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
@@ -1537,6 +1567,9 @@
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameReads\SongTuningReads.hpp">
+      <Filter>Game Reads</Filter>
+    </ClInclude>
+    <ClInclude Include="GameReads\ChartNoteReads.hpp">
       <Filter>Game Reads</Filter>
     </ClInclude>
     <ClInclude Include="GameFolderPath.hpp">

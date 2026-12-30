@@ -4,6 +4,7 @@
 #include "../MemUtil.hpp"
 #include "../InstrumentPolicy.hpp"
 #include "../PickupTrainingFile.hpp"
+#include "PickupWorker.hpp"
 
 #include <array>
 #include <atomic>
@@ -56,6 +57,10 @@ private:
 	std::string resultInstrumentPosition_;
 	void LoadInstruments();
 	void LoadPickupTraining();
+	void AssignInstrumentIds();
+	void StartPickupWorker();
+	void PublishPickupConfig() noexcept;
+	void ApplyPickupDecision();
 	void SaveInstruments();
 	void MarkInstrumentsDirty();
 	void FlushInstruments(bool now);
@@ -73,6 +78,13 @@ private:
 	// False when the file was refused at boot, so it is never written over.
 	bool pickupTrainingWritable_ = true;
 	PickupTrainingFile::TrainingFile pickupTraining_;
+	PickupWorker pickupWorker_;
+	// Render thread: the position Auto set and nothing has changed since, so notes on it label no rows.
+	bool pickupAutoChosen_ = false;
+	std::size_t pickupPublishedPosition_ = 0;
+	std::uint32_t pickupPublishedInstrument_ = 0;
+	std::size_t pickupManualPosition_ = 0;
+	std::uint32_t pickupTrainingSaves_ = 0;
 	std::size_t instrumentPosition_ = 4;
 	static constexpr std::size_t kInterfaceLineCapacity = 128;
 	std::array<std::array<std::atomic<char>, kInterfaceLineCapacity>, 2> playerInputLines_{};

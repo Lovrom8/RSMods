@@ -87,10 +87,13 @@
     <ClCompile Include="Cases\InputGainPolicyTests.cpp" />
     <ClCompile Include="Cases\InputTrimPolicyTests.cpp" />
     <ClCompile Include="Cases\InstructionPatchTests.cpp" />
+    <ClCompile Include="Cases\ChartNoteReadsTests.cpp" />
     <ClCompile Include="Cases\InstrumentPolicyTests.cpp" />
     <ClCompile Include="Cases\PickupAutoSwitchTests.cpp" />
     <ClCompile Include="Cases\PickupCaptureRingTests.cpp" />
+    <ClCompile Include="Cases\PickupNoteSegmenterTests.cpp" />
     <ClCompile Include="Cases\PickupPositionModelTests.cpp" />
+    <ClCompile Include="Cases\PickupSessionTests.cpp" />
     <ClCompile Include="Cases\PickupSessionProfileTests.cpp" />
     <ClCompile Include="Cases\PickupTrainingFileTests.cpp" />
     <ClCompile Include="Cases\LiveHeaderEditsTests.cpp" />

@@ -2545,6 +2545,7 @@ void CalibrationMod::OnInitialize(ModContext& c) {
 	c.Draw().RegisterTextureLifecycle({}, [] { RestoreGates(); });
 	LoadInstruments();
 	LoadPickupTraining();
+	AssignInstrumentIds();
 	PublishGateParameters();
 	if (instruments_.selected < instruments_.instruments.size())
 		QueueInstrumentApply();
@@ -2567,6 +2568,7 @@ void CalibrationMod::OnEnabled(ModContext&) {
 	InstallInputTrim();
 	g_enabled.store(1, std::memory_order_release);
 	UpdateCaptureEndpoint();
+	StartPickupWorker();
 }
 
 void CalibrationMod::UpdateCaptureEndpoint() {
@@ -2707,9 +2709,11 @@ void CalibrationMod::OnDisabled(ModContext& c) {
 	ClearFloorResults();
 	g_inputTrimBypass.store(true, std::memory_order_release);
 	CancelInstrumentCalibration();
+	pickupWorker_.Stop();
 }
 
 void CalibrationMod::OnShutdown(ModContext& c) {
+	pickupWorker_.Stop();
 	g_enabled.store(0, std::memory_order_release);
 	g_inputTrimBypass.store(true, std::memory_order_release);
 	g_gateInSong.store(false, std::memory_order_release);
@@ -4094,6 +4098,8 @@ void CalibrationMod::QueueInstrumentApply() {
 }
 
 void CalibrationMod::DrawInstrumentPanel() {
+	ApplyPickupDecision();
+	PublishPickupConfig();
 	const std::string& menu = CachedCurrentMenu();
 	UpdateInstrumentCalibration(menu);
 	if (!HooksEnabled() || menu != "MissionMenu") {
@@ -4380,9 +4386,10 @@ void CalibrationMod::LoadInstruments() {
 		<< " selected=" << instruments_.selected << std::endl);
 }
 
-// Guitar pickup training, 2022 only. Instruments that came without an id get one above every id the training file
-// uses, and are saved so the pair stays consistent.
+// Guitar pickup training, 2022 only.
 void CalibrationMod::LoadPickupTraining() {
+	pickupTraining_ = {};
+	pickupTrainingWritable_ = true;
 	pickupTrainingFile_ = PathNextToGame(L"RSMods.pickup-training.ini");
 	if (GameVersion::Current() != Framework::GameVersion::Build::September2022) {
 		pickupTrainingWritable_ = false;
@@ -4405,12 +4412,91 @@ void CalibrationMod::LoadPickupTraining() {
 		}
 	}
 
+	LOG_INFO("(PICKUP) training instruments=" << pickupTraining_.instruments.size()
+		<< " writable=" << pickupTrainingWritable_ << std::endl);
+}
+
+// Instruments that came without an id get one above every id the training file uses, and are saved so the two
+// files stay consistent.
+void CalibrationMod::AssignInstrumentIds() {
 	const auto before = instruments_.nextId;
 	InstrumentPolicy::AssignIds(instruments_, PickupTrainingFile::FirstFreeId(pickupTraining_));
 	if (instruments_.nextId != before && instrumentDefaultInitialized_)
 		MarkInstrumentsDirty();
-	LOG_INFO("(PICKUP) training instruments=" << pickupTraining_.instruments.size()
-		<< " writable=" << pickupTrainingWritable_ << std::endl);
+}
+
+// The worker owns the training while it runs; each start reads the file again, so a stop loses nothing it saved.
+void CalibrationMod::StartPickupWorker() {
+	if (pickupWorker_.Running() || GameVersion::Current() != Framework::GameVersion::Build::September2022)
+		return;
+
+	if (!g_inputTrimInstalled.load(std::memory_order_acquire)) {
+		LOG_WARNING("(PICKUP) worker not started: the capture tap is not installed" << std::endl);
+		return;
+	}
+
+	LoadPickupTraining();
+	pickupWorker_.Start(std::move(pickupTraining_), pickupTrainingFile_, pickupTrainingWritable_,
+		g_pickupCapture, g_pickupCaptureWanted);
+	pickupTraining_ = {};
+}
+
+// Render thread, every frame: packs the selected instrument for the worker. No allocation, logging or locks.
+void CalibrationMod::PublishPickupConfig() noexcept {
+	PickupSession::Config config{};
+	if (instruments_.selected < instruments_.instruments.size()) {
+		const auto& instrument = instruments_.instruments[instruments_.selected];
+		const std::size_t position = InstrumentPolicy::ActivePosition(instrument, instrumentPosition_);
+		const bool moved = position != pickupPublishedPosition_ || instrument.id != pickupPublishedInstrument_;
+		if (moved)
+			pickupAutoChosen_ = false;
+		pickupPublishedPosition_ = position;
+		pickupPublishedInstrument_ = instrument.id;
+		if (!pickupAutoChosen_)
+			pickupManualPosition_ = position;
+
+		config.instrument = instrument.id;
+		config.pickupSwitch = instrument.pickupSwitch;
+		config.slot = static_cast<std::uint8_t>(position);
+		config.autoChosen = pickupAutoChosen_;
+		config.eligible = instrument.type == InstrumentPolicy::InstrumentType::Guitar && !instrument.piezo
+			&& instrument.id != 0;
+	}
+
+	pickupWorker_.Publish(config);
+	const std::uint32_t saves = pickupWorker_.TrainingSaves();
+	if (saves != pickupTrainingSaves_ && instrumentFileWritable_)
+		instrumentsDirty_ = true;
+	pickupTrainingSaves_ = saves;
+}
+
+// Render thread: one atomic load a frame. Auto's switch applies only in a song and only to the instrument it was
+// decided for, and never writes the game profile (QueueInstrumentApply is the player's own choice). When the song
+// ends, the position goes back to the player's last choice, so a calibration after it is never labelled by Auto.
+void CalibrationMod::ApplyPickupDecision() {
+	const auto decision = pickupWorker_.TakeDecision();
+	const bool inSong = g_gateInSong.load(std::memory_order_acquire);
+	if (!inSong && pickupAutoChosen_) {
+		instrumentPosition_ = pickupManualPosition_;
+		pickupPublishedPosition_ = pickupManualPosition_;
+		pickupAutoChosen_ = false;
+		PublishGateParameters();
+		return;
+	}
+
+	if (!decision || !inSong || instruments_.selected >= instruments_.instruments.size())
+		return;
+
+	const auto& instrument = instruments_.instruments[instruments_.selected];
+	const bool sameInstrument = instrument.id == decision->instrument;
+	const bool onSwitch = decision->slot < InstrumentPolicy::PositionCount(instrument.pickupSwitch);
+	if (!sameInstrument || !onSwitch)
+		return;
+
+	instrumentPosition_ = decision->slot;
+	pickupPublishedPosition_ = decision->slot;
+	pickupAutoChosen_ = true;
+	PublishGateParameters();
 }
 
 // A burst of clicks writes the file once, half a second after the last change.
