@@ -5,6 +5,9 @@
 namespace CrowdControl::Effects {
 	namespace {
 		constexpr int kFadeMilliseconds = 2000;
+
+		// Restored when the volume can't be read, so the channel isn't left silent.
+		constexpr float kFullVolume = 100.0f;
 	}
 
 	/// <summary>
@@ -15,7 +18,7 @@ namespace CrowdControl::Effects {
 	{
 		LOG_INFO("KillVolumeEffect::Start(" << channel << ")" << std::endl);
 
-		oldVolume = VolumeControl::CurrentVolume(channel);
+		oldVolume = VolumeControl::CurrentVolume(channel, kFullVolume);
 		FadeTo(0.0f, kFadeMilliseconds);
 
 		SetDuration(request);

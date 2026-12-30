@@ -5,6 +5,7 @@
 #include "../VersioningStruct.h"
 
 #include <memory>
+#include <optional>
 
 namespace {
 	using namespace Framework::InstructionPatch;
@@ -49,12 +50,17 @@ namespace {
 
 	HeldVolume heldSongVolume;
 
-	float LiveVolume(const char* mixer) {
+	std::optional<float> ReadLiveVolume(const char* mixer) {
 		float volume = 0;
 		RTPCValue_type type = RTPCValue_GameObject;
 
-		Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &volume, &type);
-		return volume;
+		const AKRESULT result = Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &volume, &type);
+		const bool available = result == AK_Success || result == AK_PartialSuccess;
+		return available ? std::optional(volume) : std::nullopt;
+	}
+
+	float LiveVolume(const char* mixer) {
+		return ReadLiveVolume(mixer).value_or(0.f);
 	}
 
 	void SetLiveVolume(const char* mixer, float volume) {
@@ -91,9 +97,14 @@ void VolumeControl::DecreaseVolume(int amountToDecrease, std::string mixerToDecr
 /// Reads the volume (0-100) the player has set for a mixer channel. For a silenced song, that is the volume it goes back to.
 /// </summary>
 /// <param name="mixer"> - Name of the Mixer Value (see Settings::Setting::Channel).</param>
-float VolumeControl::CurrentVolume(const char* mixer) {
-	const float live = LiveVolume(mixer);
-	return IsSong(mixer) ? heldSongVolume.Current(live) : live;
+/// <param name="unreadable"> - Returned when the game can't report the volume.</param>
+float VolumeControl::CurrentVolume(const char* mixer, float unreadable) {
+	const std::optional<float> live = ReadLiveVolume(mixer);
+	const bool silenced = IsSong(mixer) && heldSongVolume.IsHeld();
+	if (silenced)
+		return heldSongVolume.Current(live.value_or(0.f));
+
+	return live.value_or(unreadable);
 }
 
 /// <summary>
