@@ -28,6 +28,7 @@ public:
 	void OnSongExit(Framework::ModContext& c) override;
 	void OnSettingsChanged(Framework::ModContext& c) override;
 	void OnTick(Framework::ModContext& c) override;
+	void OnMenuTick(Framework::ModContext& c) override;
 	static bool OverlayVisible() noexcept;
 	static bool InstrumentPanelVisible() noexcept;
 	static bool InstrumentPanelWantsInput() noexcept;

@@ -130,8 +130,8 @@ TEST(CalibrationPolicy, ResultVolumeAndManualGain) {
 }
 
 TEST(CalibrationPolicy, FixedTrim) {
-	EXPECT_TRUE(Near(FixedTrimDb(-18.3f), -4.2f)) << "accepted loud level produces attenuation";
-	EXPECT_TRUE(Near(FixedTrimDb(-26.0f), 3.5f)) << "a quiet accepted level gets makeup gain";
+	EXPECT_TRUE(Near(FixedTrimDb(-13.8f), -4.2f)) << "accepted loud level produces attenuation";
+	EXPECT_TRUE(Near(FixedTrimDb(-21.5f), 3.5f)) << "a quiet accepted level gets makeup gain";
 	EXPECT_TRUE(Near(FixedTrimDb(-40.0f), 6.0f)) << "makeup gain is bounded at plus six";
 	EXPECT_TRUE(Near(FixedTrimDb(0.0f), -12.0f)) << "trim is bounded at minus twelve";
 	EXPECT_TRUE(Near(FixedTrimDb(std::numeric_limits<float>::quiet_NaN()), 0.0f)) << "invalid level cannot add gain";
@@ -403,42 +403,42 @@ TEST(CalibrationPolicy, OverlayOpacity) {
 }
 
 TEST(CalibrationPolicy, GainStep) {
-	EXPECT_TRUE(Near(GainStep(0.5f, -32.5f, 0.01f, true, false), 0.0025f))
+	EXPECT_TRUE(Near(GainStep(0.5f, -28.0f, 0.01f, true, false), 0.0025f))
 		<< "gain moves toward the target in proportion to error and elapsed time";
-	EXPECT_TRUE(Near(GainStep(0.5f, -12.5f, 0.01f, true, false), -0.0025f))
+	EXPECT_TRUE(Near(GainStep(0.5f, -8.0f, 0.01f, true, false), -0.0025f))
 		<< "gain decreases when the measured level is too high";
-	EXPECT_TRUE(Near(GainStep(0.5f, -32.5f, 0.02f, true, false), 0.005f))
+	EXPECT_TRUE(Near(GainStep(0.5f, -28.0f, 0.02f, true, false), 0.005f))
 		<< "doubling elapsed time doubles the step";
-	EXPECT_TRUE(Near(GainStep(0.5f, -32.5f, 0.01f, false, false), 0.0f))
+	EXPECT_TRUE(Near(GainStep(0.5f, -28.0f, 0.01f, false, false), 0.0f))
 		<< "stale signal cannot move gain";
-	EXPECT_TRUE(Near(GainStep(0.5f, -32.5f, 0.01f, true, true), 0.0f))
+	EXPECT_TRUE(Near(GainStep(0.5f, -28.0f, 0.01f, true, true), 0.0f))
 		<< "manual gain path does not move gain";
-	EXPECT_TRUE(Near(GainStep(kMaximumGain, -32.5f, 0.01f, true, false), 0.0f))
+	EXPECT_TRUE(Near(GainStep(kMaximumGain, -28.0f, 0.01f, true, false), 0.0f))
 		<< "gain cannot step beyond the upper clamp";
-	EXPECT_TRUE(Near(GainStep(kMinimumGain, -12.5f, 0.01f, true, false), 0.0f))
+	EXPECT_TRUE(Near(GainStep(kMinimumGain, -8.0f, 0.01f, true, false), 0.0f))
 		<< "gain cannot step beyond the lower clamp";
-	EXPECT_TRUE(GainStep(kMinimumGain, -32.5f, 0.01f, true, false) > 0.0f)
+	EXPECT_TRUE(GainStep(kMinimumGain, -28.0f, 0.01f, true, false) > 0.0f)
 		<< "minimum gain can move inward from the boundary";
-	EXPECT_TRUE(GainStep(kMaximumGain, -12.5f, 0.01f, true, false) < 0.0f)
+	EXPECT_TRUE(GainStep(kMaximumGain, -8.0f, 0.01f, true, false) < 0.0f)
 		<< "maximum gain can move inward from the boundary";
 	EXPECT_TRUE(Near(FrameDelta(2.0f), kMaximumFrameDelta)) << "long frame stalls are bounded";
 	EXPECT_TRUE(Near(FrameDelta(std::numeric_limits<float>::quiet_NaN()), 0.0f)) << "NaN time cannot advance";
 }
 
 TEST(CalibrationPolicy, LevelWindowAndBands) {
-	EXPECT_TRUE(ClassifyLevel(-26.0f, 0.5f, true, true, false) == LevelStatus::Adjusting)
+	EXPECT_TRUE(ClassifyLevel(-21.5f, 0.5f, true, true, false) == LevelStatus::Adjusting)
 		<< "lower broad-window boundary still needs centering";
-	EXPECT_TRUE(ClassifyLevel(-17.0f, 0.5f, true, true, false) == LevelStatus::Adjusting)
+	EXPECT_TRUE(ClassifyLevel(-12.5f, 0.5f, true, true, false) == LevelStatus::Adjusting)
 		<< "upper broad-window boundary still needs centering";
-	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -26.0f, 71.0f, 85.0f), 71.0f))
+	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -21.5f, 71.0f, 85.0f), 71.0f))
 		<< "the lower accepted level maps to the stock target band's lower edge";
-	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -21.5f, 71.0f, 85.0f), 78.0f))
+	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -17.0f, 71.0f, 85.0f), 78.0f))
 		<< "the window midpoint maps to the stock target band's center";
-	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -17.0f, 90.0f, 100.0f), 100.0f))
+	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -12.5f, 90.0f, 100.0f), 100.0f))
 		<< "the upper accepted level maps to the second stock target band's upper edge";
 	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -30.0f, 71.0f, 85.0f), 71.0f))
 		<< "line mapping stays inside the stock band at its low clamp";
-	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -22.5f, 85.0f, 71.0f), 23.0f))
+	EXPECT_TRUE(Near(MapLineLevelToBand(23.0f, -18.0f, 85.0f, 71.0f), 23.0f))
 		<< "invalid stock bounds leave the stock value untouched";
 	EXPECT_TRUE(Near(ClampMeterLineToBand(5.0f, 0.0f, 10.0f), 5.0f))
 		<< "an already in-band mute line keeps its stock value";
@@ -466,30 +466,30 @@ TEST(CalibrationPolicy, ClassifyLevel) {
 	EXPECT_TRUE(!IsMutePass(false, false) && IsMutePass(true, false) && !IsMutePass(true, true))
 		<< "only the mute-only calibration flag state admits noise-floor samples";
 
-	EXPECT_TRUE(ClassifyLevel(-16.9f, 0.5f, true, true, false) == LevelStatus::TooLoud)
+	EXPECT_TRUE(ClassifyLevel(-12.4f, 0.5f, true, true, false) == LevelStatus::TooLoud)
 		<< "just above the upper window edge is too loud";
-	EXPECT_TRUE(ClassifyLevel(-26.1f, 0.5f, true, true, false) == LevelStatus::TooQuiet)
+	EXPECT_TRUE(ClassifyLevel(-21.6f, 0.5f, true, true, false) == LevelStatus::TooQuiet)
 		<< "just below the lower window edge is too quiet";
-	EXPECT_TRUE(ClassifyLevel(-17.0f, 0.5f, true, true, true) == LevelStatus::Clipping)
+	EXPECT_TRUE(ClassifyLevel(-12.5f, 0.5f, true, true, true) == LevelStatus::Clipping)
 		<< "clipping is never in range even inside the window";
 }
 
 TEST(CalibrationPolicy, HoldWindow) {
-	EXPECT_TRUE((AdvanceHold({}, -17.0f, 0.1f, true, false, false).counting
-		&& AdvanceHold({}, -26.0f, 0.1f, true, false, false).counting))
+	EXPECT_TRUE((AdvanceHold({}, -12.5f, 0.1f, true, false, false).counting
+		&& AdvanceHold({}, -21.5f, 0.1f, true, false, false).counting))
 		<< "both window edges count toward the hold";
-	EXPECT_TRUE((AdvanceHold({}, -17.5f, 0.1f, true, false, false).counting))
-		<< "a hot chord held at -17.5 dB counts toward the hold";
-	EXPECT_TRUE((!AdvanceHold({}, -16.9f, 0.1f, true, false, false).counting
-		&& !AdvanceHold({}, -26.1f, 0.1f, true, false, false).counting))
+	EXPECT_TRUE((AdvanceHold({}, -13.0f, 0.1f, true, false, false).counting))
+		<< "a hot chord held at -13.0 dB counts toward the hold";
+	EXPECT_TRUE((!AdvanceHold({}, -12.4f, 0.1f, true, false, false).counting
+		&& !AdvanceHold({}, -21.6f, 0.1f, true, false, false).counting))
 		<< "levels just outside the window edges do not count";
 	EXPECT_TRUE((!AdvanceHold({}, -15.0f, 0.1f, true, true, false).counting))
 		<< "clipping inside the window does not count";
 
 	// Held detector levels from a tester run that never completed the second loud step.
-	const float testerLevels[] = { -20.1f, -22.0f, -18.8f, -20.1f, -19.6f, -20.1f, -22.1f,
-		-18.7f, -22.3f, -18.6f, -22.5f, -19.8f, -22.2f, -19.3f, -21.4f, -21.5f, -20.1f,
-		-23.3f, -20.8f, -26.6f, -20.9f, -24.1f };
+	const float testerLevels[] = { -15.6f, -17.5f, -14.3f, -15.6f, -15.1f, -15.6f, -17.6f,
+		-14.2f, -17.8f, -14.1f, -18.0f, -15.3f, -17.7f, -14.8f, -16.9f, -17.0f, -15.6f,
+		-18.8f, -16.3f, -22.1f, -16.4f, -19.6f };
 	for (const bool detectorPeak : { false, true }) {
 		HoldProgress replay{};
 		for (const float level : testerLevels)

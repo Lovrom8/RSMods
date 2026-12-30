@@ -44,9 +44,9 @@ namespace CalibrationPolicy {
 		return notice.visible;
 	}
 
-	inline constexpr float kTargetDb = -22.5f;
-	inline constexpr float kWindowLowDb = -26.0f;
-	inline constexpr float kWindowHighDb = -17.0f;
+	inline constexpr float kTargetDb = -18.0f;
+	inline constexpr float kWindowLowDb = -21.5f;
+	inline constexpr float kWindowHighDb = -12.5f;
 	inline constexpr float kCenterToleranceDb = 1.0f;
 	inline constexpr float kHoldSeconds = 1.5f;
 	inline constexpr float kDetectorPeakHoldSeconds = 0.05f;

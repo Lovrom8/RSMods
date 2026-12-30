@@ -5041,6 +5041,33 @@
     "entryTitle": "Measured Input Calibration"
   },
   {
+    "key": "CalibrationInputTrimEnabled",
+    "ini": {
+      "section": "Mod Settings",
+      "name": "CalibrationInputTrimEnabled"
+    },
+    "type": "Bool",
+    "default": "off",
+    "label": "Calibration Input Trim",
+    "hint": "Applies a relative digital trim after calibration so hot or quiet instruments sit near -18 dBFS.",
+    "category": "Mod Settings",
+    "min": null,
+    "max": null,
+    "scale": null,
+    "choices": [],
+    "choicesSource": null,
+    "visibleWhen": {
+      "key": "CalibrationModEnabled",
+      "equals": "on"
+    },
+    "editor": null,
+    "editedBy": null,
+    "mod": "CalibrationMod",
+    "entry": "CalibrationModEnabled",
+    "heading": null,
+    "entryTitle": null
+  },
+  {
     "key": "CalibrationNoiseFloorOffsetDb",
     "ini": {
       "section": "Mod Settings",

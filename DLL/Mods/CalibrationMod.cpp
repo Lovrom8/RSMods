@@ -39,6 +39,7 @@ using Framework::SettingDefs;
 
 namespace {
 	constexpr char kEnabled[] = "CalibrationModEnabled";
+	constexpr char kInputTrimEnabled[] = "CalibrationInputTrimEnabled";
 	constexpr char kOffset[] = "CalibrationNoiseFloorOffsetDb";
 	constexpr char kOffsetP2[] = "CalibrationNoiseFloorOffsetDbP2";
 	constexpr char kSettingsSection[] = "Mod Settings";
@@ -555,9 +556,14 @@ namespace {
 		return id;
 	}
 
+	std::atomic<bool> g_inputTrimEnabled{ false };
+
 	std::uint32_t PublishInputTrim(std::uint64_t selected) noexcept {
 		const auto id = NextInputTrimId();
-		const auto bits = selected ? static_cast<std::uint32_t>(selected) : InputTrimPolicy::kNoTrim;
+		const bool enabled = g_inputTrimEnabled.load(std::memory_order_acquire);
+		const auto bits = enabled && selected
+			? static_cast<std::uint32_t>(selected)
+			: InputTrimPolicy::kNoTrim;
 		InputTrimPolicy::Publish(g_trimApply, id, bits);
 		return id;
 	}
@@ -1512,7 +1518,7 @@ namespace {
 	void ApplySelectedInstrument() noexcept {
 		if (!HooksEnabled() || !g_readProfileFloat)
 			return;
-		const auto packed = g_instrumentApply.exchange(0, std::memory_order_acq_rel);
+		auto packed = g_instrumentApply.load(std::memory_order_acquire);
 		if (!packed)
 			return;
 		const int guitarClass = CallGuitarClass(Offsets::func_resolveGuitarClass.GetValue(), 0);
@@ -1521,11 +1527,16 @@ namespace {
 
 		const char* floorKey = InstrumentPolicy::FloorKey(guitarClass == 2);
 		const char* gainKey = InstrumentPolicy::GainKey(guitarClass == 2);
-		const float floor = std::bit_cast<float>(static_cast<std::uint32_t>(packed));
-		const float gain = std::bit_cast<float>(static_cast<std::uint32_t>(packed >> 32));
 		float currentFloor = 0.0f, currentGain = 0.0f;
 		const bool floorKnown = ReadCurrentProfileFloat(floorKey, &currentFloor);
 		const bool gainKnown = ReadCurrentProfileFloat(gainKey, &currentGain);
+		if (!floorKnown && !gainKnown)
+			return;
+		if (!g_instrumentApply.compare_exchange_strong(packed, 0, std::memory_order_acq_rel))
+			return;
+
+		const float floor = std::bit_cast<float>(static_cast<std::uint32_t>(packed));
+		const float gain = std::bit_cast<float>(static_cast<std::uint32_t>(packed >> 32));
 		const bool writeFloor = InstrumentPolicy::DiffersOrUnknown(floorKnown, currentFloor, floor,
 			InstrumentPolicy::kFloorTolerance);
 		const bool writeGain = InstrumentPolicy::DiffersOrUnknown(gainKnown, currentGain, gain,
@@ -2431,6 +2442,11 @@ SettingDefs CalibrationMod::Settings() const {
 			"Mod Settings", "off")
 			.Hint("Steers input gain from the live detector level and saves a measured noise floor.")
 			.Heading(Framework::SettingHeading::Audio),
+		SettingDef::Toggle(kInputTrimEnabled, kInputTrimEnabled, "Calibration Input Trim", kSettingsSection,
+			"Mod Settings", "off")
+			.Hint("Applies a relative digital trim after calibration so hot or quiet instruments sit near -18 dBFS.")
+			.WithVisibleWhen(kEnabled)
+			.Heading(Framework::SettingHeading::Audio),
 		SettingDef::Numeric(kOffset, "Noise Floor Offset")
 			.Ini(kSettingsSection, kOffset)
 			.Default("0")
@@ -2480,6 +2496,7 @@ void CalibrationMod::CopyPlayerInputLine(std::uint32_t player, char* destination
 
 void CalibrationMod::OnInitialize(ModContext& c) {
 	g_showResults.store(c.IsOn(CalibrationSettings::kResultsPopup), std::memory_order_release);
+	g_inputTrimEnabled.store(c.IsOn(kInputTrimEnabled), std::memory_order_release);
 	LoadRsAsioInputConfig();
 	const int margins[2] = { CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
 		CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)) };
@@ -2499,6 +2516,8 @@ void CalibrationMod::OnInitialize(ModContext& c) {
 	c.Draw().RegisterTextureLifecycle({}, [] { RestoreGates(); });
 	LoadInstruments();
 	PublishGateParameters();
+	if (instruments_.selected < instruments_.instruments.size())
+		QueueInstrumentApply();
 	if (GameVersion::Current() == Framework::GameVersion::Build::September2022
 		&& instrumentFileWritable_ && instruments_.selected < instruments_.instruments.size()) {
 		g_instrumentCalibrationOffset.store(instruments_.instruments[instruments_.selected].gateOffsetDb,
@@ -2678,11 +2697,18 @@ void CalibrationMod::OnSongExit(ModContext& c) {
 
 void CalibrationMod::OnSettingsChanged(ModContext& c) {
 	g_showResults.store(c.IsOn(CalibrationSettings::kResultsPopup), std::memory_order_release);
+	const bool trimEnabled = c.IsOn(kInputTrimEnabled);
+	if (g_inputTrimEnabled.exchange(trimEnabled, std::memory_order_acq_rel) != trimEnabled)
+		PublishInputTrim(g_selectedTrim.load(std::memory_order_acquire));
 	const int incoming[] = { CalibrationPolicy::ClampFloorOffset(c.Int(kOffset)),
 		CalibrationPolicy::ClampFloorOffset(c.Int(kOffsetP2)) };
 	for (std::uint32_t player = 0; player < kPlayerCount; ++player)
 		CalibrationPolicy::AcceptOffsetNotification(g_requestedOffsetDb[player],
 			g_offsetDb[player].load(std::memory_order_acquire), incoming[player]);
+}
+
+void CalibrationMod::OnMenuTick(ModContext&) {
+	ApplySelectedInstrument();
 }
 
 void CalibrationMod::OnTick(ModContext&) {
