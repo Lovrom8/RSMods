@@ -11,6 +11,7 @@
 #include "../Framework/InstructionPatch.hpp"
 #include "../InputTrimPolicy.hpp"
 #include "../LnpSites.hpp"
+#include "../PickupCaptureRing.hpp"
 #include "../SettingEdits.hpp"
 #include "../VersioningStruct.h"
 
@@ -624,6 +625,9 @@ namespace {
 		std::atomic<std::uint32_t> clips{};
 	};
 	std::array<CaptureTapPlayer, 2> g_captureTaps{};
+	// Player one's raw samples for the pickup worker, pushed only while it runs.
+	PickupCapture::Ring g_pickupCapture;
+	std::atomic<bool> g_pickupCaptureWanted{ false };
 	// Game thread: when each player's input last clipped.
 	std::array<std::uint32_t, 2> g_clipTick{};
 	constexpr std::uint32_t kClipLatchMilliseconds = 2000;
@@ -658,6 +662,9 @@ namespace {
 			InputTrimPolicy::RecordPeak(tap.peak, peak, GetTickCount());
 			if (InputTrimPolicy::IsClippingPeak(peak))
 				tap.clips.fetch_add(1, std::memory_order_release);
+			// The pickup model reads the untrimmed signal it was trained on.
+			if (player == 0 && g_pickupCaptureWanted.load(std::memory_order_relaxed))
+				g_pickupCapture.Push({ buffer->samples, frames }, stream->format.Format.nSamplesPerSec);
 			if (player == 0)
 				ApplyInputTrim(buffer, copiedBytes);
 			tap.last = InputTrimPolicy::Sign(buffer->samples, frames);
