@@ -597,14 +597,26 @@ namespace PickupPositionModel {
 			return values[below] + (index - static_cast<double>(below)) * (values[above] - values[below]);
 		}
 
+		// Stratified folds: each position's rows are dealt out in turn, so every fold holds every position whatever
+		// order the rows were recorded in. A fold missing a whole position measures distances to the wrong classes.
+		inline std::vector<std::size_t> StratifiedFolds(std::span<const Row* const> rows) {
+			std::array<std::size_t, kMaxPositions> dealt{};
+			std::vector<std::size_t> folds(rows.size());
+			for (std::size_t i = 0; i < rows.size(); ++i)
+				folds[i] = dealt[rows[i]->position]++ % kValidationFolds;
+
+			return folds;
+		}
+
 		// Each row's distance to its nearest class under a model fitted without its fold.
 		inline std::vector<double> CrossValidatedDistances(std::span<const Row* const> rows) {
+			const std::vector<std::size_t> folds = StratifiedFolds(rows);
 			std::vector<double> distances;
 			for (std::size_t fold = 0; fold < kValidationFolds; ++fold) {
 				std::vector<const Row*> training;
 				std::vector<const Row*> heldOut;
 				for (std::size_t i = 0; i < rows.size(); ++i)
-					(i % kValidationFolds == fold ? heldOut : training).push_back(rows[i]);
+					(folds[i] == fold ? heldOut : training).push_back(rows[i]);
 
 				Model foldModel{};
 				if (!FitCore(training, foldModel))

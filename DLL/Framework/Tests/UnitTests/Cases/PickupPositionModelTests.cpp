@@ -264,3 +264,32 @@ TEST(PickupPositionModel, ManualResetClearsEvidence) {
 	EXPECT_FALSE(evidence.Add(StrongVote(2)));
 	EXPECT_EQ(evidence.Current(), 1);
 }
+
+// Calibration records each cell on every position in turn, so row i belongs to position i % 5. Source-order folds
+// then hold out one whole position each and the limit measures distances to the wrong classes.
+TEST(PickupPositionModel, OutOfSetLimitDoesNotDependOnRowOrder) {
+	constexpr std::array<float, 5> kFiveWayMm = { 160.0f, 130.0f, 100.0f, 72.0f, 45.0f };
+	constexpr std::size_t kPerPosition = 20;
+	Random random{};
+	Extractor extractor{};
+	std::vector<Row> interleaved;
+	for (std::size_t note = 0; note < kPerPosition; ++note) {
+		const int string = random.Below(6);
+		const int fret = random.Below(13);
+		for (std::uint8_t position = 0; position < kFiveWayMm.size(); ++position) {
+			const NoteFeatures features = FingeredNote(extractor, random, string, fret, kFiveWayMm[position]);
+			ASSERT_EQ(features.reason, Abstain::None);
+			interleaved.push_back({ features.values, position });
+		}
+	}
+
+	std::vector<Row> grouped = interleaved;
+	std::stable_sort(grouped.begin(), grouped.end(), [](const Row& a, const Row& b) { return a.position < b.position; });
+	const Model fromInterleaved = Fit(interleaved);
+	const Model fromGrouped = Fit(grouped);
+	ASSERT_TRUE(fromInterleaved.trained);
+	ASSERT_TRUE(fromGrouped.trained);
+
+	EXPECT_NEAR(fromInterleaved.outOfSetDistance, fromGrouped.outOfSetDistance, 0.01f * fromGrouped.outOfSetDistance);
+	EXPECT_NEAR(fromInterleaved.baselineDistance, fromGrouped.baselineDistance, 0.01f * fromGrouped.baselineDistance);
+}
