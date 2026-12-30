@@ -222,6 +222,22 @@ TEST(WaitOnMissedNotes, OffNeverFreezes) {
 	EXPECT_EQ(tick.missedReads, 0);
 }
 
+TEST(WaitOnMissedNotes, ResetResumesBeforeDroppingTheHoldAndRetriesOnFailure) {
+	Waiter waiter = HoldingE2();
+	int attempts = 0;
+	const auto resume = [&] {
+		EXPECT_TRUE(waiter.Holding());
+		return ++attempts == 2;
+	};
+
+	EXPECT_FALSE(waiter.Reset(resume));
+	EXPECT_TRUE(waiter.Holding());
+	EXPECT_TRUE(waiter.Reset(resume));
+	EXPECT_FALSE(waiter.Holding());
+	EXPECT_TRUE(waiter.Reset(resume));
+	EXPECT_EQ(attempts, 2);
+}
+
 TEST(WaitOnMissedNotes, ResetForgetsTheBaseline) {
 	Waiter waiter = HoldingE2();
 	waiter.Reset();

@@ -43,7 +43,7 @@ namespace {
 
 	// MainThread arms and disarms; the hook reads it.
 	std::atomic<bool> g_armed{ false };
-	// MainThread requests a tracked-game reset on song exit or re-enable; the hook consumes it.
+	// MainThread requests a tracked-game reset on song exit, disable or re-enable; the hook consumes it.
 	std::atomic<bool> g_resetRequested{ false };
 
 	// The hook counts; MainThread logs each wait and reports the totals when the song ends.
@@ -86,11 +86,10 @@ namespace {
 	};
 	TrackedGame g_tracked;
 
-	void ResetTracked() {
+	void ClearTrackedAddresses() {
 		g_tracked.game = 0;
 		g_tracked.counters = 0;
 		g_tracked.missedBeat = 0;
-		g_tracked.waiter.Reset();
 	}
 
 	// The slot store. Never reset after it commits: the game can be inside the hook at any time.
@@ -166,16 +165,16 @@ namespace {
 			g_tracked.missedBeat = SongSessionReads::FindComponent(memory, game, g_sites.missedBeatType);
 	}
 
-	void Apply(const Framework::GameMemory& memory, GameAddress game, Policy::Action action) {
+	bool Apply(const Framework::GameMemory& memory, GameAddress game, Policy::Action action) {
 		if (action == Policy::Action::None)
-			return;
+			return true;
 
 		const bool freeze = action == Policy::Action::Freeze;
 		if (!SetFreeze(memory, game, freeze)) {
 			g_failedCalls.fetch_add(1, std::memory_order_relaxed);
 			if (freeze)
 				g_tracked.waiter.Release();
-			return;
+			return false;
 		}
 
 		if (freeze)
@@ -183,26 +182,35 @@ namespace {
 
 		auto& counter = freeze ? g_waits : g_resumes;
 		counter.fetch_add(1, std::memory_order_release);
+		return true;
 	}
 
 	// One step of the wait, after the game's own Tick. Reads a few cached addresses, allocates nothing and never logs.
 	void StepWait() {
-		if (g_resetRequested.exchange(false, std::memory_order_acquire))
-			ResetTracked();
-
+		const bool reset = g_resetRequested.exchange(false, std::memory_order_acquire);
 		const bool armed = g_armed.load(std::memory_order_relaxed);
 		if (!armed && !g_tracked.waiter.Holding()) {
-			// Re-arming starts from a fresh miss count, so an old miss never stops the song.
-			ResetTracked();
+			ClearTrackedAddresses();
+			g_tracked.waiter.Reset();
 			return;
 		}
 
 		const auto& memory = *g_sites.memory;
 		const GameAddress game = ActiveLearnASongGame(memory);
 		const auto flags = Reads::GameFlags(memory, game);
-		if (!game || !flags) {
-			ResetTracked();
-			return;
+		if (reset || !armed || !game || !flags) {
+			// Only the same live game can still own our freeze.
+			const auto resume = [&memory, game] {
+				return game && (game != g_tracked.game || Apply(memory, game, Policy::Action::Resume));
+			};
+			if (!g_tracked.waiter.Reset(resume)) {
+				g_resetRequested.store(true, std::memory_order_release);
+				return;
+			}
+
+			ClearTrackedAddresses();
+			if (!armed || !game || !flags)
+				return;
 		}
 
 		Follow(memory, game);
@@ -336,6 +344,7 @@ void WaitOnMissedNotesMod::OnSongExit(ModContext&) {
 
 void WaitOnMissedNotesMod::OnDisabled(ModContext&) {
 	g_armed.store(false, std::memory_order_relaxed);
+	g_resetRequested.store(true, std::memory_order_release);
 }
 
 static Framework::ModRegistrar<WaitOnMissedNotesMod> _waitOnMissedNotesModReg;

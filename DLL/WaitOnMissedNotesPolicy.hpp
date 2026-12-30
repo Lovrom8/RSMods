@@ -88,6 +88,15 @@ namespace WaitOnMissedNotesPolicy {
 			lastMissed_ = -1;
 		}
 
+		template <typename Resume>
+		bool Reset(Resume&& resume) {
+			if (holding_ && !resume())
+				return false;
+
+			Reset();
+			return true;
+		}
+
 	private:
 		std::int32_t lastMissed_ = -1;
 		bool holding_ = false;
