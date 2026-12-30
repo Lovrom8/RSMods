@@ -11,6 +11,7 @@
 #include "../Framework/InstructionPatch.hpp"
 #include "../InputTrimPolicy.hpp"
 #include "../LnpSites.hpp"
+#include "../Menu.hpp"
 #include "../PickupCaptureRing.hpp"
 #include "../SettingEdits.hpp"
 #include "../SongSession.hpp"
@@ -47,7 +48,10 @@ namespace {
 	constexpr char kInputTrimEnabled[] = "CalibrationInputTrimEnabled";
 	constexpr char kPickupAuto[] = "CalibrationPickupAuto";
 	constexpr char kPickupChipKey[] = "CalibrationPickupChipKey";
-	constexpr float kPickupChipHeight = 52.0f;
+	constexpr float kPickupChipWidth = 414.0f;
+	constexpr float kPickupChipHeight = 56.0f;
+	constexpr float kPickupChipMarginX = 24.0f;
+	constexpr float kPickupChipBottomOffset = 68.0f;
 	// The song pause menus, where the pickup chip shows without its key.
 	constexpr std::array kSongPauseMenus = {
 		std::string_view("LearnASong_Pause"), std::string_view("NonStopPlay_Pause"), std::string_view("ScoreAttack_Pause"),
@@ -72,7 +76,7 @@ namespace {
 	constexpr std::uint32_t kPlayerCount = 2;
 	constexpr std::uint32_t kProgressStride = 0x18;
 	constexpr std::uint32_t kGainStride = 4;
-	constexpr float kInstrumentPanelHeight = 366.0f;
+	constexpr float kInstrumentPanelHeight = 396.0f;
 	constexpr float kLearnAndPlayInstrumentPanelHeight = 492.0f;
 
 	enum class OverlayStage : std::uint32_t {
@@ -2764,7 +2768,17 @@ void CalibrationMod::OnSongExit(ModContext& c) {
 
 void CalibrationMod::OnSettingsChanged(ModContext& c) {
 	g_showResults.store(c.IsOn(CalibrationSettings::kResultsPopup), std::memory_order_release);
-	g_pickupAuto.store(c.IsOn(kPickupAuto), std::memory_order_release);
+	const bool requestedAuto = c.IsOn(kPickupAuto);
+	const auto pickupView = pickupWorker_.Progress();
+	const bool pickupAutoUnlocked = pickupView.running && pickupView.progress.autoAvailable;
+	if (requestedAuto && !pickupAutoUnlocked) {
+		g_pickupAuto.store(false, std::memory_order_release);
+		SettingEdits::Apply({ kPickupAuto, kSettingsSection, kPickupAuto, "off", "Automatic Pickup Switching" });
+		LOG_INFO("(PICKUP) Auto refused: not yet unlocked" << std::endl);
+	}
+	else {
+		g_pickupAuto.store(requestedAuto, std::memory_order_release);
+	}
 	const bool trimEnabled = c.IsOn(kInputTrimEnabled);
 	if (g_inputTrimEnabled.exchange(trimEnabled, std::memory_order_acq_rel) != trimEnabled)
 		PublishInputTrim(g_selectedTrim.load(std::memory_order_acquire));
@@ -3757,6 +3771,38 @@ namespace {
 			text(12, y + 2, 17, white, label);
 		}
 
+		void AutoPickupButton(const char* id, float x, float y, float w, float h, bool autoOn, bool canTurnOn) const {
+			const bool effectiveAutoOn = autoOn && canTurnOn;
+			const bool interactive = effectiveAutoOn || canTurnOn;
+			const ImVec2 topLeft = point(x, y);
+			const ImVec2 bottomRight = point(x + w, y + h);
+			const bool hovered = interactive && ImGui::IsMouseHoveringRect(topLeft, bottomRight);
+
+			const char* label = effectiveAutoOn ? "AUTO ON" : (canTurnOn ? "AUTO OFF" : "AUTO LOCKED");
+			const ImU32 fill = effectiveAutoOn
+				? (hovered ? IM_COL32(46, 112, 58, 245) : IM_COL32(36, 92, 46, 235))
+				: canTurnOn
+					? (hovered ? IM_COL32(66, 76, 82, 245) : IM_COL32(52, 58, 62, 235))
+					: IM_COL32(56, 58, 60, 225);
+			const ImU32 border = effectiveAutoOn ? green : (canTurnOn ? cyan : IM_COL32(165, 168, 170, 255));
+			const ImU32 ink = interactive ? white : IM_COL32(205, 208, 210, 255);
+			const float borderWidth = interactive ? 1.5f * unit : unit;
+
+			draw->AddRectFilled(topLeft, bottomRight, fill, 4.0f * unit);
+			draw->AddRect(topLeft, bottomRight, border, 4.0f * unit, 0, borderWidth);
+			const float labelX = x + (w - width(label, 13.0f)) * 0.5f;
+			const float labelY = y + (h - 13.0f) * 0.5f - 1.0f;
+			text(labelX, labelY, 13.0f, ink, label);
+
+			if (hit(id, x, y, w, h) && interactive)
+				g_pickupAutoRequest.store(effectiveAutoOn ? 1u : 2u, std::memory_order_release);
+
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", effectiveAutoOn ? "Auto follows the pickup you play on in songs. Click to turn it off."
+					: canTurnOn ? "Click to let Auto follow the pickup you play on in songs."
+					: "Auto unlocks once every trained position has 30 calibration notes or 3 songs played on it by hand.");
+		}
+
 		int Selector(const char* id, float left, float right, float y, const char* label, const char* value,
 			float labelSize = 18.0f, bool enabled = true) const {
 			const ImU32 labelInk = enabled ? grey : disabledInk;
@@ -3827,8 +3873,8 @@ namespace {
 		bool NoiseGateSettings(InstrumentPolicy::Instrument& instrument, bool lpGateOnly) const {
 			bool changed = false;
 			const bool compact = !lpGateOnly;
-			const float headerLineY = lpGateOnly ? 254.0f : 223.0f;
-			const float firstRowY = lpGateOnly ? 277.0f : 239.0f;
+			const float headerLineY = lpGateOnly ? 254.0f : 253.0f;
+			const float firstRowY = lpGateOnly ? 277.0f : 269.0f;
 			const float rowSpacing = lpGateOnly ? 36.0f : 28.0f;
 			SectionHeader(headerLineY, "NOISE GATE (all tones)");
 			if (ImGui::IsMouseHoveringRect(point(12, headerLineY), point(240, headerLineY + 15)))
@@ -4311,8 +4357,16 @@ void CalibrationMod::DrawInstrumentPanel() {
 	}
 	else {
 		instrumentPosition_ = panel.SwitchPosition(instrument, instrumentPosition_, selected);
+		const auto pickupView = pickupWorker_.Progress();
+		const bool canTurnOn = pickupView.running && pickupView.progress.autoAvailable;
+		const bool autoOn = g_pickupAuto.load(std::memory_order_relaxed);
+		panel.draw->PushClipRect(panel.point(14, 180), panel.point(290, 206), true);
+		panel.text(14, 186, 13, InstrumentPanelDrawing::grey, PickupChipStatus(pickupView, instrument).c_str());
+		panel.draw->PopClipRect();
+		panel.AutoPickupButton("##PanelPickupAuto", 296, 182, 106, 22, autoOn, canTurnOn);
+
 		bool mismatch = false;
-		constexpr float chipY = 184.0f;
+		constexpr float chipY = 214.0f;
 		const float chipWidth = panel.Result(instrument, instrumentPosition_, instruments_.selected == 0, mismatch, chipY);
 		const float chipX = 402.0f - chipWidth;
 		ImGui::EndDisabled();
@@ -4340,7 +4394,7 @@ void CalibrationMod::DrawInstrumentPanel() {
 			instrumentCalibrationStatus_.clear();
 	}
 	const bool compact = !lpGateOnly;
-	const float footerLineY = compact ? 350.0f : 460.0f;
+	const float footerLineY = compact ? 380.0f : 460.0f;
 	panel.line(footerLineY);
 	panel.text(12, footerLineY + (compact ? 2.0f : 8.0f), 12, InstrumentPanelDrawing::grey, instrumentRenaming_ ? "Typing a name   Enter or click away saves"
 		: !instrumentFileStatus_.empty() ? instrumentFileStatus_.c_str()
@@ -4514,16 +4568,24 @@ void CalibrationMod::PublishPickupSong() {
 	pickupWorker_.PublishSong(static_cast<std::uint32_t>(player), static_cast<std::uint32_t>(chart));
 }
 
-// MainThread: the chip's Auto button saves the setting like the settings window does.
+// MainThread: the Auto button saves the setting like the settings window does.
 void CalibrationMod::ApplyPickupAutoRequest() {
 	const std::uint32_t request = g_pickupAutoRequest.exchange(0, std::memory_order_acq_rel);
 	if (!request)
 		return;
 
+	const auto view = pickupWorker_.Progress();
+	const bool canTurnOn = view.running && view.progress.autoAvailable;
+	if (request == 2 && !canTurnOn) {
+		g_pickupAuto.store(false, std::memory_order_release);
+		LOG_INFO("(PICKUP) Auto refused: not yet unlocked" << std::endl);
+		return;
+	}
+
 	const bool on = request == 2;
 	SettingEdits::Apply({ kPickupAuto, kSettingsSection, kPickupAuto, on ? "on" : "off", "Automatic Pickup Switching" });
 	g_pickupAuto.store(on, std::memory_order_release);
-	LOG_INFO("(PICKUP) Auto " << (on ? "on" : "off") << " from the pickup chip" << std::endl);
+	LOG_INFO("(PICKUP) Auto " << (on ? "on" : "off") << " from the pickup UI" << std::endl);
 }
 
 // Formats the status only when what it shows changed.
@@ -4550,11 +4612,16 @@ const std::string& CalibrationMod::PickupChipStatus(const PickupWorker::Progress
 	return pickupChipStatus_;
 }
 
-// Render thread. Shows in a song's pause menu, or anywhere once its key opened it; below the instrument panel when
-// that is open. The Auto button only turns Auto on once every trained position is unlocked.
+// Render thread. Shows in the bottom-right corner above Rocksmith's bottom button row when the F9 menu is active,
+// in a song's pause menu, or when toggled via its key during a song. Never shows on MissionMenu where the
+// instrument panel integrates the same Auto status and button directly.
 void CalibrationMod::DrawPickupChip() {
 	const std::string& menu = CachedCurrentMenu();
-	const bool shown = g_pickupChipOpen.load(std::memory_order_relaxed) || Contains(menu, kSongPauseMenus);
+	const bool onMissionMenu = menu == "MissionMenu";
+	const bool pausedInSong = Contains(menu, kSongPauseMenus);
+	const bool inSong = g_gateInSong.load(std::memory_order_acquire);
+	const bool toggledInSong = g_pickupChipOpen.load(std::memory_order_relaxed) && (inSong || pausedInSong);
+	const bool shown = !onMissionMenu && (Menu::menuEnabled || pausedInSong || toggledInSong);
 	const bool available = HooksEnabled() && GameVersion::Current() == Framework::GameVersion::Build::September2022
 		&& instruments_.selected < instruments_.instruments.size();
 	const auto& io = ImGui::GetIO();
@@ -4565,17 +4632,19 @@ void CalibrationMod::DrawPickupChip() {
 	}
 
 	const float unit = (std::min)(io.DisplaySize.x / 1366.0f, io.DisplaySize.y / 768.0f);
-	const float below = InstrumentPanelShown() ? kInstrumentPanelHeight + 6.0f : 0.0f;
-	const ImVec2 origin((io.DisplaySize.x - 1366.0f * unit) * 0.5f + 896.0f * unit,
-		(io.DisplaySize.y - 768.0f * unit) * 0.5f + (262.0f + below) * unit);
+	const float chipWidth = kPickupChipWidth * unit;
+	const float chipHeight = kPickupChipHeight * unit;
+	const ImVec2 origin(
+		io.DisplaySize.x - chipWidth - kPickupChipMarginX * unit,
+		io.DisplaySize.y - chipHeight - kPickupChipBottomOffset * unit);
 	g_pickupChipRect[0].store(static_cast<std::int32_t>(origin.x));
 	g_pickupChipRect[1].store(static_cast<std::int32_t>(origin.y));
-	g_pickupChipRect[2].store(static_cast<std::int32_t>(origin.x + 414.0f * unit));
-	g_pickupChipRect[3].store(static_cast<std::int32_t>(origin.y + kPickupChipHeight * unit));
+	g_pickupChipRect[2].store(static_cast<std::int32_t>(origin.x + chipWidth));
+	g_pickupChipRect[3].store(static_cast<std::int32_t>(origin.y + chipHeight));
 	g_pickupChipTick.store(GetTickCount(), std::memory_order_release);
 
 	ImGui::SetNextWindowPos(origin);
-	ImGui::SetNextWindowSize(ImVec2(414.0f * unit, kPickupChipHeight * unit));
+	ImGui::SetNextWindowSize(ImVec2(chipWidth, chipHeight));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f * unit);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f * unit);
@@ -4593,24 +4662,13 @@ void CalibrationMod::DrawPickupChip() {
 	const bool canTurnOn = view.running && view.progress.autoAvailable;
 	const std::string_view position = InstrumentPolicy::PositionName(instrument.pickupSwitch,
 		InstrumentPolicy::ActivePosition(instrument, instrumentPosition_));
-	chip.text(12, 5, 16, InstrumentPanelDrawing::white, "PICKUP");
-	chip.draw->AddText(chip.font, 16.0f * unit, chip.point(84, 5), InstrumentPanelDrawing::cyan,
+	chip.text(12, 6, 16, InstrumentPanelDrawing::white, "PICKUP");
+	chip.draw->AddText(chip.font, 16.0f * unit, chip.point(84, 6), InstrumentPanelDrawing::cyan,
 		position.data(), position.data() + position.size());
 	if (pickupAutoChosen_)
-		chip.text(200, 7, 13, InstrumentPanelDrawing::grey, "by Auto");
-	chip.text(12, 29, 13, InstrumentPanelDrawing::grey, PickupChipStatus(view, instrument).c_str());
-
-	const char* label = autoOn ? "AUTO ON" : (canTurnOn ? "AUTO OFF" : "AUTO LOCKED");
-	const ImU32 ink = autoOn ? InstrumentPanelDrawing::green
-		: (canTurnOn ? InstrumentPanelDrawing::white : InstrumentPanelDrawing::disabledInk);
-	chip.draw->AddRect(chip.point(300, 6), chip.point(402, 26), ink, 4.0f * unit, 0, unit);
-	chip.text(310, 8, 14, ink, label);
-	if (chip.hit("##PickupAuto", 300, 6, 102, 20) && (autoOn || canTurnOn))
-		g_pickupAutoRequest.store(autoOn ? 1u : 2u, std::memory_order_release);
-	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("%s", autoOn ? "Auto follows the pickup you play on in songs. Click to turn it off."
-			: canTurnOn ? "Click to let Auto follow the pickup you play on in songs."
-			: "Auto unlocks once every trained position has 30 calibration notes or 3 songs played on it by hand.");
+		chip.text(200, 8, 13, InstrumentPanelDrawing::grey, "by Auto");
+	chip.text(12, 32, 13, InstrumentPanelDrawing::grey, PickupChipStatus(view, instrument).c_str());
+	chip.AutoPickupButton("##PickupAuto", 296, 6, 106, 22, autoOn, canTurnOn);
 
 	ImGui::End();
 	ImGui::PopStyleColor(2);
@@ -4631,11 +4689,13 @@ void CalibrationMod::PublishPickupConfig() noexcept {
 		if (!pickupAutoChosen_)
 			pickupManualPosition_ = position;
 
+		const auto view = pickupWorker_.Progress();
+		const bool canTurnOn = view.running && view.progress.autoAvailable;
 		config.instrument = instrument.id;
 		config.pickupSwitch = instrument.pickupSwitch;
 		config.slot = static_cast<std::uint8_t>(position);
 		config.autoChosen = pickupAutoChosen_;
-		config.autoOn = g_pickupAuto.load(std::memory_order_relaxed);
+		config.autoOn = g_pickupAuto.load(std::memory_order_relaxed) && canTurnOn;
 		config.eligible = instrument.type == InstrumentPolicy::InstrumentType::Guitar && !instrument.piezo
 			&& instrument.id != 0;
 	}
