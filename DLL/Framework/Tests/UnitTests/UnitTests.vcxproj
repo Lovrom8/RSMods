@@ -45,6 +45,7 @@
   <ItemGroup>
     <ClInclude Include="FakeGameMemory.h" />
     <ClInclude Include="Pch.h" />
+    <ClInclude Include="PickupSynthetic.h" />
     <ClInclude Include="TestHelpers.h" />
 
     <ClCompile Include="Pch.cpp">
@@ -87,6 +88,7 @@
     <ClCompile Include="Cases\InputTrimPolicyTests.cpp" />
     <ClCompile Include="Cases\InstructionPatchTests.cpp" />
     <ClCompile Include="Cases\InstrumentPolicyTests.cpp" />
+    <ClCompile Include="Cases\PickupAutoSwitchTests.cpp" />
     <ClCompile Include="Cases\PickupPositionModelTests.cpp" />
     <ClCompile Include="Cases\PickupSessionProfileTests.cpp" />
     <ClCompile Include="Cases\LiveHeaderEditsTests.cpp" />

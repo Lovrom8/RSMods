@@ -371,6 +371,8 @@ namespace PickupPositionModel {
 		std::array<float, kMaxPositions> biases{};
 		std::array<FeatureVector, kFeatures> precision{};
 		float outOfSetDistance = std::numeric_limits<float>::infinity();
+		// The median of the same cross-validated distances: what a note the model still describes looks like.
+		float baselineDistance = std::numeric_limits<float>::infinity();
 	};
 
 	namespace Detail {
@@ -578,8 +580,8 @@ namespace PickupPositionModel {
 			return values[below] + (index - static_cast<double>(below)) * (values[above] - values[below]);
 		}
 
-		// The out-of-set limit: the 95th percentile of each row's distance under a model fitted without its fold.
-		inline float CrossValidatedLimit(std::span<const Row* const> rows) {
+		// Each row's distance to its nearest class under a model fitted without its fold.
+		inline std::vector<double> CrossValidatedDistances(std::span<const Row* const> rows) {
 			std::vector<double> distances;
 			for (std::size_t fold = 0; fold < kValidationFolds; ++fold) {
 				std::vector<const Row*> training;
@@ -595,10 +597,7 @@ namespace PickupPositionModel {
 					distances.push_back(NearestDistance(foldModel, Standardized(row->values, foldModel)));
 			}
 
-			if (distances.empty())
-				return std::numeric_limits<float>::infinity();
-
-			return static_cast<float>(Percentile(std::move(distances), kOutOfSetPercentile));
+			return distances;
 		}
 	}
 
@@ -624,7 +623,12 @@ namespace PickupPositionModel {
 		if (!Detail::FitCore(usable, model))
 			return Model{};
 
-		model.outOfSetDistance = Detail::CrossValidatedLimit(usable);
+		const std::vector<double> distances = Detail::CrossValidatedDistances(usable);
+		if (!distances.empty()) {
+			model.outOfSetDistance = static_cast<float>(Detail::Percentile(distances, kOutOfSetPercentile));
+			model.baselineDistance = static_cast<float>(Detail::Percentile(distances, 0.5));
+		}
+
 		return model;
 	}
 

@@ -220,3 +220,20 @@ TEST(PickupSessionProfile, RejectedAndShortSongsDoNotCount) {
 	EXPECT_TRUE(pool.rows[0].empty());
 	EXPECT_FALSE(AutoAvailable(model, prompted, pool));
 }
+
+TEST(PickupSessionProfile, SongWhileAutoPausedForChangedInputIsRejected) {
+	Random random{};
+	const Model model = TrainedModel(random);
+	auto notes = Song(random, 12, 4);
+	Pool control{};
+	ASSERT_EQ(CollectSong(model, notes, control).verdict, Verdict::Added);
+
+	notes.back().inputChanged = true;
+	Pool pool{};
+	const SongResult result = CollectSong(model, notes, pool);
+
+	EXPECT_EQ(result.verdict, Verdict::InputChanged);
+	EXPECT_EQ(result.added, 0u);
+	EXPECT_TRUE(pool.rows[4].empty());
+	EXPECT_EQ(pool.acceptedSongs[4], 0u);
+}
