@@ -521,6 +521,16 @@ namespace InstrumentPolicy {
 		return true;
 	}
 
+	// Three-way keeps Neck, Middle and Bridge first, then the hidden combinations.
+	inline constexpr std::array<std::size_t, 5> kThreeWayPhysical{ 0, 2, 4, 1, 3 };
+
+	// The pickup a calibration slot holds on this switch, as a five-way position: 0 neck, 1 neck and middle, 2 middle,
+	// 3 bridge and middle, 4 bridge. Pickup training is stored by this position, so it follows SetSwitch's reorder.
+	inline std::size_t PhysicalPosition(SwitchType pickupSwitch, std::size_t slot) noexcept {
+		slot = (std::min)(slot, kThreeWayPhysical.size() - 1);
+		return pickupSwitch == SwitchType::ThreeWay ? kThreeWayPhysical[slot] : slot;
+	}
+
 	inline void SetSwitch(Instrument& instrument, SwitchType pickupSwitch) noexcept {
 		if (instrument.pickupSwitch == pickupSwitch)
 			return;
@@ -531,10 +541,8 @@ namespace InstrumentPolicy {
 			return;
 		}
 
-		// Three-way keeps Neck, Middle and Bridge first, then the hidden combinations.
-		constexpr std::array<std::size_t, 5> toThree{ 0, 2, 4, 1, 3 };
 		constexpr std::array<std::size_t, 5> toFive{ 0, 3, 1, 4, 2 };
-		const auto& order = pickupSwitch == SwitchType::ThreeWay ? toThree : toFive;
+		const auto& order = pickupSwitch == SwitchType::ThreeWay ? kThreeWayPhysical : toFive;
 		const auto saved = instrument.positions;
 		for (std::size_t i = 0; i < order.size(); ++i)
 			instrument.positions[i] = saved[order[i]];

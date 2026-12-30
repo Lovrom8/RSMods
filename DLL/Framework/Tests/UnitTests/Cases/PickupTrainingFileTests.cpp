@@ -194,3 +194,48 @@ TEST(PickupTrainingFile, NewTrainingLeavesKeptBlocksAlone) {
 	EXPECT_NE(saved->find("block=3,2,prompted,1,1,0,0\n"), std::string::npos);
 	EXPECT_EQ(saved->substr(saved->size() - future.size()), future);
 }
+
+// One position identity: a five-way guitar set to three-way moves its bridge calibration from slot 4 to slot 2, and its
+// bridge training must label class 2 with it, not stay at 4 or turn into the middle pickup.
+TEST(PickupTrainingFile, TrainingFollowsTheCalibrationSlotsWhenTheSwitchChanges) {
+	InstrumentPolicy::Instrument guitar{};
+	guitar.positions[4] = { true, true, -50.0f };
+	guitar.positions[2] = { true, true, -60.0f };
+	InstrumentTraining training{ 1, {} };
+	for (std::size_t position = 0; position < kPositions; ++position) {
+		for (int r = 0; r < 2; ++r)
+			ASSERT_TRUE(AddPromptedRow(training, position, TrainingRow(static_cast<float>(position))));
+	}
+
+	InstrumentPolicy::SetSwitch(guitar, SwitchType::ThreeWay);
+	ASSERT_EQ(InstrumentPolicy::PositionName(SwitchType::ThreeWay, 2), "Bridge");
+	EXPECT_FLOAT_EQ(guitar.positions[2].noiseMedianDb, -50.0f);
+	EXPECT_FLOAT_EQ(guitar.positions[1].noiseMedianDb, -60.0f);
+
+	const auto threeWay = ModelRows(training, SwitchType::ThreeWay);
+	ASSERT_EQ(threeWay.size(), 6u) << "the two combinations are not three-way classes";
+	for (const auto& row : threeWay) {
+		const auto physical = InstrumentPolicy::PhysicalPosition(SwitchType::ThreeWay, row.position);
+		EXPECT_EQ(row.values, TrainingRow(static_cast<float>(physical)));
+	}
+	EXPECT_EQ(threeWay.back().position, 2);
+	EXPECT_EQ(threeWay.back().values, TrainingRow(4.0f));
+
+	InstrumentPolicy::SetSwitch(guitar, SwitchType::FiveWay);
+	EXPECT_FLOAT_EQ(guitar.positions[4].noiseMedianDb, -50.0f);
+	const auto fiveWay = ModelRows(training, SwitchType::FiveWay);
+	ASSERT_EQ(fiveWay.size(), 10u);
+	EXPECT_EQ(fiveWay.back().position, 4);
+	EXPECT_EQ(fiveWay.back().values, TrainingRow(4.0f));
+}
+
+TEST(PickupTrainingFile, PhysicalPositionsNameTheSamePickups) {
+	using InstrumentPolicy::PhysicalPosition;
+	using InstrumentPolicy::PositionName;
+	for (std::size_t slot = 0; slot < 5; ++slot)
+		EXPECT_EQ(PhysicalPosition(SwitchType::FiveWay, slot), slot);
+
+	EXPECT_EQ(PositionName(SwitchType::FiveWay, PhysicalPosition(SwitchType::ThreeWay, 0)), "Neck");
+	EXPECT_EQ(PositionName(SwitchType::FiveWay, PhysicalPosition(SwitchType::ThreeWay, 1)), "Mid");
+	EXPECT_EQ(PositionName(SwitchType::FiveWay, PhysicalPosition(SwitchType::ThreeWay, 2)), "Bridge");
+}

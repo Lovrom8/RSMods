@@ -44,6 +44,8 @@ namespace PickupTrainingFile {
 		std::size_t acceptedSongs = 0;
 	};
 
+	// Positions are physical (InstrumentPolicy::PhysicalPosition), not switch slots: the same pickup keeps its rows
+	// when the instrument's switch type changes.
 	struct InstrumentTraining {
 		std::uint32_t instrument = 0;
 		std::array<PositionRows, kPositions> positions{};
@@ -84,7 +86,7 @@ namespace PickupTrainingFile {
 		return std::all_of(row.begin(), row.end(), [](float value) { return std::isfinite(value); });
 	}
 
-	// The player's prompted note on a confirmed position. False for a damaged row or a full position.
+	// The player's prompted note on a confirmed physical position. False for a damaged row or a full position.
 	inline bool AddPromptedRow(InstrumentTraining& training, std::size_t position, const FeatureVector& row) {
 		if (position >= kPositions || !Finite(row) || training.positions[position].prompted.size() >= kMaximumPromptedRows)
 			return false;
@@ -93,12 +95,18 @@ namespace PickupTrainingFile {
 		return true;
 	}
 
-	// The fit's input for the instrument's current switch: prompted rows at full weight, pool rows at the pool's.
+	inline const PositionRows& AtSlot(const InstrumentTraining& training, InstrumentPolicy::SwitchType pickupSwitch,
+		std::size_t slot) noexcept {
+		return training.positions[InstrumentPolicy::PhysicalPosition(pickupSwitch, slot)];
+	}
+
+	// The fit's input for the instrument's current switch, labelled by switch slot as the panel and the calibration
+	// slots are: prompted rows at full weight, pool rows at the pool's. Positions the switch cannot select are left out.
 	inline std::vector<PickupPositionModel::Row> ModelRows(const InstrumentTraining& training,
 		InstrumentPolicy::SwitchType pickupSwitch) {
 		std::vector<PickupPositionModel::Row> rows;
 		for (std::size_t slot = 0; slot < InstrumentPolicy::PositionCount(pickupSwitch); ++slot) {
-			const auto& stored = training.positions[slot];
+			const auto& stored = AtSlot(training, pickupSwitch, slot);
 			const auto label = static_cast<std::uint8_t>(slot);
 			for (const auto& values : stored.prompted)
 				rows.push_back({ values, label, 1.0f });
@@ -114,7 +122,7 @@ namespace PickupTrainingFile {
 		InstrumentPolicy::SwitchType pickupSwitch) {
 		std::vector<PickupPositionModel::Row> rows;
 		for (std::size_t slot = 0; slot < InstrumentPolicy::PositionCount(pickupSwitch); ++slot) {
-			for (const auto& values : training.positions[slot].prompted)
+			for (const auto& values : AtSlot(training, pickupSwitch, slot).prompted)
 				rows.push_back({ values, static_cast<std::uint8_t>(slot), 1.0f });
 		}
 
@@ -125,7 +133,7 @@ namespace PickupTrainingFile {
 	inline PickupSessionProfile::Pool SongPool(const InstrumentTraining& training, InstrumentPolicy::SwitchType pickupSwitch) {
 		PickupSessionProfile::Pool pool{};
 		for (std::size_t slot = 0; slot < InstrumentPolicy::PositionCount(pickupSwitch); ++slot) {
-			const auto& stored = training.positions[slot];
+			const auto& stored = AtSlot(training, pickupSwitch, slot);
 			pool.rows[slot] = stored.song;
 			pool.next[slot] = stored.songNext;
 			pool.acceptedSongs[slot] = stored.acceptedSongs;
@@ -137,7 +145,7 @@ namespace PickupTrainingFile {
 	inline void StoreSongPool(InstrumentTraining& training, InstrumentPolicy::SwitchType pickupSwitch,
 		const PickupSessionProfile::Pool& pool) {
 		for (std::size_t slot = 0; slot < InstrumentPolicy::PositionCount(pickupSwitch); ++slot) {
-			auto& stored = training.positions[slot];
+			auto& stored = training.positions[InstrumentPolicy::PhysicalPosition(pickupSwitch, slot)];
 			stored.song = pool.rows[slot];
 			stored.songNext = pool.next[slot];
 			stored.acceptedSongs = pool.acceptedSongs[slot];
