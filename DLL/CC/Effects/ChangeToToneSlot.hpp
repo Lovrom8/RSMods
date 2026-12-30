@@ -13,8 +13,6 @@ namespace CrowdControl::Effects {
 			return { "tone-slot" };
 		}
 
-		Enums::EffectStatus Test(const Structs::Request& request) override;
-
 	protected:
 		Enums::EffectStatus OnStart(const Structs::Request& request) override;
 		Enums::EffectStatus OnStop() override;

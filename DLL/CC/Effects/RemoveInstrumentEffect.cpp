@@ -1,23 +1,7 @@
 #include "../../stdafx.h"
 #include "RemoveInstrumentEffect.hpp"
 
-namespace CrowdControl::Effects { 
-
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus RemoveInstrumentEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("RemoveInstrumentEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Enums::EffectStatus::Retry;
-
-		return Enums::EffectStatus::Success;
-	}
-
+namespace CrowdControl::Effects {
 	/// <summary>
 	/// Sets the scale of each instrument related object (headstock, inlays, fretbars, ...) to 0, hence making it temporarily invisible 
 	/// </summary>

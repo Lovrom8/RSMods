@@ -3,22 +3,6 @@
 #include "FYourFCEffect.hpp"
 
 namespace CrowdControl::Effects { // Kills user's current note streak
-	
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus FYourFCEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("FYourFC::Test()" << std::endl);
-
-		if (!CanStart())
-			return Enums::EffectStatus::Retry;
-
-		return Enums::EffectStatus::Success;
-	}
-
 	/// <summary>
 	/// Kills the player's current note streak for a certain duration
 	/// </summary>

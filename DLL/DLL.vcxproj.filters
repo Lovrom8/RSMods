@@ -467,10 +467,7 @@
     <ClCompile Include="CC\Effects\ChangeToToneSlot.cpp">
       <Filter>CrowdControl\Effects</Filter>
     </ClCompile>
-    <ClCompile Include="CC\Effects\KillGuitarVolumeEffect.cpp">
-      <Filter>CrowdControl\Effects</Filter>
-    </ClCompile>
-    <ClCompile Include="CC\Effects\KillMusicVolumeEffect.cpp">
+    <ClCompile Include="CC\Effects\KillVolumeEffect.cpp">
       <Filter>CrowdControl\Effects</Filter>
     </ClCompile>
     <ClCompile Include="ObjectUtil.cpp">
@@ -479,10 +476,7 @@
     <ClCompile Include="CC\Effects\ShuffleTonesEffect.cpp">
       <Filter>CrowdControl\Effects</Filter>
     </ClCompile>
-    <ClCompile Include="CC\Effects\SmallNoteheadEffect.cpp">
-      <Filter>CrowdControl\Effects</Filter>
-    </ClCompile>
-    <ClCompile Include="CC\Effects\BigNoteheadEffect.cpp">
+    <ClCompile Include="CC\Effects\NoteheadScaleEffect.cpp">
       <Filter>CrowdControl\Effects</Filter>
     </ClCompile>
     <ClCompile Include="CC\Effects\InvertedStringsEffect.cpp">
@@ -818,7 +812,7 @@
     <ClInclude Include="Lib\Detours\detours.h">
       <Filter>Main Headers\Detours</Filter>
     </ClInclude>
-    <ClInclude Include="CC\Effects\BigNoteheadEffect.hpp">
+    <ClInclude Include="CC\Effects\NoteheadScaleEffect.hpp">
       <Filter>CrowdControl\Effects\EffectHeaders</Filter>
     </ClInclude>
     <ClInclude Include="CC\Effects\ChangeToToneSlot.hpp">
@@ -833,19 +827,13 @@
     <ClInclude Include="CC\Effects\InvertedStringsEffect.hpp">
       <Filter>CrowdControl\Effects\EffectHeaders</Filter>
     </ClInclude>
-    <ClInclude Include="CC\Effects\KillGuitarVolumeEffect.hpp">
-      <Filter>CrowdControl\Effects\EffectHeaders</Filter>
-    </ClInclude>
-    <ClInclude Include="CC\Effects\KillMusicVolumeEffect.hpp">
+    <ClInclude Include="CC\Effects\KillVolumeEffect.hpp">
       <Filter>CrowdControl\Effects\EffectHeaders</Filter>
     </ClInclude>
     <ClInclude Include="CC\Effects\RemoveNotesEffect.hpp">
       <Filter>CrowdControl\Effects\EffectHeaders</Filter>
     </ClInclude>
     <ClInclude Include="CC\Effects\ShuffleTonesEffect.hpp">
-      <Filter>CrowdControl\Effects\EffectHeaders</Filter>
-    </ClInclude>
-    <ClInclude Include="CC\Effects\SmallNoteheadEffect.hpp">
       <Filter>CrowdControl\Effects\EffectHeaders</Filter>
     </ClInclude>
     <ClInclude Include="CC\Effects\SolidNotesEffect.hpp">
@@ -1052,6 +1040,9 @@
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\MidiAsyncQueue.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\WhammyPitch.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\MidiRouting.hpp">

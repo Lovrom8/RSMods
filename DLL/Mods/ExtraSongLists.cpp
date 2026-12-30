@@ -146,25 +146,15 @@ namespace {
 			jmp MemUtil::JumpToVersioned
 		}
 	}
-
-	// A site whose whole original instructions are replaced by a jump to hook, the same bytes in both builds.
-	template <std::size_t Size>
-	SiteDescriptor<Size> JumpSite(const char* name, std::uintptr_t address, void (*hook)(),
-		const BytePattern<Size>& original) {
-		std::array<std::uint8_t, Size> jump{};
-		if (!BuildRelativeJump(address, reinterpret_cast<std::uintptr_t>(hook), jump))
-			address = 0;
-		return MakeSite(name, address, VersionedPattern<Size>{ original, original }, jump);
-	}
 }
 
 void ExtraSongLists::Install() {
 	const auto ids = JumpSite("option ids loop", Offsets::ptr_nspSongListIdsLoop.GetValue(), &OptionIdsLoopHook,
-		ExactPattern(MakeBytes(0x43, 0x83, 0xFB, 0x08, 0x72, 0xD8)));
+		MakeBytes(0x43, 0x83, 0xFB, 0x08, 0x72, 0xD8));
 	const auto labels = JumpSite("option labels loop", Offsets::ptr_nspSongListLabelsLoop.GetValue(), &OptionLabelsLoopHook,
-		ExactPattern(MakeBytes(0x8B, 0x4D, 0xA0, 0x41, 0x89, 0x4D, 0xA0, 0x83, 0xF9, 0x08, 0x0F, 0x85, 0x8A, 0xFE, 0xFF, 0xFF)));
+		MakeBytes(0x8B, 0x4D, 0xA0, 0x41, 0x89, 0x4D, 0xA0, 0x83, 0xF9, 0x08, 0x0F, 0x85, 0x8A, 0xFE, 0xFF, 0xFF));
 	const auto pool = JumpSite("pool switch", Offsets::ptr_nspPoolSongListSwitch.GetValue(), &PoolSongListHook,
-		ExactPattern(MakeBytes(0x83, 0xF8, 0x07, 0x0F, 0x87, 0x94, 0x01, 0x00, 0x00)));
+		MakeBytes(0x83, 0xF8, 0x07, 0x0F, 0x87, 0x94, 0x01, 0x00, 0x00));
 	SitePatch::InstallRetained(retainedSiteGroups, "SONG LISTS", "Non-Stop Play extra song lists",
 		CaptureSites(ReadSite, ids, labels, pool));
 }

@@ -5,6 +5,7 @@
 #include "../VersioningStruct.h"
 
 #include <memory>
+#include <optional>
 
 namespace {
 	using namespace Framework::InstructionPatch;
@@ -15,14 +16,12 @@ namespace {
 	PatchedSiteGroup focusPatch("VOLUME CONTROL");
 
 	SiteDescriptor<16> SongPreviewSite() {
-		// "Play_%s_Preview" is the same 16 bytes on both builds, and the replacement is the same length.
-		constexpr auto preview = MakeBytes(0x50, 0x6C, 0x61, 0x79, 0x5F, 0x25, 0x73, 0x5F,
-			0x50, 0x72, 0x65, 0x76, 0x69, 0x65, 0x77, 0x00);
-		return MakeSite("song-preview event", Offsets::patch_SongPreviewWwiseEvent.GetValue(), VersionedPattern<16>{
-			ExactPattern(preview),
-			ExactPattern(preview)
-		}, MakeBytes(0x50, 0x6C, 0x61, 0x79, 0x5F, 0x25, 0x73, 0x5F,
-			0x49, 0x6E, 0x76, 0x61, 0x6C, 0x69, 0x64, 0x00));
+		// "Play_%s_Preview" becomes "Play_%s_Invalid", which is the same length.
+		return SameInBothBuilds("song-preview event", Offsets::patch_SongPreviewWwiseEvent.GetValue(),
+			MakeBytes(0x50, 0x6C, 0x61, 0x79, 0x5F, 0x25, 0x73, 0x5F,
+				0x50, 0x72, 0x65, 0x76, 0x69, 0x65, 0x77, 0x00),
+			MakeBytes(0x50, 0x6C, 0x61, 0x79, 0x5F, 0x25, 0x73, 0x5F,
+				0x49, 0x6E, 0x76, 0x61, 0x6C, 0x69, 0x64, 0x00));
 	}
 
 	SiteDescriptor<8> FocusSetterSite(const std::array<std::uint8_t, 8>& replacement) {
@@ -51,12 +50,17 @@ namespace {
 
 	HeldVolume heldSongVolume;
 
-	float LiveVolume(const char* mixer) {
+	std::optional<float> ReadLiveVolume(const char* mixer) {
 		float volume = 0;
 		RTPCValue_type type = RTPCValue_GameObject;
 
-		Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &volume, &type);
-		return volume;
+		const AKRESULT result = Wwise::SoundEngine::Query::GetRTPCValue(mixer, AK_INVALID_GAME_OBJECT, &volume, &type);
+		const bool available = result == AK_Success || result == AK_PartialSuccess;
+		return available ? std::optional(volume) : std::nullopt;
+	}
+
+	float LiveVolume(const char* mixer) {
+		return ReadLiveVolume(mixer).value_or(0.f);
 	}
 
 	void SetLiveVolume(const char* mixer, float volume) {
@@ -93,9 +97,14 @@ void VolumeControl::DecreaseVolume(int amountToDecrease, std::string mixerToDecr
 /// Reads the volume (0-100) the player has set for a mixer channel. For a silenced song, that is the volume it goes back to.
 /// </summary>
 /// <param name="mixer"> - Name of the Mixer Value (see Settings::Setting::Channel).</param>
-float VolumeControl::CurrentVolume(const char* mixer) {
-	const float live = LiveVolume(mixer);
-	return IsSong(mixer) ? heldSongVolume.Current(live) : live;
+/// <param name="unreadable"> - Returned when the game can't report the volume.</param>
+float VolumeControl::CurrentVolume(const char* mixer, float unreadable) {
+	const std::optional<float> live = ReadLiveVolume(mixer);
+	const bool silenced = IsSong(mixer) && heldSongVolume.IsHeld();
+	if (silenced)
+		return heldSongVolume.Current(live.value_or(0.f));
+
+	return live.value_or(unreadable);
 }
 
 /// <summary>

@@ -2,22 +2,6 @@
 #include "RainbowStringsEffect.hpp"
 
 namespace CrowdControl::Effects {
-	
-	/// <summary>
-	/// Test the twitch mod's requirements.
-	/// </summary>
-	/// <param name="request"> - JSON Request</param>
-	/// <returns>Enums::EffectStatus::Success if test completed without any issues. Enums::EffectStatus::Retry if we have to retry.</returns>
-	Enums::EffectStatus RainbowStringsEffect::Test(const Structs::Request&)
-	{
-		LOG_INFO("RainbowStringsEffect::Test()" << std::endl);
-
-		if (!CanStart())
-			return Enums::EffectStatus::Retry;
-
-		return Enums::EffectStatus::Success;
-	}
-
 	/// <summary>
 	/// Makes strings continuously shift their colors 
 	/// As it is with rainbow notes, all color changing is handled in ERMode, so it just toggles the switch in there

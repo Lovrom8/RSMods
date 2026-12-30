@@ -41,10 +41,8 @@ namespace CrowdControl {
 		SitePatch::PatchedSiteGroup scrollSpeedPatch("CROWD CONTROL");
 
 		SiteDescriptor<3> ScrollSpeedSite(const char* name, std::uintptr_t address) {
-			const auto original = MakeBytes(0xD9, 0x43, 0x1C);
-			return SitePatch::MakeSite(name, address, VersionedPattern<3>{
-				ExactPattern(original), ExactPattern(original)
-			}, MakeBytes(0xD9, 0xE8, 0x90));
+			return SitePatch::SameInBothBuilds(name, address,
+				MakeBytes(0xD9, 0x43, 0x1C), MakeBytes(0xD9, 0xE8, 0x90));
 		}
 
 		struct WorkerWaits {

@@ -36,6 +36,10 @@ namespace CrowdControl::Effects {
 		return GameState::IsInSong() && !running;
 	}
 
+	Enums::EffectStatus CCEffect::Test(const Structs::Request&) {
+		return CanStart() ? Enums::EffectStatus::Success : Enums::EffectStatus::Retry;
+	}
+
 	Enums::EffectStatus CCEffect::Start(const Structs::Request& request) {
 		if (!CanStart())
 			return Enums::EffectStatus::Retry;

@@ -15,8 +15,6 @@ namespace CrowdControl::Effects {
 			return { "instrument", "string-colors" };
 		}
 
-		Enums::EffectStatus Test(const Structs::Request& request) override;
-
 	protected:
 		Enums::EffectStatus OnStart(const Structs::Request& request) override;
 		Enums::EffectStatus OnStop() override;

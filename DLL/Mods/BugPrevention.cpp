@@ -52,6 +52,13 @@ namespace {
 	void InstallSites(const char* action, CaptureResult captured) {
 		SitePatch::InstallRetained(retainedSiteGroups, "BUG PREVENTION", action, std::move(captured));
 	}
+
+	template <std::size_t Size>
+	void InstallHook(const char* action, const char* siteName, std::uintptr_t address, void (*hook)(),
+		const std::array<std::uint8_t, Size>& original) {
+		const auto site = JumpSite(siteName, address, hook, original);
+		InstallSites(action, CaptureSites(ReadSite, site));
+	}
 }
 
 namespace BugPrevention {
@@ -88,8 +95,8 @@ namespace BugPrevention {
 			ExactPattern(MakeBytes(0xE8, 0x59, 0x18, 0x00, 0x00))
 		}, call);
 
-		const auto store = ExactPattern(MakeBytes(0xC7, 0x46, 0x04, 0x01, 0x00, 0x00, 0x00));
-		const auto pending = MakeSite("tone bank pending state", load + 0x51, VersionedPattern<7>{ store, store },
+		const auto pending = SameInBothBuilds("tone bank pending state", load + 0x51,
+			MakeBytes(0xC7, 0x46, 0x04, 0x01, 0x00, 0x00, 0x00),
 			MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90));
 		InstallSites("Tone bank queue", CaptureSites(ReadSite, enqueue, pending));
 	}
@@ -148,10 +155,8 @@ namespace BugPrevention {
 	/// So when the user encounters a broken tone, all they need to do is change the tone and the tones should start working again.
 	/// </summary>
 	void PreventStuckTone() {
-		const auto replacement = MakeBytes(0xEB, 0x13);
-		const auto site = MakeSite("stuck-tone branch", Offsets::ptr_StuckToneJmp.GetValue(), VersionedPattern<2>{
-			ExactPattern(MakeBytes(0x75, 0x13)), ExactPattern(MakeBytes(0x75, 0x13))
-		}, replacement);
+		const auto site = SameInBothBuilds("stuck-tone branch", Offsets::ptr_StuckToneJmp.GetValue(),
+			MakeBytes(0x75, 0x13), MakeBytes(0xEB, 0x13));
 		InstallSites("Stuck-tone guard", CaptureSites(ReadSite, site));
 	}
 
@@ -160,16 +165,12 @@ namespace BugPrevention {
 	/// It crashes with a memory access violation. The following code skips over the while loop that may eventually crash.
 	/// </summary>
 	void PreventPnPCrash() {
-		const auto firstReplacement = MakeBytes(0xE9, 0x19, 0x02, 0x00, 0x00, 0x90);
-		const auto firstSite = MakeSite("Oculus/PnP first branch", Offsets::ptr_OculusCrashJmp.GetValue(), VersionedPattern<6>{
-			ExactPattern(MakeBytes(0x0F, 0x83, 0x18, 0x02, 0x00, 0x00)),
-			ExactPattern(MakeBytes(0x0F, 0x83, 0x18, 0x02, 0x00, 0x00))
-		}, firstReplacement);
-		const auto secondReplacement = MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90);
-		const auto secondSite = MakeSite("PnP second branch", Offsets::ptr_PnpJmp_2.GetValue(), VersionedPattern<6>{
-			ExactPattern(MakeBytes(0x0F, 0x8C, 0x9A, 0xFD, 0xFF, 0xFF)),
-			ExactPattern(MakeBytes(0x0F, 0x8C, 0x9A, 0xFD, 0xFF, 0xFF))
-		}, secondReplacement);
+		const auto firstSite = SameInBothBuilds("Oculus/PnP first branch", Offsets::ptr_OculusCrashJmp.GetValue(),
+			MakeBytes(0x0F, 0x83, 0x18, 0x02, 0x00, 0x00),
+			MakeBytes(0xE9, 0x19, 0x02, 0x00, 0x00, 0x90));
+		const auto secondSite = SameInBothBuilds("PnP second branch", Offsets::ptr_PnpJmp_2.GetValue(),
+			MakeBytes(0x0F, 0x8C, 0x9A, 0xFD, 0xFF, 0xFF),
+			MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90));
 		InstallSites("PnP crash guard", CaptureSites(ReadSite, firstSite, secondSite));
 	}
 
@@ -182,12 +183,10 @@ namespace BugPrevention {
 	/// </summary>
 	void AllowComplexPasswords() {
 		const auto replacement = MakeBytes(0x90, 0x90);
-		const auto passwordSite = MakeSite("password limit branch", Offsets::ptr_Password_LimitCharacters.GetValue(), VersionedPattern<2>{
-			ExactPattern(MakeBytes(0x74, 0x44)), ExactPattern(MakeBytes(0x74, 0x44))
-		}, replacement);
-		const auto clipboardSite = MakeSite("password clipboard branch", Offsets::ptr_Password_LimitCharacters_Clipboard.GetValue(), VersionedPattern<2>{
-			ExactPattern(MakeBytes(0x74, 0x1C)), ExactPattern(MakeBytes(0x74, 0x1C))
-		}, replacement);
+		const auto passwordSite = SameInBothBuilds("password limit branch",
+			Offsets::ptr_Password_LimitCharacters.GetValue(), MakeBytes(0x74, 0x44), replacement);
+		const auto clipboardSite = SameInBothBuilds("password clipboard branch",
+			Offsets::ptr_Password_LimitCharacters_Clipboard.GetValue(), MakeBytes(0x74, 0x1C), replacement);
 		InstallSites("Complex password checks", CaptureSites(ReadSite, passwordSite, clipboardSite));
 	}
 
@@ -201,10 +200,9 @@ namespace BugPrevention {
 			LOG_WARNING("(PROFILE ID) Learn & Play lead-in or branch mismatch; game check retained" << std::endl);
 			return;
 		}
-		const auto replacement = MakeBytes(0xEB, 0x2F);
-		const auto site = MakeSite("profile platform-ID branch", Offsets::ptr_SaveFilePlatformIdCheck.GetValue(), VersionedPattern<2>{
-			ExactPattern(MakeBytes(0x74, 0x2F)), ExactPattern(MakeBytes(0x74, 0x2F))
-		}, replacement);
+
+		const auto site = SameInBothBuilds("profile platform-ID branch", Offsets::ptr_SaveFilePlatformIdCheck.GetValue(),
+			MakeBytes(0x74, 0x2F), MakeBytes(0xEB, 0x2F));
 		InstallSites("Cross-platform profile-ID check", CaptureSites(ReadSite, site));
 	}
 
@@ -233,17 +231,8 @@ namespace BugPrevention {
 	/// This mod tries to prevent that by exiting the function if ECX (the memory address it is reading from) is NULL.
 	/// </summary>
 	void PreventAdvancedDisplayCrash() {
-		std::array<std::uint8_t, 7> replacement{};
-		const auto address = Offsets::ptr_AdvancedDisplayCrash.GetValue();
-		if (!BuildRelativeJump(address, reinterpret_cast<std::uintptr_t>(&advancedDisplayCrashHook), replacement)) {
-			SitePatch::LogUnavailable("BUG PREVENTION", "Advanced-display guard", "advanced-display hook");
-			return;
-		}
-		const auto site = MakeSite("advanced-display hook", address, VersionedPattern<7>{
-			ExactPattern(MakeBytes(0x8A, 0x51, 0x04, 0x57, 0x8B, 0x7E, 0x0C)),
-			ExactPattern(MakeBytes(0x8A, 0x51, 0x04, 0x57, 0x8B, 0x7E, 0x0C))
-		}, replacement);
-		InstallSites("Advanced-display guard", CaptureSites(ReadSite, site));
+		InstallHook("Advanced-display guard", "advanced-display hook", Offsets::ptr_AdvancedDisplayCrash.GetValue(),
+			advancedDisplayCrashHook, MakeBytes(0x8A, 0x51, 0x04, 0x57, 0x8B, 0x7E, 0x0C));
 	}
 
 
@@ -255,11 +244,9 @@ namespace BugPrevention {
 	/// It is not a null-pointer guard: the game tests the device for null before this site.
 	/// </summary>
 	void PreventPortAudioInDeviceCrash() {
-		const auto replacement = MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90);
-		const auto site = MakeSite("PortAudio input guard", Offsets::ptr_PortAudioInCrash.GetValue(), VersionedPattern<10>{
-			ExactPattern(MakeBytes(0x83, 0x7B, 0x0C, 0x01, 0x0F, 0x8C, 0x75, 0x02, 0x00, 0x00)),
-			ExactPattern(MakeBytes(0x83, 0x7B, 0x0C, 0x01, 0x0F, 0x8C, 0x75, 0x02, 0x00, 0x00))
-		}, replacement);
+		const auto site = SameInBothBuilds("PortAudio input guard", Offsets::ptr_PortAudioInCrash.GetValue(),
+			MakeBytes(0x83, 0x7B, 0x0C, 0x01, 0x0F, 0x8C, 0x75, 0x02, 0x00, 0x00),
+			MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90));
 		InstallSites("PortAudio input guard", CaptureSites(ReadSite, site));
 	}
 
@@ -267,11 +254,10 @@ namespace BugPrevention {
 	/// Prevention for crash caused by certain audio devices (like Voicemeter virtual cables).
 	/// </summary>
 	void PreventExtraAudioDevicesCrash() {
-		const auto replacement = MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x31, 0xC9, 0x31, 0xDB);
-		const auto site = MakeSite("additional audio devices guard", Offsets::ptr_AdditionalAudioDevicesCrash.GetValue(), VersionedPattern<9>{
-			ExactPattern(MakeBytes(0x8B, 0x8D, 0xC4, 0xFD, 0xFF, 0xFF, 0x8B, 0x1C, 0x81)),
-			ExactPattern(MakeBytes(0x8B, 0x8D, 0xC4, 0xFD, 0xFF, 0xFF, 0x8B, 0x1C, 0x81))
-		}, replacement);
+		const auto site = SameInBothBuilds("additional audio devices guard",
+			Offsets::ptr_AdditionalAudioDevicesCrash.GetValue(),
+			MakeBytes(0x8B, 0x8D, 0xC4, 0xFD, 0xFF, 0xFF, 0x8B, 0x1C, 0x81),
+			MakeBytes(0x90, 0x90, 0x90, 0x90, 0x90, 0x31, 0xC9, 0x31, 0xDB));
 		InstallSites("Additional audio devices guard", CaptureSites(ReadSite, site));
 	}
 
@@ -354,17 +340,8 @@ namespace BugPrevention {
 	/// Button input remains available.
 	/// </summary>
 	void PreventControllerAxisOverflow() {
-		const auto address = Offsets::ptr_ControllerAxisBounds.GetValue();
-		std::array<std::uint8_t, 6> replacement{};
-		if (!BuildRelativeJump(address, reinterpret_cast<std::uintptr_t>(&controllerAxisBoundsHook), replacement)) {
-			SitePatch::LogUnavailable("BUG PREVENTION", "Controller-axis guard", "controller-axis hook");
-			return;
-		}
-		const auto site = MakeSite("controller-axis hook", address, VersionedPattern<6>{
-			ExactPattern(MakeBytes(0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08)),
-			ExactPattern(MakeBytes(0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08))
-		}, replacement);
-		InstallSites("Controller-axis guard", CaptureSites(ReadSite, site));
+		InstallHook("Controller-axis guard", "controller-axis hook", Offsets::ptr_ControllerAxisBounds.GetValue(),
+			controllerAxisBoundsHook, MakeBytes(0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08));
 	}
 
 	void __stdcall LogInvalidUIInputCrash() {
@@ -400,18 +377,8 @@ namespace BugPrevention {
 	/// Original report: https://discord.com/channels/238233332511539200/305406306821472257/1552076343632728065
 	/// </summary>
 	void PreventInvalidInputTreeRootCrash() {
-		constexpr int hookLength = 8; // Replaces the original input check.
-		const auto address = Offsets::ptr_InvalidInputTreeRootCheck.GetValue();
-		std::array<std::uint8_t, hookLength> replacement{};
-		if (!BuildRelativeJump(address, reinterpret_cast<std::uintptr_t>(&invalidInputTreeRootHook), replacement)) {
-			SitePatch::LogUnavailable("BUG PREVENTION", "UI input guard", "invalid-input tree hook");
-			return;
-		}
-		const auto site = MakeSite("invalid-input tree hook", address, VersionedPattern<hookLength>{
-			ExactPattern(MakeBytes(0x85, 0xDB, 0x0F, 0x84, 0x98, 0x00, 0x00, 0x00)),
-			ExactPattern(MakeBytes(0x85, 0xDB, 0x0F, 0x84, 0x98, 0x00, 0x00, 0x00))
-		}, replacement);
-		InstallSites("UI input guard", CaptureSites(ReadSite, site));
+		InstallHook("UI input guard", "invalid-input tree hook", Offsets::ptr_InvalidInputTreeRootCheck.GetValue(),
+			invalidInputTreeRootHook, MakeBytes(0x85, 0xDB, 0x0F, 0x84, 0x98, 0x00, 0x00, 0x00));
 	}
 
 	/// <summary>
@@ -441,18 +408,9 @@ namespace BugPrevention {
 	/// changes; above it the averaging window just covers less time.
 	/// </summary>
 	void FixCalibrationSampleCount() {
-		const auto address = Offsets::ptr_calibrationSampleCountClamp.GetValue();
-		std::array<std::uint8_t, 10> replacement{};
-		if (!BuildRelativeJump(address, reinterpret_cast<std::uintptr_t>(&calibrationSampleCountClampHook), replacement)) {
-			SitePatch::LogUnavailable("BUG PREVENTION", "High-framerate calibration guard",
-				"calibration sample-count hook");
-			return;
-		}
-		const auto site = MakeSite("calibration sample-count hook", address, VersionedPattern<10>{
-			ExactPattern(MakeBytes(0x8B, 0x54, 0x24, 0x10, 0x89, 0x93, 0x88, 0x07, 0x00, 0x00)),
-			ExactPattern(MakeBytes(0x8B, 0x54, 0x24, 0x10, 0x89, 0x93, 0x88, 0x07, 0x00, 0x00))
-		}, replacement);
-		InstallSites("High-framerate calibration guard", CaptureSites(ReadSite, site));
+		InstallHook("High-framerate calibration guard", "calibration sample-count hook",
+			Offsets::ptr_calibrationSampleCountClamp.GetValue(), calibrationSampleCountClampHook,
+			MakeBytes(0x8B, 0x54, 0x24, 0x10, 0x89, 0x93, 0x88, 0x07, 0x00, 0x00));
 	}
 
 	/// <summary>

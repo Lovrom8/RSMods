@@ -13,8 +13,6 @@ namespace CrowdControl::Effects {
 			return { "string-colors" };
 		}
 
-		Enums::EffectStatus Test(const Structs::Request& request);
-
 	protected:
 		Enums::EffectStatus OnStart(const Structs::Request& request);
 		Enums::EffectStatus OnStop();

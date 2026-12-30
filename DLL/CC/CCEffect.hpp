@@ -16,7 +16,8 @@ namespace CrowdControl::Effects {
 
 		virtual ~CCEffect() = default;
 
-		virtual Enums::EffectStatus Test(const Structs::Request& request) = 0;
+		// Whether the effect could start now. Override only when an effect needs more than CanStart().
+		virtual Enums::EffectStatus Test(const Structs::Request& request);
 
 		// Non-virtual wrappers: CanStart + TryClaim(ClaimsExclusive()) before dispatching to
 		// OnStart; Release(this) always runs after OnStop so no effect can forget to release.
