@@ -32,9 +32,9 @@ namespace {
 
 Framework::SettingDefs InputGainMod::Settings() const {
 	return {
-		Framework::SettingDef::Toggle(iniName, iniName, "Fix Clamped Input Gain", iniSection, iniSection, "off")
-			.Hint("Restore the default input gain at startup if calibration stored the maximum.\n"
-				"Keeps the gain you chose with the in-game input gain override.")
+		Framework::SettingDef::Toggle(iniName, iniName, "Reset Clamped +10 dB Input Gain", iniSection, iniSection, "off")
+			.Hint("Resets a +10 dB calibrated input gain back to default (-1.2 dB) at startup when the in-game override is off.\n"
+				"Only enable this if calibration got stuck clipping at maximum gain. Leave off if your guitar or interface legitimately calibrates to +10 dB, or your tone will sound quiet on every launch.")
 			.Heading(Framework::SettingHeading::Audio),
 	};
 }
@@ -75,13 +75,22 @@ void InputGainMod::OnProfileLoaded() {
 	const InputGainPolicy::GainReading reading{ true, InputGain::ReadPrimaryGain(getGain),
 		reinterpret_cast<IsOverridden>(getOverride)(0) };
 	const auto action = InputGainPolicy::Decide(reading, settingOn);
-	if (action == InputGainPolicy::GainAction::Clear)
+	const float displayDb = InputGainPolicy::NormalizedToDisplayDb(reading.normalized);
+	const char* overrideState = reading.overrideEnabled ? "on" : "off";
+
+	if (action == InputGainPolicy::GainAction::Clear) {
 		reinterpret_cast<void(__cdecl*)()>(clearGain)();
+		LOG_WARNING("(INPUT GAIN) normalized=" << reading.normalized
+			<< " displayDb=" << displayDb
+			<< " override=" << overrideState
+			<< " action=cleared; disable FixClampedInputGain if your guitar tone sounds too quiet" << std::endl);
+		return;
+	}
 
 	LOG_INFO("(INPUT GAIN) normalized=" << reading.normalized
-		<< " displayDb=" << InputGainPolicy::NormalizedToDisplayDb(reading.normalized)
-		<< " override=" << (reading.overrideEnabled ? "on" : "off")
-		<< " action=" << (action == InputGainPolicy::GainAction::Clear ? "cleared" : "kept") << std::endl);
+		<< " displayDb=" << displayDb
+		<< " override=" << overrideState
+		<< " action=kept" << std::endl);
 }
 
 static Framework::ModRegistrar<InputGainMod> _inputGainModReg;

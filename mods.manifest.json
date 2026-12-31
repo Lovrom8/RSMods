@@ -550,8 +550,8 @@
     },
     "type": "Bool",
     "default": "off",
-    "label": "Fix Clamped Input Gain",
-    "hint": "Restore the default input gain at startup if calibration stored the maximum.\nKeeps the gain you chose with the in-game input gain override.",
+    "label": "Reset Clamped +10 dB Input Gain",
+    "hint": "Resets a +10 dB calibrated input gain back to default (-1.2 dB) at startup when the in-game override is off.\nOnly enable this if calibration got stuck clipping at maximum gain. Leave off if your guitar or interface legitimately calibrates to +10 dB, or your tone will sound quiet on every launch.",
     "category": "Mod Settings",
     "min": null,
     "max": null,
@@ -564,7 +564,7 @@
     "mod": "InputGainMod",
     "entry": "FixClampedInputGain",
     "heading": "Audio",
-    "entryTitle": "Fix Clamped Input Gain"
+    "entryTitle": "Reset Clamped +10 dB Input Gain"
   },
   {
     "key": "SongDatesEnabled",

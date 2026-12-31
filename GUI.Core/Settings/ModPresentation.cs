@@ -215,7 +215,7 @@ public static class ModPresentation
         ["SongSourceAuthorGroupsMod"] = "Groups custom songs by their package author in the SOURCE sort. Takes effect after a game restart.",
         ["CustomSongBadgeMod"] = "Shows a CDLC badge on custom songs in the song lists.",
         ["SongAlbumGroupsMod"] = "Groups each artist's songs by album in Learn a Song's ARTIST sort, with a heading per album.",
-        ["InputGainMod"] = "Restores the default input gain at startup if calibration stored the maximum.",
+        ["InputGainMod"] = "Resets a +10 dB calibrated gain to default at startup. Leave off if your guitar needs +10 dB, or tone will sound quiet each launch.",
         ["CalibrationMod"] = "Steers input gain from the live detector level and saves a measured noise floor.",
     };
 
