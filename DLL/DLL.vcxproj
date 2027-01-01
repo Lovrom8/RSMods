@@ -237,6 +237,9 @@
     <ClCompile Include="Mods\MissingFileLog.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="Mods\UplayLoginError.cpp">
+      <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
     <ClCompile Include="Mods\BootIntro.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -676,6 +679,7 @@
     <ClInclude Include="Mods\TitleFade.hpp" />
     <ClInclude Include="Mods\TitleFadeBytes.hpp" />
     <ClInclude Include="Mods\MissingFileLog.hpp" />
+    <ClInclude Include="Mods\UplayLoginError.hpp" />
     <ClInclude Include="Mods\BootIntro.hpp" />
     <ClInclude Include="Mods\ProfileAutoLoadMod.hpp" />
     <ClInclude Include="Mods\UplayLoginMod.hpp" />

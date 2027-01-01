@@ -16,6 +16,12 @@ namespace LnpSites {
 	// Expand with the live module base relocates each @RVA operand.
 	using SiteText::Expand;
 
+	// Uplay sign-in failure. The shared dialog call also handles credentials and keys.
+	inline constexpr Span kUplaySessionError = { 0xBBEF60, "55 8B EC 83 EC 4C 53 56 57 8D 45 F4 33 DB 68" };
+	inline constexpr Span kUplayErrorCall = { 0x34DCBC, "E8 CF 03 00 00 C7 43 04 00 00 00 00" };
+	inline constexpr Span kUplayShowError = { 0x34E090, "55 8B EC 83 EC 3C A1" };
+	inline constexpr Span kUplayUnavailable = { 0xDBC8C0, "24 5B 33 36 31 31 37 5D" }; // $[36117]
+
 	inline constexpr Span kDirectInputCallbackArgument = {
 		0x80112D, "68 @800E60 8D 96 8C 00 00 00 52 6A 00 50 8B 41 24 FF D0"
 	};

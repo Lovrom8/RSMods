@@ -15,6 +15,7 @@
 #include "Mods/ProfileAutoLoadMod.hpp"
 #include "Mods/BootIntro.hpp"
 #include "Mods/MissingFileLog.hpp"
+#include "Mods/UplayLoginError.hpp"
 #include "Mods/NativeBegin.hpp"
 #include "Mods/CalibrationMod.hpp"
 #include "Version.h"
@@ -437,6 +438,7 @@ void Initialize() {
 	MemUtil::LogMemoryProtectionPolicy();
 	DirectInputComposite::Install();
 	MissingFileLog::Install();
+	UplayLoginError::Install();
 	UplayLoginMod::InstallMetadataGuard();
 	InstallBootPatches();
 

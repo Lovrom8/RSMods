@@ -100,6 +100,7 @@
     <ClCompile Include="Cases\LnpSitesTests.cpp" />
     <ClCompile Include="Cases\HeldVolumeTests.cpp" />
     <ClCompile Include="Cases\LoopMuteTests.cpp" />
+    <ClCompile Include="Cases\UplayLoginErrorTests.cpp" />
     <ClCompile Include="Cases\MainThreadInboxTests.cpp" />
     <ClCompile Include="Cases\ManagedPatchSetTests.cpp" />
     <ClCompile Include="Cases\MemoryPatchTransactionTests.cpp" />

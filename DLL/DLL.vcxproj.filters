@@ -158,6 +158,9 @@
     <ClCompile Include="Mods\MissingFileLog.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
+    <ClCompile Include="Mods\UplayLoginError.cpp">
+      <Filter>Mods</Filter>
+    </ClCompile>
     <ClCompile Include="Mods\BootIntro.cpp">
       <Filter>Mods</Filter>
     </ClCompile>
@@ -941,6 +944,9 @@
     <ClInclude Include="Mods\TitleFade.hpp" />
     <ClInclude Include="Mods\TitleFadeBytes.hpp" />
     <ClInclude Include="Mods\MissingFileLog.hpp">
+      <Filter>Mods\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Mods\UplayLoginError.hpp">
       <Filter>Mods\Headers</Filter>
     </ClInclude>
     <ClInclude Include="Mods\BootIntro.hpp">

@@ -15,6 +15,12 @@ namespace SeptSites {
 	// Expand with base 0 writes each @VA operand as it is.
 	using SiteText::Expand;
 
+	// Uplay sign-in failure. The shared dialog call also handles credentials and keys.
+	inline constexpr Span kUplaySessionError = { 0x00FBE760, "55 8B EC 83 EC 4C 53 56 57 8D 45 F4 33 DB 68" };
+	inline constexpr Span kUplayErrorCall = { 0x0074D21C, "E8 CF 03 00 00 C7 43 04 00 00 00 00" };
+	inline constexpr Span kUplayShowError = { 0x0074D5F0, "55 8B EC 83 EC 3C A1" };
+	inline constexpr Span kUplayUnavailable = { 0x011BB040, "24 5B 33 36 31 31 37 5D" }; // $[36117]
+
 	// RSBootService::OnPreInit's frame budget load, through the 30.0 it loads.
 	inline constexpr Span kFrameBudgetLoad = { 0x005A43CF, "DD 05 @01224428 8B 46 04 DD 98 B0 00 00 00" };
 

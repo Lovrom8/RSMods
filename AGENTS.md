@@ -94,6 +94,9 @@ and linker errors, and the manifest rebuild.
 
 ## Code style
 
+Do not add addresses or disassembly notes to source code comments. When a comment is useful,
+explain the behavior or why the code is needed.
+
 Write code for a human reader who follows it from top to bottom.
 
 - Write a function as a few short paragraphs, one per step, with a blank line between them.
