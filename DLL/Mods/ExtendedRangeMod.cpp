@@ -269,6 +269,8 @@ void ExtendedRangeMod::ReleaseTextures() {
 
 void ExtendedRangeMod::BeginSong(const ModContext& c, unsigned index, bool carryTuner) {
 	auto& player = players[index];
+	if (player.manualOverride) GameState::RestoreCB(index);
+
 	const bool hadTuner = carryTuner && player.AttemptedERInTuner;
 	const bool tunerER = player.UseERInTuner;
 	player = {};
