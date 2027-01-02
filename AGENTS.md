@@ -36,6 +36,9 @@ The memory protection suites execute the production stubs with stack canaries. A
 `UnitTests.exe --gtest_filter=MemoryProtection<Mode>Isolated.*`. Never filter on `MemoryProtection*`,
 which runs every mode in one process.
 
+Before committing, run `git fetch` and `python Build/check_rules.py`, and fix what it reports. It holds the rules a
+script can decide. Pass `--base <ref>` when your branch does not start from `origin/develop`.
+
 The repo is developed on both Windows and macOS. On macOS the configurator builds for plain `net10.0` without the
 Windows-only parts, and the native DLL itself cannot be built. The `DLL (Windows)` GitHub workflow builds it, runs
 the unit tests and uploads the regenerated `mods.manifest.json` as an artifact to commit from macOS. Keep code that only works on Windows behind
@@ -52,8 +55,7 @@ installed one. Add `/p:PostBuildEventUseInBuild=false` to build without installi
 When a build or test run fails, read `.claude/skills/cpp-build/SKILL.md` first. It is the procedure for fixing
 one: MSBuild, MSVC and linker errors for the DLL, `dotnet` for the managed projects, and the manifest rebuild.
 
-Every build command in a doc or a printed hint is the one that does not install, with build-and-install as a
-separate, named choice.
+A build command in a doc or a printed hint does not install; build-and-install is a separate, named choice.
 
 ### Tests and checks
 
@@ -81,8 +83,6 @@ separate, named choice.
 
 - Look for a helper in `MemUtil` before doing anything with the game's memory by hand: reading, checking bytes, finding
   a pattern, patching, hooking or replacing a vtable slot. Write your own only when none fits, and add it there.
-- Never use raw `VirtualProtect`. It does not work on the Learn & Play December 2024 build. Always use the helpers in
-  `MemUtil::`; the DLL build fails on `VirtualProtect` or `WriteProcessMemory` anywhere else.
 - All code writes go through `MemUtil::PreparedPatchSet`. No raw `memcpy` into game code.
 - Every patch byte-checks its whole site and does nothing on a mismatch. An unknown game executable gets no patches.
 - Learn & Play is relocated: its addresses are RVAs in `LnpSites`, expanded from the live module base, never a fixed
@@ -105,14 +105,12 @@ separate, named choice.
 - Resolve files relative to the game executable, not the current directory.
 - A timing or race claim needs repeated alternating runs of the old and new build; one clean launch is not proof.
 - Build the smallest design the current behaviour needs: no extra switches, caches or frameworks for a future use.
-- Never commit binaries, logs, local profiles, game files or machine-specific paths. Keep each file's existing line
-  endings. The one exception is the text memory dumps in `DLL/Framework/Tests/UnitTests/GameDumps/`, which hold only
-  the bytes one read touched.
+- Never commit game files or machine-specific paths. The one exception is the text memory dumps in
+  `DLL/Framework/Tests/UnitTests/GameDumps/`, which hold only the bytes one read touched.
 
 ## Code style
 
-Do not add addresses or disassembly notes to source code comments. When a comment is useful,
-explain the behavior or why the code is needed.
+Comments hold no game addresses or disassembly; they explain the behavior or why the code is needed.
 
 Name things after what they do, in plain words a player or a new contributor understands: `kPauseFreezeFlagSetter`,
 "tuning check before a song". This covers patch sites, hooks, offsets, fields, log and error text, tests, comments,
@@ -126,8 +124,7 @@ Write code for a human reader who follows it from top to bottom.
   If you can't say in a few words what a paragraph does, it is doing too much.
 - Put a blank line after a loop, `if` or other block before the code that follows it, including a final
   `return`. Related short checks can stay together, and so can a `return` and the line that works out its value.
-- Don't put several statements on one line, including inside a one-line `if`, loop or function body.
-  A short guard such as `if (!device) return false;` is fine.
+- Put one statement on a line. A short guard such as `if (!device) return false;` is fine.
 - When a condition combines several checks, name the parts with local `bool`s rather than writing
   one long `||` chain.
 - Split a function when it does jobs you would name separately, such as finding something, reading
@@ -143,7 +140,7 @@ Write code for a human reader who follows it from top to bottom.
   are not owned, so leave them raw. Use `std::shared_ptr` only when ownership is really shared, such as a snapshot
   another thread may still be reading, and never on the audio thread.
 - Keep comments short and about the code: no investigation history, tester names or timings.
-- Put a comment above the code it explains, on its own line, not trailing at the end of one.
+- Put a comment on its own line above the code it explains.
 
 A check that enumerates devices, reads each one and decides about it reads best as those steps,
 each in its own function, rather than as one block with the buffer handling and usage comparison
@@ -223,11 +220,9 @@ per-frame code, hand-written asm and comments. Read it before the first line of 
 problem. Its `references/core-guidelines.md` summarises the general C++ Core Guidelines for looking up a specific
 rule. The rules in this file win if they ever disagree.
 
-`AGENTS.md` is the only instruction file for agents. Don't add another tool's copy, such as `CLAUDE.md`.
-
 ## Commits
 
-Write the subject as a short imperative sentence describing the behaviour change, without a type prefix
+Write the subject as a short imperative sentence describing the behaviour change
 (e.g. "Defer the DLC installed checks at startup"). Branch off `develop`, the main branch.
 
 Most commits need no body. Add one only for what a reader of the diff cannot see: why the change is shaped

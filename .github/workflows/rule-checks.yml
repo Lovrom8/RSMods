@@ -1,0 +1,45 @@
+# The rules a script can decide, checked without building anything. Findings show on the changed lines.
+name: Rule checks
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A pull request cancels its superseded run. Every develop push is checked, because each has its own base.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test the checker
+        run: python3 Build/test_check_rules.py
+
+      # A force push can leave the previous develop commit out of the clone, and sometimes out of GitHub.
+      - name: Check the rules
+        if: ${{ !cancelled() }}
+        env:
+          PULL_REQUEST_BASE: ${{ github.base_ref }}
+          PREVIOUS_COMMIT: ${{ github.event.before }}
+        run: |
+          if [ -n "$PULL_REQUEST_BASE" ]; then
+            base="origin/$PULL_REQUEST_BASE"
+          elif git cat-file -e "$PREVIOUS_COMMIT^{commit}" || git fetch --no-tags origin "$PREVIOUS_COMMIT"; then
+            base="$PREVIOUS_COMMIT"
+          else
+            echo "::error::Could not check: the previous commit $PREVIOUS_COMMIT is gone. Run check_rules.py locally with --base <ref>."
+            exit 2
+          fi
+          python3 Build/check_rules.py --base "$base"

@@ -337,11 +337,22 @@ TEST_F(AudioInput, PublishActiveNeverWaits) {
 	while (!gate.entered) std::this_thread::yield();
 
 	std::thread prepare([&] { chain.PrepareTap(0, kFormat); });
-	std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
+	// The input goes down once the re-prepare holds its locks and starts waiting for the block.
+	const auto prepareDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (chain.TapLive(0) && std::chrono::steady_clock::now() < prepareDeadline)
+		std::this_thread::yield();
+
+	EXPECT_FALSE(chain.TapLive(0)) << "the re-prepare has begun";
 
 	std::atomic<bool> published{ false };
 	std::thread mainThread([&] { chain.PublishActive(AllActive); published = true; });
-	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+	// The block stays in flight until the gate opens, so only a PublishActive that waits for it reaches the deadline.
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (!published && std::chrono::steady_clock::now() < deadline)
+		std::this_thread::yield();
+
 	EXPECT_TRUE(published.load()) << "PublishActive returns while a prepare waits on the audio thread";
 
 	gate.open = true;

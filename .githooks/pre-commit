@@ -1,7 +1,12 @@
 #!/bin/sh
-# Pre-commit hook: keep mods.manifest.json in sync with the DLL settings schema.
+# Pre-commit hook: check the staged changes with Build/check_rules.py, then keep
+# mods.manifest.json in sync with the DLL settings schema.
 #
-# Fires only when a commit touches files that feed the manifest (a mod's setting
+# The rule check needs Python 3.8 or newer. Without it the hook says that the check
+# did not run and lets the commit through; the "Rule checks" workflow still runs it.
+# Bypass it once with:   SKIP_RULE_CHECK=1 git commit ...
+#
+# The manifest check fires only when a commit touches files that feed the manifest (a mod's setting
 # declarations or the schema core). It delegates to the same verifier CI uses:
 #
 #     DLL/Framework/Tests/BuildAndRun.ps1 -VerifyManifest
@@ -19,6 +24,36 @@
 #
 # Bypass once with:   SKIP_MANIFEST_CHECK=1 git commit ...
 # or entirely with:   git commit --no-verify
+
+find_python() {
+    for candidate in python3 python py; do
+        if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
+            echo "$candidate"
+            return
+        fi
+    done
+}
+
+check_rules() {
+    if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+        echo "  ! The rule check did NOT run: a merge also stages other people's lines. CI will check it." >&2
+        return 0
+    fi
+
+    python=$(find_python)
+    if [ -z "$python" ]; then
+        echo "  ! The rule check did NOT run: no Python 3.8 or newer was found. CI will still run it." >&2
+        return 0
+    fi
+
+    "$python" Build/check_rules.py --staged >&2 && return 0
+    echo "    (bypass once with: SKIP_RULE_CHECK=1 git commit ...)" >&2
+    return 1
+}
+
+if [ "$SKIP_RULE_CHECK" != "1" ]; then
+    check_rules || exit 1
+fi
 
 [ "$SKIP_MANIFEST_CHECK" = "1" ] && exit 0
 

@@ -8,7 +8,12 @@ git config core.hooksPath .githooks
 
 ## pre-commit
 
-Verifies that `mods.manifest.json` is still in sync with the DLL settings schema
+First runs `Build/check_rules.py --staged`, which checks the staged changes against the rules a script can decide.
+It blocks the commit on a finding. Without Python 3.8 or newer, and while committing a merge, it says that the check
+did not run and lets the commit through; the "Rule checks" workflow runs it either way. Bypass it once with
+`SKIP_RULE_CHECK=1 git commit ...`. Commit messages are only checked by a full `python Build/check_rules.py`.
+
+Then verifies that `mods.manifest.json` is still in sync with the DLL settings schema
 whenever a commit touches a mod's setting declarations or the schema core
 (`DLL/Mods/*.cpp|*.hpp`, `DLL/Framework/SettingsSchema.*`, `DLL/Settings.*`) or
 the manifest itself.

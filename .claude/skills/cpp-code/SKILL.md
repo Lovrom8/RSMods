@@ -73,7 +73,6 @@ mechanical. The production examples are in `DLL/MemUtil.cpp`.
 
 ## Comments
 
-- Put a comment on its own line above the code it explains, never trailing at the end of a line.
 - Keep it short. One line is usually enough; a paragraph above a function means the function needs splitting or naming better.
 - Prefer names, types, and small functions that make the operation self-explanatory.
 - Comment information the code cannot express clearly: why a choice is necessary, invariants, units, ownership and lifetime, concurrency constraints, ABI/platform traps, and non-obvious rejected alternatives.
@@ -89,8 +88,8 @@ mechanical. The production examples are in `DLL/MemUtil.cpp`.
 
 - Read the diff top to bottom as a reviewer would. Each function should read as a few short
   paragraphs, not as one block.
-- No line holds several statements. A short guard such as `if (!device) return false;` is fine;
-  a body with more than one statement goes on its own lines.
+- `python Build/check_rules.py` is clean.
+- One statement per line, short guards aside.
 - Naming matches the surrounding file.
 - Nothing on a game thread, in a hook or under suspended threads throws, allocates, logs or locks.
 - A changed patch site or stub has been through the `MemoryProtection*Isolated` suites.
