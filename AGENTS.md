@@ -55,7 +55,7 @@ installed one. Add `/p:PostBuildEventUseInBuild=false` to build without installi
 When a build or test run fails, read `.claude/skills/cpp-build/SKILL.md` first. It is the procedure for fixing
 one: MSBuild, MSVC and linker errors for the DLL, `dotnet` for the managed projects, and the manifest rebuild.
 
-A build command in a doc or a printed hint does not install; build-and-install is a separate, named choice.
+When a doc or a printed hint also offers build-and-install, make it a separate, named choice.
 
 ### Tests and checks
 
@@ -110,7 +110,7 @@ A build command in a doc or a printed hint does not install; build-and-install i
 
 ## Code style
 
-Comments hold no game addresses or disassembly; they explain the behavior or why the code is needed.
+Comments explain the behavior or why the code is needed, never where it sits in the game.
 
 Name things after what they do, in plain words a player or a new contributor understands: `kPauseFreezeFlagSetter`,
 "tuning check before a song". This covers patch sites, hooks, offsets, fields, log and error text, tests, comments,
@@ -124,7 +124,6 @@ Write code for a human reader who follows it from top to bottom.
   If you can't say in a few words what a paragraph does, it is doing too much.
 - Put a blank line after a loop, `if` or other block before the code that follows it, including a final
   `return`. Related short checks can stay together, and so can a `return` and the line that works out its value.
-- Put one statement on a line. A short guard such as `if (!device) return false;` is fine.
 - When a condition combines several checks, name the parts with local `bool`s rather than writing
   one long `||` chain.
 - Split a function when it does jobs you would name separately, such as finding something, reading
@@ -140,7 +139,6 @@ Write code for a human reader who follows it from top to bottom.
   are not owned, so leave them raw. Use `std::shared_ptr` only when ownership is really shared, such as a snapshot
   another thread may still be reading, and never on the audio thread.
 - Keep comments short and about the code: no investigation history, tester names or timings.
-- Put a comment on its own line above the code it explains.
 
 A check that enumerates devices, reads each one and decides about it reads best as those steps,
 each in its own function, rather than as one block with the buffer handling and usage comparison
