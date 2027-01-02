@@ -182,6 +182,7 @@ namespace ModManager {
 		BugPrevention::FixIndexKeyTableOverflow();
 		BugPrevention::FixLyricsGlyphCountOverflow();
 		BugPrevention::FixPhraseDifficultyCacheOverflow();
+		BugPrevention::FixScaleformGlyphCache();
 		AnchorPassSpeedup::Install();
 		ChartPrepSpeedup::Install();
 		LyricsRenderSpeedup::Install();

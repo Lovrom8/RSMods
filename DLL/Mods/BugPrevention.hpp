@@ -19,4 +19,5 @@ namespace BugPrevention {
 	void FixPhraseDifficultyCacheOverflow();
 	void FixCalibrationSampleCount();
 	void FixModifyingFunctions();
+	void FixScaleformGlyphCache();
 }
