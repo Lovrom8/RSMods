@@ -30,7 +30,8 @@ namespace Menu {
 		ImVec4 StatusColor(Framework::ModStatusKind kind) {
 			switch (kind) {
 			case Framework::ModStatusKind::Active:     return ImVec4(0.40f, 0.85f, 0.40f, 1.0f); // green
-			case Framework::ModStatusKind::Suppressed: return ImVec4(0.95f, 0.75f, 0.30f, 1.0f); // amber
+			case Framework::ModStatusKind::Suppressed:
+			case Framework::ModStatusKind::Limited:    return ImVec4(0.95f, 0.75f, 0.30f, 1.0f); // amber
 			case Framework::ModStatusKind::Faulted:    return ImVec4(0.95f, 0.40f, 0.40f, 1.0f); // red
 			case Framework::ModStatusKind::Disabled:   return ImVec4(0.60f, 0.60f, 0.60f, 1.0f); // gray
 			case Framework::ModStatusKind::Registered: return ImVec4(0.60f, 0.70f, 0.90f, 1.0f); // blue
@@ -88,12 +89,16 @@ namespace Menu {
 				return;
 			}
 
-			int counts[5] = { 0, 0, 0, 0, 0 };
+			int counts[6] = {};
 			for (const auto& s : snapshot) counts[static_cast<int>(s.kind)]++;
 			ImGui::Text("%d mods:", static_cast<int>(snapshot.size()));
 			ImGui::SameLine();
 			ImGui::TextColored(StatusColor(Framework::ModStatusKind::Active), "%d active", counts[static_cast<int>(Framework::ModStatusKind::Active)]);
 			ImGui::SameLine(); ImGui::TextUnformatted(",");
+			ImGui::SameLine();
+			ImGui::TextColored(StatusColor(Framework::ModStatusKind::Limited), "%d limited", counts[static_cast<int>(Framework::ModStatusKind::Limited)]);
+			ImGui::SameLine();
+			ImGui::TextUnformatted(",");
 			ImGui::SameLine();
 			ImGui::TextColored(StatusColor(Framework::ModStatusKind::Suppressed), "%d suppressed", counts[static_cast<int>(Framework::ModStatusKind::Suppressed)]);
 			ImGui::SameLine(); ImGui::TextUnformatted(",");

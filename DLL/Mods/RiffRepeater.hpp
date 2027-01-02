@@ -13,10 +13,11 @@ namespace RiffRepeater {
 	void BeginSpeedIntegrityRun();
 	void EndSpeedIntegrityRun();
 	void ResetSpeedIntegrityRun();
-	bool TryRestartSpeedIntegrityRun();
+	void RestartSpeedIntegrityRun() noexcept;
 	void ObserveSpeedIntegritySpeed();
 	bool IsSpeedIntegrityRunActive();
 	bool HasSpeedIntegritySpeedChange();
+	bool NeedsFullReplayAfterRestart() noexcept;
 	void EnableTimeStretch();
 	void RemoveTimeStretch();
 	void DisableTimeStretch();

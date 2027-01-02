@@ -4,6 +4,7 @@
 #include "Log.hpp"
 #include "MemUtil.hpp"
 #include "LnpSites.hpp"
+#include "SeptSites.hpp"
 #include "VersioningStruct.h"
 
 #include <memory>
@@ -48,14 +49,33 @@ namespace SitePatch {
 	}
 
 	template <std::size_t Size>
-	BytePattern<Size> ExpandLnpPattern(const char* text) {
+	BytePattern<Size> ExpandPattern(const char* text, std::uint32_t base) {
 		std::vector<unsigned char> expanded;
-		if (!LnpSites::Expand(text, static_cast<std::uint32_t>(GameVersion::ModuleBase()), expanded)
-			|| expanded.size() != Size)
+		if (!SiteText::Expand(text, base, expanded) || expanded.size() != Size)
 			return UnavailablePattern<Size>();
+
 		std::array<std::uint8_t, Size> bytes{};
 		std::copy(expanded.begin(), expanded.end(), bytes.begin());
 		return ExactPattern(bytes);
+	}
+
+	template <std::size_t Size>
+	BytePattern<Size> ExpandLnpPattern(const char* text) {
+		return ExpandPattern<Size>(text, static_cast<std::uint32_t>(GameVersion::ModuleBase()));
+	}
+
+	template <std::size_t Size>
+	VersionedPattern<Size> TablePattern(const SeptSites::Span& september, const LnpSites::Span& learnAndPlay) {
+		return { ExpandPattern<Size>(september.bytes, 0), ExpandLnpPattern<Size>(learnAndPlay.bytes) };
+	}
+
+	inline bool MatchesTable(std::uintptr_t address, const SeptSites::Span& september, const LnpSites::Span& learnAndPlay) {
+		const bool lnp = GameVersion::IsLearnAndPlay();
+		const char* text = lnp ? learnAndPlay.bytes : september.bytes;
+		const auto base = lnp ? static_cast<std::uint32_t>(GameVersion::ModuleBase()) : 0u;
+
+		std::vector<unsigned char> expected;
+		return SiteText::Expand(text, base, expected) && MemUtil::MatchesBytes(address, expected);
 	}
 
 	// State is unsynchronized; the owner must serialize install and restore calls.

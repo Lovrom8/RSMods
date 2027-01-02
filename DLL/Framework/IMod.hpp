@@ -30,6 +30,8 @@ namespace Framework {
 		// Must be cheap and side-effect free.
 		virtual bool IsEnabled(const ModContext&) const { return true; }
 
+		virtual bool IsLimited() const { return false; }
+
 		// Declarative configuration schema owned by this mod.
 		virtual SettingDefs Settings() const { return {}; }
 

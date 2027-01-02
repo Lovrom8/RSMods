@@ -241,7 +241,7 @@ The framework manages two decoupled UI interaction surfaces for mods:
 - **Procedural texture generation (`D3D::`):** Decoupled graphics utility layer for procedural texture generation (solid, gradient, CRC hashing). Mod-specific textures are owned by their respective mods (`ExtendedRangeMode`, `CustomHighwayColorsMod`) and regenerated at the `Hook_EndScene` frame boundary. See [`docs/texture-utilities.md`](docs/texture-utilities.md).
 
 The framework also publishes a read-only **mod status snapshot** (`Registry().StatusSnapshot()`):
-every mod's effective state (`Active` / `Disabled` / `Suppressed` / `Faulted`), surfacing the
+every mod's effective state (`Active` / `Limited` / `Disabled` / `Suppressed` / `Faulted`), surfacing the
 disabled-vs-suppressed distinction that `ModState` collapses and the log line otherwise owns alone. The
 in-game `RS Mods` window renders it behind an opt-in `Mod status` toggle. See [`docs/mod-status.md`](docs/mod-status.md).
 

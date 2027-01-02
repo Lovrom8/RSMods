@@ -230,11 +230,12 @@ TEST(SongSessionReads, RiffRepeaterSpeedReadsTheTimeStretchComponent) {
 			{ 0x54000000, kCountersType, kPlayerOne },
 			{ kTimeStretch, kTimeStretchType, kPlayerOne },
 		});
+		game.Put(kTimeStretch + kTimeStretchRequestedSpeed, 100.0f);
 		game.Put(kTimeStretch + kTimeStretchSpeed, 80.0f);
-		EXPECT_EQ(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType), 80.0f) << "a slowed song of type " << type;
-
-		game.Put(kTimeStretch + kTimeStretchSpeed, 100.0f);
-		EXPECT_EQ(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType), 100.0f) << "back at normal speed";
+		const auto speed = RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType);
+		ASSERT_TRUE(speed) << "a song of type " << type;
+		EXPECT_EQ(speed->current, 80.0f) << "the song is still slowed";
+		EXPECT_EQ(speed->requested, 100.0f) << "and on its way back to normal speed";
 	}
 }
 
@@ -248,6 +249,9 @@ TEST(SongSessionReads, RiffRepeaterSpeedNeedsAReadableComponent) {
 	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType)) << "a speed that can't be read";
 
 	game.Put(kTimeStretch + kTimeStretchSpeed, 80.0f);
+	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType)) << "a requested speed that can't be read";
+
+	game.Put(kTimeStretch + kTimeStretchRequestedSpeed, 80.0f);
 	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, 0)) << "a version without the component type";
 
 	game.Put(kTimeStretch + kTimeStretchSpeed, std::numeric_limits<float>::quiet_NaN());
@@ -255,6 +259,29 @@ TEST(SongSessionReads, RiffRepeaterSpeedNeedsAReadableComponent) {
 
 	PutComponents(game, kPlayerOne, { { 0x54000000, kCountersType, kPlayerOne } });
 	EXPECT_FALSE(RiffRepeaterSpeed(game, kPlayerOne, kTimeStretchType)) << "a player without the component";
+}
+
+TEST(SongSessionReads, ScoredOnlySinceRestartComparesKeptSections) {
+	constexpr Address kCounters = 0x54001000;
+
+	FakeGameMemory game = SinglePlayerSong(kLearnASongPlayer);
+	EXPECT_FALSE(ScoredOnlySinceRestart(game, kPlayerOne, kCountersType)) << "no scoring component";
+
+	PutComponents(game, kPlayerOne, { { kCounters, kCountersType, kPlayerOne } });
+	game.Put(kCounters + kSectionsHitSinceRestart, std::uint32_t{ 12 });
+	game.Put(kCounters + kKeptSectionsHit, std::uint32_t{ 12 });
+	game.Put(kCounters + kSectionsAccurateSinceRestart, std::uint32_t{ 9 });
+	EXPECT_FALSE(ScoredOnlySinceRestart(game, kPlayerOne, kCountersType)) << "a count that can't be read";
+
+	game.Put(kCounters + kKeptSectionsAccurate, std::uint32_t{ 9 });
+	EXPECT_TRUE(ScoredOnlySinceRestart(game, kPlayerOne, kCountersType)) << "every kept section was played again";
+
+	game.Put(kCounters + kKeptSectionsHit, std::uint32_t{ 13 });
+	EXPECT_FALSE(ScoredOnlySinceRestart(game, kPlayerOne, kCountersType)) << "a hit section from before the restart";
+
+	game.Put(kCounters + kKeptSectionsHit, std::uint32_t{ 12 });
+	game.Put(kCounters + kKeptSectionsAccurate, std::uint32_t{ 10 });
+	EXPECT_FALSE(ScoredOnlySinceRestart(game, kPlayerOne, kCountersType)) << "an accurate section from before the restart";
 }
 
 // The game thread can free or reuse an object while the walk is between two of its reads.

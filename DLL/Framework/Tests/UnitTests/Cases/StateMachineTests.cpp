@@ -59,6 +59,7 @@ namespace {
 		std::string id;
 		std::string tag;
 		bool enabled = true;
+		bool limited = false;
 		int prio = 0;
 		std::vector<std::string> claimStrings;
 		std::string throwOn;
@@ -82,6 +83,7 @@ namespace {
 		}
 
 		std::string_view Id() const override { return id; }
+		bool IsLimited() const override { return limited; }
 		bool IsEnabled(const Framework::ModContext&) const override {
 			if (throwInIsEnabled) throw std::runtime_error("injected failure in IsEnabled");
 			return enabled;
@@ -508,6 +510,24 @@ TEST(StateMachineIsolated, ShutdownRevertsInOrderAndKeepsModsAlive) {
 		EXPECT_TRUE(reg.StatusSnapshot().empty()) << "shutdown empties the status view";
 	}
 	EXPECT_TRUE(Has("S:destroy")) << "the mod is destroyed with the registry";
+}
+
+TEST(StateMachineIsolated, LimitedModStaysActiveButSaysSo) {
+	ClearEvents();
+	ModRegistry reg;
+	Add(reg, "Limited")->limited = true;
+	Add(reg, "LimitedOff", false)->limited = true;
+
+	reg.DispatchInitialize();
+	reg.Tick(GamePhase::Menu);
+
+	const auto snap = reg.StatusSnapshot();
+	const auto* limited = FindStatus(snap, "Limited");
+	const auto* off = FindStatus(snap, "LimitedOff");
+	EXPECT_TRUE(Has("Limited:OnTick")) << "a limited mod keeps running";
+	EXPECT_TRUE(limited && limited->kind == Framework::ModStatusKind::Limited) << "a mod missing a part doesn't read Active";
+	EXPECT_TRUE(off && off->kind == Framework::ModStatusKind::Disabled) << "a disabled mod still reads Disabled";
+	reg.Shutdown();
 }
 
 TEST(StateMachineIsolated, StatusSnapshotReflectsStates) {

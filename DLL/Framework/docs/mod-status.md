@@ -17,11 +17,12 @@ until now the only trace of any of that was a log line scrolling past at the mom
 The view is **opt-in**: a `Mod status` checkbox at the bottom of the `RS Mods` window enables it, off
 by default and remembered only for the current game session. When on, it lists every registered mod with:
 
-- **State**, color-coded: `Active` (green), `Suppressed` (amber), `Faulted` (red), `Disabled` (gray),
+- **State**, color-coded: `Active` (green), `Limited` (amber: running without a part it could not install, which the
+  log names), `Suppressed` (amber), `Faulted` (red), `Disabled` (gray),
   `Registered` (blue, transient before init).
 - **Detail**: whether it's active in a song, and the exclusive resources it claims — which is what
   explains a `Suppressed` line (it lost that resource to a higher-priority mod).
-- A one-line summary of how many mods are active / suppressed / faulted.
+- A one-line summary of how many mods are active / limited / suppressed / faulted.
 
 ## Design
 

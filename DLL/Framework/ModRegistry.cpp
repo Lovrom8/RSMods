@@ -499,6 +499,8 @@ namespace Framework {
 				ModStatus status;
 				status.id = std::string(records[i].mod->Id());
 				status.kind = StatusKindFor(records[i].state, requested);
+				if (status.kind == ModStatusKind::Active && records[i].mod->IsLimited())
+					status.kind = ModStatusKind::Limited;
 				status.inSong = records[i].inSong;
 				status.priority = records[i].mod->Priority();
 				if (i < exclusiveResourcesByMod.size()) {

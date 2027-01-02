@@ -21,18 +21,6 @@ namespace {
 		return available && std::isfinite(timeStretch) && timeStretch > 0.f;
 	}
 
-	void ObserveSpeed(ScoreAttackSpeedPolicy::RunLatch& run) {
-		// Time_Stretch keeps its last value after the effect is removed, so on its own it can be from an earlier song.
-		float currentTimeStretch = 0.f;
-		const bool stretchedByMod = RiffRepeater::currentlyEnabled_Above100 && TryGetTimeStretch(currentTimeStretch);
-		run.ObserveTimeStretch(stretchedByMod, currentTimeStretch);
-
-		for (const unsigned playerIndex : { 0u, 1u }) {
-			const auto speed = SongSession::GetRiffRepeaterSpeed(playerIndex);
-			run.ObserveTimeStretch(speed.has_value(), speed.value_or(100.f));
-		}
-	}
-
 	SiteDescriptor<6> RiffSite(const RiffInstruction& replacement) {
 		return MakeSite("linear-speed instruction", Offsets::ptr_timeStretchCalculations.GetValue(), VersionedPattern<6>{
 			ExactPattern(MakeBytes(0xDD, 0x05, 0xB8, 0x43, 0x22, 0x01)),
@@ -90,20 +78,24 @@ void RiffRepeater::ResetSpeedIntegrityRun() {
 	speedIntegrityRun.Reset();
 }
 
-// Starts a clean run if the song is at normal speed now. Otherwise the current run keeps its result.
-bool RiffRepeater::TryRestartSpeedIntegrityRun() {
-	ScoreAttackSpeedPolicy::RunLatch restartedRun;
-	restartedRun.BeginRun(false);
-	ObserveSpeed(restartedRun);
-	if (restartedRun.IsModified())
-		return false;
-
-	speedIntegrityRun.BeginRun(false);
-	return true;
+void RiffRepeater::RestartSpeedIntegrityRun() noexcept {
+	speedIntegrityRun.RestartRun();
 }
 
 void RiffRepeater::ObserveSpeedIntegritySpeed() {
-	ObserveSpeed(speedIntegrityRun);
+	// Time_Stretch keeps its last value after the effect is removed, so on its own it can be from an earlier song.
+	float currentTimeStretch = 0.f;
+	const bool stretchedByMod = currentlyEnabled_Above100 && TryGetTimeStretch(currentTimeStretch);
+	speedIntegrityRun.ObserveTimeStretch(stretchedByMod, currentTimeStretch);
+
+	for (const unsigned playerIndex : { 0u, 1u }) {
+		const auto speed = SongSession::GetRiffRepeaterSpeed(playerIndex);
+		if (!speed)
+			continue;
+
+		const bool returningToNormal = speed->requested == 100.f;
+		speedIntegrityRun.ObserveTimeStretch(!returningToNormal, speed->current);
+	}
 }
 
 bool RiffRepeater::IsSpeedIntegrityRunActive() {
@@ -112,6 +104,10 @@ bool RiffRepeater::IsSpeedIntegrityRunActive() {
 
 bool RiffRepeater::HasSpeedIntegritySpeedChange() {
 	return speedIntegrityRun.IsModified();
+}
+
+bool RiffRepeater::NeedsFullReplayAfterRestart() noexcept {
+	return speedIntegrityRun.NeedsFullReplay();
 }
 
 /// <summary>

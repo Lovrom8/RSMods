@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "Offsets.hpp"
+#include "LnpSites.hpp"
+#include "SeptSites.hpp"
 
 namespace {
 	// Initialize startup targets at module load, before DLL-attach hooks run.
@@ -148,11 +150,11 @@ void Offsets::Initialize() {
 	ptr_scoreAttackEligibilityCall = { {0x00458360, baseHandle + 0x00058200} };
 	ptr_scoreAttackSongEnd = { {0x00459C50, baseHandle + 0x00059AF0} };
 	// Learn a Song mastery serialization: 56 e8 ? ? ? ? 8b c6 after 80 7e 11 00 75 1d 56 e8
-	ptr_learnASongMasteryCall = { {0x0044E6EA, baseHandle + 0x0004E4FA} };
-	ptr_learnASongMasteryWriter = { {0x0044EB90, baseHandle + 0x0004E9A0} };
+	ptr_learnASongMasteryCall = { {SeptSites::kLearnASongMasteryCall.va, baseHandle + LnpSites::kLearnASongMasteryCall.rva} };
+	ptr_learnASongMasteryWriter = { {SeptSites::kLearnASongMasteryWriter.va, baseHandle + LnpSites::kLearnASongMasteryWriter.rva} };
 	ptr_learnASongMasteryResume = { {0x0044E6F0, baseHandle + 0x0004E500} };
-	ptr_learnASongRestartCall = { {0x0062C650, baseHandle + 0x0022D410} };
-	ptr_learnASongRestart = { {0x0062BE90, baseHandle + 0x0022CC50} };
+	ptr_learnASongRestartCall = { {SeptSites::kLearnASongRestartCall.va, baseHandle + LnpSites::kLearnASongRestartCall.rva} };
+	ptr_learnASongRestart = { {SeptSites::kLearnASongRestart.va, baseHandle + LnpSites::kLearnASongRestart.rva} };
 	ptr_selectedProfileName = { {0x00F5F62C, 0x00F6062C} };					// Memory | Copied from Tuning.
 	ptr_twoRTCBypass = { {0x007C0C5F, baseHandle + 0x003C1A2F} };			// Code | dc a3 90 01 00 00 dc ? ? ? ? ? df e0 f6 c4 41 (0x28 bytes after first byte in mask)
 	ptr_NonStopPlayPreSongTimer = { {0x1224410, baseHandle + 0x00E25CA8} };				// Static memory | 00 00 00 40 e1 fa 25 40

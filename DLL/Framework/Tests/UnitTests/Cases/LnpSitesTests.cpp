@@ -71,6 +71,7 @@ TEST(LnpSites, EverySpanParses) {
 		kStaticDataRoot, kStringInterner, kInternedStringRelease, kJsonStringWriter,
 		kLockedRewardSongsBranch,
 		kLasGameTickSlot, kLasGameTick, kPauseFreezeFlagSetter, kOnsetNote, kMissedBeatStore, kNoteTimingChordRead,
+		kLearnASongMasteryCall, kLearnASongMasteryWriter, kLearnASongRestartCall, kLearnASongRestart,
 	};
 	for (const Span& span : all) {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);
@@ -172,4 +173,19 @@ TEST(LnpSites, CallTargets) {
 		EXPECT_TRUE(ReadU32(out, at) == kPitchManagerGlobal) << "pitch manager operand";
 
 	}
+}
+
+TEST(LnpSites, LearnASongCallsReachTheListedFunctions) {
+	const auto target = [](const Span& call, size_t displacement) {
+		std::vector<unsigned char> bytes;
+		EXPECT_TRUE(Expand(call.bytes, 0, bytes) && bytes.size() >= displacement + 4);
+		uint32_t offset = 0;
+		for (size_t i = 0; i < 4; ++i)
+			offset |= static_cast<uint32_t>(bytes[displacement + i]) << (i * 8);
+
+		return static_cast<uint32_t>(call.rva + displacement + 4 + offset);
+	};
+
+	EXPECT_EQ(target(kLearnASongMasteryCall, 2), kLearnASongMasteryWriter.rva);
+	EXPECT_EQ(target(kLearnASongRestartCall, 5), kLearnASongRestart.rva);
 }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <optional>
 
@@ -43,6 +44,11 @@ namespace SongSessionReads {
 	inline constexpr GameAddress kComponentOwner = 0xC;
 	// Riff Repeater's song speed in percent, in the time stretch component.
 	inline constexpr GameAddress kTimeStretchSpeed = 0x28;
+	inline constexpr GameAddress kTimeStretchRequestedSpeed = 0x1C;
+	inline constexpr GameAddress kSectionsHitSinceRestart = 0x174;
+	inline constexpr GameAddress kSectionsAccurateSinceRestart = 0x1A4;
+	inline constexpr GameAddress kKeptSectionsHit = 0x2F8;
+	inline constexpr GameAddress kKeptSectionsAccurate = 0x328;
 
 	// The pointer at object + offset, or 0; see GameMemory::ReadPointer.
 	inline GameAddress Pointer(const GameMemory& memory, GameAddress object, GameAddress offset) {
@@ -139,16 +145,36 @@ namespace SongSessionReads {
 		return FindComponent(memory, player, componentType);
 	}
 
-	// The song speed Riff Repeater has set, in percent, or nullopt when the player has no time stretch component.
-	inline std::optional<float> RiffRepeaterSpeed(const GameMemory& memory, GameAddress player, GameAddress componentType) {
+	struct SongSpeed {
+		float requested = 0.f;
+		float current = 0.f;
+	};
+
+	// Riff Repeater's song speed in percent, or nullopt when the player has no time stretch component.
+	inline std::optional<SongSpeed> RiffRepeaterSpeed(const GameMemory& memory, GameAddress player, GameAddress componentType) {
 		const GameAddress component = FindComponent(memory, player, componentType);
 		if (!component)
 			return std::nullopt;
 
-		const auto speed = memory.Read<float>(component + kTimeStretchSpeed);
-		if (!speed || !std::isfinite(*speed))
+		const auto current = memory.Read<float>(component + kTimeStretchSpeed);
+		const auto requested = memory.Read<float>(component + kTimeStretchRequestedSpeed);
+		if (!current || !std::isfinite(*current) || !requested)
 			return std::nullopt;
 
-		return speed;
+		return SongSpeed{ *requested, *current };
+	}
+
+	inline bool ScoredOnlySinceRestart(const GameMemory& memory, GameAddress player, GameAddress componentType) {
+		const GameAddress component = FindComponent(memory, player, componentType);
+		if (!component)
+			return false;
+
+		const auto hit = memory.Read<std::uint32_t>(component + kSectionsHitSinceRestart);
+		const auto keptHit = memory.Read<std::uint32_t>(component + kKeptSectionsHit);
+		const auto accurate = memory.Read<std::uint32_t>(component + kSectionsAccurateSinceRestart);
+		const auto keptAccurate = memory.Read<std::uint32_t>(component + kKeptSectionsAccurate);
+		const bool readable = hit && keptHit && accurate && keptAccurate;
+
+		return readable && *hit == *keptHit && *accurate == *keptAccurate;
 	}
 }

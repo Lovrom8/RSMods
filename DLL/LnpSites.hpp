@@ -272,4 +272,9 @@ namespace LnpSites {
 	inline constexpr Span kOnsetNote = { 0x08E590, "83 E8 00 57 74 11 48 74 07 B9 05 00 00 00 EB 09 B9 02 00 00 00 EB 02 33 C9 E8 E2 B1 05 00 85 C0 74 1C D9 05 @D9BA74 8D 48 40 51 8B F8 D9 1C 24 C7 01 FF FF FF FF E8 94 76 05 00 EB 03 83 C8 FF 3B 05 @EF7920 74 07 A3 @EF7920 5F C3" };
 	inline constexpr Span kMissedBeatStore = { 0x3F3520, "55 8B EC 51 53 8B 5D 08 57 56 E8 11 01 00 00 80 7E 44 00 C6 46 3C 00 74 15 8B 46 50 85 C0 74 0A 6A 00 E8 B9 BE FB FF 83 C4 04 C6 46 44 00 8B 7E 0C 89 7D 08 85 FF 0F 84 D1 00 00 00 80 7B 52 00 0F 85 C7 00 00 00 6A 2C FF 15 @CB7644 83 C4 04 85 C0 74 07 E8 16 5F FC FF EB 02 33 C0 89 46 28" };
 	inline constexpr Span kNoteTimingChordRead = { 0x3B9542, "8B 7E 1C 32 C0 83 CB FF 85 FF 0F 84 9C 01 00 00 39 5E 10 0F 8F 84 01 00 00 8D 55 E4 83 C7 10 C7 45 C8 06 00 00 00 8B 0F 3B CB" };
+
+	inline constexpr Span kLearnASongMasteryCall = { 0x04E4FA, "56 E8 A0 04 00 00 8B C6" };
+	inline constexpr Span kLearnASongMasteryWriter = { 0x04E9A0, "55 8B EC 83 EC 58 A1 @E5C240 33 C5 89 45 F8 8B 45 08 53 56 89 45 C4 8B 40 0C 57 8B 78 18" };
+	inline constexpr Span kLearnASongRestartCall = { 0x22D410, "55 8B EC 51 E8 37 F8 FF FF" };
+	inline constexpr Span kLearnASongRestart = { 0x22CC50, "55 8B EC 83 E4 F8 83 EC 34 A1 @E5C240 33 C4 89 44 24 30 53 8B 1D @F6054C 56 57 8B F9" };
 }

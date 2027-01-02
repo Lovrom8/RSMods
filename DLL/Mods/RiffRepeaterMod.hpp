@@ -27,6 +27,8 @@ public:
 	void OnSettingsChanged(Framework::ModContext& c) override;
 	void OnDisabled(Framework::ModContext& c) override;
 
+	bool IsLimited() const override { return !learnASongHooksInstalled_; }
+
 	Framework::SettingDefs Settings() const override;
 
 private:
@@ -50,9 +52,9 @@ private:
 	LoopMute loopMute_;
 	bool linearPatchUnavailable_ = false;
 	bool linearPatchFaulted_ = false;
+	bool learnASongHooksInstalled_ = false;
 	uintptr_t runPlayer_ = 0;
 	bool confirmingExit_ = false;
-	std::optional<std::chrono::steady_clock::time_point> restartDeadline_;
 	std::string songKey_;
 	std::optional<std::chrono::steady_clock::time_point> lookupStarted_;
 	std::chrono::steady_clock::time_point nextLookup_{};

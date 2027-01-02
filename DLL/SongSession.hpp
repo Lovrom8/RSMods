@@ -98,10 +98,16 @@ namespace SongSession {
 		return GetNoteDataForPlayer(GetCurrentPlayerPointer(playerIndex), scoreAttack);
 	}
 
-	inline std::optional<float> GetRiffRepeaterSpeed(unsigned playerIndex = 0) {
+	inline std::optional<SongSessionReads::SongSpeed> GetRiffRepeaterSpeed(unsigned playerIndex = 0) {
 		return SongSessionReads::RiffRepeaterSpeed(MemUtil::LiveMemory(),
 			static_cast<GameAddress>(GetCurrentPlayerPointer(playerIndex)),
 			static_cast<GameAddress>(Offsets::ptr_timeStretchComponentVTable));
+	}
+
+	inline bool ScoredOnlySinceRestart(uintptr_t playerComponent) {
+		const auto player = ReadPointer(playerComponent, SongSessionReads::kComponentOwner);
+		return SongSessionReads::ScoredOnlySinceRestart(MemUtil::LiveMemory(), static_cast<GameAddress>(player),
+			static_cast<GameAddress>(Offsets::ptr_learnASongCountersVTable));
 	}
 
 	inline void ResetNoteStreak(std::string_view menu) {

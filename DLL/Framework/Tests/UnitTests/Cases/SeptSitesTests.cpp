@@ -19,6 +19,7 @@ namespace {
 		kStaticDataRoot, kStringInterner, kInternedStringRelease, kJsonStringWriter,
 		kLockedRewardSongsBranch,
 		kLasGameTickSlot, kLasGameTick, kPauseFreezeFlagSetter, kOnsetNote, kMissedBeatStore, kNoteTimingChordRead,
+		kLearnASongMasteryCall, kLearnASongMasteryWriter, kLearnASongRestartCall, kLearnASongRestart,
 	};
 }
 
@@ -44,4 +45,19 @@ TEST(SeptSites, OperandsStayAbsolute) {
 	EXPECT_TRUE(Expand(kFrameBudgetLoad.bytes, 0, out) && out.size() == 15
 		&& out[2] == 0x28 && out[3] == 0x44 && out[4] == 0x22 && out[5] == 0x01)
 		<< "the frame budget load keeps its VA";
+}
+
+TEST(SeptSites, LearnASongCallsReachTheListedFunctions) {
+	const auto target = [](const Span& call, size_t displacement) {
+		std::vector<unsigned char> bytes;
+		EXPECT_TRUE(Expand(call.bytes, 0, bytes) && bytes.size() >= displacement + 4);
+		uint32_t offset = 0;
+		for (size_t i = 0; i < 4; ++i)
+			offset |= static_cast<uint32_t>(bytes[displacement + i]) << (i * 8);
+
+		return static_cast<uint32_t>(call.va + displacement + 4 + offset);
+	};
+
+	EXPECT_EQ(target(kLearnASongMasteryCall, 2), kLearnASongMasteryWriter.va);
+	EXPECT_EQ(target(kLearnASongRestartCall, 5), kLearnASongRestart.va);
 }

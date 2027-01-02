@@ -31,13 +31,9 @@ namespace {
 	constexpr char kScoreAttackSpeedIntegrity[] = "RiffRepeaterScoreAttackSpeedIntegrity";
 	constexpr std::uintptr_t kScoreAttackEligibilityOffset = 0x18B;
 	constexpr auto kScoreAttackFinishBytes = MakeBytes(0x53, 0xE8, 0xEA, 0x18, 0x00, 0x00, 0x8B, 0x53, 0x10);
-	constexpr auto kLearnASongRestartBytes = MakeBytes(0x55, 0x8B, 0xEC, 0x51, 0xE8, 0x37, 0xF8, 0xFF, 0xFF);
-	constexpr auto kRestartSettleTime = std::chrono::seconds(2);
-	constexpr auto kLearnASongMasteryBytes = MakeBytes(0x56, 0xE8, 0xA0, 0x04, 0x00, 0x00, 0x8B, 0xC6);
 
 	std::atomic<bool> scoreAttackSpeedIntegrityEnabled{ true };
 	std::atomic<bool> speedIntegrityLogPending{};
-	std::atomic<bool> songRestarted{};
 	PatchedSiteGroup scoreAttackFinishPatch("RIFF REPEATER");
 	PatchedSiteGroup learnASongMasteryPatch("RIFF REPEATER");
 	PatchedSiteGroup learnASongRestartPatch("RIFF REPEATER");
@@ -58,10 +54,15 @@ namespace {
 		speedIntegrityLogPending.store(true, std::memory_order_relaxed);
 	}
 
-	bool __cdecl ShouldSkipLearnASongMastery() noexcept {
+	bool __cdecl ShouldSkipLearnASongMastery(std::uintptr_t masteryComponent) noexcept {
 		const bool enabled = scoreAttackSpeedIntegrityEnabled.load(std::memory_order_relaxed);
+		if (!enabled)
+			return false;
+
 		const bool speedChanged = RiffRepeater::HasSpeedIntegritySpeedChange();
-		if (!enabled || !speedChanged)
+		const bool keepsEarlierSections = RiffRepeater::NeedsFullReplayAfterRestart()
+			&& !SongSession::ScoredOnlySinceRestart(masteryComponent);
+		if (!speedChanged && !keepsEarlierSections)
 			return false;
 
 		speedIntegrityLogPending.store(true, std::memory_order_relaxed);
@@ -86,7 +87,9 @@ namespace {
 		__asm {
 			pushfd
 			pushad
+			push esi
 			call ShouldSkipLearnASongMastery
+			add esp, 4
 			test al, al
 			jnz skipMastery
 			popad
@@ -108,7 +111,7 @@ namespace {
 	void __fastcall LearnASongRestartHook(void* pauseMenu, void* edx) {
 		const auto restart = reinterpret_cast<void(__fastcall*)(void*, void*)>(Offsets::ptr_learnASongRestart.GetValue());
 		restart(pauseMenu, edx);
-		songRestarted.store(true, std::memory_order_relaxed);
+		RiffRepeater::RestartSpeedIntegrityRun();
 	}
 
 	std::array<std::uint8_t, 9> ScoreAttackFinishReplacement(std::uintptr_t address) {
@@ -121,8 +124,7 @@ namespace {
 		return replacement;
 	}
 
-	std::array<std::uint8_t, 8> LearnASongMasteryReplacement(std::uintptr_t address) {
-		auto replacement = kLearnASongMasteryBytes;
+	std::array<std::uint8_t, 8> LearnASongMasteryReplacement(std::uintptr_t address, std::array<std::uint8_t, 8> replacement) {
 		const auto hookAddress = reinterpret_cast<std::uintptr_t>(&LearnASongMasteryHook);
 		const auto displacement = static_cast<std::uint32_t>(hookAddress - (address + 5));
 		replacement[0] = 0xE9;
@@ -133,8 +135,7 @@ namespace {
 		return replacement;
 	}
 
-	std::array<std::uint8_t, 9> LearnASongRestartReplacement(std::uintptr_t address) {
-		auto replacement = kLearnASongRestartBytes;
+	std::array<std::uint8_t, 9> LearnASongRestartReplacement(std::uintptr_t address, std::array<std::uint8_t, 9> replacement) {
 		const auto hookAddress = reinterpret_cast<std::uintptr_t>(&LearnASongRestartHook);
 		const auto displacement = static_cast<std::uint32_t>(hookAddress - (address + replacement.size()));
 		for (std::size_t index = 0; index < sizeof(displacement); ++index)
@@ -161,27 +162,35 @@ namespace {
 	}
 
 	// The original mov at +6 stays intact for both hook paths.
-	void InstallLearnASongMasteryHook() {
-		const std::uintptr_t address = Offsets::ptr_learnASongMasteryCall.GetValue();
-		if (!address) {
-			LOG_WARNING("(RIFF REPEATER) Learn a Song mastery protection is not mapped on this executable" << std::endl);
-			return;
+	bool InstallLearnASongMasteryHook() {
+		const bool knownWriter = MatchesTable(Offsets::ptr_learnASongMasteryWriter.GetValue(),
+			SeptSites::kLearnASongMasteryWriter, LnpSites::kLearnASongMasteryWriter);
+		if (!knownWriter) {
+			LOG_WARNING("(RIFF REPEATER) The Learn a Song mastery code did not match; slowed songs will save their percentage" << std::endl);
+			return false;
 		}
 
-		const VersionedPattern<8> expected{
-			ExactPattern(kLearnASongMasteryBytes),
-			ExactPattern(kLearnASongMasteryBytes)
-		};
+		const std::uintptr_t address = Offsets::ptr_learnASongMasteryCall.GetValue();
+		const auto expected = TablePattern<8>(SeptSites::kLearnASongMasteryCall, LnpSites::kLearnASongMasteryCall);
 		const auto site = MakeSite("Learn a Song mastery writer", address, expected,
-			LearnASongMasteryReplacement(address));
-		learnASongMasteryPatch.Install("Learn a Song mastery protection", ReadSite, site);
+			LearnASongMasteryReplacement(address, expected.september2022.bytes));
+
+		return learnASongMasteryPatch.Install("Learn a Song mastery protection", ReadSite, site) == MemUtil::PatchResult::Installed;
 	}
 
-	void InstallLearnASongRestartHook() {
+	bool InstallLearnASongRestartHook() {
+		const bool knownRestart = MatchesTable(Offsets::ptr_learnASongRestart.GetValue(),
+			SeptSites::kLearnASongRestart, LnpSites::kLearnASongRestart);
 		const std::uintptr_t address = Offsets::ptr_learnASongRestartCall.GetValue();
-		const auto site = SameInBothBuilds("Learn a Song restart call", address, kLearnASongRestartBytes,
-			LearnASongRestartReplacement(address));
-		learnASongRestartPatch.Install("Learn a Song restart detection", ReadSite, site);
+		const auto expected = TablePattern<9>(SeptSites::kLearnASongRestartCall, LnpSites::kLearnASongRestartCall);
+		const auto site = MakeSite("Learn a Song restart call", address, expected,
+			LearnASongRestartReplacement(address, expected.september2022.bytes));
+		const bool installed = knownRestart
+			&& learnASongRestartPatch.Install("Learn a Song restart detection", ReadSite, site) == MemUtil::PatchResult::Installed;
+		if (!installed)
+			LOG_WARNING("(RIFF REPEATER) Song restarts can't be detected; a slowed song won't save its percentage after a restart" << std::endl);
+
+		return installed;
 	}
 }
 
@@ -294,8 +303,9 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 		});
 
 	InstallScoreAttackFinishHook();
-	InstallLearnASongMasteryHook();
-	InstallLearnASongRestartHook();
+	const bool masteryProtected = InstallLearnASongMasteryHook();
+	const bool restartsDetected = InstallLearnASongRestartHook();
+	learnASongHooksInstalled_ = masteryProtected && restartsDetected;
 }
 
 void RiffRepeaterMod::OnSettingsChanged(ModContext& c) {
@@ -372,7 +382,6 @@ void RiffRepeaterMod::ClearLoop() {
 void RiffRepeaterMod::ResetRunState() {
 	runPlayer_ = 0;
 	confirmingExit_ = false;
-	restartDeadline_.reset();
 	RiffRepeater::EndSpeedIntegrityRun();
 	ResetSongLookup();
 	ClearLoop();
@@ -441,16 +450,8 @@ void RiffRepeaterMod::ChangeSpeed(const ModContext& c, const KeyEvent& event) {
 }
 
 void RiffRepeaterMod::OnTick(ModContext& c) {
-	const auto now = std::chrono::steady_clock::now();
-	if (songRestarted.exchange(false, std::memory_order_relaxed))
-		restartDeadline_ = now + kRestartSettleTime;
-
 	const bool speedIntegrityRunActive = RiffRepeater::IsSpeedIntegrityRunActive();
 	if (speedIntegrityRunActive) {
-		// The game puts the speed back to normal a frame after the restart.
-		if (restartDeadline_ && (RiffRepeater::TryRestartSpeedIntegrityRun() || now >= *restartDeadline_))
-			restartDeadline_.reset();
-
 		// Poll native speed changes even while no notes are being played.
 		c.RequestFastTick();
 		RiffRepeater::ObserveSpeedIntegritySpeed();

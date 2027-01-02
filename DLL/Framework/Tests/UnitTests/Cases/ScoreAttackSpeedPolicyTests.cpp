@@ -38,6 +38,32 @@ TEST(ScoreAttackSpeedPolicy, RunLatch) {
 	EXPECT_TRUE(!latch.IsActive() && !latch.IsModified()) << "reset clears the run and prior result";
 }
 
+TEST(ScoreAttackSpeedPolicy, RestartRun) {
+	using ScoreAttackSpeedPolicy::RunLatch;
+
+	RunLatch latch;
+	latch.RestartRun();
+	EXPECT_TRUE(!latch.IsActive() && !latch.NeedsFullReplay()) << "a restart outside a run changes nothing";
+
+	latch.BeginRun(false);
+	latch.RestartRun();
+	EXPECT_TRUE(latch.IsActive() && !latch.IsModified() && !latch.NeedsFullReplay()) << "nothing was slowed before the restart";
+
+	latch.ObserveTimeStretch(true, 80.0f);
+	latch.RestartRun();
+	EXPECT_TRUE(latch.IsActive() && !latch.IsModified() && latch.NeedsFullReplay()) << "slowed results may still be kept";
+	latch.ObserveTimeStretch(true, 80.0f);
+	latch.ObserveTimeStretch(true, 100.0f);
+	EXPECT_TRUE(latch.IsModified()) << "a speed change after the restart counts until the next one";
+	latch.RestartRun();
+	latch.RestartRun();
+	EXPECT_TRUE(!latch.IsModified() && latch.NeedsFullReplay()) << "a second clean restart doesn't forget the kept results";
+	latch.EndRun();
+	EXPECT_TRUE(latch.NeedsFullReplay()) << "ending a run preserves its result";
+	latch.BeginRun(false);
+	EXPECT_TRUE(!latch.NeedsFullReplay()) << "another song starts with no kept results";
+}
+
 TEST(ScoreAttackSpeedPolicy, IsLearnASongRunMenu) {
 	EXPECT_TRUE(ScoreAttackSpeedPolicy::IsLearnASongRunMenu("LearnASong_Game")) << "Learn a Song gameplay starts an integrity run";
 	EXPECT_TRUE(ScoreAttackSpeedPolicy::IsLearnASongRunMenu("Split_Game")) << "split-screen playback starts an integrity run";

@@ -27,8 +27,17 @@ namespace ScoreAttackSpeedPolicy {
 			state_.store(state, std::memory_order_relaxed);
 		}
 
+		void RestartRun() noexcept {
+			std::uint8_t state = state_.load(std::memory_order_relaxed);
+			while ((state & kRunActive) != 0 && (state & kSpeedModified) != 0) {
+				const auto restarted = static_cast<std::uint8_t>(kRunActive | kNeedsFullReplay);
+				if (state_.compare_exchange_weak(state, restarted, std::memory_order_relaxed))
+					return;
+			}
+		}
+
 		void EndRun() noexcept {
-			state_.fetch_and(kSpeedModified, std::memory_order_relaxed);
+			state_.fetch_and(kSpeedModified | kNeedsFullReplay, std::memory_order_relaxed);
 		}
 
 		void Reset() noexcept {
@@ -56,9 +65,14 @@ namespace ScoreAttackSpeedPolicy {
 			return (state_.load(std::memory_order_relaxed) & kSpeedModified) != 0;
 		}
 
+		bool NeedsFullReplay() const noexcept {
+			return (state_.load(std::memory_order_relaxed) & kNeedsFullReplay) != 0;
+		}
+
 	private:
 		static constexpr std::uint8_t kRunActive = 0x01;
 		static constexpr std::uint8_t kSpeedModified = 0x02;
+		static constexpr std::uint8_t kNeedsFullReplay = 0x04;
 
 		std::atomic<std::uint8_t> state_{};
 	};

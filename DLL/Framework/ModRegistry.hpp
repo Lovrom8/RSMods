@@ -18,6 +18,7 @@ namespace Framework {
 		Disabled,    // IsEnabled() == false.
 		Suppressed,  // Enabled but lost a resource conflict.
 		Faulted,     // A hook threw; terminal.
+		Limited,
 	};
 
 	inline const char* ToString(ModStatusKind kind) {
@@ -27,6 +28,7 @@ namespace Framework {
 		case ModStatusKind::Disabled:   return "Disabled";
 		case ModStatusKind::Suppressed: return "Suppressed";
 		case ModStatusKind::Faulted:    return "Faulted";
+		case ModStatusKind::Limited:    return "Limited";
 		}
 		return "Unknown";
 	}
