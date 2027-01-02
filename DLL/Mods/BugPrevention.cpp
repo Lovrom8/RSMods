@@ -835,4 +835,46 @@ namespace BugPrevention {
 		}, std::array<std::uint8_t, 27>{}, buildReplacement);
 		InstallSites("Modifying-functions guard", CaptureSites(ReadSite, site));
 	}
+
+	/// <summary>
+	/// Enlarges Scaleform 4's raster glyph cache from 2048x2048 / MaxSlotHeight=60
+	/// to 4096x4096 / MaxSlotHeight=180 so tall 4K song-list glyphs stay in the single
+	/// raster atlas instead of spilling onto fallback batches and splitting mid-word.
+	/// </summary>
+	void FixScaleformGlyphCache() {
+		if (!GameVersion::IsSeptember2022())
+			return;
+
+		constexpr uintptr_t texDimSite = 0x00C2FC93;
+		constexpr uintptr_t midSite = 0x00C2FC98;
+		constexpr uintptr_t maxSlotSite = 0x00C2FCB6;
+
+		if (!MemUtil::MatchesBytes(texDimSite, MakeBytes(0xB8, 0x00, 0x08, 0x00, 0x00))
+			|| !MemUtil::MatchesBytes(midSite, MakeBytes(
+				0xD9, 0x9D, 0x28, 0xFF, 0xFF, 0xFF,
+				0x8B, 0xCE,
+				0x89, 0x85, 0x0C, 0xFF, 0xFF, 0xFF,
+				0x89, 0x85, 0x10, 0xFF, 0xFF, 0xFF,
+				0xC7, 0x85, 0x14, 0xFF, 0xFF, 0xFF, 0x01, 0x00, 0x00, 0x00))
+			|| !MemUtil::MatchesBytes(maxSlotSite, MakeBytes(
+				0xC7, 0x85, 0x18, 0xFF, 0xFF, 0xFF, 0x3C, 0x00, 0x00, 0x00))) {
+			LOG_WARNING("(BUG PREVENTION) Scaleform glyph cache setup bytes did not match; skipping 4K glyph cache fix" << std::endl);
+			return;
+		}
+
+		DWORD oldProtect = 0;
+		if (!VirtualProtect(reinterpret_cast<void*>(texDimSite), 45, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+			LOG_ERROR("(BUG PREVENTION) VirtualProtect failed for Scaleform glyph cache fix" << std::endl);
+			return;
+		}
+
+		constexpr std::uint32_t newTexDim = 4096;
+		constexpr std::uint32_t newMaxSlotHeight = 180;
+		std::memcpy(reinterpret_cast<void*>(texDimSite + 1), &newTexDim, sizeof(newTexDim));
+		std::memcpy(reinterpret_cast<void*>(maxSlotSite + 6), &newMaxSlotHeight, sizeof(newMaxSlotHeight));
+
+		VirtualProtect(reinterpret_cast<void*>(texDimSite), 45, oldProtect, &oldProtect);
+		FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(texDimSite), 45);
+		LOG_INFO("(BUG PREVENTION) Scaleform glyph cache enlarged to 4096x4096, MaxSlotHeight=180" << std::endl);
+	}
 }
