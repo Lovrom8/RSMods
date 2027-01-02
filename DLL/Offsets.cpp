@@ -151,6 +151,8 @@ void Offsets::Initialize() {
 	ptr_learnASongMasteryCall = { {0x0044E6EA, baseHandle + 0x0004E4FA} };
 	ptr_learnASongMasteryWriter = { {0x0044EB90, baseHandle + 0x0004E9A0} };
 	ptr_learnASongMasteryResume = { {0x0044E6F0, baseHandle + 0x0004E500} };
+	ptr_learnASongRestartCall = { {0x0062C650, baseHandle + 0x0022D410} };
+	ptr_learnASongRestart = { {0x0062BE90, baseHandle + 0x0022CC50} };
 	ptr_selectedProfileName = { {0x00F5F62C, 0x00F6062C} };					// Memory | Copied from Tuning.
 	ptr_twoRTCBypass = { {0x007C0C5F, baseHandle + 0x003C1A2F} };			// Code | dc a3 90 01 00 00 dc ? ? ? ? ? df e0 f6 c4 41 (0x28 bytes after first byte in mask)
 	ptr_NonStopPlayPreSongTimer = { {0x1224410, baseHandle + 0x00E25CA8} };				// Static memory | 00 00 00 40 e1 fa 25 40

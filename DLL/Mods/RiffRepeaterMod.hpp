@@ -52,6 +52,7 @@ private:
 	bool linearPatchFaulted_ = false;
 	uintptr_t runPlayer_ = 0;
 	bool confirmingExit_ = false;
+	std::optional<std::chrono::steady_clock::time_point> restartDeadline_;
 	std::string songKey_;
 	std::optional<std::chrono::steady_clock::time_point> lookupStarted_;
 	std::chrono::steady_clock::time_point nextLookup_{};

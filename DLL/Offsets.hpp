@@ -182,6 +182,8 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryCall;
 	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryWriter;
 	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryResume;
+	inline VersioningStruct<uintptr_t> ptr_learnASongRestartCall;
+	inline VersioningStruct<uintptr_t> ptr_learnASongRestart;
 
 	// Selected Profile Name
 	inline VersioningStruct<uintptr_t> ptr_selectedProfileName;

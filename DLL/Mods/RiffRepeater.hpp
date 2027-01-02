@@ -13,6 +13,7 @@ namespace RiffRepeater {
 	void BeginSpeedIntegrityRun();
 	void EndSpeedIntegrityRun();
 	void ResetSpeedIntegrityRun();
+	bool TryRestartSpeedIntegrityRun();
 	void ObserveSpeedIntegritySpeed();
 	bool IsSpeedIntegrityRunActive();
 	bool HasSpeedIntegritySpeedChange();

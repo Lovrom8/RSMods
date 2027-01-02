@@ -31,12 +31,16 @@ namespace {
 	constexpr char kScoreAttackSpeedIntegrity[] = "RiffRepeaterScoreAttackSpeedIntegrity";
 	constexpr std::uintptr_t kScoreAttackEligibilityOffset = 0x18B;
 	constexpr auto kScoreAttackFinishBytes = MakeBytes(0x53, 0xE8, 0xEA, 0x18, 0x00, 0x00, 0x8B, 0x53, 0x10);
+	constexpr auto kLearnASongRestartBytes = MakeBytes(0x55, 0x8B, 0xEC, 0x51, 0xE8, 0x37, 0xF8, 0xFF, 0xFF);
+	constexpr auto kRestartSettleTime = std::chrono::seconds(2);
 	constexpr auto kLearnASongMasteryBytes = MakeBytes(0x56, 0xE8, 0xA0, 0x04, 0x00, 0x00, 0x8B, 0xC6);
 
 	std::atomic<bool> scoreAttackSpeedIntegrityEnabled{ true };
 	std::atomic<bool> speedIntegrityLogPending{};
+	std::atomic<bool> songRestarted{};
 	PatchedSiteGroup scoreAttackFinishPatch("RIFF REPEATER");
 	PatchedSiteGroup learnASongMasteryPatch("RIFF REPEATER");
+	PatchedSiteGroup learnASongRestartPatch("RIFF REPEATER");
 
 	bool IsLearnASongIntegrityMode() {
 		return ScoreAttackSpeedPolicy::IsLearnASongRunMenu(GameState::currentMenu) &&
@@ -101,6 +105,12 @@ namespace {
 		}
 	}
 
+	void __fastcall LearnASongRestartHook(void* pauseMenu, void* edx) {
+		const auto restart = reinterpret_cast<void(__fastcall*)(void*, void*)>(Offsets::ptr_learnASongRestart.GetValue());
+		restart(pauseMenu, edx);
+		songRestarted.store(true, std::memory_order_relaxed);
+	}
+
 	std::array<std::uint8_t, 9> ScoreAttackFinishReplacement(std::uintptr_t address) {
 		auto replacement = kScoreAttackFinishBytes;
 		const auto hookAddress = reinterpret_cast<std::uintptr_t>(&ScoreAttackFinishHook);
@@ -119,6 +129,16 @@ namespace {
 		for (std::size_t index = 0; index < sizeof(displacement); ++index)
 			replacement[index + 1] = static_cast<std::uint8_t>(displacement >> (index * 8));
 		replacement[5] = 0x90;
+
+		return replacement;
+	}
+
+	std::array<std::uint8_t, 9> LearnASongRestartReplacement(std::uintptr_t address) {
+		auto replacement = kLearnASongRestartBytes;
+		const auto hookAddress = reinterpret_cast<std::uintptr_t>(&LearnASongRestartHook);
+		const auto displacement = static_cast<std::uint32_t>(hookAddress - (address + replacement.size()));
+		for (std::size_t index = 0; index < sizeof(displacement); ++index)
+			replacement[index + 5] = static_cast<std::uint8_t>(displacement >> (index * 8));
 
 		return replacement;
 	}
@@ -155,6 +175,13 @@ namespace {
 		const auto site = MakeSite("Learn a Song mastery writer", address, expected,
 			LearnASongMasteryReplacement(address));
 		learnASongMasteryPatch.Install("Learn a Song mastery protection", ReadSite, site);
+	}
+
+	void InstallLearnASongRestartHook() {
+		const std::uintptr_t address = Offsets::ptr_learnASongRestartCall.GetValue();
+		const auto site = SameInBothBuilds("Learn a Song restart call", address, kLearnASongRestartBytes,
+			LearnASongRestartReplacement(address));
+		learnASongRestartPatch.Install("Learn a Song restart detection", ReadSite, site);
 	}
 }
 
@@ -268,6 +295,7 @@ void RiffRepeaterMod::OnInitialize(ModContext& c) {
 
 	InstallScoreAttackFinishHook();
 	InstallLearnASongMasteryHook();
+	InstallLearnASongRestartHook();
 }
 
 void RiffRepeaterMod::OnSettingsChanged(ModContext& c) {
@@ -344,6 +372,7 @@ void RiffRepeaterMod::ClearLoop() {
 void RiffRepeaterMod::ResetRunState() {
 	runPlayer_ = 0;
 	confirmingExit_ = false;
+	restartDeadline_.reset();
 	RiffRepeater::EndSpeedIntegrityRun();
 	ResetSongLookup();
 	ClearLoop();
@@ -412,8 +441,16 @@ void RiffRepeaterMod::ChangeSpeed(const ModContext& c, const KeyEvent& event) {
 }
 
 void RiffRepeaterMod::OnTick(ModContext& c) {
+	const auto now = std::chrono::steady_clock::now();
+	if (songRestarted.exchange(false, std::memory_order_relaxed))
+		restartDeadline_ = now + kRestartSettleTime;
+
 	const bool speedIntegrityRunActive = RiffRepeater::IsSpeedIntegrityRunActive();
 	if (speedIntegrityRunActive) {
+		// The game puts the speed back to normal a frame after the restart.
+		if (restartDeadline_ && (RiffRepeater::TryRestartSpeedIntegrityRun() || now >= *restartDeadline_))
+			restartDeadline_.reset();
+
 		// Poll native speed changes even while no notes are being played.
 		c.RequestFastTick();
 		RiffRepeater::ObserveSpeedIntegritySpeed();
