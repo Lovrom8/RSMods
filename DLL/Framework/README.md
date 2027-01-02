@@ -49,8 +49,18 @@ instead of `ModManager` doing it, and adding a mod is adding one `.cpp` rather t
    (a mod with one toggle that builds as-is) and lists both in `DLL.vcxproj` and `.filters`.
 2. **Write the mod.** Declare every setting and key binding in `Settings()` and read them through
    `ctx`. Keep state as members.
-3. **Build `RSMods.sln`** (Release|Win32). A `.cpp` that isn't listed in `DLL.vcxproj` fails the build
-   by name: an unlisted file never compiles, so its mod would otherwise silently not exist.
+3. **Build the DLL without installing it**, from the repo root:
+
+   ```
+   msbuild RSMods.sln /t:DLL /p:Configuration=Release /p:Platform=Win32 /p:PostBuildEventUseInBuild=false /v:minimal /nologo
+   ```
+
+   A `.cpp` that isn't listed in `DLL.vcxproj` fails the build by name: an unlisted file never compiles, so its
+   mod would otherwise silently not exist.
+
+   **Build and install:** building `RSMods.sln` (Release|Win32) in Visual Studio, or without
+   `/p:PostBuildEventUseInBuild=false`, also replaces the DLL in the default Steam game folder. Do that only when
+   you want to play with the new build.
 4. **Regenerate the manifest:** `powershell DLL/Framework/Tests/BuildAndRun.ps1 -DumpManifest`. The GUI
    renders its settings screen and keybindings page from it, so there's no GUI code to write.
 

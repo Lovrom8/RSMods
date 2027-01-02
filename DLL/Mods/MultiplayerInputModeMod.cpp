@@ -36,7 +36,7 @@ namespace {
 		IconsTick,            // thiscall(panel) -> int; repaints input icons when its cache byte is stale
 		RowActivate,          // thiscall(screen)
 		ScreenBack,           // thiscall(screen)
-		SwapCables,           // stdcall(screen)
+		InputCableSwap,           // stdcall(screen)
 		FindComponent,        // EAX = &name, [esp+4] = screen, RET 4 -> component
 		SliderSetValue,       // EDI = slider, [esp+4] = float, [esp+8] = force, RET 8
 		SliderRedraw,         // stdcall(slider); fires the slider's change callback
@@ -50,7 +50,7 @@ namespace {
 		PickerAssignId,       // 4-byte player input id the accepted device is assigned to
 		PickerReleaseId,      // matching old-slot release scan
 		PickerModePlayer,     // player number for the mode write on accept
-		ShowDialog,           // EDI = &name, [esp] = out, [esp+4] = params, caller cleans 8
+		DialogOpen,           // EDI = &name, [esp] = out, [esp+4] = params, caller cleans 8
 		PickerName,           // the picker dialog's name literal
 		PlayerTwoReset,       // no args, AL = whether it acted; caches player 2's mode, then sets it to 0
 		SongDisconnectedCall, // CALL rel32 to the "any player disconnected" test, in the song screen's data build
@@ -74,7 +74,7 @@ namespace {
 		{ "input icons tick", 0x00764CB0, "55 8B EC 83 E4 F8 56 57 8B F1 E8", &LnpSites::kMpInputIconsTick },
 		{ "row activate", 0x0066E940, "55 8B EC 83 E4 F8 83 EC 3C", &LnpSites::kMpInputRowActivate },
 		{ "screen back", 0x0066EB20, "55 8B EC 83 E4 F8 83 EC 24", &LnpSites::kMpInputScreenBack },
-		{ "cable swap", 0x0066F5E0, "55 8B EC 83 EC 10 53 56 57", &LnpSites::kMpInputSwapCables },
+		{ "cable swap", 0x0066F5E0, "55 8B EC 83 EC 10 53 56 57", &LnpSites::kMpInputCableSwap },
 		{ "find component", 0x005C8C40, "55 8B EC 83 EC 08 53 56 8B F0", &LnpSites::kMpInputFindComponent },
 		{ "slider set value", 0x005C3FB0, "55 8B EC 83 E4 C0 83 EC 3C", &LnpSites::kMpInputSliderSetValue },
 		{ "slider redraw", 0x005C3CD0, "55 8B EC 83 E4 C0 83 EC 34 53 8B 5D 08", &LnpSites::kMpInputSliderRedraw },
@@ -88,7 +88,7 @@ namespace {
 		{ "picker assign id", 0x00620E7A, "00 00 00 00 83 F8 FF", &LnpSites::kMpInputPickerAssignId },
 		{ "picker release id", 0x00620E67, "00 74 09 40 83 F8 0A", &LnpSites::kMpInputPickerReleaseId },
 		{ "picker mode player", 0x00620410, "00 C6 86 20 03 00 00", &LnpSites::kMpInputPickerModePlayer },
-		{ "show dialog", 0x005CD890, "55 8B EC A1 2C F6 35 01 53 8B 5D 08", &LnpSites::kMpInputShowDialog },
+		{ "show dialog", 0x005CD890, "55 8B EC A1 2C F6 35 01 53 8B 5D 08", &LnpSites::kMpInputDialogOpen },
 		{ "picker name", 0x011B0D54, "41 76 61 69 6C 61 62 6C 65 49 6E 70 75 74 73 00", &LnpSites::kMpInputPickerName },
 		{ "player 2 reset", 0x0066FA80, "55 8B EC 83 EC 0C 8B 15 CC 04 36 01 53 56 57 B8 01 00 00 00", &LnpSites::kMpInputPlayerTwoReset },
 		{ "song screen disconnected test", 0x00642079, "E8 42 20 22 00 88 44 24 47", &LnpSites::kMpInputSongDisconnectedCall },
@@ -622,7 +622,7 @@ namespace {
 	}
 
 	void ShowPicker() {
-		const uintptr_t show = g_at[ShowDialog];
+		const uintptr_t show = g_at[DialogOpen];
 		EngineName name(reinterpret_cast<const char*>(g_at[PickerName])); // 15 chars: inline
 		const void* namePtr = name.storage;
 		void* listener = nullptr;
@@ -755,7 +755,7 @@ namespace {
 		return result;
 	}
 
-	uintptr_t __stdcall SwapCablesHook(void* screen) {
+	uintptr_t __stdcall InputCableSwapHook(void* screen) {
 		const uintptr_t result = g_origSwap(screen);
 		if (!g_active || !g_rowsPresent)
 			return result;
@@ -829,7 +829,7 @@ void MultiplayerInputModeMod::OnEnabled(ModContext&) {
 	Hook(RowActivate, &RowActivateHook, g_origActivate);
 	Hook(ScreenBack, &ScreenBackHook, g_origBack);
 	Hook(IconsTick, &IconsTickHook, g_origIconsTick);
-	Hook(SwapCables, &SwapCablesHook, g_origSwap);
+	Hook(InputCableSwap, &InputCableSwapHook, g_origSwap);
 	if (!HookSongDisconnectedTest())
 		LOG_WARNING("(MP INPUT) Song screen disconnected note not suppressed in multiplayer" << std::endl);
 	g_hooked = true;

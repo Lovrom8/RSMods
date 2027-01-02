@@ -24,8 +24,8 @@ namespace ExtendedRangeReads {
 		return memory.ReadPointer(manager, state + column * 4).value_or(0);
 	}
 
-	// Gamebryo NiTexture global list layout (Sept 2022 and Learn & Play).
-	struct NiTextureAddresses {
+	// Layout of the engine's global texture list (Sept 2022 and Learn & Play).
+	struct TextureListAddresses {
 		Framework::GameAddress listHead = 0;
 		Framework::GameAddress vtSource54 = 0;
 		Framework::GameAddress vtSource50 = 0;
@@ -39,7 +39,7 @@ namespace ExtendedRangeReads {
 		ExtendedRangePolicy::RampKind kind = ExtendedRangePolicy::RampKind::NotRamp;
 	};
 
-	namespace NiTextureLayout {
+	namespace TextureNodeLayout {
 		inline constexpr uint32_t kRendData = 0x2C;
 		inline constexpr uint32_t kNext = 0x34;
 		inline constexpr uint32_t kFile = 0x3C;
@@ -52,10 +52,10 @@ namespace ExtendedRangeReads {
 		inline constexpr size_t kPathMax = 120;
 	}
 
-	// Bounded walk of Gamebryo's NiTexture list under the caller's list lock.
+	// Bounded walk of the engine's texture list under the caller's list lock.
 	// Populates `out` with validated 256x128 note/additive/embedded ramp D3D9 textures.
-	inline bool WalkNiTextureRamps(const Framework::GameMemory& memory,
-		const NiTextureAddresses& addrs, std::vector<DiscoveredRamp>& out) {
+	inline bool WalkTextureRamps(const Framework::GameMemory& memory,
+		const TextureListAddresses& addrs, std::vector<DiscoveredRamp>& out) {
 		out.clear();
 		if (!addrs.listHead || !addrs.vtSource54 || !addrs.vtSource50 || !addrs.vtRendData)
 			return false;
@@ -63,7 +63,7 @@ namespace ExtendedRangeReads {
 		const auto head = memory.Read<uint32_t>(addrs.listHead);
 		if (!head) return false;
 
-		constexpr size_t kSeenSlots = 2 * NiTextureLayout::kMaxNodes;
+		constexpr size_t kSeenSlots = 2 * TextureNodeLayout::kMaxNodes;
 		std::vector<uint32_t> seen(kSeenSlots, 0u);
 		const size_t seenMask = kSeenSlots - 1;
 
@@ -78,11 +78,11 @@ namespace ExtendedRangeReads {
 			return true;
 		};
 
-		auto readPath = [&](Framework::GameAddress ptrAddr, char buf[NiTextureLayout::kPathMax]) {
+		auto readPath = [&](Framework::GameAddress ptrAddr, char buf[TextureNodeLayout::kPathMax]) {
 			buf[0] = '\0';
 			const auto p = memory.Read<uint32_t>(ptrAddr);
 			if (!p || *p < Framework::kLowestGameObject) return false;
-			for (size_t i = 0; i < NiTextureLayout::kPathMax; ++i) {
+			for (size_t i = 0; i < TextureNodeLayout::kPathMax; ++i) {
 				const auto ch = memory.Read<char>(static_cast<Framework::GameAddress>(*p) + i);
 				if (!ch) {
 					buf[0] = '\0';
@@ -97,17 +97,17 @@ namespace ExtendedRangeReads {
 
 		uint32_t node = *head;
 		unsigned visited = 0;
-		while (node && visited < NiTextureLayout::kMaxNodes) {
+		while (node && visited < TextureNodeLayout::kMaxNodes) {
 			if (seenBefore(node)) break;
 			const auto vt = memory.Read<uint32_t>(node);
 			if (!vt) break;
 			++visited;
 
 			if (*vt == addrs.vtSource54 || *vt == addrs.vtSource50) {
-				char file[NiTextureLayout::kPathMax];
-				char plat[NiTextureLayout::kPathMax];
-				const bool hasFile = readPath(node + NiTextureLayout::kFile, file);
-				const bool hasPlat = readPath(node + NiTextureLayout::kPlatFile, plat);
+				char file[TextureNodeLayout::kPathMax];
+				char plat[TextureNodeLayout::kPathMax];
+				const bool hasFile = readPath(node + TextureNodeLayout::kFile, file);
+				const bool hasPlat = readPath(node + TextureNodeLayout::kPlatFile, plat);
 
 				auto kind = ExtendedRangePolicy::RampKind::NotRamp;
 				if (hasFile) kind = ExtendedRangePolicy::ClassifyRampFilename(file);
@@ -118,13 +118,13 @@ namespace ExtendedRangeReads {
 					&& *vt == addrs.vtSource50 && !(hasFile && file[0]) && !(hasPlat && plat[0]);
 
 				if (kind != ExtendedRangePolicy::RampKind::NotRamp || embeddedCandidate) {
-					const auto rendData = memory.Read<uint32_t>(node + NiTextureLayout::kRendData);
+					const auto rendData = memory.Read<uint32_t>(node + TextureNodeLayout::kRendData);
 					if (rendData && *rendData >= Framework::kLowestGameObject) {
 						const auto rdVt = memory.Read<uint32_t>(*rendData);
-						const auto owner = memory.Read<uint32_t>(*rendData + NiTextureLayout::kRdOwner);
-						const auto w = memory.Read<uint32_t>(*rendData + NiTextureLayout::kRdWidth);
-						const auto h = memory.Read<uint32_t>(*rendData + NiTextureLayout::kRdHeight);
-						const auto d3d = memory.Read<uint32_t>(*rendData + NiTextureLayout::kRdD3d);
+						const auto owner = memory.Read<uint32_t>(*rendData + TextureNodeLayout::kRdOwner);
+						const auto w = memory.Read<uint32_t>(*rendData + TextureNodeLayout::kRdWidth);
+						const auto h = memory.Read<uint32_t>(*rendData + TextureNodeLayout::kRdHeight);
+						const auto d3d = memory.Read<uint32_t>(*rendData + TextureNodeLayout::kRdD3d);
 						if (rdVt && *rdVt == addrs.vtRendData
 							&& owner && *owner == node
 							&& w && *w == 256 && h && *h == 128
@@ -140,7 +140,7 @@ namespace ExtendedRangeReads {
 				}
 			}
 
-			const auto next = memory.Read<uint32_t>(node + NiTextureLayout::kNext);
+			const auto next = memory.Read<uint32_t>(node + TextureNodeLayout::kNext);
 			if (!next) break;
 			node = *next;
 		}

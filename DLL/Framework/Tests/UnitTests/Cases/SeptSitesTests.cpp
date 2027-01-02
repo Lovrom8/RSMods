@@ -10,15 +10,15 @@ namespace {
 	constexpr Span kAll[] = {
 		kFrameBudgetLoad,
 		kBootCacheTimer, kBootAudioRelease, kBootMenuCleanup, kBootPhaseRead, kBootMountStepRead,
-		kVfsOpen, kBootLoftLight, kSetViewFrustum,
+		kVfsOpen, kBootLoftLight, kCameraFrustumSetter,
 		kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
-		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
-		kGetPitchTolerance, kDoNoteRating, kTunerSetStringFocusStore,
+		kStageTransition, kGameModeFlagSetter, kLearnASongFlagClearCall, kLearnASongTransitionCall, kLasToScoreAttackCall,
+		kPitchToleranceGetter, kNoteTimingCheck, kTunerToleranceStore,
 		kPeakSecondInterval, kBassThresholdConstant, kBassThresholdPrecisionRead,
 		kBassThresholdHistoryRead, kBassThresholdCalibrationRead,
-		kStaticDataRoot, kInternString, kInternedStringRelease, kJsonSetString,
-		kLockedSongKeysBranch,
-		kLasGameTickSlot, kLasGameTick, kDispatchGameFlags, kOnsetNote, kMissedBeatStore, kNoteRatingChordRead,
+		kStaticDataRoot, kStringInterner, kInternedStringRelease, kJsonStringWriter,
+		kLockedRewardSongsBranch,
+		kLasGameTickSlot, kLasGameTick, kPauseFreezeFlagSetter, kOnsetNote, kMissedBeatStore, kNoteTimingChordRead,
 	};
 }
 

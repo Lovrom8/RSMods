@@ -441,7 +441,7 @@ namespace {
 
 void LazyVfs::Install() {
 	// Install only when callback and native targets are mapped for this build.
-	const Framework::GameVersion::Site tableSite{ "GRVFS callback table", table, 0 };
+	const Framework::GameVersion::Site tableSite{ "file system callback table", table, 0 };
 	const bool lnp = GameVersion::IsLearnAndPlay();
 	if (!lnp && !GameVersion::IsSeptember2022())
 		return;

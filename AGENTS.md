@@ -46,8 +46,21 @@ wraps its whole file in `#if defined(_WIN32)`, and x86 inline assembly in `#if d
 The DLL builds at `/W4 /WX`; fix warnings instead of silencing them. In path literals write `\\`: `"\*"` compiles
 to `"*"` with only warning C4129.
 
-`.claude/skills/cpp-build/SKILL.md` is the procedure for fixing a failing build: the MSBuild command, MSVC
-and linker errors, and the manifest rebuild.
+After a build, `DLL.vcxproj` copies the DLL into the default Steam game folder if it exists, replacing the
+installed one. Add `/p:PostBuildEventUseInBuild=false` to build without installing.
+
+When a build or test run fails, read `.claude/skills/cpp-build/SKILL.md` first. It is the procedure for fixing
+one: MSBuild, MSVC and linker errors for the DLL, `dotnet` for the managed projects, and the manifest rebuild.
+
+Every build command in a doc or a printed hint is the one that does not install, with build-and-install as a
+separate, named choice.
+
+### Tests and checks
+
+- A check that cannot read or find its input fails and says so. It never skips it and passes.
+- A test script clears inherited settings that can skip tests, such as `GTEST_FILTER`.
+- A check that picks a file by itself prints which one it read and takes a path to choose another.
+- A reviewed exception belongs to one exact item, so that a new item cannot inherit it.
 
 ## Mods and the manifest
 
@@ -66,7 +79,11 @@ and linker errors, and the manifest rebuild.
 
 ## Memory patching
 
-- All code writes go through `MemUtil::PreparedPatchSet`. No raw `memcpy` or `VirtualProtect` in a mod.
+- Look for a helper in `MemUtil` before doing anything with the game's memory by hand: reading, checking bytes, finding
+  a pattern, patching, hooking or replacing a vtable slot. Write your own only when none fits, and add it there.
+- Never use raw `VirtualProtect`. It does not work on the Learn & Play December 2024 build. Always use the helpers in
+  `MemUtil::`; the DLL build fails on `VirtualProtect` or `WriteProcessMemory` anywhere else.
+- All code writes go through `MemUtil::PreparedPatchSet`. No raw `memcpy` into game code.
 - Every patch byte-checks its whole site and does nothing on a mismatch. An unknown game executable gets no patches.
 - Learn & Play is relocated: its addresses are RVAs in `LnpSites`, expanded from the live module base, never a fixed
   image base.
@@ -96,6 +113,12 @@ and linker errors, and the manifest rebuild.
 
 Do not add addresses or disassembly notes to source code comments. When a comment is useful,
 explain the behavior or why the code is needed.
+
+Name things after what they do, in plain words a player or a new contributor understands: `kPauseFreezeFlagSetter`,
+"tuning check before a song". This covers patch sites, hooks, offsets, fields, log and error text, tests, comments,
+commit messages and pull requests. Don't use the internal class, function or field names of the game or its engine
+anywhere in this repository; publicly documented names, such as Direct3D calls, are fine. When you touch code that
+still has an internal one, rename it in its own commit that changes nothing else.
 
 Write code for a human reader who follows it from top to bottom.
 
@@ -196,9 +219,11 @@ Each function is one step: `InterfacePath` handles the SetupAPI buffer dance for
 without opening the others.
 
 `.claude/skills/cpp-code/SKILL.md` holds the C++ house rules for `DLL/`: naming, exceptions, ownership,
-per-frame code, hand-written asm and comments. Read it before non-trivial C++ work. Its
-`references/core-guidelines.md` summarises the general C++ Core Guidelines for looking up a specific
+per-frame code, hand-written asm and comments. Read it before the first line of C++ work, not after a
+problem. Its `references/core-guidelines.md` summarises the general C++ Core Guidelines for looking up a specific
 rule. The rules in this file win if they ever disagree.
+
+`AGENTS.md` is the only instruction file for agents. Don't add another tool's copy, such as `CLAUDE.md`.
 
 ## Commits
 
@@ -211,3 +236,15 @@ this way, a limitation that survives it, or a compatibility trap. Keep it to a f
 A commit message is not a report. Keep research notes, evidence, validation diaries, review requests and
 pending work out of it: those belong in `docs/`, a pull request or an issue, where they can be corrected
 after the fact. Do not format a body with markdown headings, bullet lists or backticks.
+
+## Finishing a change
+
+This repository is public and has several contributors. Every push to `develop` also replaces the development
+build that users download, and a new version in `Directory.Build.props` creates a pre-release. Commit locally
+and push only when the person you work for asks for that push.
+
+Before a push to `develop`:
+
+- The framework, `GUI.Core` and `Installer.Core` tests pass.
+- The DLL builds in Release, and `BuildAndRun.ps1 -VerifyManifest -DllPath <the built DLL>` passes.
+- A change to a hook, patch or game read has been seen working in a game boot, or the hand-off says it hasn't.

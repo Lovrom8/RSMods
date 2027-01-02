@@ -31,9 +31,9 @@ namespace {
 
 	MemUtil::PreparedPatchSet g_patches;
 	bool g_hooksAttempted = false;
-	void* g_getPitchToleranceGateway = nullptr;
-	void* g_doNoteRatingGateway = nullptr;
-	void* g_tunerSetStringFocusGateway = nullptr;
+	void* g_pitchToleranceGetterGateway = nullptr;
+	void* g_noteTimingCheckGateway = nullptr;
+	void* g_tunerToleranceStoreGateway = nullptr;
 
 	void SyncSettings(const ModContext& ctx) {
 		g_pitchScale.store(
@@ -77,11 +77,11 @@ namespace {
 	}
 
 #if defined(_M_IX86)
-	// DSPAnalysis::GetPitchTolerance(int targetMidi): ESI = DSPAnalysis*, returns float in ST(0), ret 4.
-	__declspec(naked) void Hook_GetPitchTolerance() {
+	// Pitch tolerance for a note: target MIDI note on the stack, ESI = the analysis object, returns float in ST(0), ret 4.
+	__declspec(naked) void Hook_PitchToleranceGetter() {
 		__asm {
 			push dword ptr [esp + 4]
-			call dword ptr [g_getPitchToleranceGateway]
+			call dword ptr [g_pitchToleranceGetterGateway]
 			sub esp, 4
 			fstp dword ptr [esp]
 			push eax
@@ -98,8 +98,8 @@ namespace {
 		}
 	}
 
-	// noteRating::DoNoteRating: ESI = NoteRating* ([ESI+8] early bound, [ESI+12] late bound), ret 0.
-	__declspec(naked) void Hook_DoNoteRating() {
+	// Judges a note's timing: ESI = its rating record ([ESI+8] early bound, [ESI+12] late bound), ret 0.
+	__declspec(naked) void Hook_NoteTimingCheck() {
 		__asm {
 			sub esp, 8
 			push eax
@@ -116,7 +116,7 @@ namespace {
 			pop ecx
 			pop eax
 
-			call dword ptr [g_doNoteRatingGateway]
+			call dword ptr [g_noteTimingCheckGateway]
 
 			push ecx
 			mov ecx, [esp + 4]
@@ -129,8 +129,8 @@ namespace {
 		}
 	}
 
-	// PlayerTuner::SetStringFocus store: ST(0) holds tuner tolerance about to be stored to [ESI+0x188].
-	__declspec(naked) void Hook_TunerSetStringFocusStore() {
+	// The tuner moves to a string: ST(0) holds tuner tolerance about to be stored to [ESI+0x188].
+	__declspec(naked) void Hook_TunerToleranceStore() {
 		__asm {
 			sub esp, 4
 			fstp dword ptr [esp]
@@ -144,7 +144,7 @@ namespace {
 			pop ecx
 			pop eax
 			add esp, 4
-			jmp dword ptr [g_tunerSetStringFocusGateway]
+			jmp dword ptr [g_tunerToleranceStoreGateway]
 		}
 	}
 #endif
@@ -199,12 +199,12 @@ namespace {
 		g_hooksAttempted = true;
 
 		const HookDef defs[DetectionTweakerPolicy::kHookSiteCount] = {
-			{ "GetPitchTolerance", SeptSites::kGetPitchTolerance, LnpSites::kGetPitchTolerance,
-				reinterpret_cast<uintptr_t>(&Hook_GetPitchTolerance), &g_getPitchToleranceGateway },
-			{ "DoNoteRating", SeptSites::kDoNoteRating, LnpSites::kDoNoteRating,
-				reinterpret_cast<uintptr_t>(&Hook_DoNoteRating), &g_doNoteRatingGateway },
-			{ "SetStringFocusStore", SeptSites::kTunerSetStringFocusStore, LnpSites::kTunerSetStringFocusStore,
-				reinterpret_cast<uintptr_t>(&Hook_TunerSetStringFocusStore), &g_tunerSetStringFocusGateway },
+			{ "pitch-tolerance", SeptSites::kPitchToleranceGetter, LnpSites::kPitchToleranceGetter,
+				reinterpret_cast<uintptr_t>(&Hook_PitchToleranceGetter), &g_pitchToleranceGetterGateway },
+			{ "note-timing", SeptSites::kNoteTimingCheck, LnpSites::kNoteTimingCheck,
+				reinterpret_cast<uintptr_t>(&Hook_NoteTimingCheck), &g_noteTimingCheckGateway },
+			{ "tuner-tolerance", SeptSites::kTunerToleranceStore, LnpSites::kTunerToleranceStore,
+				reinterpret_cast<uintptr_t>(&Hook_TunerToleranceStore), &g_tunerToleranceStoreGateway },
 		};
 
 		uintptr_t addresses[DetectionTweakerPolicy::kHookSiteCount]{};

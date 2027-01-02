@@ -51,7 +51,7 @@ void UplayLoginError::Install() {
 		SeptSites::kUplaySessionError, LnpSites::kUplaySessionError);
 	const auto call = GameVersion::CheckedSite("UPLAY", "login error call",
 		SeptSites::kUplayErrorCall, LnpSites::kUplayErrorCall);
-	const auto show = GameVersion::CheckedSite("UPLAY", "ShowErrorDialog",
+	const auto show = GameVersion::CheckedSite("UPLAY", "login error dialog",
 		SeptSites::kUplayShowError, LnpSites::kUplayShowError);
 	const auto text = GameVersion::CheckedSite("UPLAY", "servers unavailable text",
 		SeptSites::kUplayUnavailable, LnpSites::kUplayUnavailable);

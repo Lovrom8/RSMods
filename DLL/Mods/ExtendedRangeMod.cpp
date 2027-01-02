@@ -182,7 +182,7 @@ void ExtendedRangeMod::OnInitialize(ModContext& c) {
 			return { DrawOutcome::ReplaceTexture, 1, tex };
 		}
 
-		// Fallback when NiTexture list is unavailable or stage 1 is not a discovered ramp.
+		// Fallback when the engine's texture list is unavailable or stage 1 is not a discovered ramp.
 		const bool lesson = ERMode::UseCustomColorsInLesson.load(std::memory_order_relaxed);
 		if (!lesson && !inSession && !ctx.inSong) return { DrawOutcome::Pass };
 

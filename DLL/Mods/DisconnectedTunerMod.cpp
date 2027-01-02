@@ -23,7 +23,7 @@ namespace {
 	// No arguments; returns whether every player in the session is set to Disconnected.
 	constexpr Site kAllDisconnected{ "all players disconnected", 0x00863FD0, 0x464050 };
 	// EAX = player; returns AL = whether the player's next song needs the pre-song tuner. False when disconnected.
-	constexpr Site kNeedsTuner{ "needs tuner", 0x00645640, 0x2464B0 };
+	constexpr Site kTunerNeeded{ "tuning check before a song", 0x00645640, 0x2464B0 };
 	// EAX = player, EDI = out reference; the player's tuning for the song about to start.
 	constexpr Site kCurrentTuning{ "current tuning", 0x005B6340, 0x1B7880 };
 	// The player's instrument class: the player is on the stack in one build and in ECX in the other.
@@ -42,9 +42,9 @@ namespace {
 		0x8B, 0xF1 };
 	constexpr std::uint8_t kStartCapoStepPrologue[]{ 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x68 };
 
-	// Calls to the "needs tuner" check: Learn a Song's song options and Nonstop Play's start. September's Nonstop Play
+	// Calls to the pre-song tuning check: Learn a Song's song options and Nonstop Play's start. September's Nonstop Play
 	// inlines the first player's check, which is covered by kNonstopFirstPlayer below.
-	constexpr Site kNeedsTunerCalls[]{
+	constexpr Site kTunerNeededCalls[]{
 		{ "song options first player", 0x00643D1E, 0x244A61 },
 		{ "song options second player", 0x00643DDA, 0x244B1D },
 		{ "nonstop first player", 0, 0x273C0D },
@@ -128,7 +128,7 @@ namespace {
 	constexpr std::uintptr_t kNonstopDialog = 0x534;
 	constexpr std::uintptr_t kDialogResult = 0x28;
 	constexpr std::uintptr_t kTunerCapoFret = 0x68;
-	constexpr int kNonstopNeedsTunerSlot = -0x65;
+	constexpr int kNonstopTunerNeededSlot = -0x65;
 	constexpr std::uintptr_t kSlotRelease = 4;
 
 	// The Learn a Song stages a "Not now" plays instead of the tuner.
@@ -138,7 +138,7 @@ namespace {
 	// Filled at install and read by the hooks, which all run on the game's UI thread.
 	struct Addresses {
 		std::uintptr_t allDisconnected = 0;
-		std::uintptr_t needsTuner = 0;
+		std::uintptr_t tunerNeeded = 0;
 		std::uintptr_t currentTuning = 0;
 		std::uintptr_t instrument = 0;
 		std::uintptr_t resolveStage = 0;
@@ -257,8 +257,8 @@ namespace {
 		return read;
 	}
 
-	// The "needs tuner" answer for a player, or -1 to let the game answer.
-	int __cdecl NeedsTunerAnswer(int player) {
+	// The pre-song tuning check's answer for a player, or -1 to let the game answer.
+	int __cdecl TunerNeededAnswer(int player) {
 		if (!active.load(std::memory_order_acquire) || player < 0 || player > 1 || !AllDisconnected())
 			return -1;
 
@@ -276,9 +276,9 @@ namespace {
 	}
 
 	void __stdcall NonstopFirstPlayer(std::uintptr_t ebp) {
-		const int answer = NeedsTunerAnswer(0);
+		const int answer = TunerNeededAnswer(0);
 		if (answer >= 0)
-			*reinterpret_cast<std::uint8_t*>(ebp + kNonstopNeedsTunerSlot) = static_cast<std::uint8_t>(answer);
+			*reinterpret_cast<std::uint8_t*>(ebp + kNonstopTunerNeededSlot) = static_cast<std::uint8_t>(answer);
 	}
 
 	// The dialog's chosen item: 0 = "Yes", 1 = "Not now", -1 = unreadable.
@@ -332,7 +332,7 @@ namespace {
 			PlayWithoutTuner(menu);
 	}
 
-	// Nonstop Play starts again after the dialog and asks the "needs tuner" check again, which now has the answer.
+	// Nonstop Play starts again after the dialog and asks the pre-song tuning check again, which now has the answer.
 	void __stdcall NonstopAnswered(std::uintptr_t menu) {
 		std::uintptr_t dialog = 0;
 		if (MemUtil::TryRead(menu + kNonstopDialog, dialog))
@@ -354,13 +354,13 @@ namespace {
 		return active.load(std::memory_order_acquire) && AllDisconnected() ? 1 : 0;
 	}
 
-	// Replaces calls to the "needs tuner" check. EAX = player, AL = answer.
-	__declspec(naked) void NeedsTunerStub() {
+	// Replaces calls to the pre-song tuning check. EAX = player, AL = answer.
+	__declspec(naked) void TunerNeededStub() {
 		__asm {
 			push edx
 			push ecx
 			push eax
-			call NeedsTunerAnswer
+			call TunerNeededAnswer
 			cmp eax, -1
 			je original
 			add esp, 4
@@ -371,7 +371,7 @@ namespace {
 			pop eax
 			pop ecx
 			pop edx
-			jmp dword ptr [addresses.needsTuner]
+			jmp dword ptr [addresses.tunerNeeded]
 		}
 	}
 
@@ -523,7 +523,7 @@ namespace {
 
 	void ResolveFunctions() {
 		addresses.allDisconnected = Required(GameVersion::Resolve(kAllDisconnected), kAllDisconnected.name);
-		addresses.needsTuner = Required(GameVersion::Resolve(kNeedsTuner), kNeedsTuner.name);
+		addresses.tunerNeeded = Required(GameVersion::Resolve(kTunerNeeded), kTunerNeeded.name);
 
 		const bool learnAndPlay = GameVersion::IsLearnAndPlay();
 		addresses.currentTuning = Required(learnAndPlay
@@ -567,9 +567,9 @@ namespace {
 		ResolveFunctions();
 
 		std::vector<MemUtil::PreparedPatchRequest> requests;
-		for (const Site& site : kNeedsTunerCalls) {
+		for (const Site& site : kTunerNeededCalls) {
 			if (const std::uintptr_t call = GameVersion::Resolve(site))
-				requests.push_back(MemUtil::CallRequest(call, addresses.needsTuner, &NeedsTunerStub));
+				requests.push_back(MemUtil::CallRequest(call, addresses.tunerNeeded, &TunerNeededStub));
 		}
 		for (const Site& site : kDialogGateCalls)
 			requests.push_back(MemUtil::CallRequest(GameVersion::Resolve(site), addresses.allDisconnected, &DialogGateStub));

@@ -64,7 +64,7 @@ namespace {
 		return EnumerationWatchPolicy::SongListRowCount(begin, end);
 	}
 
-	// Game thread, 2022 only. BuildSongList skips every key in this vector, so emptying it lets a
+	// Game thread, 2022 only. The list builder skips every key in this vector, so emptying it lets a
 	// song the list dropped after a failed manifest load come back. Each string is destroyed with the
 	// game's own destructor, then the vector end is reset to begin.
 	void ClearFailedKeys(unsigned char* list) {

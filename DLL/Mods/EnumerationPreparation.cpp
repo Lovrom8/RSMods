@@ -433,7 +433,7 @@ bool EnumerationPreparation::Install() {
 		Branch(read, 0, &ReadHook, 0xE9, { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x34 })
 	};
 	// Validate the content/apps chain and native memo path.
-    const uintptr_t install = Offsets::func_dlcInstallContentPackage;
+    const uintptr_t install = Offsets::func_dlcPackageInstall;
     if (!install || !Offsets::ptr_dlcOwnershipService || !Offsets::enumAnchorContentRead || !Offsets::enumAnchorAppsRead
         || !Offsets::func_enumDiagStub) return false;
     for (const auto& anchor : std::vector<std::pair<uintptr_t, std::vector<unsigned char>>>{
@@ -470,8 +470,8 @@ bool EnumerationPreparation::Install() {
         LOG_WARNING("(ENUMERATION) Zero-copy walk bytes mismatch; backend Open keeps copying the mount containers" << std::endl);
     if (!candidateIndex)
         LOG_WARNING("(ENUMERATION) PSARC candidate index bytes mismatch; backend Open asks every mounted psarc" << std::endl);
-    // Skip the unused PathGetFileName diagnostic; EH state remains 3 and ESI is reloaded.
-    // Jump from InstallContentPackage +0x386 to +0x3C0 in both builds.
+    // Skip the unused file name diagnostic; EH state remains 3 and ESI is reloaded.
+    // Jump from content package installer +0x386 to +0x3C0 in both builds.
     patches.push_back(Branch(install + 0x386, 0, reinterpret_cast<void*>(install + 0x3C0), 0xE9,
             { 0x8B, 0xCF, 0x8D, 0xB5, 0xD4, 0xFC, 0xFF, 0xFF }));
     crtSplitPath = reinterpret_cast<SplitPath>(GetProcAddress(crt, "_splitpath"));

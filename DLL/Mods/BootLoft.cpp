@@ -48,7 +48,7 @@ namespace {
     void* frustumTrampoline = nullptr;
     volatile unsigned char clampFarNow = 1;
 
-    // NiCamera receives its caller-owned frustum in EDX.
+    // The camera's frustum setter receives the caller-owned frustum in EDX.
     void __declspec(naked) FrustumHook() {
         __asm {
             pushfd
@@ -114,7 +114,7 @@ void BootLoft::Install() {
         LOG_INFO("(LOFT LIGHT) Boot loft changes disabled on this build" << std::endl);
         return;
     }
-    if (lnp && !LnpSites::MatchesAll({ LnpSites::kBootLoftLight, LnpSites::kSetViewFrustum })) {
+    if (lnp && !LnpSites::MatchesAll({ LnpSites::kBootLoftLight, LnpSites::kCameraFrustumSetter })) {
         MemUtil::FailBootPatchBundle();
         LOG_WARNING("(LOFT LIGHT) Learn & Play light or frustum span mismatch; not installed" << std::endl);
         return;
@@ -122,8 +122,8 @@ void BootLoft::Install() {
     InstallLight();
     // push ebp; mov ebp,esp; push ecx; fld [edx+10h], the same on both builds.
     constexpr size_t frustumStolenBytes = 7;
-    const auto site = GameVersion::CheckedSite("LOFT", "SetViewFrustum",
-        SeptSites::kSetViewFrustum, LnpSites::kSetViewFrustum);
+    const auto site = GameVersion::CheckedSite("LOFT", "camera frustum setter",
+        SeptSites::kCameraFrustumSetter, LnpSites::kCameraFrustumSetter);
     if (!site) {
         MemUtil::FailBootPatchBundle();
         return;
@@ -131,5 +131,5 @@ void BootLoft::Install() {
     installed = MemUtil::InstallHook(site, &FrustumHook, frustumStolenBytes, frustumTrampoline)
         == MemUtil::PatchResult::Installed;
     if (lnp && installed)
-        LOG_INFO("(LOFT) SetViewFrustum hook installed" << std::endl);
+        LOG_INFO("(LOFT) Camera frustum hook installed" << std::endl);
 }

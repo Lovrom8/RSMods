@@ -9,8 +9,8 @@
 #include <optional>
 #include <vector>
 
-// The chart's notes at every difficulty level, as songs::Song::FindNextNote (0x00559B50, LP RVA 0x15AF00) indexes
-// them: levels at song +0x40 (100-byte records), each level's notes at +0x30 (456-byte records whose first 0x40
+// The chart's notes at every difficulty level, as the game's search for the next note (0x00559B50, LP RVA 0x15AF00)
+// indexes them: levels at song +0x40 (100-byte records), each level's notes at +0x30 (456-byte records whose first 0x40
 // bytes are the SNG note: mask +0x00, time +0x0C, string +0x10, fret +0x11). Written against GameMemory so a test can
 // lay a chart out. A song that is still loading reads as nullopt.
 namespace ChartNoteReads {

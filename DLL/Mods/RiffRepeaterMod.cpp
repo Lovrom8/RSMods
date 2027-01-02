@@ -73,7 +73,7 @@ namespace {
 			add esp, 4
 			popad
 			popfd
-			push offset Offsets::ptr_scoreAttackOnPlayFinished
+			push offset Offsets::ptr_scoreAttackSongEnd
 			jmp MemUtil::JumpToVersioned
 		}
 	}
@@ -459,7 +459,7 @@ void RiffRepeaterMod::ResetSongLookup() {
 	lookupExhausted_ = false;
 }
 
-void RiffRepeaterMod::ResolveSongID() {
+void RiffRepeaterMod::UpdateSongID() {
 	if (songKey_.empty() || RiffRepeater::loggedCurrentSongID || lookupExhausted_)
 		return;
 	const auto now = std::chrono::steady_clock::now();
@@ -533,7 +533,7 @@ void RiffRepeaterMod::OnSongTick(ModContext& c) {
 		RiffRepeater::BeginSpeedIntegrityRun();
 
 	if (c.IsOn(Setting::RRSpeedAboveOneHundred))
-		ResolveSongID();
+		UpdateSongID();
 
 	// Only attach Time Stretch while the speed isn't 100%, and only once we know which object to attach it to.
 	if (c.IsOn(Setting::RRSpeedAboveOneHundred) && RiffRepeater::loggedCurrentSongID) {

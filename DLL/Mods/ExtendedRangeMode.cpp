@@ -446,7 +446,7 @@ namespace {
 		LOG_INFO("Use Exact Colors: read the game's note color ramp" << std::endl);
 		return true;
 	}
-	// Render-thread only cache of live Gamebryo ramp textures discovered from X_THEAD.
+	// Render-thread only cache of live ramp textures found by walking the game's texture list.
 	std::vector<std::pair<IDirect3DBaseTexture9*, ExtendedRangePolicy::RampKind>> g_discoveredRamps;
 	std::chrono::steady_clock::time_point g_lastRampScan{};
 	bool g_hasScannedRamps = false;
@@ -462,12 +462,12 @@ void ERMode::RefreshGameRamps(IDirect3DDevice9* pDevice) {
 	if (g_hasScannedRamps && (now - g_lastRampScan) < std::chrono::milliseconds(500))
 		return;
 
-	const uintptr_t csAddr = Offsets::niTextureListCs.Get();
-	const ExtendedRangeReads::NiTextureAddresses addrs{
-		Offsets::niTextureListHead.Get(),
-		Offsets::niSourceTextureVt54.Get(),
-		Offsets::niSourceTextureVt50.Get(),
-		Offsets::niRendDataVt.Get()
+	const uintptr_t csAddr = Offsets::textureListLock.Get();
+	const ExtendedRangeReads::TextureListAddresses addrs{
+		Offsets::textureListHead.Get(),
+		Offsets::fileTextureVtable54.Get(),
+		Offsets::fileTextureVtable50.Get(),
+		Offsets::renderDataVtable.Get()
 	};
 	if (!csAddr || !addrs.listHead || !addrs.vtSource54 || !addrs.vtSource50 || !addrs.vtRendData)
 		return;
@@ -477,7 +477,7 @@ void ERMode::RefreshGameRamps(IDirect3DDevice9* pDevice) {
 		return;
 
 	std::vector<ExtendedRangeReads::DiscoveredRamp> found;
-	const bool ok = ExtendedRangeReads::WalkNiTextureRamps(MemUtil::LiveMemory(), addrs, found);
+	const bool ok = ExtendedRangeReads::WalkTextureRamps(MemUtil::LiveMemory(), addrs, found);
 	LeaveCriticalSection(cs);
 
 	g_lastRampScan = now;

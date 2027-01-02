@@ -16,7 +16,7 @@ namespace {
 	PatchedSiteGroup focusPatch("VOLUME CONTROL");
 
 	SiteDescriptor<16> SongPreviewSite() {
-		// "Play_%s_Preview" becomes "Play_%s_Invalid", which is the same length.
+		// The last word of the event name format becomes "Invalid", which is the same length.
 		return SameInBothBuilds("song-preview event", Offsets::patch_SongPreviewWwiseEvent.GetValue(),
 			MakeBytes(0x50, 0x6C, 0x61, 0x79, 0x5F, 0x25, 0x73, 0x5F,
 				0x50, 0x72, 0x65, 0x76, 0x69, 0x65, 0x77, 0x00),

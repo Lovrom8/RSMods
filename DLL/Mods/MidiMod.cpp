@@ -162,14 +162,14 @@ SettingDefs MidiMod::Settings() const {
 namespace {
 	std::atomic<bool> gateActive = false;
 	std::atomic<bool> skipDropTunings = false;
-	std::atomic<bool> skippedNeedsTunerLog = false;
+	std::atomic<bool> skippedTunerNeededLog = false;
 	std::atomic<int> gateOffset = 0;
 	std::atomic<unsigned> gateShifts = 0;
 	std::atomic<bool> multiplayerFlow = false;
 
 	// The game's functions, through their Detours trampolines.
-	uintptr_t hasTuningChanged = 0, hasCentsOffsetChanged = 0, needsTuner = 0;
-	uintptr_t resolveTuningCompleted = 0;
+	uintptr_t tuningDifferenceCheck = 0, referencePitchDifferenceCheck = 0, tunerNeeded = 0;
+	uintptr_t tuningCompletedCheck = 0;
 	MemUtil::PreparedPatchSet scoreAttackTunerSkip;
 
 	using SongTuning::GameTuning;
@@ -201,10 +201,10 @@ namespace {
 			AsTuning(current), SongTuning::IsOnBassPath(), gateOffset.load(), gateShifts.load());
 	}
 
-	__declspec(naked) void HasTuningChanged() {
+	__declspec(naked) void TuningDifferenceCheck() {
 		__asm {
 			push ecx
-			call dword ptr [hasTuningChanged]
+			call dword ptr [tuningDifferenceCheck]
 			pop ecx
 			test al, al
 			jz done
@@ -217,10 +217,10 @@ namespace {
 		}
 	}
 
-	__declspec(naked) void HasCentsOffsetChanged() {
+	__declspec(naked) void ReferencePitchDifferenceCheck() {
 		__asm {
 			push eax
-			call dword ptr [hasCentsOffsetChanged]
+			call dword ptr [referencePitchDifferenceCheck]
 			pop ecx
 			test al, al
 			jz done
@@ -233,7 +233,7 @@ namespace {
 		}
 	}
 
-	bool __cdecl PedalSkipsNeedsTuner(unsigned player) {
+	bool __cdecl PedalSkipsTunerNeeded(unsigned player) {
 		if (!skipDropTunings.load(std::memory_order_relaxed))
 			return false;
 
@@ -245,19 +245,19 @@ namespace {
 			gateOffset.load(), gateShifts.load()))
 			return false;
 
-		skippedNeedsTunerLog.store(true, std::memory_order_relaxed);
+		skippedTunerNeededLog.store(true, std::memory_order_relaxed);
 		return true;
 	}
 
-	__declspec(naked) void NeedsTuner() {
+	__declspec(naked) void TunerNeeded() {
 		__asm {
 			push eax
-			call dword ptr [needsTuner]
+			call dword ptr [tunerNeeded]
 			pop ecx
 			test al, al
 			jz done
 			push ecx
-			call PedalSkipsNeedsTuner
+			call PedalSkipsTunerNeeded
 			add esp, 4
 			xor al, 1
 			movzx eax, al
@@ -266,7 +266,7 @@ namespace {
 		}
 	}
 
-	bool MatchesNeedsTunerPrologue(uintptr_t addr) {
+	bool MatchesTunerNeededPrologue(uintptr_t addr) {
 		if (GameVersion::IsLearnAndPlay()) {
 			static constexpr unsigned char prefix[] = { 0x56, 0x8B, 0xF0, 0x56, 0xE8 };
 			static constexpr unsigned char suffix[] = { 0x83, 0xC4, 0x04, 0x3C, 0x02 };
@@ -280,24 +280,24 @@ namespace {
 		return false;
 	}
 
-	// Score Attack checks the tuning inline instead of calling NeedsTuner. Its call to the game's tuning-completed
+	// Score Attack checks the tuning inline instead of calling TunerNeeded. Its call to the game's tuning-completed
 	// check, with the player in ESI, answers "completed" when the tuner would be skipped anyway.
 	__declspec(naked) void ScoreAttackTuningCompleted() {
 		__asm {
 			push esi
-			call dword ptr [resolveTuningCompleted]
+			call dword ptr [tuningCompletedCheck]
 			pop ecx
 			test al, al
 			jnz done
 			push ecx
-			call PedalSkipsNeedsTuner
+			call PedalSkipsTunerNeeded
 			add esp, 4
 		done:
 			ret
 		}
 	}
 
-	bool MatchesResolveTuningCompleted(uintptr_t addr) {
+	bool MatchesTuningCompletedCheck(uintptr_t addr) {
 		if (GameVersion::IsLearnAndPlay()) {
 			static constexpr unsigned char bytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0x8B, 0xCE, 0xE8, 0xD3, 0xCD,
 				0xFD, 0xFF, 0x89, 0x45, 0xF4 };
@@ -313,18 +313,18 @@ namespace {
 
 	// The call site byte-checks its whole call, so a mismatch writes nothing.
 	void InstallScoreAttackTunerSkip() {
-		const uintptr_t completed = Offsets::func_resolveTuningCompleted.GetValue();
+		const uintptr_t completed = Offsets::func_tuningCompletedCheck.GetValue();
 		const uintptr_t site = Offsets::ptr_scoreAttackTuningCompletedCall.GetValue();
 		if (!completed || !site) {
 			LOG_WARNING("(MIDI) Score Attack tuner skip not installed: offsets not ported for this version" << std::endl);
 			return;
 		}
-		if (!MatchesResolveTuningCompleted(completed)) {
+		if (!MatchesTuningCompletedCheck(completed)) {
 			LOG_WARNING("(MIDI) Score Attack tuner skip not installed: unexpected bytes at the tuning-completed check" << std::endl);
 			return;
 		}
 
-		resolveTuningCompleted = completed;
+		tuningCompletedCheck = completed;
 		MemUtil::PreparedPatchRequest request{};
 		request.address = reinterpret_cast<LPVOID>(site);
 		request.kind = MemUtil::PreparedPatchKind::Call;
@@ -343,10 +343,10 @@ namespace {
 		if (std::exchange(attempted, true))
 			return;
 
-		const uintptr_t tuningChanged = Offsets::func_hasTuningChanged.GetValue();
-		const uintptr_t centsChanged = Offsets::func_hasCentsOffsetChanged.GetValue();
-		const uintptr_t current = Offsets::func_resolveCurrentTuning.GetValue();
-		const uintptr_t previous = Offsets::func_resolvePreviousTuning.GetValue();
+		const uintptr_t tuningChanged = Offsets::func_tuningDifferenceCheck.GetValue();
+		const uintptr_t centsChanged = Offsets::func_referencePitchDifferenceCheck.GetValue();
+		const uintptr_t current = Offsets::func_currentTuningGetter.GetValue();
+		const uintptr_t previous = Offsets::func_previousTuningGetter.GetValue();
 		if (!tuningChanged || !centsChanged || !current || !previous) {
 			LOG_WARNING("(MIDI) Tuner skip not installed: offsets not ported for this version" << std::endl);
 			return;
@@ -364,10 +364,10 @@ namespace {
 
 		// Both start PUSH EBP / MOV EBP,ESP / SUB ESP,imm8.
 		constexpr size_t kStolenBytes = 6;
-		const bool tuningHooked = MemUtil::InstallHook(tuningChanged, &HasTuningChanged, kStolenBytes, hasTuningChanged)
+		const bool tuningHooked = MemUtil::InstallHook(tuningChanged, &TuningDifferenceCheck, kStolenBytes, tuningDifferenceCheck)
 			== MemUtil::PatchResult::Installed;
 		const bool centsHooked = tuningHooked
-			&& MemUtil::InstallHook(centsChanged, &HasCentsOffsetChanged, kStolenBytes, hasCentsOffsetChanged)
+			&& MemUtil::InstallHook(centsChanged, &ReferencePitchDifferenceCheck, kStolenBytes, referencePitchDifferenceCheck)
 				== MemUtil::PatchResult::Installed;
 		if (!centsHooked) {
 			LOG_ERROR("(MIDI) Tuner skip not installed: hooking the game's tuning checks failed" << std::endl);
@@ -377,21 +377,21 @@ namespace {
 		LOG_INFO("(MIDI) Tuner skip installed" << std::endl);
 		InstallScoreAttackTunerSkip();
 
-		const uintptr_t needsTunerAddr = Offsets::func_needsTuner.GetValue();
-		if (!needsTunerAddr) {
+		const uintptr_t tunerNeededAddr = Offsets::func_tunerNeeded.GetValue();
+		if (!tunerNeededAddr) {
 			LOG_WARNING("(MIDI) First-song tuner skip not installed: offset not ported for this version" << std::endl);
 			return;
 		}
-		if (!MatchesNeedsTunerPrologue(needsTunerAddr)) {
-			LOG_WARNING("(MIDI) First-song tuner skip not installed: unexpected bytes at NeedsTuner" << std::endl);
+		if (!MatchesTunerNeededPrologue(tunerNeededAddr)) {
+			LOG_WARNING("(MIDI) First-song tuner skip not installed: unexpected bytes at the tuner-needed check" << std::endl);
 			return;
 		}
 
 		// The size of the jump. The installer extends it to the end of the call it lands in.
 		constexpr size_t kJumpLength = 5;
-		const auto needsTunerHook = MemUtil::InstallHook(needsTunerAddr, &NeedsTuner, kJumpLength, needsTuner);
-		if (needsTunerHook != MemUtil::PatchResult::Installed) {
-			LOG_WARNING("(MIDI) First-song tuner skip not installed: hooking NeedsTuner failed" << std::endl);
+		const auto tunerNeededHook = MemUtil::InstallHook(tunerNeededAddr, &TunerNeeded, kJumpLength, tunerNeeded);
+		if (tunerNeededHook != MemUtil::PatchResult::Installed) {
+			LOG_WARNING("(MIDI) First-song tuner skip not installed: hooking the tuner-needed check failed" << std::endl);
 			return;
 		}
 		LOG_INFO("(MIDI) First-song tuner skip installed" << std::endl);
@@ -562,7 +562,7 @@ void MidiMod::OnTick(ModContext& c) {
 	if (c.phase == Framework::GamePhase::Loading)
 		return;
 
-	if (skippedNeedsTunerLog.exchange(false, std::memory_order_relaxed))
+	if (skippedTunerNeededLog.exchange(false, std::memory_order_relaxed))
 		LOG_INFO("(MIDI) Skipped pre-song tuner for Standard/Drop tuning" << std::endl);
 
 	const auto& menu = GameState::currentMenu;
@@ -721,7 +721,7 @@ void MidiMod::OnDisabled(ModContext&) {
 	active = false;
 	gateActive = false;
 	skipDropTunings = false;
-	skippedNeedsTunerLog = false;
+	skippedTunerNeededLog = false;
 	multiplayer = false;
 	wasInTuner = false;
 	nonstop = false;

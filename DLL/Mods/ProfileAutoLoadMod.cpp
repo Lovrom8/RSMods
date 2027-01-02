@@ -310,7 +310,7 @@ std::string ProfileAutoLoadMod::SignedInProfileName(unsigned int player) {
 		|| (end - begin) / profileEntrySize > maxProfiles)
 		return {};
 
-	// GetLocalProfileInUse compares the player against entry +0x30.
+	// The game's check for a profile in use compares the player against entry +0x30.
 	for (uintptr_t entry = begin; entry < end; entry += profileEntrySize) {
 		unsigned int inUse = 0;
 		if (!TryRead(entry + 0x30, inUse))

@@ -6,6 +6,7 @@ import re
 import sys
 from pathlib import Path
 import pefile
+from SiteSpans import read_spans
 
 root = Path(__file__).resolve().parents[3]
 assert Path(sys.argv[1]).stat().st_size == 53509632, "Wrong LP image size"
@@ -26,8 +27,7 @@ def expand(text):
 
 
 source = (root / "DLL/LnpSites.hpp").read_text()
-spans = re.findall(r"Span (\w+) = \{ 0x([0-9A-Fa-f]+), \"([^\"]+)\" \};", source)
-assert len(spans) == source.count("Span k"), "a span did not parse"
+spans = read_spans(source)
 assert pe.get_data(0x2A9C20, 3) == bytes.fromhex("55 8B EC"), "RVA positive control"
 assert pe.get_data(0x2A9C21, 3) != bytes.fromhex("55 8B EC"), "RVA negative control"
 failed = 0
@@ -41,7 +41,7 @@ for name, rva, text in spans:
 
 # The VFS natives must be the table's entries, and each relative call must land where its mod expects.
 natives = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]+)", re.search(r"kVfsNatives\[8\] = \{([^}]+)\}", source).group(1))]
-table = re.search(r"kVfsTable = \{ 0x[0-9A-Fa-f]+, \"([^\"]+)\"", source).group(1)
+table = next(text for name, _, text in spans if name == "kVfsTable")
 assert natives == [int(t[1:], 16) for t in table.split()], "kVfsNatives differs from kVfsTable"
 
 
@@ -50,11 +50,11 @@ def call_target(rva):
     return rva + 5 + rel
 
 
-checks = [("SetLoftState", call_target(0x375A74 + 13), 0x375AE0),
-          ("AddReference", call_target(0x9E995), 0x9E250),
-          ("LoftPostFxSetState", call_target(0x375B5A), 0x377360),
+checks = [("loft light set", call_target(0x375A74 + 13), 0x375AE0),
+          ("mapper reference", call_target(0x9E995), 0x9E250),
+          ("loft post-effects set", call_target(0x375B5A), 0x377360),
           ("PitchReference", call_target(0xEA072), 0xDD930),
-          ("uiDialogManagerHide", call_target(0x1A48F0 + 17), 0x1DE3E0)]
+          ("dialog hide", call_target(0x1A48F0 + 17), 0x1DE3E0)]
 for name, actual, expected in checks:
     ok = actual == expected
     failed += not ok
@@ -78,12 +78,12 @@ for offset in (0x2C, 0x3C):
 # one is reviewed and listed here rather than loosening the test. A key is the pattern's scope plus
 # the window's offset and value, so editing the bytes retires the entry and the window is re-reviewed.
 reviewed = {
-    ("kCalibrationFloorRTPC", 1, 0x001E1DC6): "CALL rel32 to PlaySoundRTPC",
-    ("kCalibrationFloorProfile", 1, 0x00274D46): "CALL rel32 to SetProperty_Float",
-    ("kCalibrationMultiplayerP1RTPC", 1, 0x0023C2FD): "CALL rel32 to PlaySoundRTPC",
-    ("kCalibrationMultiplayerP1Profile", 1, 0x002CF27C): "CALL rel32 to SetProperty_Float",
-    ("kCalibrationMultiplayerP2RTPC", 1, 0x0023BBBD): "CALL rel32 to PlaySoundRTPC",
-    ("kCalibrationMultiplayerP2Profile", 1, 0x002CEAF2): "CALL rel32 to SetProperty_Float",
+    ("kCalibrationFloorRTPC", 1, 0x001E1DC6): "CALL rel32 to the RTPC writer",
+    ("kCalibrationFloorProfile", 1, 0x00274D46): "CALL rel32 to the profile float writer",
+    ("kCalibrationMultiplayerP1RTPC", 1, 0x0023C2FD): "CALL rel32 to the RTPC writer",
+    ("kCalibrationMultiplayerP1Profile", 1, 0x002CF27C): "CALL rel32 to the profile float writer",
+    ("kCalibrationMultiplayerP2RTPC", 1, 0x0023BBBD): "CALL rel32 to the RTPC writer",
+    ("kCalibrationMultiplayerP2Profile", 1, 0x002CEAF2): "CALL rel32 to the profile float writer",
     ("kUplayDialogIdRead", 0, 0x02C0B98D): "lea edi,[ecx+2C0]: opcode, modrm and the low disp32 bytes",
     ("kUplayTransitionBegin", 10, 0x02C0C181): "add ecx,2C0: opcode, modrm and the low imm32 bytes",
     ("kUplayConnectSkip", 1, 0x00908B01): "mov eax,[ecx] running into the next modrm",
@@ -107,10 +107,10 @@ reviewed = {
     ("kBootLoftLight", 4, 0x006A0C75): "jnz +0C running into push 0",
     ("kBootLoftLight", 6, 0x006A006A): "two push 0 instructions",
     ("kBootLoftLight", 12, 0x005AE8C0): "xor eax,eax running into call rel32",
-    ("kSetGameSectionFlag", 12, 0x023EE808): "mov eax,[ebp+8] running into call rel32: disp8, opcode and the low rel32 bytes",
-    ("kSwitchToLasFlagCall", 14, 0x006A0A74): "jz +0A running into push 0",
-    ("kSwitchToLasFlagCall", 16, 0x006A006A): "two push 0 instructions",
-    ("kSwitchToLasCall", 7, 0x00C7C48B): "mov eax,esp running into mov dword [eax],0: opcodes and modrm",
+    ("kGameModeFlagSetter", 12, 0x023EE808): "mov eax,[ebp+8] running into call rel32: disp8, opcode and the low rel32 bytes",
+    ("kLearnASongFlagClearCall", 14, 0x006A0A74): "jz +0A running into push 0",
+    ("kLearnASongFlagClearCall", 16, 0x006A006A): "two push 0 instructions",
+    ("kLearnASongTransitionCall", 7, 0x00C7C48B): "mov eax,esp running into mov dword [eax],0: opcodes and modrm",
     ("kGfxTell", 1, 0x018B0849): "mov ecx,[ecx+08] running into mov eax,[ecx]",
     ("kGfxLength", 1, 0x018B0849): "mov ecx,[ecx+08] running into mov eax,[ecx]",
     ("kPitchReference", 50, 0x007DC9E8): "call rel32: opcode and the low rel32 bytes",
@@ -134,6 +134,44 @@ reviewed = {
     ("kCaptureEndpointVolume", 44, 0x006A02D9): "fld dword [edx] followed by push 0",
     ("kCaptureModeRead", 4, 0x030C918C): "mov ecx,[ecx+edx*4+30C]: modrm, sib and low displacement",
     ("kGateDetectorChain", 9, 0x02F9830E): "jmp +0E running into cmp ecx,2",
+    ("kDirectInputCallbackArgument", 5, 0x008C968D): "lea edx,[esi+8C]: opcode, modrm and the low disp32 bytes",
+    ("kDirectInputCallbackArgument", 10, 0x006A5200): "last disp32 byte of lea edx,[esi+8C] running into push edx and push 0",
+    ("kBootCacheTimer", 0, 0x002F7E80): "cmp byte [esi+2F],0: complete instruction",
+    ("kBootCacheTimer", 9, 0x0256850F): "jnz rel32: opcode and the low rel32 bytes",
+    ("kBootMenuCleanup", 3, 0x026B850F): "jnz rel32: opcode and the low rel32 bytes",
+    ("kBootMenuCleanup", 14, 0x012F43C6): "mov byte [ebx+2F],1: complete instruction",
+    ("kMpInputSwapGate", 2, 0x0294850F): "jnz rel32: opcode and the low rel32 bytes",
+    ("kMpInputPickerSlotSite", 0, 0x0074850F): "jnz rel32: opcode and the low rel32 bytes",
+    ("kMpInputPickerModePlayer", 1, 0x032086C6): "mov byte [esi+320]: opcode, modrm and the low disp32 bytes",
+    ("kMpInputPickerName", 12, 0x00737475): "ASCII 'uts' and the terminator of a name",
+    ("kMpInputPlayerTwoReset", 1, 0x016A5753): "push ebx and push edi running into push 1",
+    ("kMpInputSongDisconnectedCall", 1, 0x002212F2): "call rel32: the whole displacement",
+    ("kPeakSecondInterval", 28, 0x02EB2024): "fstp dword [esp+20] running into jmp +2",
+    ("kTunerToleranceStore", 0, 0x01889ED9): "fstp dword [esi+188]: opcode, modrm and the low disp32 bytes",
+    ("kBassThresholdHistoryRead", 7, 0x01F4B9F0): "mov esi,eax running into mov ecx,1F4",
+    ("kStringInterner", 43, 0x01708D20): "mov [esp+20],edx running into lea esi,[eax+1]",
+    ("kJsonStringWriter", 48, 0x02EBCE8B): "mov ecx,esi running into jmp +2",
+    ("kLockedRewardSongsBranch", 0, 0x00687F80): "cmp byte [edi+68],0: complete instruction",
+    ("kPauseFreezeFlagSetter", 17, 0x00F845C7): "mov dword [ebp-8],0: opcode, modrm, disp8 and the low imm32 byte",
+    ("kPauseFreezeFlagSetter", 52, 0x01FF45C6): "mov byte [ebp-1],1: complete instruction",
+    ("kPauseFreezeFlagSetter", 61, 0x00FF45C6): "mov byte [ebp-1],0: complete instruction",
+    ("kPauseFreezeFlagSetter", 65, 0x010C46F6): "test byte [esi+0C],1: complete instruction",
+    ("kPauseFreezeFlagSetter", 75, 0x0087840F): "jz rel32: opcode and the low rel32 bytes",
+    ("kPauseFreezeFlagSetter", 79, 0x01A80000): "high rel32 bytes of a jz running into test al,1",
+    ("kOnsetNote", 14, 0x02B909EB): "jmp +9 running into mov ecx,2",
+    ("kOnsetNote", 19, 0x02EB0000): "high imm32 bytes of mov ecx,2 running into jmp +2",
+    ("kOnsetNote", 47, 0x01C7241C): "fstp dword [esp] running into mov dword [ecx],-1",
+    ("kMissedBeatStore", 9, 0x0111E856): "push esi running into call rel32",
+    ("kMissedBeatStore", 15, 0x00447E80): "cmp byte [esi+44],0: complete instruction",
+    ("kMissedBeatStore", 19, 0x003C46C6): "mov byte [esi+3C],0: complete instruction",
+    ("kMissedBeatStore", 30, 0x006A0A74): "jz +0A running into push 0",
+    ("kMissedBeatStore", 42, 0x004446C6): "mov byte [esi+44],0: complete instruction",
+    ("kMissedBeatStore", 54, 0x00D1840F): "jz rel32: opcode and the low rel32 bytes",
+    ("kMissedBeatStore", 60, 0x00527B80): "cmp byte [ebx+52],0: complete instruction",
+    ("kMissedBeatStore", 64, 0x00C7850F): "jnz rel32: opcode and the low rel32 bytes",
+    ("kMissedBeatStore", 88, 0x02EBFFFC): "high rel32 bytes of a call running into jmp +2",
+    ("kNoteTimingChordRead", 10, 0x019C840F): "jz rel32: opcode and the low rel32 bytes",
+    ("kNoteTimingChordRead", 19, 0x01848F0F): "jg rel32: opcode and the low rel32 bytes",
     ("AudioDevices<5>", 0, 0x00BB80B8): "mov eax,48000: opcode and imm32",
     ("BugPrevention<6>", 0, 0x0218830F): "jnb rel32: opcode and the low rel32 bytes",
     ("BugPrevention<10>", 0, 0x010C7B83): "cmp dword [ebx+0C],1: opcode, modrm, disp8 and imm8",

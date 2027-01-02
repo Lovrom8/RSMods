@@ -50,7 +50,7 @@ namespace EnumerationLlid {
         return reinterpret_cast<NativeFn>(native)(text);
     }
 
-    // AddReference and SearchFileByLLID push string*; the caller pops it.
+    // The mapper's reference add and the file lookup by LLID push string*; the caller pops it.
     bool AddPatches(std::vector<Patch>& patches, bool includeMapperSite) {
         native = Offsets::func_enumLlid;
         if (!native || !Offsets::enumLlidSearchCall || (includeMapperSite && !Offsets::enumInner49DAB2))

@@ -37,7 +37,7 @@ namespace ScoreAttackReturnPolicy {
 		}
 	};
 
-	// TransitionStage borrows both names. The caller still owns its original strings.
+	// The game's transition call borrows both names. The caller still owns its original strings.
 	struct Transition {
 		std::uintptr_t caller;
 		void* manager;

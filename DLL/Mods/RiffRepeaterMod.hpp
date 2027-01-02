@@ -38,7 +38,7 @@ private:
 	void PublishHud(Framework::ModContext& c);
 	void UpdateLoopState(Framework::ModContext& c);
 	void SyncLoopMute(const Framework::ModContext& c);
-	void ResolveSongID();
+	void UpdateSongID();
 	void ResetSongLookup();
 	void ResetRunState();
 	void ClearLoop();

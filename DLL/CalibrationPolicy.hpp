@@ -285,7 +285,7 @@ namespace CalibrationPolicy {
 	inline constexpr float kMeterPeakIdleDb = -96.0f;
 
 	// In the play-normally step the game records a meter sample, the hold's fresh signal, only while the
-	// level is above 1.3 times its held peak in dB (UpdateVolumeMeters 0x005ED085). A clip's detector
+	// level is above 1.3 times its held peak in dB (the meter update at 0x005ED085). A clip's detector
 	// transient raises that peak, so while a clip is latched the peak is kept at its value from before.
 	inline float MeterPeakAfterClip(float peakDb, float cleanPeakDb, bool clipLatched) noexcept {
 		return clipLatched && std::isfinite(cleanPeakDb) && std::isfinite(peakDb) && peakDb > cleanPeakDb

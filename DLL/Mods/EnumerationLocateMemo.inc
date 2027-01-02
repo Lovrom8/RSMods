@@ -61,7 +61,7 @@
 		static const unsigned char afterRelease[] = { 0x8B, 0xC6, 0x8D, 0x65, 0xDC };
 		static const unsigned char internHead[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x34 };
 		static const unsigned char internHash[] = { 0x57, 0x8B, 0xD3, 0x8D, 0x4C, 0x24, 0x30, 0xE8 };
-		// Shared spans: LocateTOCEntry +0x65..+0xAF, interner +0x31.
+		// Shared spans: PSARC TOC lookup +0x65..+0xAF, interner +0x31.
 		const uintptr_t locate = Offsets::func_psarcLocate, intern = Offsets::enumStageIntern;
 		if (!locate || !intern || !Offsets::func_enumInternRelease || !Offsets::func_enumNameHash) return false;
 		if (!MemUtil::MatchesBytes(locate + 0x65, beforeIntern) || !MemUtil::MatchesBytes(locate + 0x70, readMd5)

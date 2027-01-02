@@ -1,5 +1,5 @@
 // Wait on missed notes: when the song stops and goes on, and what is read of the missed note, against a fake game laid
-// out the way the game's MissedBeat component and NoteRating are.
+// out the way the game's missed-note component and its rating record are.
 
 #include "WaitOnMissedNotesPolicy.hpp"
 #include "GameReads/MissedNoteReads.hpp"

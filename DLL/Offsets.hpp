@@ -11,11 +11,11 @@ namespace Offsets {
 	extern VersioningStruct<uintptr_t> startupProfileTick;
 	extern VersioningStruct<uintptr_t> startupProfileFlowSlot;
 	extern VersioningStruct<uintptr_t> startupProfileFlow;
-	extern VersioningStruct<uintptr_t> startupProfileLoadedSlot;
-	extern VersioningStruct<uintptr_t> startupProfileLoaded;
+	extern VersioningStruct<uintptr_t> startupProfileLoadDoneSlot;
+	extern VersioningStruct<uintptr_t> startupProfileLoadDone;
 	extern VersioningStruct<uintptr_t> startupConfigBoolSlot;
 	extern VersioningStruct<uintptr_t> startupConfigBool;
-	extern VersioningStruct<uintptr_t> startupGameService;
+	extern VersioningStruct<uintptr_t> startupServicesRoot;
 	extern VersioningStruct<uintptr_t> startupConnectSingleton;
 	extern VersioningStruct<uintptr_t> startupConnectVtable;
 	extern VersioningStruct<uintptr_t> startupConnectSelect;
@@ -25,29 +25,29 @@ namespace Offsets {
 	extern VersioningStruct<uintptr_t> startupTitleVtable;
 	extern VersioningStruct<uintptr_t> startupTitleTick;
 	extern VersioningStruct<uintptr_t> startupArmWarning;
-	extern VersioningStruct<uintptr_t> startupSaveProfile;
-	extern VersioningStruct<uintptr_t> startupSignInFlowComplete;
-	extern VersioningStruct<uintptr_t> startupGetInputMode;
-	extern VersioningStruct<uintptr_t> startupSetInputMode;
+	extern VersioningStruct<uintptr_t> startupProfileStore;
+	extern VersioningStruct<uintptr_t> startupSignInDone;
+	extern VersioningStruct<uintptr_t> startupInputModeGetter;
+	extern VersioningStruct<uintptr_t> startupInputModeSetter;
 	extern VersioningStruct<uintptr_t> startupDefaultInputMode;
 	extern VersioningStruct<uintptr_t> startupProfileContinuation;
 	extern VersioningStruct<uintptr_t> startupHandlerTail;
 	extern VersioningStruct<uintptr_t> startupIntroTableEntry;
 	extern VersioningStruct<uintptr_t> startupIntroStateZero;
 	extern VersioningStruct<uintptr_t> startupIntroCleanup;
-	extern VersioningStruct<uintptr_t> startupUnspawnEntity;
-	extern VersioningStruct<uintptr_t> startupIntegrateRootStage;
+	extern VersioningStruct<uintptr_t> startupSceneObjectRemoval;
+	extern VersioningStruct<uintptr_t> startupMenuRootSetup;
 	extern VersioningStruct<uintptr_t> startupSplashCheck;
 	extern VersioningStruct<uintptr_t> startupSplashSite;
 	extern VersioningStruct<uintptr_t> startupSplashResume;
 	extern VersioningStruct<uintptr_t> startupPreLoadClickVtable;
 
-	// Gamebryo NiTexture global list and source-texture vtables (Sept 2022 fixed VA, LNP module-relative).
-	extern VersioningStruct<uintptr_t> niTextureListHead;
-	extern VersioningStruct<uintptr_t> niTextureListCs;
-	extern VersioningStruct<uintptr_t> niSourceTextureVt54;
-	extern VersioningStruct<uintptr_t> niSourceTextureVt50;
-	extern VersioningStruct<uintptr_t> niRendDataVt;
+	// The engine's global texture list and source-texture vtables (Sept 2022 fixed VA, LNP module-relative).
+	extern VersioningStruct<uintptr_t> textureListHead;
+	extern VersioningStruct<uintptr_t> textureListLock;
+	extern VersioningStruct<uintptr_t> fileTextureVtable54;
+	extern VersioningStruct<uintptr_t> fileTextureVtable50;
+	extern VersioningStruct<uintptr_t> renderDataVtable;
 	extern VersioningStruct<uintptr_t> tunerManagerGlobal;
 	extern uintptr_t baseHandle; // Beginning of Rocksmith
 
@@ -64,8 +64,8 @@ namespace Offsets {
 	extern std::vector<unsigned int> ptr_loft_farOffsets;
 
 	// Ultrawide: Riff Repeater post-effects state substitution (Mods/UltrawideRRDim.cpp).
-	inline VersioningStruct<uintptr_t> hook_loftPostFxSetState;   // Relative call that updates the loft effects
-	inline VersioningStruct<uintptr_t> func_loftPostFxSetState;   // Target of the post-effects call
+	inline VersioningStruct<uintptr_t> hook_loftPostEffectsUpdate;   // Relative call that updates the loft effects
+	inline VersioningStruct<uintptr_t> func_loftPostEffectsUpdate;   // Target of the post-effects call
 
 	// True Tuning
 	inline VersioningStruct<uintptr_t> ptr_trueTuning;
@@ -83,12 +83,12 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> func_tunerTick;
 	inline VersioningStruct<uintptr_t> func_resolveGuitarClass;
 	inline VersioningStruct<uintptr_t> func_playerRoute;
-	inline VersioningStruct<uintptr_t> func_hasTuningChanged;
-	inline VersioningStruct<uintptr_t> func_resolveCurrentTuning;
-	inline VersioningStruct<uintptr_t> func_hasCentsOffsetChanged;
-	inline VersioningStruct<uintptr_t> func_resolvePreviousTuning;
-	inline VersioningStruct<uintptr_t> func_needsTuner;
-	inline VersioningStruct<uintptr_t> func_resolveTuningCompleted;
+	inline VersioningStruct<uintptr_t> func_tuningDifferenceCheck;
+	inline VersioningStruct<uintptr_t> func_currentTuningGetter;
+	inline VersioningStruct<uintptr_t> func_referencePitchDifferenceCheck;
+	inline VersioningStruct<uintptr_t> func_previousTuningGetter;
+	inline VersioningStruct<uintptr_t> func_tunerNeeded;
+	inline VersioningStruct<uintptr_t> func_tuningCompletedCheck;
 	inline VersioningStruct<uintptr_t> ptr_scoreAttackTuningCompletedCall;
 	extern std::vector<unsigned int> ptr_tuningTextOffsets;
 
@@ -133,7 +133,7 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> hookAddr_MissingLocalization;
 	inline VersioningStruct<uintptr_t> func_ecxAddress;
 	inline VersioningStruct<uintptr_t> func_getStringFromCSV;
-	inline VersioningStruct<uintptr_t> func_getLocalizedString;
+	inline VersioningStruct<uintptr_t> func_localizedTextGetter;
 	inline VersioningStruct<uintptr_t> func_appendString; //for reference purposes
 	inline VersioningStruct<uintptr_t> patch_addedSpaces;
 	inline VersioningStruct<uintptr_t> patch_addedNumbers;
@@ -178,7 +178,7 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> ptr_timeStretchCalculations;
 	inline VersioningStruct<uintptr_t> ptr_timeStretchCalculationsJmpBck;
 	inline VersioningStruct<uintptr_t> ptr_scoreAttackEligibilityCall;
-	inline VersioningStruct<uintptr_t> ptr_scoreAttackOnPlayFinished;
+	inline VersioningStruct<uintptr_t> ptr_scoreAttackSongEnd;
 	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryCall;
 	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryWriter;
 	inline VersioningStruct<uintptr_t> ptr_learnASongMasteryResume;
@@ -374,22 +374,22 @@ namespace Offsets {
 
 	// Lua Hijack
 		// Gamebryo Game Engine
-	inline VersioningStruct<uintptr_t> ptr_luaopen_BehaviorAPI;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_ecr;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_ecrInput;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_egmAnimation;
+	inline VersioningStruct<uintptr_t> ptr_luaBehaviorModule;
+	inline VersioningStruct<uintptr_t> ptr_luaEngineCoreModule;
+	inline VersioningStruct<uintptr_t> ptr_luaInputModule;
+	inline VersioningStruct<uintptr_t> ptr_luaAnimationModule;
 		// Rocksmith
-	inline VersioningStruct<uintptr_t> ptr_luaopen_AlphaGame;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_DetectionBindings;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_GameBindings;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_GuitarBindings;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_Guitarcade;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_RSAudioBindings;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_UIBindings;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_VenueBindings;
+	inline VersioningStruct<uintptr_t> ptr_luaMainGameModule;
+	inline VersioningStruct<uintptr_t> ptr_luaDetectionModule;
+	inline VersioningStruct<uintptr_t> ptr_luaGameplayModule;
+	inline VersioningStruct<uintptr_t> ptr_luaGuitarModule;
+	inline VersioningStruct<uintptr_t> ptr_luaGuitarcadeModule;
+	inline VersioningStruct<uintptr_t> ptr_luaAudioModule;
+	inline VersioningStruct<uintptr_t> ptr_luaMenuModule;
+	inline VersioningStruct<uintptr_t> ptr_luaVenueModule;
 		// Misc
-	inline VersioningStruct<uintptr_t> ptr_luaopen_epgmGFx;
-	inline VersioningStruct<uintptr_t> ptr_luaopen_epgmWwise;
+	inline VersioningStruct<uintptr_t> ptr_luaFlashModule;
+	inline VersioningStruct<uintptr_t> ptr_luaWwiseModule;
 
 	// Adjust sample rate requirements
 	inline VersioningStruct<uintptr_t> ptr_sampleRateRequirementAudioOutput;
@@ -489,7 +489,7 @@ namespace Offsets {
 	inline VersioningStruct<uintptr_t> enumStageReleaseStart;
 	inline VersioningStruct<uintptr_t> enumStageRemove;
 	inline VersioningStruct<uintptr_t> enumStageTeardown;
-	inline VersioningStruct<uintptr_t> func_dlcInstallContentPackage;
+	inline VersioningStruct<uintptr_t> func_dlcPackageInstall;
 	inline VersioningStruct<uintptr_t> func_dlcScanInstallNext;
 	inline VersioningStruct<uintptr_t> func_dlcScanQueueRemoveLast;
 	inline VersioningStruct<uintptr_t> func_dlcServiceLoadTick;

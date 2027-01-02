@@ -23,24 +23,24 @@ RSMods' tuning file for this, so the file's order has no effect on its own.
 
 ## How the game sorts
 
-`songs::GetTuningSortKey(tuning, int* sum, string* key)` (cdecl) writes the sum of the absolute string offsets and
+The game's sort key function, `(tuning, int* sum, string* key)` (cdecl), writes the sum of the absolute string offsets and
 a text key of the absolute offsets. The song-list builders call it and store both in their rows. The list's sort
 registry has a row `{"tuning", "$[23010]tuning", comparator}`; the comparator orders by the sum, then
 `CentOffset` (0 first), then the text key, then the title.
 
 | | September 2022 | Learn & Play (RVA) |
 |---|---|---|
-| `GetTuningSortKey` (prologue `55 8B EC 83 EC 68`) | `0x56D0B0` | `0x16E860` |
+| Sort key function (prologue `55 8B EC 83 EC 68`) | `0x56D0B0` | `0x16E860` |
 | Learn a Song rows' comparator: sum at `+0x180`, `CentOffset` `+0x184`, key `+0x168` | `0x575F60` | `0x177590` |
 | its slot in the sort registry | `0x11995EC` | `0xD9959C` |
 | Learn a Song header check: a new header where `+0x180` changes, named from `+0x138` | `0x6590C0` | `0x259EE0` |
 | Score Attack comparator: sum at `+0x160`, `CentOffset` `+0x15C`, key `+0x144` | `0x69CF70` | `0x29DAF0` |
 | its slot in the sort registry | `0x1199104` | `0xD990B4` |
 
-Score Attack has no sum-based header check: its sections are found by comparing the tuning names at `+0x12C`
-(`SeekSectionTuning`), so they follow the order the comparator gives.
+Score Attack has no sum-based header check: its sections are found by comparing the tuning names at `+0x12C`,
+so they follow the order the comparator gives.
 
-The hook replaces five calls to `GetTuningSortKey`; each call is byte-checked against its target, and the callee's
+The hook replaces five calls to the sort key function; each call is byte-checked against its target, and the callee's
 prologue is checked first.
 
 | Call | September 2022 | Learn & Play (RVA) |

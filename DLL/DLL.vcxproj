@@ -1246,6 +1246,14 @@ IF EXIST "C:\Program Files (x86)\Steam\steamapps\common\Rocksmith2014" copy /Y "
     </PropertyGroup>
     <Error Condition="'$(_UnlistedText)' != ''" Text="Not listed in DLL.vcxproj, so never compiled: $(_UnlistedText). Add it with Build\New-Mod.ps1 (new mods) or Add &gt; Existing Item in Visual Studio." />
   </Target>
+  <!-- Raw calls do not work on the Learn & Play December 2024 build, and nothing else shows that before a game boot. -->
+  <Target Name="CheckNoRawMemoryProtection" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <_MemorySource Include="**\*.cpp;**\*.hpp;**\*.h;**\*.inc" Exclude="MemUtil.cpp;Lib\**;Framework\Tests\**;ExternalMods\**;$(IntDir)**" />
+      <_RawMemorySource Include="@(_MemorySource)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), 'VirtualProtect|WriteProcessMemory'))" />
+    </ItemGroup>
+    <Error Condition="'@(_RawMemorySource)' != ''" Text="Raw VirtualProtect or WriteProcessMemory in @(_RawMemorySource, ', '). It does not work on Learn &amp; Play. Use the helpers in MemUtil, such as MemUtil::PreparedPatchSet." />
+  </Target>
   <Target Name="ApplyGitVersionToLinker" BeforeTargets="ComputeLinkSwitches" DependsOnTargets="GenerateGitVersionHeader">
     <ItemGroup>
       <Link>

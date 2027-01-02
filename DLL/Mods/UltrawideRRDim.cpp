@@ -4,9 +4,9 @@
 
 namespace {
 	// Decoded from the September 2022 remaster; the state id offset is the one the game reads
-	// in LoftManager::PushLoftState (0x00775550) at +0x14.
-	constexpr unsigned int off_state_id = 0x14;         // GRLoftState +0x14: state ID
-	constexpr unsigned int off_manager_fromState = 0x0C; // LoftPostEffectsManager +0x0C: the state a transition starts from
+	// when it pushes a loft state (0x00775550) at +0x14.
+	constexpr unsigned int off_state_id = 0x14;         // loft state +0x14: state ID
+	constexpr unsigned int off_manager_fromState = 0x0C; // post-effects manager +0x0C: the state a transition starts from
 	constexpr unsigned int riffRepeaterStateId = 0x13;
 
 	constexpr unsigned char opcode_callRel32 = 0xE8;
@@ -26,7 +26,7 @@ namespace {
 	unsigned char originalBytes[callLength] = {};
 
 	#ifdef _DEBUG
-	// One line per SetLoftState call, which runs once per transition.
+	// One line per call that sets the post-effects state, which runs once per transition.
 	void Report(const char* outcome, void* requested, unsigned int requestedId, void* substitute, unsigned int substituteId) {
 		LOG_INFO("(ULTRAWIDE RR) " << outcome
 			<< " requested=" << std::hex << reinterpret_cast<uintptr_t>(requested) << " id=" << std::dec << requestedId
@@ -122,8 +122,8 @@ void UltrawideRRDim::Install() {
 	if (installed)
 		return;
 
-	const uintptr_t site = Offsets::hook_loftPostFxSetState.GetValue();
-	const uintptr_t target = Offsets::func_loftPostFxSetState.GetValue();
+	const uintptr_t site = Offsets::hook_loftPostEffectsUpdate.GetValue();
+	const uintptr_t target = Offsets::func_loftPostEffectsUpdate.GetValue();
 	if (!site || !target) {
 		LOG_WARNING("(ULTRAWIDE RR) not installed: offsets not ported for this version" << std::endl);
 		return;
@@ -164,7 +164,7 @@ void UltrawideRRDim::Uninstall() {
 	if (!installed)
 		return;
 	InterlockedExchange(&gateActive, 0);
-	const uintptr_t site = Offsets::hook_loftPostFxSetState.GetValue();
+	const uintptr_t site = Offsets::hook_loftPostEffectsUpdate.GetValue();
 	if (MemUtil::MatchesBytes(site, originalBytes)) {
 		installed = false;
 		return;

@@ -21,7 +21,7 @@ namespace {
 	constexpr char kEnabled[] = "WaitOnMissedNotes";
 	constexpr char kTag[] = "WAIT ON MISSED NOTES";
 
-	// The game's vtable slot of GamePlaysong::DispatchGameFlags.
+	// The song game's vtable slot for the function that sets and clears its pause and freeze flags.
 	constexpr GameAddress kDispatchFlagsSlot = 0x20;
 
 	using TickFn = int(__fastcall*)(void* self, void* edx);
@@ -96,7 +96,7 @@ namespace {
 	MemUtil::PreparedPatchSet g_slotPatch;
 	bool g_installed = false;
 
-	bool CallDispatchFlags(std::uintptr_t function, GameAddress game, int set, int clear) {
+	bool CallPauseFreezeFlagSetter(std::uintptr_t function, GameAddress game, int set, int clear) {
 		__try {
 			reinterpret_cast<FlagsFn>(function)(game, nullptr, set, clear);
 		}
@@ -107,7 +107,7 @@ namespace {
 		return true;
 	}
 
-	// GuitarcadeBindings::NDGetOnsetNote for player one (EAX = 0): the onset note the lesson scripts compare with
+	// The game's getter for player one's latest onset (EAX = 0): the onset note the lesson scripts compare with
 	// the note they wait on, or -1. It returns a new onset once, then -1 until the next one.
 	std::int32_t CallOnsetNote(std::uintptr_t function) {
 		std::int32_t note = Policy::kNoNote;
@@ -126,7 +126,7 @@ namespace {
 		return note;
 	}
 
-	// Calls the game's DispatchGameFlags after checking that the game's vtable still points at it, and reports
+	// Calls the game's flag setter after checking that the game's vtable still points at it, and reports
 	// whether the freeze flag ended up as wanted.
 	bool SetFreeze(const Framework::GameMemory& memory, GameAddress game, bool freeze) {
 		const auto vtable = memory.ReadPointer(game, 0);
@@ -136,7 +136,7 @@ namespace {
 
 		const int set = freeze ? Reads::kFreezeFlag : 0;
 		const int clear = freeze ? 0 : Reads::kFreezeFlag;
-		if (!CallDispatchFlags(*function, game, set, clear))
+		if (!CallPauseFreezeFlagSetter(*function, game, set, clear))
 			return false;
 
 		const auto flags = Reads::GameFlags(memory, game);
@@ -233,15 +233,15 @@ namespace {
 	}
 
 	bool ResolveSites() {
-		g_sites.dispatchFlags = GameVersion::CheckedSite(kTag, "DispatchGameFlags", SeptSites::kDispatchGameFlags,
-			LnpSites::kDispatchGameFlags);
-		g_sites.onsetNote = GameVersion::CheckedSite(kTag, "NDGetOnsetNote", SeptSites::kOnsetNote, LnpSites::kOnsetNote);
+		g_sites.dispatchFlags = GameVersion::CheckedSite(kTag, "pause and freeze flag setter", SeptSites::kPauseFreezeFlagSetter,
+			LnpSites::kPauseFreezeFlagSetter);
+		g_sites.onsetNote = GameVersion::CheckedSite(kTag, "latest onset note getter", SeptSites::kOnsetNote, LnpSites::kOnsetNote);
 		const bool tick = GameVersion::CheckedSite(kTag, "Learn a Song Tick", SeptSites::kLasGameTick,
 			LnpSites::kLasGameTick) != 0;
 		const bool missedBeat = GameVersion::CheckedSite(kTag, "missed note store", SeptSites::kMissedBeatStore,
 			LnpSites::kMissedBeatStore) != 0;
-		const bool chordRead = GameVersion::CheckedSite(kTag, "note rating chord read", SeptSites::kNoteRatingChordRead,
-			LnpSites::kNoteRatingChordRead) != 0;
+		const bool chordRead = GameVersion::CheckedSite(kTag, "note rating chord read", SeptSites::kNoteTimingChordRead,
+			LnpSites::kNoteTimingChordRead) != 0;
 
 		g_sites.memory = &MemUtil::LiveMemory();
 		g_sites.sessionRoot = static_cast<GameAddress>(Offsets::ptr_sessionRoot.GetValue());

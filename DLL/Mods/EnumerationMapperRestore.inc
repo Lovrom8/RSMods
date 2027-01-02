@@ -521,8 +521,8 @@ namespace MapperRestore {
 
 	uintptr_t SiteTarget(uintptr_t site) {
 		if (GameVersion::IsLearnAndPlay()
-			&& (site != LnpSites::At(LnpSites::kMapperAddReferenceCall)
-				|| !LnpSites::MatchesAll({ LnpSites::kMapperAddReferenceCall, LnpSites::kMapperAddReference })))
+			&& (site != LnpSites::At(LnpSites::kMapperReferenceCall)
+				|| !LnpSites::MatchesAll({ LnpSites::kMapperReferenceCall, LnpSites::kMapperReferenceTarget })))
 			return 0;
 		const std::vector<unsigned char> callBytes = SiteBytes();
 		if (!site || !MemUtil::MatchesBytes(site, callBytes)) return 0;
@@ -539,7 +539,7 @@ namespace MapperRestore {
 		mode = Mode::restore;
 		digestEnabled = false;
 		verifyReadback = false;
-		if (!native) { armedReason = "AddReference call-site byte guard failed"; return native; }
+		if (!native) { armedReason = "mapper reference call-site byte guard failed"; return native; }
 		if (GameVersion::IsLearnAndPlay()) { armedReason = "native helpers unmapped on Learn & Play"; return native; }
 		const unsigned char insertBytes[] = { 0x55, 0x8B, 0xEC, 0x8B, 0x4D, 0x08, 0x53, 0x8B, 0x5D, 0x0C };
 		const unsigned char constructBytes[] = { 0x55, 0x8B, 0xEC, 0x8B, 0x4D, 0x08, 0x53, 0x56, 0x57, 0x8B, 0x7D, 0x0C };

@@ -322,7 +322,7 @@ TEST(ExtendedRangePolicy, ClassifyRampFilenameAndLiveSession) {
 	EXPECT_TRUE(IsLiveSession(0, 0, true));
 }
 
-TEST(ExtendedRangePolicy, WalkNiTextureRampsDiscoversValidRampsAndStopsOnCycles) {
+TEST(ExtendedRangePolicy, WalkTextureRampsDiscoversValidRampsAndStopsOnCycles) {
 	FakeGameMemory game;
 	uint32_t nextAddr = 0x100000u;
 	auto alloc = [&](uint32_t size) {
@@ -341,20 +341,20 @@ TEST(ExtendedRangePolicy, WalkNiTextureRampsDiscoversValidRampsAndStopsOnCycles)
 		const auto rendData = alloc(0x80);
 		const auto d3d = alloc(0x10);
 		game.Put<uint32_t>(node, vt);
-		game.Put<uint32_t>(node + ExtendedRangeReads::NiTextureLayout::kRendData, rendData);
-		game.Put<uint32_t>(node + ExtendedRangeReads::NiTextureLayout::kFile, 0u);
-		game.Put<uint32_t>(node + ExtendedRangeReads::NiTextureLayout::kPlatFile, 0u);
+		game.Put<uint32_t>(node + ExtendedRangeReads::TextureNodeLayout::kRendData, rendData);
+		game.Put<uint32_t>(node + ExtendedRangeReads::TextureNodeLayout::kFile, 0u);
+		game.Put<uint32_t>(node + ExtendedRangeReads::TextureNodeLayout::kPlatFile, 0u);
 		if (file) {
 			const auto strAddr = alloc(64);
 			game.PutBytes(strAddr, file, std::strlen(file) + 1);
-			game.Put<uint32_t>(node + ExtendedRangeReads::NiTextureLayout::kFile, strAddr);
+			game.Put<uint32_t>(node + ExtendedRangeReads::TextureNodeLayout::kFile, strAddr);
 		}
 		game.Put<uint32_t>(rendData, vtRd);
-		game.Put<uint32_t>(rendData + ExtendedRangeReads::NiTextureLayout::kRdOwner,
+		game.Put<uint32_t>(rendData + ExtendedRangeReads::TextureNodeLayout::kRdOwner,
 			badOwner ? node + 4u : node);
-		game.Put<uint32_t>(rendData + ExtendedRangeReads::NiTextureLayout::kRdWidth, w);
-		game.Put<uint32_t>(rendData + ExtendedRangeReads::NiTextureLayout::kRdHeight, h);
-		game.Put<uint32_t>(rendData + ExtendedRangeReads::NiTextureLayout::kRdD3d, d3d);
+		game.Put<uint32_t>(rendData + ExtendedRangeReads::TextureNodeLayout::kRdWidth, w);
+		game.Put<uint32_t>(rendData + ExtendedRangeReads::TextureNodeLayout::kRdHeight, h);
+		game.Put<uint32_t>(rendData + ExtendedRangeReads::TextureNodeLayout::kRdD3d, d3d);
 		return std::pair{ node, d3d };
 	};
 
@@ -365,16 +365,16 @@ TEST(ExtendedRangePolicy, WalkNiTextureRampsDiscoversValidRampsAndStopsOnCycles)
 	const auto [n5, d5] = addNode(vt54, "ui/note_gradient_map.dds", 256, 128, true);
 
 	game.Put<uint32_t>(headAddr, n1);
-	game.Put<uint32_t>(n1 + ExtendedRangeReads::NiTextureLayout::kNext, n2);
-	game.Put<uint32_t>(n2 + ExtendedRangeReads::NiTextureLayout::kNext, n3);
-	game.Put<uint32_t>(n3 + ExtendedRangeReads::NiTextureLayout::kNext, n4);
-	game.Put<uint32_t>(n4 + ExtendedRangeReads::NiTextureLayout::kNext, n5);
+	game.Put<uint32_t>(n1 + ExtendedRangeReads::TextureNodeLayout::kNext, n2);
+	game.Put<uint32_t>(n2 + ExtendedRangeReads::TextureNodeLayout::kNext, n3);
+	game.Put<uint32_t>(n3 + ExtendedRangeReads::TextureNodeLayout::kNext, n4);
+	game.Put<uint32_t>(n4 + ExtendedRangeReads::TextureNodeLayout::kNext, n5);
 	// Introduce a cycle back to n1 to verify bounded termination.
-	game.Put<uint32_t>(n5 + ExtendedRangeReads::NiTextureLayout::kNext, n1);
+	game.Put<uint32_t>(n5 + ExtendedRangeReads::TextureNodeLayout::kNext, n1);
 
-	const ExtendedRangeReads::NiTextureAddresses addrs{ headAddr, vt54, vt50, vtRd };
+	const ExtendedRangeReads::TextureListAddresses addrs{ headAddr, vt54, vt50, vtRd };
 	std::vector<ExtendedRangeReads::DiscoveredRamp> found;
-	EXPECT_TRUE(ExtendedRangeReads::WalkNiTextureRamps(game, addrs, found));
+	EXPECT_TRUE(ExtendedRangeReads::WalkTextureRamps(game, addrs, found));
 	ASSERT_EQ(3u, found.size());
 	EXPECT_EQ(d1, found[0].d3d);
 	EXPECT_EQ(RampKind::Note, found[0].kind);

@@ -7,7 +7,7 @@
 
 namespace {
 	// Redirect intro state 0 to state 4 cleanup without constructing intro assets.
-	// RSBootService is in EBX; +0x60 holds its state.
+	// The boot service is in EBX; +0x60 holds its state.
 	uintptr_t introStateTableEntry0 = 0;
 	uintptr_t introStateFourCleanup = 0;
 	// Expected cleanup sequence: unspawn +0x5C if present, then set state +0x60 to 5.
@@ -18,7 +18,7 @@ namespace {
 	constexpr size_t introCleanupCallOperand = 15;
 
 	// Skipping the intro starts the three-second timer while the UI still needs the preload caches.
-	// Let the timer expire and release boot audio, leaving the caches for OnInit_Menu to remove.
+	// Let the timer expire and release boot audio, leaving the caches for the menu setup step to remove.
 	bool KeepIntroCaches() {
 		using Framework::InstructionPatch::MakeBytes;
 		const uintptr_t timer = GameVersion::CheckedSite("INTRO", "cache timer",
@@ -37,9 +37,9 @@ namespace {
 	}
 
 	// Defer root-stage integration until boot phase +0x48 reaches 3 to avoid a startup stall.
-	// IntegrateRootStage takes its manager in ESI and returns with plain ret.
-	uintptr_t integrateRootStage = 0;
-	constexpr unsigned char integrateRootStageExpected[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x50 };
+	// The integration function takes its manager in ESI and returns with plain ret.
+	uintptr_t menuRootSetup = 0;
+	constexpr unsigned char menuRootSetupExpected[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x50 };
 	constexpr uintptr_t off_bootPhase = 0x48;
 	constexpr int bootPhaseIntroDone = 3;
 
@@ -52,7 +52,7 @@ namespace {
 	constexpr uintptr_t off_bootMountStep = 0x28;
 	constexpr int bootMountStepDone = 10;
 
-	// Keep the splash at GRRenderContext+0xCC active until ReleaseSplash clears flag bit 0.
+	// Keep the splash at +0xCC of the render context active until ReleaseSplash clears flag bit 0.
 	uintptr_t splashSite = 0;
 	constexpr unsigned char splashExpected[] = {
 		0x8B, 0x88, 0xCC, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x09, 0xBA, 0xFE, 0xFF, 0x00, 0x00, 0x66, 0x21, 0x51, 0x08,
@@ -75,7 +75,7 @@ namespace {
 		}
 	}
 
-	uintptr_t integrateRootStageOriginal = 0;
+	uintptr_t menuRootSetupOriginal = 0;
 	volatile uintptr_t introBootService = 0;
 	bool introRemoved = false;
 	bool rootStageReleased = false;
@@ -112,7 +112,7 @@ namespace {
 		return false;
 	}
 
-	void __declspec(naked) IntegrateRootStageHook() {
+	void __declspec(naked) MenuRootSetupHook() {
 		__asm {
 			pushfd
 			pushad
@@ -121,7 +121,7 @@ namespace {
 			jnz hold
 			popad
 			popfd
-			jmp dword ptr [integrateRootStageOriginal]
+			jmp dword ptr [menuRootSetupOriginal]
 		hold:
 			popad
 			popfd
@@ -168,7 +168,7 @@ void BootIntro::Remove() {
 	}
 	introStateTableEntry0 = Offsets::startupIntroTableEntry;
 	introStateFourCleanup = Offsets::startupIntroCleanup;
-	integrateRootStage = Offsets::startupIntegrateRootStage;
+	menuRootSetup = Offsets::startupMenuRootSetup;
 	splashSite = Offsets::startupSplashSite;
 	splashResume = Offsets::startupSplashResume;
 	splashExpectedStart = Offsets::startupSplashCheck;
@@ -176,7 +176,7 @@ void BootIntro::Remove() {
 	const uintptr_t introStateZero = Offsets::startupIntroStateZero;
 	const unsigned char* const introStateZeroBytes = reinterpret_cast<const unsigned char*>(&introStateZero);
 	const std::span<const unsigned char> introStateTableEntry0Expected{ introStateZeroBytes, sizeof(introStateZero) };
-	const uintptr_t unspawnRel = Offsets::startupUnspawnEntity
+	const uintptr_t unspawnRel = Offsets::startupSceneObjectRemoval
 		- (introStateFourCleanup + introCleanupCallOperand + sizeof(uint32_t));
 	memcpy(introStateFourCleanupExpected + introCleanupCallOperand, &unspawnRel, sizeof(uint32_t));
 	// Both switches read their field at the offset the hold polls, so a build that moved either fails the check.
@@ -190,11 +190,11 @@ void BootIntro::Remove() {
 			<< off_bootMountStep << std::dec << " not found; the root stage hold cannot be trusted, no changes made" << std::endl);
 		return;
 	}
-	if (!introStateTableEntry0 || !introStateFourCleanup || !integrateRootStage || !splashSite || !splashResume
-		|| !splashExpectedStart || !preLoadClickVtable || !introStateZero || !Offsets::startupUnspawnEntity
+	if (!introStateTableEntry0 || !introStateFourCleanup || !menuRootSetup || !splashSite || !splashResume
+		|| !splashExpectedStart || !preLoadClickVtable || !introStateZero || !Offsets::startupSceneObjectRemoval
 		|| !MemUtil::MatchesBytes(introStateTableEntry0, introStateTableEntry0Expected)
 		|| !MemUtil::MatchesBytes(introStateFourCleanup, introStateFourCleanupExpected)
-		|| !MemUtil::MatchesBytes(integrateRootStage, integrateRootStageExpected)
+		|| !MemUtil::MatchesBytes(menuRootSetup, menuRootSetupExpected)
 		|| !MemUtil::MatchesBytes(splashExpectedStart, std::span<const unsigned char>(splashExpected))) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(INTRO) Intro state table or root stage bytes mismatch; no changes made" << std::endl);
@@ -206,8 +206,8 @@ void BootIntro::Remove() {
 		return;
 	}
 	LOG_INFO("(INTRO) Preload cache cleanup deferred to the menu phase" << std::endl);
-	const auto rootStageHook = MemUtil::InstallHook(integrateRootStage, &IntegrateRootStageHook,
-		sizeof(integrateRootStageExpected), integrateRootStageOriginal);
+	const auto rootStageHook = MemUtil::InstallHook(menuRootSetup, &MenuRootSetupHook,
+		sizeof(menuRootSetupExpected), menuRootSetupOriginal);
 	if (rootStageHook != MemUtil::PatchResult::Installed) {
 		MemUtil::FailBootPatchBundle();
 		LOG_ERROR("(INTRO) Root stage hook failed; intro left in" << std::endl);

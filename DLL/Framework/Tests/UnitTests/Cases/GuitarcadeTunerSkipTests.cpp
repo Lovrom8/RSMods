@@ -28,16 +28,16 @@ TEST(GuitarcadeTunerSkipPolicy, PlaynextsMatchesOnlyGuitarcadeTuner) {
 
 TEST(GuitarcadeTunerSkipPolicy, CallSiteBytesMatchTargets2022AndLnp) {
 	constexpr std::uint32_t kResolveString2022 = 0x008899F0;
-	constexpr std::uint32_t kResolveStringLnp = 0x00489470;
+	constexpr std::uint32_t kJsonStringLookupLnp = 0x00489470;
 	constexpr std::uint32_t kStringAssign2022 = 0x00407840;
 	constexpr std::uint32_t kStringAssignLnp = 0x00007790;
 
 	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x006072C8, kResolveString2022, Policy::kGamesListCall2022));
-	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x00207D08, kResolveStringLnp, Policy::kGamesListCallLnp));
+	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x00207D08, kJsonStringLookupLnp, Policy::kGamesListCallLnp));
 	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x0060C81E, kResolveString2022, Policy::kChallengesCall2022));
-	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x0020D3CE, kResolveStringLnp, Policy::kChallengesCallLnp));
+	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x0020D3CE, kJsonStringLookupLnp, Policy::kChallengesCallLnp));
 	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x005C126E, kStringAssign2022, Policy::kPlaynextsCall2022));
 	EXPECT_TRUE(Policy::CallBytesMatchTarget(0x001C29EE, kStringAssignLnp, Policy::kPlaynextsCallLnp));
 
-	EXPECT_FALSE(Policy::CallBytesMatchTarget(0x006072C8, kResolveStringLnp, Policy::kGamesListCall2022));
+	EXPECT_FALSE(Policy::CallBytesMatchTarget(0x006072C8, kJsonStringLookupLnp, Policy::kGamesListCall2022));
 }

@@ -83,7 +83,7 @@ namespace {
 
 	// --- The two display branches ---
 
-	// Reached through the heading jump table, inside IsDividerNecessary's frame: ECX is the sort, ESI the song whose
+	// Reached through the heading jump table, inside the frame of the game's heading check: ECX is the sort, ESI the song whose
 	// heading is drawn, EAX the one before it and EDI the heading string. Only EBP and the stack matter to the
 	// epilogues we rejoin, so the scratch registers are ours to use.
 	__declspec(naked) void HeadingBranch() {

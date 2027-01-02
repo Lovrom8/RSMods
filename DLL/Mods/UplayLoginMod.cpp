@@ -57,7 +57,7 @@ namespace {
 	// Re-arm once the dialog transitions in for a new sign-in pass.
 	bool skipped = false;
 	std::atomic<bool> skippedThisSession{ false };
-	uintptr_t downloadLatestMetadata = 0x008C4AB0;
+	uintptr_t metadataDownload = 0x008C4AB0;
 	constexpr unsigned char downloadEntryBytes[] = { 0x51, 0x83, 0x7E, 0x04, 0x03 };
 	uintptr_t downloadNoop = 0x008C4B0C;
 	constexpr unsigned char downloadNoopBytes[] = { 0xC6, 0x44, 0x37, 0x0A, 0x01, 0x59, 0xC3 };
@@ -73,7 +73,7 @@ namespace {
 
 	// Metadata entry ABI: coordinator ESI, index EDI, no stack arguments.
 	// The no-download branch completes the index and restores ECX.
-	__declspec(naked) void DownloadLatestMetadataHook() {
+	__declspec(naked) void MetadataDownloadHook() {
 		__asm {
 			push ecx
 			call SkipMetadataForSession
@@ -95,7 +95,7 @@ namespace {
 	uintptr_t configBoolSlot = 0;
 	uintptr_t configBool = 0;
 	constexpr char skipLoginKey[] = "RendezVous.SkipLogin";
-	using ConfigBoolFn = bool(__thiscall*)(void* gameInterface, const void* key, bool fallback);
+	using ConfigBoolFn = bool(__thiscall*)(void* statusSource, const void* key, bool fallback);
 
 	// The buffer only fits text as long as expected, so anything longer reads as different.
 	template <size_t Size>
@@ -104,11 +104,11 @@ namespace {
 		return EngineStringReads::Read(MemUtil::LiveMemory(), reinterpret_cast<uintptr_t>(key), buffer) == expected;
 	}
 
-	bool __fastcall ConfigBoolHook(void* gameInterface, void*, const void* key, bool fallback) {
+	bool __fastcall ConfigBoolHook(void* statusSource, void*, const void* key, bool fallback) {
 		if (KeyIs(key, skipLoginKey)) {
 			const bool skip = SkipUplay();
 			if (!skip) {
-				const bool nativeSkip = reinterpret_cast<ConfigBoolFn>(configBool)(gameInterface, key, fallback);
+				const bool nativeSkip = reinterpret_cast<ConfigBoolFn>(configBool)(statusSource, key, fallback);
 				skippedThisSession.store(nativeSkip, std::memory_order_release);
 				return nativeSkip;
 			}
@@ -120,7 +120,7 @@ namespace {
 			}
 			return true;
 		}
-		return reinterpret_cast<ConfigBoolFn>(configBool)(gameInterface, key, fallback);
+		return reinterpret_cast<ConfigBoolFn>(configBool)(statusSource, key, fallback);
 	}
 
 	// Cancel ConnectingToRDV only during saved-credentials login; dialog id is at +0x2C0.
@@ -132,21 +132,21 @@ namespace {
 	constexpr uintptr_t off_dialogId = 0x2C0;
 	constexpr char connectingId[] = "ConnectingToRDV";
 	constexpr char loadingProfileId[] = "RS2LoadingProfile";
-	uintptr_t hideDialog = 0x005A32C0;
-	constexpr unsigned char hideDialogBytes[] = {
+	uintptr_t dialogCloser = 0x005A32C0;
+	constexpr unsigned char dialogCloserBytes[] = {
 		0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x8B, 0x0D, 0x2C,
 		0xF6, 0x35, 0x01, 0x8B, 0x51, 0x10, 0x50, 0x52, 0xE8,
 		0xFA, 0xA1, 0x03, 0x00, 0x5D, 0xC2, 0x04, 0x00
 	};
-	uintptr_t uiDialogManagerHide = 0x005DD4D0;
-	constexpr unsigned char uiDialogManagerHideBytes[] = {
+	uintptr_t dialogCloserTarget = 0x005DD4D0;
+	constexpr unsigned char dialogCloserTargetBytes[] = {
 		0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC,
 		0x24, 0xA1, 0x40, 0xB2, 0x25, 0x01, 0x33, 0xC4
 	};
-	using HideDialogFn = void(__stdcall*)(const void* id);
+	using DialogCloserFn = void(__stdcall*)(const void* id);
 	bool hideLoadingDialogReady = false;
 	// The startup profile is in; later loads (a second player in multiplayer) keep the stock dialog.
-	bool startupProfileLoaded = false;
+	bool startupProfileLoadDone = false;
 
 	// Connect +0xC holds the profile service; slot +0x64 skips login, +0xCC holds substate.
 	// Substate 3 denotes saved-credentials login.
@@ -170,10 +170,10 @@ namespace {
 
 	using PlatformTickFn = uintptr_t(__thiscall*)(void*);
 	using FlowUpdateFn = void(__thiscall*)(void*);
-	using ProfileLoadedFn = void(__thiscall*)(void*, uintptr_t);
+	using ProfileLoadDoneFn = void(__thiscall*)(void*, uintptr_t);
 	PlatformTickFn sourceTick = nullptr;
 	FlowUpdateFn sourceFlow = nullptr;
-	ProfileLoadedFn sourceLoaded = nullptr;
+	ProfileLoadDoneFn sourceLoaded = nullptr;
 	std::atomic<ULONGLONG> sourceSignInStarted{ 0 };
 	ULONGLONG sourceHoldStarted = 0;
 	bool sourceHoldTimedOut = false;
@@ -244,21 +244,21 @@ namespace {
 		sourceFlow(service);
 	}
 
-	void __fastcall SourceLoaded(void* gameInterface, void*, uintptr_t profile) {
+	void __fastcall SourceLoaded(void* statusSource, void*, uintptr_t profile) {
 		const ULONGLONG started = sourceSignInStarted.exchange(0, std::memory_order_acq_rel);
 		if (started != 0)
 			LOG_INFO("(UPLAY) Profile loaded after source sign-in " << GetTickCount64() - started << " ms" << std::endl);
 		sourceHoldStarted = 0;
 		sourceHoldTimedOut = false;
-		startupProfileLoaded = true;
+		startupProfileLoadDone = true;
 		// The options are loaded. Check them before the game notifies its audio listeners.
 		InputGainMod::OnProfileLoaded();
-		sourceLoaded(gameInterface, profile);
+		sourceLoaded(statusSource, profile);
 	}
 
 	void InstallSourceFlow() {
-		const uintptr_t slots[] = { Offsets::startupProfileTickSlot, Offsets::startupProfileFlowSlot, Offsets::startupProfileLoadedSlot };
-		const uintptr_t originals[] = { Offsets::startupProfileTick, Offsets::startupProfileFlow, Offsets::startupProfileLoaded };
+		const uintptr_t slots[] = { Offsets::startupProfileTickSlot, Offsets::startupProfileFlowSlot, Offsets::startupProfileLoadDoneSlot };
+		const uintptr_t originals[] = { Offsets::startupProfileTick, Offsets::startupProfileFlow, Offsets::startupProfileLoadDone };
 		const unsigned char tickBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8 };
 		const unsigned char flowBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xC0 };
 		const unsigned char loadedBody[] = { 0x53, 0x8B, 0x5D, 0x08, 0x56, 0x57, 0x53 };
@@ -278,7 +278,7 @@ namespace {
 		}
 		sourceTick = reinterpret_cast<PlatformTickFn>(originals[0]);
 		sourceFlow = reinterpret_cast<FlowUpdateFn>(originals[1]);
-		sourceLoaded = reinterpret_cast<ProfileLoadedFn>(originals[2]);
+		sourceLoaded = reinterpret_cast<ProfileLoadDoneFn>(originals[2]);
 		const uintptr_t hooks[] = { reinterpret_cast<uintptr_t>(&SourceTick), reinterpret_cast<uintptr_t>(&SourceFlow), reinterpret_cast<uintptr_t>(&SourceLoaded) };
 		for (size_t i = 0; i < std::size(slots); ++i) {
 			LOG_INFO("(UPLAY) Source hook original 0x" << std::hex << slots[i] << " = 0x" << originals[i] << std::dec << std::endl);
@@ -321,9 +321,9 @@ namespace {
 		uintptr_t vtable = 0;
 		if (TryRead(self, vtable)) {
 			// Hide this dialog id before transition because state 18 does not consume its listener.
-			if (hideLoadingDialogReady && !startupProfileLoaded && vtable == listVtable
+			if (hideLoadingDialogReady && !startupProfileLoadDone && vtable == listVtable
 				&& KeyIs(reinterpret_cast<const void*>(self + off_dialogId), loadingProfileId)) {
-				reinterpret_cast<HideDialogFn>(hideDialog)(reinterpret_cast<const void*>(self + off_dialogId));
+				reinterpret_cast<DialogCloserFn>(dialogCloser)(reinterpret_cast<const void*>(self + off_dialogId));
 				LOG_INFO("(UPLAY) Hid the profile-loading dialog without resolving a listener" << std::endl);
 				return;
 			}
@@ -433,16 +433,16 @@ namespace {
 	// Validate relocated slots and native spans before staging any dialog hooks.
 	bool MapLnp() {
 		uintptr_t config = 0;
-		const uintptr_t gameService = Offsets::startupGameService;
+		const uintptr_t servicesRoot = Offsets::startupServicesRoot;
 		unsigned char configBytes[] = { 0x55, 0x8B, 0xEC, 0x51, 0xA1, 0, 0, 0, 0 };
-		memcpy(configBytes + 5, &gameService, sizeof(gameService));
+		memcpy(configBytes + 5, &servicesRoot, sizeof(servicesRoot));
 		if (!TryRead(configBoolSlot, config) || config != configBool || !MemUtil::MatchesBytes(configBool, configBytes))
 			return false;
 		using namespace LnpSites;
 		if (!MatchesAll({ kUplayDialogCancel, kUplayDialogIdRead, kUplayDialogTickSlot, kUplayDialogTransitionSlot,
 			kUplayDialogCancelSlot, kUplayDialogTick, kUplayTransitionBegin, kUplayListTickSlot, kUplayListTransitionSlot,
 			kUplayListCancelSlot, kUplayListTick, kUplayConnectSkip, kUplayProfileServiceSlot, kUplayProfileServiceGetter,
-			kUplayHideDialog, kUplayDialogManagerHide, kUplayWin32Skip }))
+			kUplayDialogCloser, kUplayDialogCloserTarget, kUplayWin32Skip }))
 			return false;
 		dialogVtable = At(kUplayDialogTickSlot) - 0x18;
 		dialogTickSlot = At(kUplayDialogTickSlot);
@@ -457,8 +457,8 @@ namespace {
 		listCancelSlot = At(kUplayListCancelSlot);
 		listTransitionBeginSlot = At(kUplayListTransitionSlot);
 		connectSkip = At(kUplayConnectSkip);
-		hideDialog = At(kUplayHideDialog);
-		uiDialogManagerHide = At(kUplayDialogManagerHide);
+		dialogCloser = At(kUplayDialogCloser);
+		dialogCloserTarget = At(kUplayDialogCloserTarget);
 		win32Skip = At(kUplayWin32Skip);
 		return true;
 	}
@@ -470,14 +470,14 @@ void UplayLoginMod::InstallMetadataGuard() {
 		return;
 	const bool matches = lnp
 		? LnpSites::MatchesAll({ LnpSites::kRdvMetadataEntry, LnpSites::kRdvMetadataNoop })
-		: MemUtil::MatchesBytes(downloadLatestMetadata, downloadEntryBytes) && MemUtil::MatchesBytes(downloadNoop, downloadNoopBytes);
+		: MemUtil::MatchesBytes(metadataDownload, downloadEntryBytes) && MemUtil::MatchesBytes(downloadNoop, downloadNoopBytes);
 	if (matches) {
 		if (lnp) {
-			downloadLatestMetadata = LnpSites::At(LnpSites::kRdvMetadataEntry);
+			metadataDownload = LnpSites::At(LnpSites::kRdvMetadataEntry);
 			downloadNoop = LnpSites::At(LnpSites::kRdvMetadataNoop);
 			downloadNoopJump = downloadNoop;
 		}
-		const auto result = MemUtil::InstallHook(downloadLatestMetadata, &DownloadLatestMetadataHook,
+		const auto result = MemUtil::InstallHook(metadataDownload, &MetadataDownloadHook,
 			sizeof(downloadEntryBytes), downloadTrampoline);
 		if (result == MemUtil::PatchResult::Installed)
 			LOG_INFO("(UPLAY) RDV metadata guard installed" << std::endl);
@@ -521,8 +521,8 @@ void UplayLoginMod::Install() {
 		LOG_WARNING("(UPLAY) Early dialog skip not installed: transition callback did not match" << std::endl);
 		return;
 	}
-	hideLoadingDialogReady = lnp || (MemUtil::MatchesBytes(hideDialog, hideDialogBytes)
-		&& MemUtil::MatchesBytes(uiDialogManagerHide, uiDialogManagerHideBytes));
+	hideLoadingDialogReady = lnp || (MemUtil::MatchesBytes(dialogCloser, dialogCloserBytes)
+		&& MemUtil::MatchesBytes(dialogCloserTarget, dialogCloserTargetBytes));
 	if (!hideLoadingDialogReady) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(UPLAY) Profile-loading dialog left visible: native hide bytes did not match" << std::endl);

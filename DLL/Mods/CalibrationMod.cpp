@@ -59,16 +59,16 @@ namespace {
 	constexpr char kOffset[] = "CalibrationNoiseFloorOffsetDb";
 	constexpr char kOffsetP2[] = "CalibrationNoiseFloorOffsetDbP2";
 	constexpr char kSettingsSection[] = "Mod Settings";
-	std::uintptr_t kAddToGainClamped = 0x005EE6B0;
-	std::uintptr_t kEnableInputForPlayerSlot = 0x005E8890;
-	std::uintptr_t kUpdateChannelTimerByLevelRange = 0x005EE720;
-	std::uintptr_t kUpdateIntensityMeter = 0x005EC580;
-	std::uintptr_t kUpdateTargetBar = 0;
+	std::uintptr_t kClampedGainStep = 0x005EE6B0;
+	std::uintptr_t kPlayerInputEnable = 0x005E8890;
+	std::uintptr_t kLevelRangeTimer = 0x005EE720;
+	std::uintptr_t kIntensityMeterUpdate = 0x005EC580;
+	std::uintptr_t kTargetBarUpdate = 0;
 	bool g_targetBarSyncAvailable = false;
-	std::uintptr_t kGetDetectedNoteAtTimeAgo = 0x004E9950;
-	std::uintptr_t kSetPropertyFloat = 0x00862530;
-	std::uintptr_t kGetNormalizedMicGain = 0x00866E10;
-	std::uintptr_t kPlaySoundRTPC = 0x007CEA30;
+	std::uintptr_t kPastDetectedNoteGetter = 0x004E9950;
+	std::uintptr_t kProfileFloatWriter = 0x00862530;
+	std::uintptr_t kNormalizedInputGainGetter = 0x00866E10;
+	std::uintptr_t kRtpcWriter = 0x007CEA30;
 	std::uintptr_t kRampTimerReturn = 0x005ED654;
 	std::uintptr_t kRampGainReturn = 0x005ED669;
 	constexpr std::size_t kFloorSampleCapacity = 2048;
@@ -215,7 +215,7 @@ namespace {
 	std::string g_instrumentProfileName;
 	std::uintptr_t g_readProfileFloat = 0;
 	// The input RTPC updater the saved-instrument apply calls; 0 when its bytes were not verified.
-	std::uintptr_t g_updateInputRtpcs = 0;
+	std::uintptr_t g_inputRtpcWriter = 0;
 	std::atomic<std::uint64_t> g_instrumentApply{};
 	static_assert(decltype(g_instrumentApply)::is_always_lock_free);
 	std::atomic<bool> g_selectedInstrumentAvailable{};
@@ -327,8 +327,8 @@ namespace {
 	constexpr SustainHoldBytes kSustainHoldExpected{ 0xDC, 0x1D, 0xA0, 0x43, 0x22, 0x01 };
 	// These 2022 sites clear the tracked note when the detector is quiet.
 	constexpr std::array<SustainHoldSite, 2> kSustainHoldSites{{
-		{ "Method2", 0x004E0EDF, kSustainHoldExpected, {} },
-		{ "RunCalc", 0x004DE420, kSustainHoldExpected, {} },
+		{ "detector quiet check", 0x004E0EDF, kSustainHoldExpected, {} },
+		{ "detector calculation", 0x004DE420, kSustainHoldExpected, {} },
 	}};
 	std::unique_ptr<MemUtil::PreparedPatchSet> g_sustainHoldPatches;
 
@@ -382,7 +382,7 @@ namespace {
 
 		if (build == Framework::GameVersion::Build::LearnAndPlayDec2024) {
 			const auto base = static_cast<std::uint32_t>(Offsets::baseHandle);
-			const std::array spans{ LnpSites::kSustainHoldMethod2, LnpSites::kSustainHoldRunCalc };
+			const std::array spans{ LnpSites::kSustainHoldQuietCheck, LnpSites::kSustainHoldCalculation };
 			std::vector<unsigned char> expected;
 			for (std::size_t i = 0; i < sites.size(); ++i) {
 				if (!LnpSites::Expand(spans[i].bytes, base, expected)
@@ -450,7 +450,7 @@ namespace {
 	std::uintptr_t g_rmsClamp = 0x01224848;
 	std::uintptr_t g_detectorGlobal = 0x0135F57C;
 	std::uintptr_t g_clockGlobal = 0x0135FBFC;
-	std::uintptr_t g_areStringsMuted = 0x004E6160;
+	std::uintptr_t g_stringsMutedCheck = 0x004E6160;
 	struct MuteStepState {
 		std::uint32_t startTick = 0;
 		std::uint32_t lastTick = 0;
@@ -928,9 +928,9 @@ namespace {
 		if (!MemUtil::TryRead(base + 0x37C, lower) || !MemUtil::TryRead(base + 0x380, upper)
 			|| !MemUtil::TryRead(meter + 0x3AC + player * 4, component) || !component)
 			return;
-		using UpdateTargetBar = void(__fastcall*)(std::uint32_t, std::uint32_t,
+		using TargetBarUpdate = void(__fastcall*)(std::uint32_t, std::uint32_t,
 			void*, std::uint32_t, float);
-		reinterpret_cast<UpdateTargetBar>(kUpdateTargetBar)(lower, 0,
+		reinterpret_cast<TargetBarUpdate>(kTargetBarUpdate)(lower, 0,
 			reinterpret_cast<void*>(component), upper, progress);
 	}
 
@@ -1131,7 +1131,7 @@ namespace {
 			call SampleMultiplayerFloor
 			popad
 			popfd
-			jmp dword ptr [g_areStringsMuted]
+			jmp dword ptr [g_stringsMutedCheck]
 		}
 	}
 
@@ -1143,7 +1143,7 @@ namespace {
 			call SampleMultiplayerFloor
 			popad
 			popfd
-			jmp dword ptr [g_areStringsMuted]
+			jmp dword ptr [g_stringsMutedCheck]
 		}
 	}
 
@@ -1160,7 +1160,7 @@ namespace {
 	}
 
 	// The graph needle consumes the update argument; +0x38C remains the hold fill.
-	float MapIntensityMeterLine(std::uint32_t player, std::uintptr_t meter, float value) noexcept {
+	float MapMeterLevel(std::uint32_t player, std::uintptr_t meter, float value) noexcept {
 		if (player >= kPlayerCount || !meter)
 			return value;
 
@@ -1220,16 +1220,16 @@ namespace {
 		return CalibrationPolicy::MapLineLevelToBand(value, levelDb, lowerBound, upperBound);
 	}
 
-	using AddToGain = float(__fastcall*)(std::uint32_t, std::uintptr_t, float);
-	using EnableInput = void(__fastcall*)(std::uintptr_t, std::uint32_t, float);
-	using SetPropertyFloat = void(__cdecl*)(std::uint32_t, const char*, float);
+	using ClampedGainStep = float(__fastcall*)(std::uint32_t, std::uintptr_t, float);
+	using PlayerInputEnable = void(__fastcall*)(std::uintptr_t, std::uint32_t, float);
+	using ProfileFloatWriter = void(__cdecl*)(std::uint32_t, const char*, float);
 
-	float CallAddToGain(std::uint32_t player, std::uintptr_t meter, float amount) noexcept {
-		return reinterpret_cast<AddToGain>(kAddToGainClamped)(player, meter, amount);
+	float CallClampedGainStep(std::uint32_t player, std::uintptr_t meter, float amount) noexcept {
+		return reinterpret_cast<ClampedGainStep>(kClampedGainStep)(player, meter, amount);
 	}
 
-	void CallEnableInput(std::uintptr_t meter, std::uint32_t player, float gain) noexcept {
-		reinterpret_cast<EnableInput>(kEnableInputForPlayerSlot)(meter, player, gain);
+	void CallPlayerInputEnable(std::uintptr_t meter, std::uint32_t player, float gain) noexcept {
+		reinterpret_cast<PlayerInputEnable>(kPlayerInputEnable)(meter, player, gain);
 	}
 
 	// The getter takes the player in ECX and returns the float in ST0 with a plain RET; tail-call it so the
@@ -1358,7 +1358,7 @@ namespace {
 		std::array<std::uint32_t, InputLabelPolicy::kInputCount> modes{};
 	};
 
-	// This follows the game's GetInputByInputID -> SetGain -> endpoint-volume path.
+	// This follows the game's path: find the input by its ID, set its gain, then the endpoint volume.
 	bool ReadCaptureEndpoint(CaptureEndpoint& capture) noexcept {
 		if (!g_captureReaderAvailable.load(std::memory_order_acquire))
 			return false;
@@ -1553,7 +1553,7 @@ namespace {
 	}
 
 	void ApplySelectedInstrument() noexcept {
-		if (!HooksEnabled() || !g_readProfileFloat || !g_updateInputRtpcs)
+		if (!HooksEnabled() || !g_readProfileFloat || !g_inputRtpcWriter)
 			return;
 		auto packed = g_instrumentApply.load(std::memory_order_acquire);
 		if (!packed)
@@ -1581,13 +1581,13 @@ namespace {
 		if (!writeFloor && !writeGain)
 			return;
 
-		const auto setProperty = reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat);
+		const auto writeProfileFloat = reinterpret_cast<ProfileFloatWriter>(kProfileFloatWriter);
 		if (writeGain)
-			setProperty(0, gainKey, gain);
+			writeProfileFloat(0, gainKey, gain);
 		if (writeFloor)
-			setProperty(0, floorKey, floor);
-		using UpdateInputRtpcs = void(__cdecl*)(std::uint32_t, float, float);
-		reinterpret_cast<UpdateInputRtpcs>(g_updateInputRtpcs)(0, gain, floor);
+			writeProfileFloat(0, floorKey, floor);
+		using InputRtpcWriter = void(__cdecl*)(std::uint32_t, float, float);
+		reinterpret_cast<InputRtpcWriter>(g_inputRtpcWriter)(0, gain, floor);
 		g_currentInstrumentTick.store(0, std::memory_order_relaxed);
 		SampleCurrentInstrument();
 		LOG_INFO("(INSTRUMENT) applied " << floorKey << '=' << floor << (writeFloor ? " written" : " kept")
@@ -1633,7 +1633,7 @@ namespace {
 			else {
 				// Start from the stored calibration, or the game's boot default, instead of the stock 0.4;
 				// the loop then holds it until signal arrives.
-				gain = CalibrationPolicy::StartingGain(ReadStoredGain(kGetNormalizedMicGain, player));
+				gain = CalibrationPolicy::StartingGain(ReadStoredGain(kNormalizedInputGainGetter, player));
 			}
 			__try {
 				*reinterpret_cast<float*>(meter + 0x754 + player * 4) = gain;
@@ -1642,15 +1642,15 @@ namespace {
 				return;
 			}
 		}
-		CallEnableInput(meter, player, gain);
+		CallPlayerInputEnable(meter, player, gain);
 	}
 
 	float __fastcall GainStepCall(std::uint32_t player, std::uintptr_t meter, float stockStep) noexcept {
 		if (!HooksEnabled())
-			return CallAddToGain(player, meter, stockStep);
+			return CallClampedGainStep(player, meter, stockStep);
 
 		if (player >= kPlayerCount)
-			return CallAddToGain(player, meter, 0.0f);
+			return CallClampedGainStep(player, meter, 0.0f);
 
 		PlayerState& state = g_players[player];
 		BeginFirstPass(player, GetTickCount());
@@ -1662,7 +1662,7 @@ namespace {
 			Publish(OverlayStage::InputGain, LevelStatus::SignalNeeded, player,
 				-96.0f, LoadFloat(g_overlay[player].gainBits), 0.0f, 0.0f,
 				state.firstPassProgress.detectorPeakDb, state.firstPassProgress.detectorPeakReady);
-			return CallAddToGain(player, meter, 0.0f);
+			return CallClampedGainStep(player, meter, 0.0f);
 		}
 
 		const std::uintptr_t returnAddress = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
@@ -1675,7 +1675,7 @@ namespace {
 			: CalibrationPolicy::GainStep(reading.gain, reading.levelDb, ReadFrameDelta(), fresh, manual);
 		state.rampStepApplied = false;
 		state.gainCallAttempted = true;
-		const float result = CallAddToGain(player, meter, step);
+		const float result = CallClampedGainStep(player, meter, step);
 		state.applyGain = !manual && result != reading.gain;
 
 		const bool useDetectorPeak = CalibrationPolicy::HoldsDetectorPeak(
@@ -1691,9 +1691,9 @@ namespace {
 		return result;
 	}
 
-	void __fastcall EnableInputCall(std::uintptr_t meter, std::uint32_t player, float gain) noexcept {
+	void __fastcall PlayerInputEnableCall(std::uintptr_t meter, std::uint32_t player, float gain) noexcept {
 		if (!HooksEnabled()) {
-			CallEnableInput(meter, player, gain);
+			CallPlayerInputEnable(meter, player, gain);
 			return;
 		}
 
@@ -1704,7 +1704,7 @@ namespace {
 		const bool applyGain = state.applyGain;
 		state.applyGain = false;
 		if (applyGain && !IsManualGain())
-			CallEnableInput(meter, player, gain);
+			CallPlayerInputEnable(meter, player, gain);
 	}
 
 	bool CalibrationHooksEnabled() noexcept {
@@ -1745,9 +1745,9 @@ namespace {
 			const float step = CalibrationPolicy::GainStep(reading.gain, reading.levelDb,
 				delta, fresh, false);
 			if (step != 0.0f) {
-				const float updatedGain = CallAddToGain(player, meter, step);
+				const float updatedGain = CallClampedGainStep(player, meter, step);
 				if (updatedGain != reading.gain)
-					CallEnableInput(meter, player, updatedGain);
+					CallPlayerInputEnable(meter, player, updatedGain);
 				reading.gain = updatedGain;
 			}
 		}
@@ -1795,7 +1795,7 @@ namespace {
 			popad
 			popfd
 			push eax
-			mov eax, dword ptr [kUpdateChannelTimerByLevelRange]
+			mov eax, dword ptr [kLevelRangeTimer]
 			xchg eax, dword ptr [esp]
 			ret
 		}
@@ -1807,7 +1807,7 @@ namespace {
 		ApplyPendingFloor(player);
 
 		// The stock game reads the pump for the second loud pass only when both bytes are set
-		// (UpdatePlayerCalibration 0x005EF62A); +0x320 alone is also set around the mute pass.
+		// (the player's calibration update at 0x005EF62A); +0x320 alone is also set around the mute pass.
 		unsigned char validationFlag = 0;
 		unsigned char secondPassFlag = 0;
 		if (!MemUtil::TryRead(meter + 0x320 + player, validationFlag)
@@ -1975,13 +1975,13 @@ namespace {
 			push dword ptr [esp + 28h]
 			push dword ptr [esp + 4]
 			push dword ptr [esp + 24h]
-			call MapIntensityMeterLine
+			call MapMeterLevel
 			add esp, 0Ch
 			fstp dword ptr [esp + 28h]
 			push dword ptr [esp + 28h]
 			mov eax, dword ptr [esp + 20h]
 			mov edi, dword ptr [esp + 4]
-			mov ecx, dword ptr [kUpdateIntensityMeter]
+			mov ecx, dword ptr [kIntensityMeterUpdate]
 			call ecx
 			mov ecx, dword ptr [esp + 1Ch]
 			mov edx, dword ptr [esp]
@@ -1993,7 +1993,7 @@ namespace {
 			popad
 			popfd
 			push eax
-			mov eax, dword ptr [kUpdateIntensityMeter]
+			mov eax, dword ptr [kIntensityMeterUpdate]
 			xchg eax, dword ptr [esp]
 			ret
 		}
@@ -2023,7 +2023,7 @@ namespace {
 			popad
 			popfd
 			push eax
-			mov eax, dword ptr [kGetDetectedNoteAtTimeAgo]
+			mov eax, dword ptr [kPastDetectedNoteGetter]
 			xchg eax, dword ptr [esp]
 			ret
 		}
@@ -2065,7 +2065,7 @@ namespace {
 			popad
 			popfd
 			push eax
-			mov eax, dword ptr [kPlaySoundRTPC]
+			mov eax, dword ptr [kRtpcWriter]
 			xchg eax, dword ptr [esp]
 			ret
 		skip:
@@ -2161,7 +2161,7 @@ namespace {
 
 	void __cdecl FloorProfileCall(std::uint32_t player, const char* key, float value) noexcept {
 		if (!HooksEnabled()) {
-			reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat)(player, key, value);
+			reinterpret_cast<ProfileFloatWriter>(kProfileFloatWriter)(player, key, value);
 			return;
 		}
 
@@ -2171,15 +2171,15 @@ namespace {
 		const int offset = FloorOffset(player);
 		const float floorWithMargin = SavedFloorDb(floor, offset);
 		if (floor.ready.load(std::memory_order_acquire))
-			reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat)(player, key, floorWithMargin);
+			reinterpret_cast<ProfileFloatWriter>(kProfileFloatWriter)(player, key, floorWithMargin);
 		RecordFloorSave(player, floor, offset);
 	}
 
-	void __declspec(naked) __stdcall CallGamePlaySoundRTPC(void*, float) {
+	void __declspec(naked) __stdcall CallGameRtpcWriter(void*, float) {
 		__asm {
 			mov eax, dword ptr [esp + 4]
 			push dword ptr [esp + 8]
-			mov ecx, dword ptr [kPlaySoundRTPC]
+			mov ecx, dword ptr [kRtpcWriter]
 			call ecx
 			add esp, 4
 			ret 8
@@ -2210,7 +2210,7 @@ namespace {
 			reinterpret_cast<std::uintptr_t>(name.bytes.data()) + sizeof(text) - 1;
 		*reinterpret_cast<std::uintptr_t*>(name.bytes.data() + 0x14) =
 			reinterpret_cast<std::uintptr_t>(name.bytes.data()) + 0x10;
-		CallGamePlaySoundRTPC(name.bytes.data(), floor);
+		CallGameRtpcWriter(name.bytes.data(), floor);
 	}
 
 	void RestoreGates() {
@@ -2290,8 +2290,8 @@ namespace {
 
 		WriteGateFloor(player, floorWithMargin);
 
-		auto setProperty = reinterpret_cast<SetPropertyFloat>(kSetPropertyFloat);
-		setProperty(player, floorKey, floorWithMargin);
+		auto writeProfileFloat = reinterpret_cast<ProfileFloatWriter>(kProfileFloatWriter);
+		writeProfileFloat(player, floorKey, floorWithMargin);
 	}
 
 	void ApplyPendingFloor(std::uint32_t player) {
@@ -2876,11 +2876,11 @@ bool CalibrationMod::InstallHooks() {
 	g_captureRegistry = resolve("capture registry", 0x0138B2D8, 0xF8C2D8);
 	g_captureVtable = resolve("capture vtable", 0x01221758, 0xE22FC0);
 	g_captureModeTable = resolve("capture mode table", 0x013577B0, 0xF587B0);
-	kAddToGainClamped = resolve("kAddToGainClamped", 0x005EE6B0, 0x1EF170);
-	kEnableInputForPlayerSlot = resolve("kEnableInputForPlayerSlot", 0x005E8890, 0x1E9410);
-	kUpdateChannelTimerByLevelRange = resolve("kUpdateChannelTimerByLevelRange", 0x005EE720, 0x1EF1E0);
-	kUpdateIntensityMeter = resolve("kUpdateIntensityMeter", 0x005EC580, 0x1ED040);
-	kUpdateTargetBar = resolve("kUpdateTargetBar", 0x005BC180, 0x1BD7C0);
+	kClampedGainStep = resolve("clamped gain step", 0x005EE6B0, 0x1EF170);
+	kPlayerInputEnable = resolve("player input enable", 0x005E8890, 0x1E9410);
+	kLevelRangeTimer = resolve("level range timer", 0x005EE720, 0x1EF1E0);
+	kIntensityMeterUpdate = resolve("intensity meter update", 0x005EC580, 0x1ED040);
+	kTargetBarUpdate = resolve("target bar update", 0x005BC180, 0x1BD7C0);
 	const auto targetBarCall = resolve("target bar call", 0x005EC795, 0x1ED255);
 	const auto targetBarCallP2 = resolve("target bar call P2", 0x005EC855, 0x1ED315);
 	const std::array<unsigned char, 6> targetBarPrologue{ 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x70 };
@@ -2889,23 +2889,23 @@ bool CalibrationMod::InstallHooks() {
 	const std::array<unsigned char, 5> targetBarCallP2_2022{ 0xE8, 0x26, 0xF9, 0xFC, 0xFF };
 	const std::array<unsigned char, 5> targetBarCallP2_Lp{ 0xE8, 0xA6, 0x04, 0xFD, 0xFF };
 	const bool isLp = GameVersion::Current() == Framework::GameVersion::Build::LearnAndPlayDec2024;
-	g_targetBarSyncAvailable = MemUtil::MatchesBytes(kUpdateTargetBar, targetBarPrologue)
+	g_targetBarSyncAvailable = MemUtil::MatchesBytes(kTargetBarUpdate, targetBarPrologue)
 		&& MemUtil::MatchesBytes(targetBarCall, isLp ? targetBarCallLp : targetBarCall2022)
 		&& MemUtil::MatchesBytes(targetBarCallP2, isLp ? targetBarCallP2_Lp : targetBarCallP2_2022);
 	if (!g_targetBarSyncAvailable)
 		LOG_WARNING("(CALIBRATION) target bar sync unavailable; native bar retained" << std::endl);
 	else
 		LOG_INFO("(CALIBRATION) target bar sync validated" << std::endl);
-	kGetDetectedNoteAtTimeAgo = resolve("kGetDetectedNoteAtTimeAgo", 0x004E9950, 0xEA5E0);
-	kSetPropertyFloat = resolve("kSetPropertyFloat", 0x00862530, 0x462570);
-	kGetNormalizedMicGain = resolve("kGetNormalizedMicGain", 0x00866E10, 0x466D30);
-	kPlaySoundRTPC = resolve("kPlaySoundRTPC", 0x007CEA30, 0x3CF5C0);
+	kPastDetectedNoteGetter = resolve("past detected note getter", 0x004E9950, 0xEA5E0);
+	kProfileFloatWriter = resolve("profile float writer", 0x00862530, 0x462570);
+	kNormalizedInputGainGetter = resolve("normalized input gain getter", 0x00866E10, 0x466D30);
+	kRtpcWriter = resolve("RTPC writer", 0x007CEA30, 0x3CF5C0);
 	kRampTimerReturn = resolve("kRampTimerReturn", 0x005ED654, 0x1EE114);
 	kRampGainReturn = resolve("kRampGainReturn", 0x005ED669, 0x1EE129);
 	g_rmsContinue = resolve("g_rmsContinue", 0x004DE8B6, 0xDF546);
 	g_rmsClamp = resolve("g_rmsClamp", 0x01224848, 0xE260E0);
 	g_detectorGlobal = resolve("g_detectorGlobal", 0x0135F57C, 0xF6057C);
-	g_areStringsMuted = resolve("AreStringsMuted", 0x004E6160, 0x0E6DA0);
+	g_stringsMutedCheck = resolve("strings muted check", 0x004E6160, 0x0E6DA0);
 	g_clockGlobal = resolve("g_clockGlobal", 0x0135FBFC, 0xF60BFC);
 
 	using Framework::InstructionPatch::MakeBytes;
@@ -2923,9 +2923,9 @@ bool CalibrationMod::InstallHooks() {
 		MakeCallSite("gain prompt step", 0x005ED7E0, MakeBytes(0xE8, 0xCB, 0x0E, 0x00, 0x00),
 			reinterpret_cast<std::uintptr_t>(&GainStepCall), LnpSites::kCalibrationGainPrompt),
 		MakeCallSite("gain ramp input write", 0x005ED677, MakeBytes(0xE8, 0x14, 0xB2, 0xFF, 0xFF),
-			reinterpret_cast<std::uintptr_t>(&EnableInputCall), LnpSites::kCalibrationEnableRamp),
+			reinterpret_cast<std::uintptr_t>(&PlayerInputEnableCall), LnpSites::kCalibrationEnableRamp),
 		MakeCallSite("gain prompt input write", 0x005ED7F3, MakeBytes(0xE8, 0x98, 0xB0, 0xFF, 0xFF),
-			reinterpret_cast<std::uintptr_t>(&EnableInputCall), LnpSites::kCalibrationEnablePrompt),
+			reinterpret_cast<std::uintptr_t>(&PlayerInputEnableCall), LnpSites::kCalibrationEnablePrompt),
 		MakeCallSite("gain ramp hold", 0x005ED64F, MakeBytes(0xE8, 0xCC, 0x10, 0x00, 0x00),
 			reinterpret_cast<std::uintptr_t>(&FirstPassTimerCall), LnpSites::kCalibrationRampTimer),
 		MakeCallSite("gain prompt hold", 0x005ED810, MakeBytes(0xE8, 0x0B, 0x0F, 0x00, 0x00),
@@ -2989,7 +2989,7 @@ bool CalibrationMod::InstallHooks() {
 		return false;
 	}
 
-	// OnComplete holds the finished screen for 2.0 s before it closes; load 1.0 instead
+	// The game holds the finished screen for 2.0 s before it closes; load 1.0 instead
 	// (fld1 plus a four-byte nop). The 2.0 constant itself is shared, so it stays untouched.
 	static auto closingOriginal = MakeBytes(0xD9, 0x05, 0x54, 0x99, 0x19, 0x01);
 	static const auto closingReplacement = MakeBytes(0xD9, 0xE8, 0x0F, 0x1F, 0x40, 0x00);
@@ -3022,9 +3022,9 @@ bool CalibrationMod::InstallHooks() {
 			0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x38, 0xA1, 0x40, 0xB2, 0x25, 0x01 };
 		g_readProfileFloat = MemUtil::MatchesBytes(0x00862030, profileReaderBytes)
 			&& MemUtil::MatchesBytes(Offsets::func_resolveGuitarClass.GetValue(), guitarClassBytes)
-			&& MemUtil::MatchesBytes(kSetPropertyFloat, profileWriterBytes)
+			&& MemUtil::MatchesBytes(kProfileFloatWriter, profileWriterBytes)
 			&& MemUtil::MatchesBytes(0x00589B60, inputRtpcBytes) ? 0x00862030 : 0;
-		g_updateInputRtpcs = g_readProfileFloat ? 0x00589B60 : 0;
+		g_inputRtpcWriter = g_readProfileFloat ? 0x00589B60 : 0;
 		const std::array<unsigned char, 12> rtpcWriterBytes{
 			0x55, 0x8B, 0xEC, 0x51, 0x57, 0x8B, 0xF8, 0xA1, 0x54, 0x76, 0x35, 0x01 };
 		gateAvailable = g_readProfileFloat && MemUtil::MatchesBytes(0x007CEA30, rtpcWriterBytes);
@@ -3088,7 +3088,7 @@ bool CalibrationMod::InstallHooks() {
 		const LnpSites::Span gateSpans[] = { LnpSites::kGateProfileFloatReader, LnpSites::kGateGuitarClass,
 			LnpSites::kGateRtpcWriter, LnpSites::kGateDetectorChain, LnpSites::kGateDetectorLevel };
 		gateAvailable = Offsets::func_resolveGuitarClass.GetValue() == base + LnpSites::kGateGuitarClass.rva
-			&& kPlaySoundRTPC == base + LnpSites::kGateRtpcWriter.rva
+			&& kRtpcWriter == base + LnpSites::kGateRtpcWriter.rva
 			&& g_detectorGlobal == base + 0xF6057C;
 		for (const auto& span : gateSpans) {
 			std::vector<unsigned char> expected;
@@ -3101,10 +3101,10 @@ bool CalibrationMod::InstallHooks() {
 		g_lpReadProfileFloat = gateAvailable ? base + LnpSites::kGateProfileFloatReader.rva : 0;
 		g_readProfileFloat = g_lpReadProfileFloat;
 
-		const bool writerVerified = kSetPropertyFloat == base + LnpSites::kGateProfileFloatWriter.rva
+		const bool writerVerified = kProfileFloatWriter == base + LnpSites::kGateProfileFloatWriter.rva
 			&& LpSpanMatches(LnpSites::kGateProfileFloatWriter);
 		const bool updaterVerified = LpSpanMatches(LnpSites::kGateInputRtpcs);
-		g_updateInputRtpcs = g_readProfileFloat && writerVerified && updaterVerified
+		g_inputRtpcWriter = g_readProfileFloat && writerVerified && updaterVerified
 			? base + LnpSites::kGateInputRtpcs.rva : 0;
 	}
 	LOG_INFO("(GATE) controller " << (gateAvailable ? "available" : "unavailable: byte checks failed")

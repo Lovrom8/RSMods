@@ -9,9 +9,9 @@ namespace {
 		uintptr_t showBannerRva;
 		uintptr_t stringConstructorRva;
 		uintptr_t stringDestructorRva;
-		uintptr_t uiServiceRva;
+		uintptr_t menuServicesRva;
 		uintptr_t dismissByKeyRva;
-		uintptr_t isNotificationActiveRva;
+		uintptr_t bannerVisibleRva;
 	};
 
 	std::optional<NotificationTargets> GetTargets() {
@@ -54,7 +54,7 @@ namespace {
 			MatchesBytes(base + targets.stringConstructorRva, kConstructorPrologue, sizeof(kConstructorPrologue)) &&
 			MatchesBytes(base + targets.stringDestructorRva, kDestructorPrologue, sizeof(kDestructorPrologue)) &&
 			MatchesBytes(base + targets.dismissByKeyRva, kDismissPrologue, sizeof(kDismissPrologue)) &&
-			MatchesBytes(base + targets.isNotificationActiveRva, kIsActivePrologue, sizeof(kIsActivePrologue));
+			MatchesBytes(base + targets.bannerVisibleRva, kIsActivePrologue, sizeof(kIsActivePrologue));
 	}
 
 	void InitEmpty(EngineString& value) {
@@ -126,7 +126,7 @@ namespace {
 		}
 	}
 
-	void* GetNotificationManager(uintptr_t serviceAddress) {
+	void* FindBannerManager(uintptr_t serviceAddress) {
 		__try {
 			void* service = *reinterpret_cast<void**>(serviceAddress);
 			return service ? *reinterpret_cast<void**>(reinterpret_cast<char*>(service) + 0x14) : nullptr;
@@ -237,7 +237,7 @@ std::optional<GameNotification::Handle> GameNotification::Show(const char* title
 	}
 
 	const uintptr_t base = Offsets::baseHandle;
-	if (!UiReady(base + targets->uiServiceRva))
+	if (!UiReady(base + targets->menuServicesRva))
 		return std::nullopt;
 
 	EngineString output{};
@@ -279,7 +279,7 @@ bool GameNotification::Dismiss(const Handle& handle) {
 		return false;
 
 	const uintptr_t base = Offsets::baseHandle;
-	if (!UiReady(base + targets->uiServiceRva))
+	if (!UiReady(base + targets->menuServicesRva))
 		return false;
 
 	EngineString instanceKey{};
@@ -299,11 +299,11 @@ std::optional<bool> GameNotification::IsActive(const Handle& handle) {
 		return std::nullopt;
 
 	const uintptr_t base = Offsets::baseHandle;
-	void* manager = GetNotificationManager(base + targets->uiServiceRva);
+	void* manager = FindBannerManager(base + targets->menuServicesRva);
 	if (!manager)
 		return std::nullopt;
 
-	return CallIsActive(base + targets->isNotificationActiveRva,
+	return CallIsActive(base + targets->bannerVisibleRva,
 		base + targets->stringConstructorRva,
 		manager,
 		handle.instanceKey.data(),

@@ -4,10 +4,10 @@ The exe on disk is packed and holds no code, so dump the running game's module w
 section table (Scylla, for one). Dump it without RSMods loaded: a site the mods hook reads as their jump.
 Requires pefile. Never modifies the dump. Exits non-zero if any span differs.
 """
-import re
 import sys
 from pathlib import Path
 import pefile
+from SiteSpans import read_spans
 
 root = Path(__file__).resolve().parents[3]
 pe = pefile.PE(sys.argv[1], fast_load=True)
@@ -28,8 +28,7 @@ def expand(text):
 
 
 source = (root / "DLL/SeptSites.hpp").read_text()
-spans = re.findall(r"Span (\w+) = \{ 0x([0-9A-Fa-f]+), \"([^\"]+)\" \};", source)
-assert len(spans) == source.count("Span k"), "a span did not parse"
+spans = read_spans(source)
 failed = 0
 for name, va, text in spans:
     expected = expand(text)

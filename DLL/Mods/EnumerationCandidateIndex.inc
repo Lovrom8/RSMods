@@ -48,7 +48,7 @@
 		return reinterpret_cast<PriorityFn>(table[3])(fs);
 	}
 
-	// TOC +0x74: head +0x78, size +0x7C; nodes contain next, prev, MD5 and FileEntry*.
+	// TOC +0x74: head +0x78, size +0x7C; nodes contain next, prev, MD5 and a file entry pointer.
 	void CandidateForgetLocked(void* fs) {
 		const auto found = g_candidateIndexed.find(fs);
 		if (found == g_candidateIndexed.end()) return;
@@ -195,7 +195,7 @@
 			0xF7, 0xD8, 0x1B, 0xC0, 0xF7, 0xD8 };
 		static const unsigned char locate[] = { 0x83, 0x7B, 0x58, 0x00 };
 		static const unsigned char normalise[] = { 0x55, 0x8B, 0xEC, 0x56, 0x57, 0x8B, 0xF8 };
-		// Shared patch spans: Backend Open +0xF0..+0x382, LocateTOCEntry +0x14..+0x93.
+		// Shared patch spans: Backend Open +0xF0..+0x382, PSARC TOC lookup +0x14..+0x93.
 		const uintptr_t open = Offsets::func_vfsBackendOpen, psarcLocate = Offsets::func_psarcLocate;
 		const uintptr_t vtable = Offsets::ptr_psarcVtable, normaliseAt = Offsets::func_psarcNormalise;
 		if (!open || !psarcLocate || !vtable || !normaliseAt || !Offsets::func_psarcDestructor || !Offsets::func_psarcExists

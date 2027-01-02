@@ -16,7 +16,8 @@ differences that come up most:
 
 - **Naming.** The guidelines show `underscore_style`. This tree uses `PascalCase` for types and
   functions, `camelCase_` for private members, and `kPascalCase` for file-scope constants. Match
-  the surrounding file.
+  the surrounding file's style, and name things after what they do, never after the game's or an engine's
+  internal names; see `AGENTS.md`, "Code style".
 - **Function shape.** A function does one job and reads top to bottom as a few short paragraphs
   separated by blank lines. Split it along the jobs you would name separately when explaining it,
   and don't split one idea into a chain of one-line helpers. `AGENTS.md`, "Code style", has a

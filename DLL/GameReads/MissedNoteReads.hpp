@@ -14,17 +14,17 @@ namespace MissedNoteReads {
 	using Framework::GameMemory;
 	using WaitOnMissedNotesPolicy::NoteTarget;
 
-	// GamePlaysong's active flags, which DispatchGameFlags sets and clears: pause is 1, freeze is 2.
+	// The song game's active flags: pause is 1, freeze is 2.
 	inline constexpr GameAddress kGameFlags = 0x10;
 	inline constexpr std::uint32_t kPauseFlag = 1;
 	inline constexpr std::uint32_t kFreezeFlag = 2;
 
-	// GameComponentRepetitionSong's count of missed notes and chords.
+	// The song counters' total of missed notes and chords.
 	inline constexpr GameAddress kMissedTotal = 0x40;
 
-	// GameComponentMissedBeat keeps a NoteRating of the last missed note while the game still listens for it late.
+	// The missed-note component keeps a rating record of the last missed note while the game still listens for it late.
 	inline constexpr GameAddress kMissedRating = 0x28;
-	// The NoteRating: the note's MIDI number, and for a chord its chord record, whose six MIDI notes start at +0x10.
+	// The rating record: the note's MIDI number, and for a chord its chord record, whose six MIDI notes start at +0x10.
 	inline constexpr GameAddress kRatingNote = 0x0;
 	inline constexpr GameAddress kRatingChord = 0x1C;
 	inline constexpr GameAddress kChordNotes = 0x10;

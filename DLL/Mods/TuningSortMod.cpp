@@ -18,7 +18,7 @@ namespace {
 	// Every mod's settings share one key space, so keys carry the mod's name.
 	constexpr char kFollowFile[] = "TuningSortFollowsFile";
 
-	// songs::GetTuningSortKey(tuning, int* sum, string* key), cdecl. The sum it writes is the total of the absolute
+	// The game's tuning sort key function: (tuning, int* sum, string* key), cdecl. The sum it writes is the total of the absolute
 	// string offsets; the tuning sort's comparator orders by it first, and a group header starts where it changes.
 	constexpr Site kSortKey{ "tuning sort key", 0x0056D0B0, 0x16E860 };
 

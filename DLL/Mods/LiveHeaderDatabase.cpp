@@ -12,12 +12,12 @@ namespace {
 	// The JSON objects are reference counted; vtable slot 1 releases one reference.
 	constexpr std::uintptr_t kReleaseSlot = 4;
 
-	// Set by Resolve. The service global holds the DatabaseService pointer.
+	// Set by Resolve. The service global holds the database service pointer.
 	std::uintptr_t g_serviceGlobal = 0;
 	std::uintptr_t g_staticDataRoot = 0;
-	std::uintptr_t g_internString = 0;
+	std::uintptr_t g_stringInterner = 0;
 	std::uintptr_t g_releaseInternedString = 0;
-	std::uintptr_t g_setString = 0;
+	std::uintptr_t g_jsonStringWriter = 0;
 
 	enum class Step { Done, Missing, Faulted };
 
@@ -26,16 +26,16 @@ namespace {
 			return false;
 
 		const auto serviceLoad = GameVersion::CheckedSite(kOwner, "database service",
-			SeptSites::kSwitchToLasFlagCall, LnpSites::kSwitchToLasFlagCall);
+			SeptSites::kLearnASongFlagClearCall, LnpSites::kLearnASongFlagClearCall);
 		const auto staticDataRoot = GameVersion::CheckedSite(kOwner, "static data root",
 			SeptSites::kStaticDataRoot, LnpSites::kStaticDataRoot);
-		const auto internString = GameVersion::CheckedSite(kOwner, "intern string",
-			SeptSites::kInternString, LnpSites::kInternString);
+		const auto stringInterner = GameVersion::CheckedSite(kOwner, "string interner",
+			SeptSites::kStringInterner, LnpSites::kStringInterner);
 		const auto releaseInterned = GameVersion::CheckedSite(kOwner, "release interned string",
 			SeptSites::kInternedStringRelease, LnpSites::kInternedStringRelease);
-		const auto setString = GameVersion::CheckedSite(kOwner, "set string",
-			SeptSites::kJsonSetString, LnpSites::kJsonSetString);
-		if (!serviceLoad || !staticDataRoot || !internString || !releaseInterned || !setString)
+		const auto jsonStringWriter = GameVersion::CheckedSite(kOwner, "JSON string writer",
+			SeptSites::kJsonStringWriter, LnpSites::kJsonStringWriter);
+		if (!serviceLoad || !staticDataRoot || !stringInterner || !releaseInterned || !jsonStringWriter)
 			return false;
 
 		// The Learn a Song flag clear starts with mov eax,[service global].
@@ -45,9 +45,9 @@ namespace {
 
 		g_serviceGlobal = global;
 		g_staticDataRoot = staticDataRoot;
-		g_internString = internString;
+		g_stringInterner = stringInterner;
 		g_releaseInternedString = releaseInterned;
-		g_setString = setString;
+		g_jsonStringWriter = jsonStringWriter;
 		return true;
 	}
 
@@ -74,27 +74,27 @@ namespace {
 		return reinterpret_cast<std::uintptr_t>(root);
 	}
 
-	// Mirrors the game's own caller (AlphaGameBuiltins::GRMusicService_SetGame): intern the key, set the string,
+	// Mirrors the game's own caller: intern the key, set the string,
 	// release the value it returns, then destroy the interned key. The setter returns its value through EDI.
 	bool SetString(std::uintptr_t object, const char* key, const char* value) {
 		void* keySlot = nullptr;
 		void* outSlot = nullptr;
-		const std::uintptr_t internString = g_internString;
-		const std::uintptr_t setString = g_setString;
+		const std::uintptr_t stringInterner = g_stringInterner;
+		const std::uintptr_t jsonStringWriter = g_jsonStringWriter;
 		const std::uintptr_t releaseKey = g_releaseInternedString;
 
 		__asm {
 			lea eax, keySlot
 			push eax
 			mov ecx, key
-			mov edx, internString
+			mov edx, stringInterner
 			call edx
 			push value
 			lea eax, keySlot
 			push eax
 			push object
 			lea edi, outSlot
-			mov edx, setString
+			mov edx, jsonStringWriter
 			call edx
 		}
 

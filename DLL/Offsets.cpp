@@ -11,12 +11,12 @@ VersioningStruct<uintptr_t> Offsets::startupProfileTickSlot = { {0x011DBFEC, sta
 VersioningStruct<uintptr_t> Offsets::startupProfileTick = { {0x008CAD00, startupBase + 0x004CA360} };
 VersioningStruct<uintptr_t> Offsets::startupProfileFlowSlot = { {0x011DC040, startupBase + 0x00DDD910} };
 VersioningStruct<uintptr_t> Offsets::startupProfileFlow = { {0x008BFA70, startupBase + 0x004BF020} };
-VersioningStruct<uintptr_t> Offsets::startupProfileLoadedSlot = { {0x011ABE78, startupBase + 0x00DAD6E8} };
-VersioningStruct<uintptr_t> Offsets::startupProfileLoaded = { {0x005A37B0, startupBase + 0x001A4DE0} };
+VersioningStruct<uintptr_t> Offsets::startupProfileLoadDoneSlot = { {0x011ABE78, startupBase + 0x00DAD6E8} };
+VersioningStruct<uintptr_t> Offsets::startupProfileLoadDone = { {0x005A37B0, startupBase + 0x001A4DE0} };
 VersioningStruct<uintptr_t> Offsets::startupConfigBoolSlot = { {0x011ABE2C, startupBase + 0x00DAD69C} };
 VersioningStruct<uintptr_t> Offsets::startupConfigBool = { {0x005A2AF0, startupBase + 0x001A4120} };
-VersioningStruct<uintptr_t> Offsets::startupGameService = { {0x0135FBFC, startupBase + 0x00F60BFC} };
-// SelectLocalProfile is connect slot +0x5C.
+VersioningStruct<uintptr_t> Offsets::startupServicesRoot = { {0x0135FBFC, startupBase + 0x00F60BFC} };
+// Connect slot +0x5C selects a local profile.
 VersioningStruct<uintptr_t> Offsets::startupConnectSingleton = { {0x01374E90, startupBase + 0x00F75E90} };
 VersioningStruct<uintptr_t> Offsets::startupConnectVtable = { {0x011DBB0C, startupBase + 0x00DDD3DC} };
 VersioningStruct<uintptr_t> Offsets::startupConnectSelect = { {0x008BB830, startupBase + 0x004BAE20} };
@@ -27,28 +27,28 @@ VersioningStruct<uintptr_t> Offsets::startupConnectBegin = { {0x00C7D5B0, startu
 VersioningStruct<uintptr_t> Offsets::startupTitleVtable = { {0x011C1648, startupBase + 0x00DC2EC8} };
 VersioningStruct<uintptr_t> Offsets::startupTitleTick = { {0x0073C580, startupBase + 0x0033CFD0} };
 VersioningStruct<uintptr_t> Offsets::startupArmWarning = { {0x0073D303, startupBase + 0x0033DD53} };
-VersioningStruct<uintptr_t> Offsets::startupSaveProfile = { {0x007CDB50, startupBase + 0x003CE750} };
-VersioningStruct<uintptr_t> Offsets::startupSignInFlowComplete = { {0x0073D060, startupBase + 0x0033DAB0} };
-VersioningStruct<uintptr_t> Offsets::startupGetInputMode = { {0x00863F40, startupBase + 0x00463FB0} };
-VersioningStruct<uintptr_t> Offsets::startupSetInputMode = { {0x00863EF0, startupBase + 0x00463F60} };
+VersioningStruct<uintptr_t> Offsets::startupProfileStore = { {0x007CDB50, startupBase + 0x003CE750} };
+VersioningStruct<uintptr_t> Offsets::startupSignInDone = { {0x0073D060, startupBase + 0x0033DAB0} };
+VersioningStruct<uintptr_t> Offsets::startupInputModeGetter = { {0x00863F40, startupBase + 0x00463FB0} };
+VersioningStruct<uintptr_t> Offsets::startupInputModeSetter = { {0x00863EF0, startupBase + 0x00463F60} };
 VersioningStruct<uintptr_t> Offsets::startupDefaultInputMode = { {0x00863D70, startupBase + 0x00463DE0} };
 VersioningStruct<uintptr_t> Offsets::startupProfileContinuation = { {0x00689A80, startupBase + 0x0028A810} };
 VersioningStruct<uintptr_t> Offsets::startupHandlerTail = { {0x0073D360, startupBase + 0x0033DDB0} };
 VersioningStruct<uintptr_t> Offsets::startupIntroTableEntry = { {0x005A5768, startupBase + 0x001A6D28} };
 VersioningStruct<uintptr_t> Offsets::startupIntroStateZero = { {0x005A53C8, startupBase + 0x001A6988} };
 VersioningStruct<uintptr_t> Offsets::startupIntroCleanup = { {0x005A5728, startupBase + 0x001A6CE8} };
-VersioningStruct<uintptr_t> Offsets::startupUnspawnEntity = { {0x00498EF0, startupBase + 0x00099750} };
-VersioningStruct<uintptr_t> Offsets::startupIntegrateRootStage = { {0x0076C950, startupBase + 0x0036CF60} };
+VersioningStruct<uintptr_t> Offsets::startupSceneObjectRemoval = { {0x00498EF0, startupBase + 0x00099750} };
+VersioningStruct<uintptr_t> Offsets::startupMenuRootSetup = { {0x0076C950, startupBase + 0x0036CF60} };
 VersioningStruct<uintptr_t> Offsets::startupSplashCheck = { {0x005A5362, startupBase + 0x001A6922} };
 VersioningStruct<uintptr_t> Offsets::startupSplashSite = { {0x005A536C, startupBase + 0x001A692C} };
 VersioningStruct<uintptr_t> Offsets::startupSplashResume = { {0x005A5375, startupBase + 0x001A6935} };
 VersioningStruct<uintptr_t> Offsets::startupPreLoadClickVtable = { {0x011D069C, startupBase + 0x00DD1EC4} };
 
-VersioningStruct<uintptr_t> Offsets::niTextureListHead = { {0x01360B00, startupBase + 0x00F61B00} };
-VersioningStruct<uintptr_t> Offsets::niTextureListCs = { {0x01383D74, startupBase + 0x00F84D74} };
-VersioningStruct<uintptr_t> Offsets::niSourceTextureVt54 = { {0x011EA2A0, startupBase + 0x00DEBB40} };
-VersioningStruct<uintptr_t> Offsets::niSourceTextureVt50 = { {0x011E8C58, startupBase + 0x00DEA4F8} };
-VersioningStruct<uintptr_t> Offsets::niRendDataVt = { {0x0121A688, startupBase + 0x00E1BEF0} };
+VersioningStruct<uintptr_t> Offsets::textureListHead = { {0x01360B00, startupBase + 0x00F61B00} };
+VersioningStruct<uintptr_t> Offsets::textureListLock = { {0x01383D74, startupBase + 0x00F84D74} };
+VersioningStruct<uintptr_t> Offsets::fileTextureVtable54 = { {0x011EA2A0, startupBase + 0x00DEBB40} };
+VersioningStruct<uintptr_t> Offsets::fileTextureVtable50 = { {0x011E8C58, startupBase + 0x00DEA4F8} };
+VersioningStruct<uintptr_t> Offsets::renderDataVtable = { {0x0121A688, startupBase + 0x00E1BEF0} };
 VersioningStruct<uintptr_t> Offsets::tunerManagerGlobal = { {0x0135F5D4, startupBase + 0x00F605D4} };
 
 // An entry whose slots carry no baseHandle holds RVAs, not addresses: its consumers add
@@ -63,11 +63,11 @@ void Offsets::Initialize() {
 	// and then, at this site, to the post-effects manager. The site is +0x7A into the
 	// function on both builds.
 	// Code | 8b 4d 0c 8b 53 0c 8b 42 20 51 50 8b c7 e8 51 17 00 00 (the e8 is the site)
-	hook_loftPostFxSetState = { {0x007753EA, baseHandle + 0x00375B5A} };
+	hook_loftPostEffectsUpdate = { {0x007753EA, baseHandle + 0x00375B5A} };
 	// Post-effects update. EAX = requested state, [esp+4] = manager,
 	// [esp+8] = immediate flag, RET 8.
 	// Code | 55 8b ec 53 8b 5d 08 83 7b 0c 00 56 57 8b f0
-	func_loftPostFxSetState = { {0x00776B40, baseHandle + 0x00377360} };
+	func_loftPostEffectsUpdate = { {0x00776B40, baseHandle + 0x00377360} };
 	ptr_trueTuning = { {0x00F5F57C, 0x00F6057C} };										// Memory | Copied from timer
 	ptr_disableTrueTuning = { {0x004DCCF2, baseHandle + 0x00DD972 } };					// Code | Bytes d9 05 68 44 22 01 after the mask below (roughly 0x31 bytes away)
 	ptr_disableTrueTuning_jmpBck = { {0x004DCCF8, baseHandle + 0x00DD978 } };			// Code | Bytes 33 c0 after the mask below (roughly 0x37 bytes away)
@@ -76,13 +76,13 @@ void Offsets::Initialize() {
 	ptr_tunerTickSlot = { {0x011C2270, baseHandle + 0x00DC3AF0} };					// Static Memory | The tuner menu's vtable, slot 6 (per-frame tick): the only data reference to func_tunerTick
 	func_tunerTick = { {0x0073E210, baseHandle + 0x0033EC60} };						// Code | 55 8b ec 83 e4 c0 83 ec 74 a1 ? ? ? ? 33 c4 89 44 24 70 53 56 57 8b d9 53 e8 (start of function). thiscall, no stack args
 	func_resolveGuitarClass = { {0x00594190, baseHandle + 0x00195620} };				// Code | 55 8b ec 83 e4 f8 83 ec 24 a1 ? ? ? ? 33 c4 89 44 24 20 8b 45 08 8b 0c 85 (start of function, Sept 2022). The player's instrument: 1 guitar, 2 bass. Player index on the stack (Sept 2022), in ECX (Dec 2024)
-	func_hasTuningChanged = { {0x005B6DA0, baseHandle + 0x001B82E0} };							// Code | 55 8b ec 83 ec 2c a1. Player index in ECX; AL: the current tuning differs from the one last tuned to
-	func_resolveCurrentTuning = { {0x005B6340, baseHandle + 0x001B7880} };						// Code | 55 8b ec 83 ec 14 56 8b f0. Player index in EAX, out object in EDI (string0..string5, CentOffset), released through vtable +4
-	func_hasCentsOffsetChanged = { {0x005B7160, baseHandle + 0x001B86A0} };						// Code | 55 8b ec 83 ec 08 56 57. Player index in EAX; AL: the reference pitch differs from the one last tuned to
-	func_resolvePreviousTuning = { {0x005B66C0, baseHandle + 0x001B7C00} };						// Code | 55 8b ec 83 ec 10 53 56 57 8b f8. Player index in EAX, out object pointer on the stack (caller pops)
-	func_needsTuner = { {0x00645640, baseHandle + 0x002464B0} }; // Code | 56 8b f0 e8 (Sept 2022), 56 8b f0 56 e8 ? ? ? ? 83 c4 04 (Dec 2024). Player in EAX; AL: the pre-song tuner should open
-	func_resolveTuningCompleted = { {0x005B7300, baseHandle + 0x001B8840} };					// Code | 55 8b ec 83 ec 10 56 e8 (Sept 2022), 55 8b ec 83 ec 10 8b ce e8 (Dec 2024). Player in ESI; AL: the player's tuning was completed this session
-	ptr_scoreAttackTuningCompletedCall = { {0x0069A7B2, baseHandle + 0x0029B322} };			// Code | e8 <func_resolveTuningCompleted> 33 c9 88 44 24 19 e8: Score Attack song options' inline tuner check, with ESI = 0 (the first player)
+	func_tuningDifferenceCheck = { {0x005B6DA0, baseHandle + 0x001B82E0} };							// Code | 55 8b ec 83 ec 2c a1. Player index in ECX; AL: the current tuning differs from the one last tuned to
+	func_currentTuningGetter = { {0x005B6340, baseHandle + 0x001B7880} };						// Code | 55 8b ec 83 ec 14 56 8b f0. Player index in EAX, out object in EDI (string0..string5, CentOffset), released through vtable +4
+	func_referencePitchDifferenceCheck = { {0x005B7160, baseHandle + 0x001B86A0} };						// Code | 55 8b ec 83 ec 08 56 57. Player index in EAX; AL: the reference pitch differs from the one last tuned to
+	func_previousTuningGetter = { {0x005B66C0, baseHandle + 0x001B7C00} };						// Code | 55 8b ec 83 ec 10 53 56 57 8b f8. Player index in EAX, out object pointer on the stack (caller pops)
+	func_tunerNeeded = { {0x00645640, baseHandle + 0x002464B0} }; // Code | 56 8b f0 e8 (Sept 2022), 56 8b f0 56 e8 ? ? ? ? 83 c4 04 (Dec 2024). Player in EAX; AL: the pre-song tuner should open
+	func_tuningCompletedCheck = { {0x005B7300, baseHandle + 0x001B8840} };					// Code | 55 8b ec 83 ec 10 56 e8 (Sept 2022), 55 8b ec 83 ec 10 8b ce e8 (Dec 2024). Player in ESI; AL: the player's tuning was completed this session
+	ptr_scoreAttackTuningCompletedCall = { {0x0069A7B2, baseHandle + 0x0029B322} };			// Code | e8 <func_tuningCompletedCheck> 33 c9 88 44 24 19 e8: Score Attack song options' inline tuner check, with ESI = 0 (the first player)
 	func_playerRoute = { {0x00863AF0, baseHandle + 0x00463B00} };					// Code | 55 8b ec 83 ec 0c (Sept 2022), 55 8b ec 83 ec 08 (Dec 2024). The player's arrangement route: 0 lead, 1 rhythm, 2 bass. Player index in EAX (Sept 2022), on the stack (Dec 2024); returns in AL
 	ptr_tuningText = { {0x00F5F62C, 0x00F6062C} };										// Memory | Copied from loft
 	ptr_guitarSpeak = { {0x00F5F57C, 0x00F6057C} };										// Memory | Copied from timer
@@ -101,7 +101,7 @@ void Offsets::Initialize() {
 	hookAddr_MissingLocalization = { {0x00832647, baseHandle + 0x00432917 } };			// Code | Only xref for #%d#%s - 8b 54 24 18 8b 4c 24 14 50 8b 42 2c 50 68 ? ? ? ? (68 is the byte we want)
 	func_ecxAddress = { {0x135FBFC, baseHandle + 0x00F60BFC } };						// Code | Addr comes from hookAddr_ModifyLocalized hook place.
 	func_getStringFromCSV = { {0x007bf420, baseHandle + 0x003C0150 } };		// Code | 83 c0 04 89 44 24 18 8b 00 85 c9 0f ? ? ? ? ? 80 38 24 (we want address of the start of the function)
-	func_getLocalizedString = { {0x004079d0, baseHandle + 0x007920 } };		// Code | 81 fb 00 00 00 40 (we want address of the start of the function)
+	func_localizedTextGetter = { {0x004079d0, baseHandle + 0x007920 } };		// Code | 81 fb 00 00 00 40 (we want address of the start of the function)
 	func_appendString = { {0x00407710, baseHandle + 0x00007660 } };			// Code | 81 fb ff ff ff 3f 0f ? ? ? ? ? (we want address of the  start of the function)
 	patch_addedSpaces = { {0x00551234, baseHandle + 0x00152544 } };			// Code | 8d 45 b0 8d 55 a8 8d 4d c0 89 45 c0 89 4d c4 8b c6 39 55 ac (function call right before these bytes)
 	patch_addedNumbers = { {0x00551275, baseHandle + 0x00152585 } };		// Code | 8b d6 3b d7 74 19 8d 45 c0 39 45 c4 (function call right before these bytes)
@@ -137,7 +137,7 @@ void Offsets::Initialize() {
 	ptr_multiplayerDuetVTable = { {0x011A04C8, baseHandle + 0x00DA1CE0} };
 	ptr_learnASongCountersVTable = { {0x0119F838, baseHandle + 0x00DA1048} };
 	ptr_scoreAttackCountersVTable = { {0x0119F9F8, baseHandle + 0x00DA1208} };
-	// GameComponentMissedBeat: its constructor stores it after the base vtable (c7 06 ? ? ? ? 89 5e 50)
+	// The component that handles missed notes: its constructor stores it after the base vtable (c7 06 ? ? ? ? 89 5e 50)
 	ptr_missedBeatComponentVTable = { {0x011D1628, baseHandle + 0x00DD2E50} };
 	ptr_timeStretchComponentVTable = { {0x0119FE98, baseHandle + 0x00DA16A8} };
 
@@ -146,7 +146,7 @@ void Offsets::Initialize() {
 	ptr_timeStretchCalculationsJmpBck = { {0x00409441, baseHandle + 0x000093A1 } };		// Code | dd 05 ? ? ? ? d8 d1 df e0 dd 05 ? ? ? ? (0x3B bytes after first byte in mask)
 	// Score Attack finish eligibility: 53 e8 ? ? ? ? 8b 53 10 after the 80 bb 8c 01 00 00 00 eligibility test
 	ptr_scoreAttackEligibilityCall = { {0x00458360, baseHandle + 0x00058200} };
-	ptr_scoreAttackOnPlayFinished = { {0x00459C50, baseHandle + 0x00059AF0} };
+	ptr_scoreAttackSongEnd = { {0x00459C50, baseHandle + 0x00059AF0} };
 	// Learn a Song mastery serialization: 56 e8 ? ? ? ? 8b c6 after 80 7e 11 00 75 1d 56 e8
 	ptr_learnASongMasteryCall = { {0x0044E6EA, baseHandle + 0x0004E4FA} };
 	ptr_learnASongMasteryWriter = { {0x0044EB90, baseHandle + 0x0004E9A0} };
@@ -311,22 +311,22 @@ void Offsets::Initialize() {
 
 	// Lua Hijack
 	// Gamebryo Game Engine
-	ptr_luaopen_BehaviorAPI = { {0x019a4664, baseHandle + 0x005865D0 } };					// Code | Export
-	ptr_luaopen_ecr = { {0x01c5ffb5, baseHandle + 0x00807300 } };							// Code | Export
-	ptr_luaopen_ecrInput = { {0x019d7f58, baseHandle + 0x005B7F50 } };						// Code | Export
-	ptr_luaopen_egmAnimation = { {0x01c6d459, baseHandle + 0x00814060 } };					// Code | Export
+	ptr_luaBehaviorModule = { {0x019a4664, baseHandle + 0x005865D0 } };					// Code | Export
+	ptr_luaEngineCoreModule = { {0x01c5ffb5, baseHandle + 0x00807300 } };							// Code | Export
+	ptr_luaInputModule = { {0x019d7f58, baseHandle + 0x005B7F50 } };						// Code | Export
+	ptr_luaAnimationModule = { {0x01c6d459, baseHandle + 0x00814060 } };					// Code | Export
 	// Rocksmith
-	ptr_luaopen_AlphaGame = { {0x0178e7c7, baseHandle + 0x0039A870 } };						// Code | Export
-	ptr_luaopen_DetectionBindings = { {0x0176be6f, baseHandle + 0x0037B160 } };				// Code | Export
-	ptr_luaopen_GameBindings = { {0x0176d7fb, baseHandle + 0x0037CF30 } };					// Code | Export
-	ptr_luaopen_GuitarBindings = { {0x0176eaef, baseHandle + 0x0037DEF0 } };				// Code | Export
-	ptr_luaopen_Guitarcade = { {0x01779cbf, baseHandle + 0x00388CD0 } };					// Code | Export
-	ptr_luaopen_RSAudioBindings = { {0x0178261b, baseHandle + 0x00390A70} };				// Code | Export
-	ptr_luaopen_UIBindings = { {0x018c2595, baseHandle + 0x004B6D80 } };					// Code | Export
-	ptr_luaopen_VenueBindings = { {0x018c3d08, baseHandle + 0x004B7F00} };					// Code | Export
+	ptr_luaMainGameModule = { {0x0178e7c7, baseHandle + 0x0039A870 } };						// Code | Export
+	ptr_luaDetectionModule = { {0x0176be6f, baseHandle + 0x0037B160 } };				// Code | Export
+	ptr_luaGameplayModule = { {0x0176d7fb, baseHandle + 0x0037CF30 } };					// Code | Export
+	ptr_luaGuitarModule = { {0x0176eaef, baseHandle + 0x0037DEF0 } };				// Code | Export
+	ptr_luaGuitarcadeModule = { {0x01779cbf, baseHandle + 0x00388CD0 } };					// Code | Export
+	ptr_luaAudioModule = { {0x0178261b, baseHandle + 0x00390A70} };				// Code | Export
+	ptr_luaMenuModule = { {0x018c2595, baseHandle + 0x004B6D80 } };					// Code | Export
+	ptr_luaVenueModule = { {0x018c3d08, baseHandle + 0x004B7F00} };					// Code | Export
 	// Misc
-	ptr_luaopen_epgmGFx = { {0x01c75fcc, baseHandle + 0x0081CCC0 } };						// Code | Export | Scaleform x Flash
-	ptr_luaopen_epgmWwise = { {0x01cb197d, baseHandle + 0x00854FF0 } };						// Code | Export | Wwise
+	ptr_luaFlashModule = { {0x01c75fcc, baseHandle + 0x0081CCC0 } };						// Code | Export | Scaleform x Flash
+	ptr_luaWwiseModule = { {0x01cb197d, baseHandle + 0x00854FF0 } };						// Code | Export | Wwise
 
 	// Sample Rate mod
 	ptr_sampleRateRequirementAudioOutput = { {0x00EC6508, baseHandle + 0x00AC5CB8 } };			// Code | 48 b8 80 bb 00 00 (second opcode)
@@ -341,10 +341,10 @@ void Offsets::Initialize() {
 
 	ptr_scrollSpeedMultiplier = { {0x1190F40, baseHandle + 0x00D90EF0 } };						// Static Memory | 01 db 0f 49 40 db 0f 49 40 00 00 00 00 00 00 14 40 (second variable)
 	Offsets::ref_scrollSpeedMultiplier = ((volatile double*)ptr_scrollSpeedMultiplier.Get());
-	patch_SongPreviewWwiseEvent = { {0x011B1818, baseHandle + 0x00DB3088 } };					// Static Memory | "Play_%s_Preview"
+	patch_SongPreviewWwiseEvent = { {0x011B1818, baseHandle + 0x00DB3088 } };					// Static Memory | Name format of the song preview sound event
 	steamApiUri = { {0x011DC908, baseHandle + 0x00DDE1D8 } };									// Static Memory | "%s://api.steampowered.com ..."
 
-	ptr_rootObject = { {0x00F5F588, 0x00F60588} };											// Memory | "head_left"
+	ptr_rootObject = { {0x00F5F588, 0x00F60588} };											// Memory | Pointer to the root of the game's object tree
 
 	patch_scrollSpeedLTTarget = { {0x0046A319, baseHandle + 0x006A7E9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 de e9 d9 5d e0 (first opcode)
 	patch_scrollSpeedGTTarget = { {0x0046A2E9, baseHandle + 0x006A7B9 } };					// Code | d9 43 1c d8 89 c0 00 00 00 d8 43 20 (first opcode)
@@ -358,13 +358,13 @@ void Offsets::Initialize() {
 
 	// Large profile save / load. All of these sit in the profile JSON writer, the PRFLDB writer (the function that
 	// compresses, encrypts and writes the file) and the profile load.
-	ptr_profileSaveCloneSection = { {0x0089709F, baseHandle + 0x00496C50} };			// Code | 8b 13 8b 52 10 8d 45 cc 50 8b cb ff d2 (first opcode - the section->Clone() vcall)
-	ptr_profileSaveCloneSectionJmpBck = { {0x008970E0, baseHandle + 0x00496C91} };		// Code | 8b 13 8b 42 04 8b cb ff d0 8b 7d c8 (first opcode - section->Release())
-	ptr_profileSavePrintRoot = { {0x00897162, baseHandle + 0x00496D13} };				// Code | 8b 45 c4 8b 13 8b 52 68 6a 00 50 68 (first opcode - root->Print())
-	ptr_profileSavePrintRootJmpBck = { {0x0089717B, baseHandle + 0x00496D2C} };		// Code | 8b 03 8b 50 04 8b cb ff d2 8b 4d d4 (first opcode - root->Release())
+	ptr_profileSaveCloneSection = { {0x0089709F, baseHandle + 0x00496C50} };			// Code | 8b 13 8b 52 10 8d 45 cc 50 8b cb ff d2 (first opcode - the virtual call that copies a section)
+	ptr_profileSaveCloneSectionJmpBck = { {0x008970E0, baseHandle + 0x00496C91} };		// Code | 8b 13 8b 42 04 8b cb ff d0 8b 7d c8 (first opcode - the section's release)
+	ptr_profileSavePrintRoot = { {0x00897162, baseHandle + 0x00496D13} };				// Code | 8b 45 c4 8b 13 8b 52 68 6a 00 50 68 (first opcode - the call that prints the root object)
+	ptr_profileSavePrintRootJmpBck = { {0x0089717B, baseHandle + 0x00496D2C} };		// Code | 8b 03 8b 50 04 8b cb ff d2 8b 4d d4 (first opcode - the root object's release)
 	ptr_profileSaveCompressBoundCall = { {0x007CE0F7, baseHandle + 0x003CEC87} };		// Code | 8b 4d 0c 51 e8 ? ? ? ? 83 c4 04 89 45 d4 83 c0 24 (the e8)
 	ptr_profileSaveCompress2Call = { {0x007CE147, baseHandle + 0x003CECD7} };			// Code | 8b 4d d8 51 8d 55 d4 8d 46 14 52 50 e8 ? ? ? ? 83 c4 14 (the e8)
-	func_profileJsonWriter = { {0x007CDCD0, baseHandle + 0x00496B10} };				// Code | Pushed as the first callback to root->Print() in the profile JSON writer (push imm32 right after push 0 / push eax)
+	func_profileJsonWriter = { {0x007CDCD0, baseHandle + 0x00496B10} };				// Code | Pushed as the first callback of the print call in the profile JSON writer (push imm32 right after push 0 / push eax)
 	func_zlibDeflateInit = { {0x00E351D0, baseHandle + 0x00A34250} };					// Code | zlib 1.2.7 deflateInit_, first call in compress2
 	func_zlibDeflate = { {0x00E34720, baseHandle + 0x00A337A0} };						// Code | zlib 1.2.7 deflate, second call in compress2
 	func_zlibDeflateEnd = { {0x00E33500, baseHandle + 0x00A32580} };					// Code | zlib 1.2.7 deflateEnd, third call in compress2
@@ -386,7 +386,7 @@ void Offsets::Initialize() {
 	func_profileSongs = { {0x0056D9D0, baseHandle + 0x0016F170} };			// Code | The e8 at the end of the pattern above (finds the profile's songs - profile id in EAX, out pointer on the stack)
 	// Static Memory | a1 ? ? ? ? 8d 4e 3c 51 (the a1, in the display settings getter)
 	ptr_renderer = { {0x01360AF0, baseHandle + 0x00F61AF0} };
-	// Code | 8d bb 5c 01 00 00 57 (lea edi, [ebx+0x15C]; push edi - the CreateDevice out parameter in NiDX9Renderer::Initialize)
+	// Code | 8d bb 5c 01 00 00 57 (lea edi, [ebx+0x15C]; push edi - the CreateDevice out parameter in the renderer's setup)
 	ptr_rendererDeviceSite = { {0x00BCB8A4, baseHandle + 0x007CABE4} };
 	// Four stereo-to-mono conversions in a row, 0x30 apart: 8-bit, 16-bit, 32-bit (and 24-bit), float. cdecl (to, from, frames).
 	func_stereoToMono8 = { {0x00E712F0, baseHandle + 0x00A70320} };
@@ -431,12 +431,12 @@ void Offsets::Initialize() {
 	hookAddr_SongDatesBuilder = { {0x00575040, baseHandle + 0x001766D1} };			// Code | Sept: 57 ff 94 24 80 00 00 00, Learn & Play: 8b 74 24 44 56 (song entry handed to the list)
 	hookAddr_SongDatesScoreAttack = { {0x0069F5BF, baseHandle + 0x002A0125} };		// Code | 8b 74 24 24 8d 84 24 bc 01 00 00 (Score Attack song entry done)
 	func_SongDatesFormat = { {0x008FE040, baseHandle + 0x004FD110} };				// Code | 55 8b ec 8d 45 0c 50 51 8b 4d 08 e8 30 00 00 00 5d c3 (game string sprintf)
-	func_dlcInstallContentPackage = { {0x008CA3B0, baseHandle + 0x004C9A10} };
-	// InstallContentPackage +0x339: absolute load operand.
+	func_dlcPackageInstall = { {0x008CA3B0, baseHandle + 0x004C9A10} };
+	// Content package installer +0x339: absolute load operand.
 	ptr_dlcOwnershipService = { {0x013581E8, baseHandle + 0x00F591E8} };
 	// Content object getter: +0xA4.
 	enumAnchorContentRead = { {0x008C9563, baseHandle + 0x004C8B13} };
-	// Apps interface query in InstallContentPackage.
+	// Apps interface query in the content package installer.
 	enumAnchorAppsRead = { {0x008DC122, baseHandle + 0x004DB572} };
 	// Shutdown jumps to this empty diagnostic stub.
 	func_enumDiagStub = { {0x00D141F0, baseHandle + 0x0034E550} };
@@ -455,12 +455,12 @@ void Offsets::Initialize() {
 	// Character helper memset target.
 	func_mapperHashMemset = { {0x00F5B0C0, baseHandle + 0x00B5BA30} };
 	func_enumLlid = { {0x0049C030, baseHandle + 0x0009C820} };
-	// SearchFileByLLID call to the LLID hash.
+	// The call to the LLID hash in the file lookup by LLID.
 	enumLlidSearchCall = { {0x004A5314, baseHandle + 0x000A5954} };
 	func_psarcLocate = { {0x008A4440, baseHandle + 0x004A3D10} };
-	// LocateTOCEntry intern-node release.
+	// Intern-node release in the PSARC TOC lookup.
 	func_enumInternRelease = { {0x0089C7E0, baseHandle + 0x0049C3C0} };
-	// LocateTOCEntry +0x93: TOC hash-map find.
+	// PSARC TOC lookup +0x93: TOC hash-map find.
 	func_psarcTocFind = { {0x008A4AC0, baseHandle + 0x0049C5F0} };
 	func_vfsBackendOpen = { {0x0089DA50, baseHandle + 0x0049D060} };
 	// Backend Open sort predicate.
@@ -486,7 +486,7 @@ void Offsets::Initialize() {
 	func_dlcScanQueueRemoveLast = { {0x008CA8B0, baseHandle + 0x004C9F10} };
 	// VFS existence probe calls the native access pointer at +0x13.
 	func_fileExistsCheck = { {0x00499C30, baseHandle + 0x0009A470} };
-	// Package-list absolute operand in InstallContentPackage.
+	// Package-list absolute operand in the content package installer.
 	ptr_packageList = { {0x0135F51C, baseHandle + 0x00F6051C} };
 	// Load-step absolute operand for the package-load list.
 	ptr_packageLoadQueue = { {0x0135F520, baseHandle + 0x00F60520} };

@@ -68,21 +68,21 @@ namespace {
 
 	// Skip the four-second autosave warning after flushing pending profile writes through the native save path.
 	// Independent of the Uplay Login choice, which only decides the Ubisoft dialogs.
-	// SaveProfile takes the manager on stack, ret 4; SignInFlowComplete has no arguments.
+	// The profile save takes the manager on stack, ret 4; the sign-in completion call has no arguments.
 	uintptr_t armWarning = 0;
 	constexpr unsigned char armWarningBytes[] = { 0xC6, 0x43, 0x18, 0x01, 0xEB, 0x57 };
-	uintptr_t gameService = 0;
+	uintptr_t servicesRoot = 0;
 	constexpr uintptr_t off_saveManager = 0x30;
 	constexpr uintptr_t off_flushGate = 0x0C;
-	uintptr_t saveProfile = 0;
-	constexpr unsigned char saveProfileBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x8B, 0x45, 0x08 };
+	uintptr_t profileStore = 0;
+	constexpr unsigned char profileStoreBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x8B, 0x45, 0x08 };
 
-	using SaveProfileFn = void(__stdcall*)(void* manager);
+	using ProfileStoreFn = void(__stdcall*)(void* manager);
 
-	uintptr_t signInFlowCompleteCall = 0;
+	uintptr_t signInDoneCall = 0;
 	uintptr_t handlerTailJump = 0;
-	uintptr_t getInputMode = 0;
-	uintptr_t setInputMode = 0;
+	uintptr_t inputModeGetter = 0;
+	uintptr_t inputModeSetter = 0;
 	uintptr_t defaultInputMode = 0;
 	uintptr_t profileContinuation = 0;
 	bool inputModeOnStack = false;
@@ -118,11 +118,11 @@ namespace {
 	unsigned char PrimaryInputMode() {
 		unsigned char mode = 4;
 		if (inputModeOnStack)
-			mode = reinterpret_cast<unsigned char(__cdecl*)(unsigned int)>(getInputMode)(0);
+			mode = reinterpret_cast<unsigned char(__cdecl*)(unsigned int)>(inputModeGetter)(0);
 		else {
 			__asm {
 				xor eax, eax
-				call dword ptr [getInputMode]
+				call dword ptr [inputModeGetter]
 				mov mode, al
 			}
 		}
@@ -135,7 +135,7 @@ namespace {
 		unsigned char released = 0;
 		unsigned short flags = 0;
 		static bool skipLogged = false;
-		if (!MemUtil::TryRead(gameService, service) || !service
+		if (!MemUtil::TryRead(servicesRoot, service) || !service
 			|| !MemUtil::TryRead(service + 0x28, context) || !context
 			|| !MemUtil::TryRead(context + 0x20C, released)
 			|| !MemUtil::TryRead(context + 0xCC, click)) {
@@ -191,7 +191,7 @@ namespace {
 	uintptr_t assignPlayerInput = 0;
 
 	// What stock sign-in runs for a profile whose input mode is already set: rebuild player 0's guitar input
-	// (EDI = 0, usercall) and its input assignment (stdcall, player). SetInputMode runs the same pair after
+	// (EDI = 0, usercall) and its input assignment (stdcall, player). The game's input mode setter runs the same pair after
 	// clearing the previous tuning, so the first tuner of every session became the precision one.
 	void ResetPrimaryInput() {
 		__asm {
@@ -225,7 +225,7 @@ namespace {
 		}
 		LOG_INFO("(NATIVE BEGIN) Loaded profile input mode=" << static_cast<unsigned int>(mode)
 			<< "; continuing through stock first-run/menu selection" << std::endl);
-		// The title always requests MainMenu. The picker checks FinishedFE and opens setup.
+		// The title always requests MainMenu. The picker checks whether first-run setup is done and opens it if not.
 		ReleaseTitleSplash();
 		reinterpret_cast<void(__cdecl*)()>(profileContinuation)();
 	}
@@ -233,16 +233,16 @@ namespace {
 
 	void SaveBeforeMenu() {
 		uintptr_t service = 0, manager = 0;
-		if (TryRead(gameService, service) && TryRead(service + off_saveManager, manager) && manager) {
+		if (TryRead(servicesRoot, service) && TryRead(service + off_saveManager, manager) && manager) {
 			*reinterpret_cast<unsigned char*>(manager + off_flushGate) = 1;
-			reinterpret_cast<SaveProfileFn>(saveProfile)(reinterpret_cast<void*>(manager));
+			reinterpret_cast<ProfileStoreFn>(profileStore)(reinterpret_cast<void*>(manager));
 		}
 		LOG_INFO("(NATIVE BEGIN) Autosave warning skipped, profile continuation requested" << std::endl);
 	}
 
 	__declspec(naked) void SignInCompleteThunk() {
 		__asm {
-			call dword ptr [signInFlowCompleteCall]
+			call dword ptr [signInDoneCall]
 			jmp dword ptr [handlerTailJump]
 		}
 	}
@@ -267,12 +267,12 @@ void NativeBegin::InstallProfileCompletion() {
 		return;
 	}
 	armWarning = Offsets::startupArmWarning;
-	gameService = Offsets::startupGameService;
-	saveProfile = Offsets::startupSaveProfile;
-	signInFlowCompleteCall = Offsets::startupSignInFlowComplete;
+	servicesRoot = Offsets::startupServicesRoot;
+	profileStore = Offsets::startupProfileStore;
+	signInDoneCall = Offsets::startupSignInDone;
 	handlerTailJump = Offsets::startupHandlerTail;
-	getInputMode = Offsets::startupGetInputMode;
-	setInputMode = Offsets::startupSetInputMode;
+	inputModeGetter = Offsets::startupInputModeGetter;
+	inputModeSetter = Offsets::startupInputModeSetter;
 	defaultInputMode = Offsets::startupDefaultInputMode;
 	profileContinuation = Offsets::startupProfileContinuation;
 	inputModeOnStack = GameVersion::IsLearnAndPlay();
@@ -282,7 +282,7 @@ void NativeBegin::InstallProfileCompletion() {
 	constexpr unsigned char setBytes[] = { 0x51, 0x56, 0x8B, 0xF0, 0x32, 0xC0, 0x57, 0x80, 0xF9, 0x04 };
 	constexpr unsigned char defaultBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x53, 0x57 };
 	constexpr unsigned char continuationBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x74 };
-	// SetInputMode ends with the input rebuild stock sign-in runs; take both callees from it.
+	// The input mode setter ends with the input rebuild stock sign-in runs; take both callees from it.
 	// Relative calls, so each build's bytes are exact wherever Learn & Play is loaded.
 	constexpr unsigned char setTail2022[] = { 0xF7, 0xDE, 0x1B, 0xF6, 0x83, 0xE6, 0x02, 0x8B, 0xFE,
 		0xE8, 0xB6, 0xD6, 0xF5, 0xFF, 0x56, 0xE8, 0xB0, 0xD7, 0xF5, 0xFF, 0xB0, 0x01, 0x5F, 0x5E, 0x59, 0xC3 };
@@ -292,11 +292,11 @@ void NativeBegin::InstallProfileCompletion() {
 	constexpr unsigned char resetBytes[] = { 0x53, 0x56, 0x85, 0xFF, 0x0F, 0x84, 0xAF, 0x00, 0x00, 0x00, 0x83, 0xFF, 0x02 };
 	constexpr unsigned char assignBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x53, 0x56, 0x57 };
 	int resetOffset = 0, assignOffset = 0;
-	if (setInputMode && MemUtil::MatchesBytes(setInputMode + setTailOffset, GameVersion::IsLearnAndPlay() ? setTailLnp : setTail2022)
-		&& MemUtil::TryRead(setInputMode + setTailOffset + 10, resetOffset)
-		&& MemUtil::TryRead(setInputMode + setTailOffset + 16, assignOffset)) {
-		resetGuitarInput = setInputMode + setTailOffset + 14 + resetOffset;
-		assignPlayerInput = setInputMode + setTailOffset + 20 + assignOffset;
+	if (inputModeSetter && MemUtil::MatchesBytes(inputModeSetter + setTailOffset, GameVersion::IsLearnAndPlay() ? setTailLnp : setTail2022)
+		&& MemUtil::TryRead(inputModeSetter + setTailOffset + 10, resetOffset)
+		&& MemUtil::TryRead(inputModeSetter + setTailOffset + 16, assignOffset)) {
+		resetGuitarInput = inputModeSetter + setTailOffset + 14 + resetOffset;
+		assignPlayerInput = inputModeSetter + setTailOffset + 20 + assignOffset;
 	}
 	if (!MemUtil::MatchesBytes(resetGuitarInput, resetBytes) || !MemUtil::MatchesBytes(assignPlayerInput, assignBytes))
 		resetGuitarInput = assignPlayerInput = 0;
@@ -308,10 +308,10 @@ void NativeBegin::InstallProfileCompletion() {
 	const auto splashRelease = GameVersion::CheckedSite("PROFILE",
 		{ "native title splash release", 0x0073CF23, 0x0033D973 },
 		splashReleaseBytes, nullptr, sizeof(splashReleaseBytes));
-	if (!splashRelease || !getInputMode || !setInputMode || !resetGuitarInput || !defaultInputMode || !profileContinuation
-		|| !MemUtil::MatchesBytes(signInFlowCompleteCall, completeBytes)
-		|| !MemUtil::MatchesBytes(getInputMode, getBytes)
-		|| !MemUtil::MatchesBytes(setInputMode, setBytes)
+	if (!splashRelease || !inputModeGetter || !inputModeSetter || !resetGuitarInput || !defaultInputMode || !profileContinuation
+		|| !MemUtil::MatchesBytes(signInDoneCall, completeBytes)
+		|| !MemUtil::MatchesBytes(inputModeGetter, getBytes)
+		|| !MemUtil::MatchesBytes(inputModeSetter, setBytes)
 		|| !MemUtil::MatchesBytes(defaultInputMode, defaultBytes)
 		|| !MemUtil::MatchesBytes(profileContinuation, continuationBytes)) {
 		MemUtil::FailBootPatchBundle();
@@ -319,7 +319,7 @@ void NativeBegin::InstallProfileCompletion() {
 		return;
 	}
 	if (!MemUtil::MatchesBytes(armWarning, armWarningBytes)
-		|| !MemUtil::MatchesBytes(saveProfile, saveProfileBytes)) {
+		|| !MemUtil::MatchesBytes(profileStore, profileStoreBytes)) {
 		MemUtil::FailBootPatchBundle();
 		LOG_WARNING("(PROFILE) Completion unchanged: autosave sites did not match" << std::endl);
 		return;
@@ -348,7 +348,7 @@ void NativeBegin::InstallProfileCompletion() {
 	pickerCompletionCall = pickerCompletionReturn + callOffset;
 	MemUtil::PlaceHook(reinterpret_cast<void*>(pickerCompletion + 2),
 		reinterpret_cast<void*>(&PickerCompletionThunk), sizeof(pickerBytes2022) - 2);
-	MemUtil::PlaceHook(reinterpret_cast<void*>(signInFlowCompleteCall),
+	MemUtil::PlaceHook(reinterpret_cast<void*>(signInDoneCall),
 		reinterpret_cast<void*>(&CompleteProfileSignIn), sizeof(completeBytes));
 	MemUtil::PlaceHook(reinterpret_cast<void*>(armWarning),
 		reinterpret_cast<void*>(&SignInCompleteThunk), sizeof(armWarningBytes));

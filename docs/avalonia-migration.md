@@ -20,10 +20,11 @@ All solution components build with zero warnings or errors:
 ```powershell
 dotnet test GUI.Core.Tests/GUI.Core.Tests.csproj
 dotnet test Installer.Core.Tests/Installer.Core.Tests.csproj
-pwsh DLL/Framework/Tests/BuildAndRun.ps1 -VerifyManifest
 pwsh DLL/Framework/Tests/BuildAndRun.ps1
-msbuild RSMods.sln /p:Configuration=Release /p:Platform=Win32 /v:minimal /nologo
+msbuild RSMods.sln /p:Configuration=Release /p:Platform=Win32 /p:PostBuildEventUseInBuild=false /v:minimal /nologo && pwsh DLL/Framework/Tests/BuildAndRun.ps1 -VerifyManifest -DllPath Installer/Resources/xinput1_3.dll
 ```
+
+The manifest check runs only after a build that succeeded, and on the DLL that build wrote.
 
 ## Solution layout
 

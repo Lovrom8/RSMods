@@ -327,7 +327,7 @@ namespace SongTuning {
 	JsonNode* ResolveTuning(unsigned player, bool previous) {
 		JsonNode* tuning = nullptr;
 		if (previous) {
-			const uintptr_t address = Offsets::func_resolvePreviousTuning.GetValue();
+			const uintptr_t address = Offsets::func_previousTuningGetter.GetValue();
 			__asm {
 				lea eax, tuning
 				push eax
@@ -337,7 +337,7 @@ namespace SongTuning {
 			}
 		}
 		else {
-			const uintptr_t address = Offsets::func_resolveCurrentTuning.GetValue();
+			const uintptr_t address = Offsets::func_currentTuningGetter.GetValue();
 			__asm {
 				push edi
 				mov eax, player
@@ -401,7 +401,7 @@ namespace SongTuning {
 
 // The multiplayer tuner has no single-player tick. Read the selected arrangement for this seat.
 std::optional<SongTuning::SelectedTuning> SongTuning::GetSelectedTuning(unsigned player) {
-	const auto current = Offsets::func_resolveCurrentTuning.GetValue();
+	const auto current = Offsets::func_currentTuningGetter.GetValue();
 	if (!current || !MemUtil::MatchesBytes(current, currentPrologue))
 		return std::nullopt;
 

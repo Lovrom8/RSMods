@@ -6,7 +6,7 @@
 #include <string>
 
 namespace {
-	// PreInit stores this double in the service manager at +0xB0.
+	// The boot service's early setup stores this double in the service manager at +0xB0.
 	const double kDxvkBudgetMs = 0.0;
 	constexpr Framework::GameVersion::Site kServiceGlobalSite{ "service manager", 0x0135FBFC, 0 };
 	uintptr_t kServiceGlobal = 0;
@@ -311,7 +311,7 @@ void DxvkFrameBudget::Install() {
 		MemUtil::FailBootPatchBundle();
 		return;
 	}
-	kServiceGlobal = lnp ? Offsets::startupGameService.Get() : GameVersion::Resolve(kServiceGlobalSite);
+	kServiceGlobal = lnp ? Offsets::startupServicesRoot.Get() : GameVersion::Resolve(kServiceGlobalSite);
 	if (!kServiceGlobal) {
 		MemUtil::FailBootPatchBundle();
 		return;

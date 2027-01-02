@@ -27,8 +27,17 @@ Everything in this folder except this file is git-ignored. `DLL/ExternalMods.tar
 
 ## Building and shipping
 
-Build `RSMods.sln` as usual. The built DLL contains your mods, so its settings no longer match the committed
-`mods.manifest.json`: write your build's own with
+Build the DLL without installing it, from the repo root:
+
+```
+msbuild RSMods.sln /t:DLL /p:Configuration=Release /p:Platform=Win32 /p:PostBuildEventUseInBuild=false /v:minimal /nologo
+```
+
+**Build and install:** building `RSMods.sln` (Release|Win32) in Visual Studio, or without
+`/p:PostBuildEventUseInBuild=false`, also replaces the DLL in the default Steam game folder. Do that only when you
+want to play with the new build.
+
+The built DLL contains your mods, so its settings no longer match the committed `mods.manifest.json`: write your build's own with
 
 ```
 powershell DLL/Framework/Tests/BuildAndRun.ps1 -DumpManifest -ManifestPath <file>

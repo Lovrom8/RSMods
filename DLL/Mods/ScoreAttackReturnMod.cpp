@@ -54,7 +54,7 @@ namespace {
 			reinterpret_cast<SetFlag>(kSetFlag)(*transient, 0, value);
 	}
 
-	// Mirror UIMenu_SA_SongOptions::SwitchToLas at 0x692F80.
+	// Mirror what the Score Attack options' Learn a Song button does at 0x692F80.
 	void ClearScoreAttackFlag() noexcept {
 		SetScoreAttackFlag(0);
 	}
@@ -128,12 +128,12 @@ namespace {
 	bool ResolveSites() {
 		const auto entry = GameVersion::CheckedSite("SCORE ATTACK RETURN", "stage transition",
 			SeptSites::kStageTransition, LnpSites::kStageTransition);
-		const auto setFlag = GameVersion::CheckedSite("SCORE ATTACK RETURN", "set game section flag",
-			SeptSites::kSetGameSectionFlag, LnpSites::kSetGameSectionFlag);
+		const auto setFlag = GameVersion::CheckedSite("SCORE ATTACK RETURN", "game mode flag setter",
+			SeptSites::kGameModeFlagSetter, LnpSites::kGameModeFlagSetter);
 		const auto flagCall = GameVersion::CheckedSite("SCORE ATTACK RETURN", "Learn a Song flag clear",
-			SeptSites::kSwitchToLasFlagCall, LnpSites::kSwitchToLasFlagCall);
+			SeptSites::kLearnASongFlagClearCall, LnpSites::kLearnASongFlagClearCall);
 		const auto lasCall = GameVersion::CheckedSite("SCORE ATTACK RETURN", "Learn a Song transition",
-			SeptSites::kSwitchToLasCall, LnpSites::kSwitchToLasCall);
+			SeptSites::kLearnASongTransitionCall, LnpSites::kLearnASongTransitionCall);
 		const auto scoreAttackCall = GameVersion::CheckedSite("SCORE ATTACK RETURN", "Score Attack transition",
 			SeptSites::kLasToScoreAttackCall, LnpSites::kLasToScoreAttackCall);
 		if (!entry || !setFlag || !flagCall || !lasCall || !scoreAttackCall)

@@ -62,7 +62,7 @@ namespace {
 }
 
 namespace BugPrevention {
-	// A fast bank callback can finish before LoadSoundBank marks the request pending.
+	// A fast bank callback can finish before the bank loader marks the request pending.
 	// Writing pending over loaded then leaves the first gear (and main menu) waiting
 	// forever. Publish the state and enqueue together under the game's existing lock.
 	void PreventToneBankRace() {
@@ -74,7 +74,7 @@ namespace BugPrevention {
 		const uintptr_t add = load + 0x1A0;
 		const uintptr_t appendCall = add + 0xB2;
 
-		// Verify the bank entry register, the sole call to AddAsyncRequest, its
+		// Verify the bank entry register, the sole call that queues the request, its
 		// frame layout and the locked vector push before using the saved ESI.
 		if (!MemUtil::MatchesBytes(load + 0x17, MakeBytes(0x8B, 0xF0, 0x8B, 0x46, 0x04))
 			|| !MemUtil::MatchesBytes(load + 0x72, MakeBytes(0xE8, 0x29, 0x01, 0x00, 0x00))
@@ -102,7 +102,7 @@ namespace BugPrevention {
 	}
 
 	void DeferDlcOwnershipQueries() {
-		// Leave each LocalDLC entry unqueried so IsOwned checks it on demand.
+		// Leave each DLC entry unqueried so the ownership check queries it on demand.
 		constexpr Framework::GameVersion::Site site{ "Init installed query", 0x008DBB74, LnpSites::kDlcInstalledCheck.rva };
 		constexpr unsigned char expected[] = {
 			0x50, 0x8B, 0x42, 0x1C, 0xFF, 0xD0, 0x88, 0x44, 0x24,
@@ -125,7 +125,7 @@ namespace BugPrevention {
 				<< (MemUtil::MatchesBytes(address, expected) ? "restored" : "NOT restored") << std::endl);
 			return;
 		}
-		LOG_INFO("(DLC OWNERSHIP) Init defers installed checks to IsOwned" << std::endl);
+		LOG_INFO("(DLC OWNERSHIP) Init defers installed checks until each DLC's ownership is queried" << std::endl);
 	}
 
 	void SkipDlcStorePrefetch() {

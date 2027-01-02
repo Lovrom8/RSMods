@@ -39,11 +39,11 @@ namespace ScoreAttackReturnTests {
 	};
 
 	INSTANTIATE_TEST_SUITE_P(Builds, ScoreAttackReturnRoutes, testing::Values(
-		Callers{ SeptSites::kLasToScoreAttackCall.va + 34, SeptSites::kSwitchToLasCall.va + 33 },
+		Callers{ SeptSites::kLasToScoreAttackCall.va + 34, SeptSites::kLearnASongTransitionCall.va + 33 },
 		Callers{ 0x1D0000 + LnpSites::kLasToScoreAttackCall.rva + 34,
-			0x1D0000 + LnpSites::kSwitchToLasCall.rva + 33 },
+			0x1D0000 + LnpSites::kLearnASongTransitionCall.rva + 33 },
 		Callers{ 0x710000 + LnpSites::kLasToScoreAttackCall.rva + 34,
-			0x710000 + LnpSites::kSwitchToLasCall.rva + 33 }));
+			0x710000 + LnpSites::kLearnASongTransitionCall.rva + 33 }));
 
 	void ExpectReturn(Result route, Action action, std::string_view id, std::string_view alias, int flag) {
 		EXPECT_EQ(route.action, action);

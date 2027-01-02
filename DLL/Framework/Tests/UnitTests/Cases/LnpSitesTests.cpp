@@ -43,16 +43,16 @@ TEST(LnpSites, EverySpanParses) {
 		kDirectInputCallbackArgument,
 		kUplayDialogCancel, kUplayDialogIdRead, kUplayDialogTickSlot, kUplayDialogTransitionSlot, kUplayDialogCancelSlot,
 		kUplayDialogTick, kUplayTransitionBegin, kUplayListTickSlot, kUplayListTransitionSlot, kUplayListCancelSlot,
-		kUplayListTick, kUplayConnectSkip, kUplayProfileServiceSlot, kUplayProfileServiceGetter, kUplayHideDialog,
-		kUplayDialogManagerHide, kUplayWin32Skip, kRdvMetadataEntry, kRdvMetadataNoop, kDlcStorePrefetch,
-		kDlcInstalledCheck, kFrameBudgetLoad, kFrameBudgetThirty, kBootLoftLight, kSetViewFrustum, kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
+		kUplayListTick, kUplayConnectSkip, kUplayProfileServiceSlot, kUplayProfileServiceGetter, kUplayDialogCloser,
+		kUplayDialogCloserTarget, kUplayWin32Skip, kRdvMetadataEntry, kRdvMetadataNoop, kDlcStorePrefetch,
+		kDlcInstalledCheck, kFrameBudgetLoad, kFrameBudgetThirty, kBootLoftLight, kCameraFrustumSetter, kGfxOpenEx, kGfxTell, kGfxLength, kGfxRead, kGfxSeek,
 		kBootCacheTimer, kBootAudioRelease, kBootMenuCleanup, kBootPhaseRead, kBootMountStepRead,
 		kSongListTickSlot, kSongListTick, kSongListRefreshFlagRead,
 		kNonStopPlayTickSlot, kNonStopPlayTick, kScoreAttackTickSlot, kScoreAttackTick,
 		kShopGearTickSlot, kShopGearTick, kShopPacksTickSlot, kShopPacksTick, kToneDesignerTickSlot, kToneDesignerTick,
-		kVfsTable, kEngineStringDestroy, kMapperAddReferenceCall, kMapperAddReference, kProfileIdCheck,
+		kVfsTable, kEngineStringDestroy, kMapperReferenceCall, kMapperReferenceTarget, kProfileIdCheck,
 		kRrDimCall, kRrDimTarget, kRrDimReturn, kPitchReference, kPitchRoute,
-		kSustainHoldMethod2, kSustainHoldRunCalc, kSustainHold50,
+		kSustainHoldQuietCheck, kSustainHoldCalculation, kSustainHold50,
 		kGateProfileFloatReader, kGateProfileFloatWriter, kGateInputRtpcs, kGateGuitarClass, kGateRtpcWriter, kGateDetectorChain, kGateDetectorLevel,
 		kCalibrationRms, kCalibrationMuteP1, kCalibrationMuteP2,
 		kCalibrationBeginInput,
@@ -64,13 +64,13 @@ TEST(LnpSites, EverySpanParses) {
 		kCalibrationFloorRTPC, kCalibrationFloorProfile,
 		kCalibrationMultiplayerP1RTPC, kCalibrationMultiplayerP1Profile,
 		kCalibrationMultiplayerP2RTPC, kCalibrationMultiplayerP2Profile,
-		kStageTransition, kSetGameSectionFlag, kSwitchToLasFlagCall, kSwitchToLasCall, kLasToScoreAttackCall,
-		kGetPitchTolerance, kDoNoteRating, kTunerSetStringFocusStore,
+		kStageTransition, kGameModeFlagSetter, kLearnASongFlagClearCall, kLearnASongTransitionCall, kLasToScoreAttackCall,
+		kPitchToleranceGetter, kNoteTimingCheck, kTunerToleranceStore,
 		kPeakSecondInterval, kBassThresholdConstant, kBassThresholdPrecisionRead,
 		kBassThresholdHistoryRead, kBassThresholdCalibrationRead,
-		kStaticDataRoot, kInternString, kInternedStringRelease, kJsonSetString,
-		kLockedSongKeysBranch,
-		kLasGameTickSlot, kLasGameTick, kDispatchGameFlags, kOnsetNote, kMissedBeatStore, kNoteRatingChordRead,
+		kStaticDataRoot, kStringInterner, kInternedStringRelease, kJsonStringWriter,
+		kLockedRewardSongsBranch,
+		kLasGameTickSlot, kLasGameTick, kPauseFreezeFlagSetter, kOnsetNote, kMissedBeatStore, kNoteTimingChordRead,
 	};
 	for (const Span& span : all) {
 		const bool parsed = Expand(span.bytes, 0x1D0000, out);
@@ -110,10 +110,10 @@ TEST(LnpSites, OperandsRelocate) {
 			&& out[3] == static_cast<unsigned char>((base + 0xE22FC0u) >> 8)
 			&& out[4] == static_cast<unsigned char>((base + 0xE22FC0u) >> 16)
 			&& out[5] == static_cast<unsigned char>((base + 0xE22FC0u) >> 24)) << "vtable relocates";
-		EXPECT_TRUE(Expand(kSustainHoldMethod2.bytes, base, out) && out.size() == 6
+		EXPECT_TRUE(Expand(kSustainHoldQuietCheck.bytes, base, out) && out.size() == 6
 			&& out[0] == 0xDC && out[1] == 0x1D) << "sustain sites compare a double before patching";
 		const auto expected = out;
-		EXPECT_TRUE(Expand(kSustainHoldRunCalc.bytes, base, out) && out == expected) << "both sustain sites use the same constant";
+		EXPECT_TRUE(Expand(kSustainHoldCalculation.bytes, base, out) && out == expected) << "both sustain sites use the same constant";
 	}
 }
 
@@ -136,16 +136,16 @@ TEST(LnpSites, CallTargets) {
 	EXPECT_TRUE(Expand(kBootMenuCleanup.bytes, 0x00A20000, out) && out.size() == 18
 		&& out[10] == 0x64 && out[11] == 0x05 && out[12] == 0x98 && out[13] == 0x01)
 		<< "menu cleanup preloader pointer follows the load address";
-	EXPECT_TRUE(Target(kMapperAddReferenceCall, 0) == kMapperAddReference.rva) << "AddReference call target";
-	EXPECT_TRUE(Target(kUplayHideDialog, 17) == kUplayDialogManagerHide.rva) << "hideDialog call target";
+	EXPECT_TRUE(Target(kMapperReferenceCall, 0) == kMapperReferenceTarget.rva) << "mapper reference call target";
+	EXPECT_TRUE(Target(kUplayDialogCloser, 17) == kUplayDialogCloserTarget.rva) << "dialog hide call target";
 	EXPECT_TRUE(Target(kRrDimCall, 0) == kRrDimTarget.rva) << "RR Dim call target";
 	EXPECT_TRUE(Target(kPitchRoute, 0x52) == kPitchReference.rva) << "pitch route call target";
 
 	// The Score Attack return mod takes each caller's return address as its span's length.
-	EXPECT_TRUE(Expand(kSwitchToLasFlagCall.bytes, 0, out) && out.size() == 26
-		&& Target(kSwitchToLasFlagCall, 21) == kSetGameSectionFlag.rva) << "Learn a Song flag clear call target";
-	EXPECT_TRUE(Expand(kSwitchToLasCall.bytes, 0, out) && out.size() == 33
-		&& Target(kSwitchToLasCall, 28) == kStageTransition.rva) << "Learn a Song transition call target";
+	EXPECT_TRUE(Expand(kLearnASongFlagClearCall.bytes, 0, out) && out.size() == 26
+		&& Target(kLearnASongFlagClearCall, 21) == kGameModeFlagSetter.rva) << "Learn a Song flag clear call target";
+	EXPECT_TRUE(Expand(kLearnASongTransitionCall.bytes, 0, out) && out.size() == 33
+		&& Target(kLearnASongTransitionCall, 28) == kStageTransition.rva) << "Learn a Song transition call target";
 	EXPECT_TRUE(Expand(kLasToScoreAttackCall.bytes, 0, out) && out.size() == 34
 		&& Target(kLasToScoreAttackCall, 29) == kStageTransition.rva) << "Score Attack transition call target";
 	EXPECT_TRUE(Expand(kSongListTickSlot.bytes, 0x001D0000, out)

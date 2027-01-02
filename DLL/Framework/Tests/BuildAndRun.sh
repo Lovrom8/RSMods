@@ -7,6 +7,11 @@
 
 set -u
 
+# Google Test reads these, so an inherited filter or shard would skip tests and still pass.
+for name in $(env | sed -n 's/^\(GTEST_[A-Za-z0-9_]*\)=.*/\1/p') TESTBRIDGE_TEST_ONLY; do
+    unset "$name"
+done
+
 tests="$(cd "$(dirname "$0")" && pwd)"
 unit="$tests/UnitTests"
 framework="$(dirname "$tests")"

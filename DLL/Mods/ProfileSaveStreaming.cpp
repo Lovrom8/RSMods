@@ -362,7 +362,7 @@ namespace ProfileSaveStreaming {
 							Write(big.data(), static_cast<size_t>(bigLength));
 					}
 					catch (const std::exception&) {
-						streamFailed = true; // We're inside the game's Print, so nothing can be thrown through it.
+						streamFailed = true; // We're inside the game's print function, so nothing can be thrown through it.
 					}
 				}
 			}
@@ -463,7 +463,7 @@ namespace ProfileSaveStreaming {
 		}
 
 		/// <summary>
-		/// Replaces "root->Print(writer, stub, out, 0);".
+		/// Replaces the call that prints the root object through the writer callback.
 		/// If the profile can't be streamed, the save is cancelled instead of handed to the game's print: that builds the whole
 		/// profile in one string, and running out of memory is the usual reason we got here, so it would likely crash.
 		/// The file on disk stays as it was, and the next save tries again.
@@ -652,8 +652,8 @@ namespace ProfileSaveStreaming {
 
 		// ---- Allocator chunk table growth ----
 
-		// efd::FixedSizeAllocator keeps one 8-byte descriptor per chunk in an array (this+0x14, count this+0x18, capacity this+0x1C).
-		// When FillCache adds a chunk (2022 0x0091FD5A) it asks for capacity count + 1, so every new chunk reallocates and copies the
+		// The game's fixed-size allocator keeps one 8-byte descriptor per chunk in an array (this+0x14, count this+0x18, capacity this+0x1C).
+		// When a cache refill adds a chunk (2022 0x0091FD5A) it asks for capacity count + 1, so every new chunk reallocates and copies the
 		// whole array: O(chunks^2) bytes moved over a big profile load. This grows the capacity to at least double instead. The code
 		// after it already reallocates and refreshes every pointer into the array, so only the size it asks for changes.
 		uintptr_t g_chunkGrowthResume = 0;
@@ -747,7 +747,7 @@ namespace ProfileSaveStreaming {
 
 		// ---- Allocator chunk scan ----
 
-		// efd::FixedSizeAllocator::FillCache (2022 0x0091FD00) refills a free-list cache. Once its current chunk is used up it scans
+		// The allocator's cache refill (2022 0x0091FD00) refills a free-list cache. Once its current chunk is used up it scans
 		// every chunk for the lowest-addressed one with a free block, and only then adds a new chunk. A profile load frees almost
 		// nothing, so each new chunk costs a scan of all the full ones before it: O(chunks^2), about 15% of a big profile's parse.
 		// The hint remembers "every chunk is full" per allocator, keyed by the chunk count it expects after the new chunk is added,
@@ -763,7 +763,7 @@ namespace ProfileSaveStreaming {
 
 		constexpr size_t kAllocatorHintSlots = 512;
 		std::array<std::atomic<uint64_t>, kAllocatorHintSlots> g_allocatorFullHints{};
-		uintptr_t g_allocatorScanResume = 0, g_allocatorScanContinue = 0, g_allocatorDoDeallocate = 0;
+		uintptr_t g_allocatorScanResume = 0, g_allocatorScanContinue = 0, g_allocatorFreePath = 0;
 		std::atomic<bool> g_allocatorHintEnabled{ false };
 		MemUtil::PreparedPatchSet g_allocatorHintPatches;
 
@@ -803,7 +803,7 @@ namespace ProfileSaveStreaming {
 		}
 
 		void __cdecl NoteAllocatorDeallocate(uint8_t* allocator) {
-			// this+0x24 is the chunk the block goes back to (FindContainingPage, set just before the call).
+			// this+0x24 is the chunk the block goes back to (looked up and set just before the call).
 			const AllocatorChunk* chunk = *reinterpret_cast<AllocatorChunk**>(allocator + 0x24);
 			if (chunk && chunk->freeBlocks != 0)
 				// It already had room, so no "all full" hint can cover it.
@@ -860,15 +860,15 @@ namespace ProfileSaveStreaming {
 				call NoteAllocatorDeallocate
 				add esp, 4
 				popad
-				jmp dword ptr [g_allocatorDoDeallocate]
+				jmp dword ptr [g_allocatorFreePath]
 			native:
 				popad
 				popfd
-				jmp dword ptr [g_allocatorDoDeallocate]
+				jmp dword ptr [g_allocatorFreePath]
 			}
 		}
 
-		// From FillCache's cache check through its scan loop to "found one?". The far jnz is relative, so it is masked.
+		// From the refill's cache check through its scan loop to "found one?". The far jnz is relative, so it is masked.
 		constexpr uint8_t kAllocatorScanPattern[] = {
 			0x8B, 0x46, 0x20, 0x33, 0xD2, 0x3B, 0xC2, 0x74, 0x0C, 0x38, 0x50, 0x05, 0x0F, 0x85, 0x00, 0x00, 0x00, 0x00, 0x89, 0x56, 0x20,
 			0x8B, 0x7E, 0x18, 0x3B, 0xFA, 0x76, 0x21, 0x8B, 0x46, 0x14, 0x80, 0x78, 0x05, 0x00, 0x74, 0x10, 0x8B, 0x4E, 0x20, 0x85, 0xC9,
@@ -883,7 +883,7 @@ namespace ProfileSaveStreaming {
 		constexpr size_t kAllocatorScanResumeOffset = 0x3D;
 		constexpr uint8_t kAllocatorScanHookBytes[] = { 0x8B, 0x7E, 0x18, 0x3B, 0xFA, 0x76, 0x21 };
 
-		// DoDeallocate (2022 0x0091FB70) from its entry.
+		// The allocator's block free (2022 0x0091FB70) from its entry.
 		constexpr uint8_t kAllocatorDeallocPattern[] = {
 			0x8B, 0x4E, 0x24, 0x8A, 0x51, 0x04, 0x57, 0x8B, 0x7E, 0x0C, 0x88, 0x10, 0x2B, 0x01, 0x33, 0xD2, 0xF7, 0xF7, 0xFE, 0x41, 0x05,
 			0x88, 0x41, 0x04
@@ -922,7 +922,7 @@ namespace ProfileSaveStreaming {
 			}
 			g_allocatorScanResume = scanSite + kAllocatorScanResumeOffset;
 			g_allocatorScanContinue = scanSite + kAllocatorScanHookOffset + sizeof(kAllocatorScanHookBytes);
-			g_allocatorDoDeallocate = deallocSite;
+			g_allocatorFreePath = deallocSite;
 			std::array<MemUtil::PreparedPatchRequest, 4> requests{};
 			requests[0] = { reinterpret_cast<LPVOID>(scanSite + kAllocatorScanHookOffset),
 				MemUtil::PreparedPatchKind::Jump,
@@ -1003,8 +1003,8 @@ namespace ProfileSaveStreaming {
 
 		typedef void* (*tGetAllocatorOwner)();
 		typedef void(__fastcall* tAllocatorCall)(void* allocator, void* edx);
-		constexpr int slotAllocatorPerThreadInit = 9;
-		constexpr int slotAllocatorPerThreadShutdown = 10;
+		constexpr int slotAllocatorThreadStart = 9;
+		constexpr int slotAllocatorThreadEnd = 10;
 
 		/// <summary>
 		/// Game threads give the game's small object allocator a per thread cache; without one every allocation takes the pool's lock.
@@ -1019,14 +1019,14 @@ namespace ProfileSaveStreaming {
 
 
 		DWORD WINAPI ParseProfile(LPVOID) {
-			AllocatorPerThread(slotAllocatorPerThreadInit);
+			AllocatorPerThread(slotAllocatorThreadStart);
 
 			const char* cursor = parseText;
 			void* root = nullptr;
 			origParse(&root, 0, &cursor);
 			parsedRoot = root; // The main thread reads it after the thread handle is signaled.
 
-			AllocatorPerThread(slotAllocatorPerThreadShutdown); // Hands the cached blocks back to the pools.
+			AllocatorPerThread(slotAllocatorThreadEnd); // Hands the cached blocks back to the pools.
 			return 0;
 		}
 
@@ -1069,7 +1069,7 @@ namespace ProfileSaveStreaming {
 
 		/// <summary>
 		/// Replaces the profile tick's start, wait loop (100ms sleeps) and finish with one step per tick.
-		/// The sign-in flow already waits on loadRequested (this + 0x68) every tick, so the game keeps running while the profile loads.
+		/// The sign-in flow already waits on the load-requested flag (this + 0x68) every tick, so the game keeps running while the profile loads.
 		/// </summary>
 		void __stdcall LoadTick(uint8_t* profileService) {
 			void* adapter = *reinterpret_cast<void**>(Offsets::ptr_profileAdapter.Get());

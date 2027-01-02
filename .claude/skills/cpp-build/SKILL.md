@@ -18,14 +18,15 @@ only the build mechanics. Do not refactor while fixing.
 
 ## Commands
 
-Native DLL, the same command CI runs (from the repo root):
+Native DLL, the command CI runs plus the switch that keeps it from being installed (from the repo root):
 
 ```sh
-msbuild DLL/DLL.vcxproj /t:Build /p:Configuration=Release /p:Platform=Win32 /p:SolutionDir="<repo root>\" /v:minimal /nologo
+msbuild DLL/DLL.vcxproj /t:Build /p:Configuration=Release /p:Platform=Win32 /p:SolutionDir="<repo root>\" /p:PostBuildEventUseInBuild=false /v:minimal /nologo
 ```
 
-The trailing backslash on `SolutionDir` matters. Replace `Release` with `Debug` only when the task
-is about Debug.
+Keep `PostBuildEventUseInBuild=false`: without it a successful build replaces the DLL in the default Steam game
+folder, if there is one. The trailing backslash on `SolutionDir` matters. Replace `Release` with `Debug` only
+when the task is about Debug.
 
 Tests:
 
@@ -50,7 +51,7 @@ which runs every mode in one process.
 
 For a complete local check follow CI's order (`.github/workflows/windows.yml`, the `build` job): test GUI.Core,
 publish the configurator, create the payload, test Installer.Core, test the mod framework, build
-the native DLL, verify the manifest, publish the installer.
+the native DLL with the command above, verify the manifest, publish the installer.
 
 ## Procedure
 

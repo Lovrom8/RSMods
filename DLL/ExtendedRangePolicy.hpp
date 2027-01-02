@@ -157,7 +157,7 @@ namespace ExtendedRangePolicy {
 		return active == 1 ? RampVariant::ExtendedOnly : RampVariant::NormalOnly;
 	}
 
-	// Classification of a Gamebryo NiTexture ramp candidate from the engine's global texture list.
+	// Classification of a ramp texture candidate from the engine's global texture list.
 	enum class RampKind { NotRamp, Note, Additive, EmbeddedRamp };
 
 	constexpr bool AsciiIEquals(const char* a, const char* b) noexcept {

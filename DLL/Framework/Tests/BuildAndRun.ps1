@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 # Builds and runs the framework unit tests: UnitTests\UnitTests.vcxproj (Google Test), Release|Win32.
 #
-# Run locally:   pwsh DLL/Framework/Tests/BuildAndRun.ps1 [-DumpManifest [-ManifestPath <file>]]
+# Run locally:   pwsh DLL/Framework/Tests/BuildAndRun.ps1 [-DumpManifest [-ManifestPath <file>] | -VerifyManifest] [-DllPath <file>]
 # CI entrypoint: .github/workflows/windows.yml (the "Test mod framework" step).
 #
 # Exits non-zero if the tests fail to build or any test fails.
@@ -10,19 +10,34 @@ param (
     [switch]$DumpManifest,
     [switch]$VerifyManifest,
     # Where -DumpManifest writes. A build with external mods ships its own manifest next to the GUI exe.
-    [string]$ManifestPath
+    [string]$ManifestPath,
+    # The DLL both manifest switches read. Without it they take the newest one found, which may be from an older build.
+    [string]$DllPath
 )
 
 $ErrorActionPreference = 'Stop'
 
+# Google Test reads these, so an inherited filter or shard would skip tests and still pass.
+Remove-Item Env:GTEST_*, Env:TESTBRIDGE_TEST_ONLY -ErrorAction SilentlyContinue
+
 $TestsDir  = $PSScriptRoot
 
+if ($PSBoundParameters.ContainsKey('DllPath')) {
+    if (-not ($DumpManifest -or $VerifyManifest)) { throw '-DllPath needs -DumpManifest or -VerifyManifest.' }
+    if (-not $DllPath -or -not (Test-Path -LiteralPath $DllPath -PathType Leaf)) { throw "-DllPath '$DllPath' does not exist." }
+}
 $candidateDlls = @(
     (Join-Path $TestsDir '..\..\Installer\Resources\xinput1_3.dll'),
     (Join-Path $TestsDir '..\..\..\Installer\Resources\xinput1_3.dll'),
     (Join-Path $TestsDir '..\..\Release\xinput1_3.dll')
 )
 $dll = $candidateDlls | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTimeUtc } -Descending | Select-Object -First 1
+if ($DllPath) { $dll = $DllPath }
+if ($dll) { $dll = (Resolve-Path -LiteralPath $dll).ProviderPath }
+if ($dll -and ($DumpManifest -or $VerifyManifest)) {
+    $how = if ($DllPath) { 'from -DllPath' } else { 'the newest found; pass -DllPath to choose' }
+    Write-Host "Reading $dll, built $((Get-Item -LiteralPath $dll).LastWriteTime) ($how)"
+}
 
 # The committed manifest describes the official build only; external mods' settings must not leak into it.
 $externalMods = Join-Path $TestsDir '..\..\ExternalMods'
@@ -36,7 +51,7 @@ function Stop-IfExternalMods {
 }
 
 if ($DumpManifest) {
-    if ($dll -and (Test-Path $dll)) {
+    if ($dll) {
         if ($ManifestPath) {
             $manifestPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ManifestPath)
         }
@@ -56,7 +71,7 @@ if ($DumpManifest) {
 }
 
 if ($VerifyManifest) {
-    if ($dll -and (Test-Path $dll)) {
+    if ($dll) {
         Stop-IfExternalMods
         $manifestPath = (Resolve-Path (Join-Path $TestsDir '..\..\..\mods.manifest.json')).Path
         $tempPath = [System.IO.Path]::GetTempFileName()
@@ -65,9 +80,9 @@ if ($VerifyManifest) {
             & cmd /c "C:\Windows\SysWOW64\rundll32.exe `"$dll`",DumpManifest `"$tempPath`""
             $committed = (Get-Content $manifestPath -Raw).Trim() -replace "`r`n", "`n"
             $dumped = (Get-Content $tempPath -Raw).Trim() -replace "`r`n", "`n"
-            if ($committed -ne $dumped) {
+            if ($committed -cne $dumped) {
                 Write-Host "ERROR: mods.manifest.json is out of date with DLL declarations!" -ForegroundColor Red
-                Write-Host "Run 'powershell DLL/Framework/Tests/BuildAndRun.ps1 -DumpManifest' to sync the committed manifest." -ForegroundColor Yellow
+                Write-Host "Run 'powershell DLL/Framework/Tests/BuildAndRun.ps1 -DumpManifest -DllPath `"$dll`"' to sync the committed manifest." -ForegroundColor Yellow
                 exit 1
             }
             Write-Host "mods.manifest.json is up to date with DLL declarations." -ForegroundColor Green

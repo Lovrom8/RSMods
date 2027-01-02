@@ -19,16 +19,16 @@ namespace {
 	constexpr char kTag[] = "GUITARCADE TUNER SKIP";
 
 	// Target functions called at the hooked sites.
-	constexpr Site kResolveString{ "JSON::ResolveString", 0x008899F0, 0x489470 };
+	constexpr Site kJsonStringLookup{ "JSON string lookup", 0x008899F0, 0x489470 };
 	constexpr Site kStringAssign{ "stlp_std::basic_string::_M_assign", 0x00407840, 0x007790 };
 
 	// Hooked call sites: Guitarcade game list, leaderboard challenges, and Playnexts.
-	constexpr Site kGamesListResolveCall{ "UIMenu_GC_GamesList::SelectGame", 0x006072C8, 0x207D08 };
-	constexpr Site kChallengesResolveCall{ "UIMenu_GC_LeaderboardChallenges::SelectGame", 0x0060C81E, 0x20D3CE };
-	constexpr Site kPlaynextsAssignCall{ "UIComponent_Playnexts::TrySelecting", 0x005C126E, 0x1C29EE };
+	constexpr Site kGamesListResolveCall{ "Guitarcade game list selection", 0x006072C8, 0x207D08 };
+	constexpr Site kChallengesResolveCall{ "Guitarcade leaderboard challenge selection", 0x0060C81E, 0x20D3CE };
+	constexpr Site kPlaynextsAssignCall{ "Guitarcade play-next selection", 0x005C126E, 0x1C29EE };
 
 	struct Addresses {
-		std::uintptr_t resolveString = 0;
+		std::uintptr_t jsonStringLookup = 0;
 		std::uintptr_t stringAssign = 0;
 	};
 	Addresses addresses;
@@ -52,7 +52,7 @@ namespace {
 		str->finish = dst + Policy::kGameStageId.size();
 	}
 
-	void __stdcall AfterResolveString(const char* jsonKey, EngineString* outStageId) {
+	void __stdcall AfterJsonStringLookup(const char* jsonKey, EngineString* outStageId) {
 		if (!jsonKey || !outStageId)
 			return;
 
@@ -74,20 +74,20 @@ namespace {
 		*end = Policy::kGameStageId.data() + Policy::kGameStageId.size();
 	}
 
-	// JSON::ResolveString_4899f0: ECX = JSON::Object*, EAX = const char* key, [ESP+4] = EngineString* out (caller-cleaned).
-	__declspec(naked) void ResolveStringStub() {
+	// Reads a string value from a JSON object: ECX = the object, EAX = const char* key, [ESP+4] = EngineString* out (caller-cleaned).
+	__declspec(naked) void JsonStringLookupStub() {
 		__asm {
 			push eax
 			mov edx, [esp + 8]
 			push edx
-			call dword ptr [addresses.resolveString]
+			call dword ptr [addresses.jsonStringLookup]
 			add esp, 4
 			pop edx
 			push eax
 			mov ecx, [esp + 8]
 			push ecx
 			push edx
-			call AfterResolveString
+			call AfterJsonStringLookup
 			pop eax
 			ret
 		}
@@ -136,14 +136,14 @@ bool GuitarcadeTunerSkipMod::IsEnabled(const ModContext& c) const {
 }
 
 void GuitarcadeTunerSkipMod::OnEnabled(ModContext&) {
-	addresses.resolveString = GameVersion::Resolve(kResolveString);
+	addresses.jsonStringLookup = GameVersion::Resolve(kJsonStringLookup);
 	addresses.stringAssign = GameVersion::Resolve(kStringAssign);
-	if (!addresses.resolveString || !addresses.stringAssign)
+	if (!addresses.jsonStringLookup || !addresses.stringAssign)
 		throw std::runtime_error("Guitarcade tuner skip: target functions did not resolve for this game version");
 
 	std::vector<MemUtil::PreparedPatchRequest> requests;
-	requests.push_back(CallRequest(kGamesListResolveCall, addresses.resolveString, &ResolveStringStub));
-	requests.push_back(CallRequest(kChallengesResolveCall, addresses.resolveString, &ResolveStringStub));
+	requests.push_back(CallRequest(kGamesListResolveCall, addresses.jsonStringLookup, &JsonStringLookupStub));
+	requests.push_back(CallRequest(kChallengesResolveCall, addresses.jsonStringLookup, &JsonStringLookupStub));
 	requests.push_back(CallRequest(kPlaynextsAssignCall, addresses.stringAssign, &PlaynextsAssignStub));
 
 	if (patches.Install(kTag, requests) != MemUtil::PatchResult::Installed)

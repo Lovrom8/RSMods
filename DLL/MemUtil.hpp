@@ -598,7 +598,7 @@ T MemUtil::FindPattern(uint32_t address, size_t size, PBYTE pattern, const char*
 
 template <typename T> requires std::is_trivially_copyable_v<T>
 /// <summary>
-/// Sets a static value in the executable, utilizing VirtualProtect.
+/// Sets a static value in the executable through the shared patch writer.
 /// </summary>
 /// <typeparam name="T"> - Type of the data.</typeparam>
 /// <param name="staticValue"> - Address of the static value.</param>

@@ -15,18 +15,18 @@ namespace {
 
 	constexpr char kEnabled[] = "UnlockBonusSongs";
 
-	SiteDescriptor<10> LockedSongKeysSite() {
+	SiteDescriptor<10> LockedRewardSongsSite() {
 		const bool lnp = GameVersion::IsLearnAndPlay();
 		const uintptr_t address = lnp
-			? LnpSites::At(LnpSites::kLockedSongKeysBranch)
-			: SeptSites::kLockedSongKeysBranch.va;
+			? LnpSites::At(LnpSites::kLockedRewardSongsBranch)
+			: SeptSites::kLockedRewardSongsBranch.va;
 		const auto replacement = lnp
 			? MakeBytes(0x80, 0x7F, 0x68, 0x00, 0xE9, 0x1F, 0x04, 0x00, 0x00, 0x90)
 			: MakeBytes(0x80, 0x7F, 0x68, 0x00, 0xE9, 0x1B, 0x04, 0x00, 0x00, 0x90);
-		return SitePatch::MakeSite("PrizeManager::GetLockedSongKeyNames early exit", address,
+		return SitePatch::MakeSite("locked reward song list early exit", address,
 			VersionedPattern<10>{
 				ExactPattern(MakeBytes(0x80, 0x7F, 0x68, 0x00, 0x0F, 0x85, 0x1A, 0x04, 0x00, 0x00)),
-				SitePatch::ExpandLnpPattern<10>(LnpSites::kLockedSongKeysBranch.bytes)
+				SitePatch::ExpandLnpPattern<10>(LnpSites::kLockedRewardSongsBranch.bytes)
 			}, replacement);
 	}
 }
@@ -57,7 +57,7 @@ void UnlockBonusSongsMod::SetUnlocked(bool enable) {
 		return;
 
 	const auto result = enable
-		? unlockPatch_.Install("Unlock bonus and Uplay songs", SitePatch::ReadSite, LockedSongKeysSite())
+		? unlockPatch_.Install("Unlock bonus and Uplay songs", SitePatch::ReadSite, LockedRewardSongsSite())
 		: unlockPatch_.Restore("Restore bonus and Uplay song lock");
 	if ((enable && result == MemUtil::PatchResult::Installed)
 		|| (!enable && result == MemUtil::PatchResult::Original))

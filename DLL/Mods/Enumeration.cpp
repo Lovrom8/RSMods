@@ -4,9 +4,9 @@
 #include "EnumerationDrain.hpp"
 
 void SaveSteamServicePointer(uint32_t eax) {
-	if (Enumeration::rsSteamServiceFlagsPtr == nullptr) {
+	if (Enumeration::enumerationServiceFlags == nullptr) {
 		printf("Found DLC service pointer at: %X\n", eax + 4);
-		Enumeration::rsSteamServiceFlagsPtr = reinterpret_cast<std::uint8_t*>(eax + 4);
+		Enumeration::enumerationServiceFlags = reinterpret_cast<std::uint8_t*>(eax + 4);
 	}
 }
 
@@ -64,14 +64,14 @@ void Enumeration::ForceEnumeration() {
 	// Get memory address for Enumeration flag
 
 	// Normally it would go via a regular pointer, but... this is simpler to find
-	// uintptr_t rsSteamServiceFlagsPtr = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_enumerateService, Offsets::ptr_enumerateServiceOffsets);
+	// uintptr_t enumerationServiceFlags = MemUtil::FindDMAAddy(Offsets::baseHandle + Offsets::ptr_enumerateService, Offsets::ptr_enumerateServiceOffsets);
 
-	if (rsSteamServiceFlagsPtr)
+	if (enumerationServiceFlags)
 	{
 		// Set Enumeration flags to 1.
-		rsSteamServiceFlagsPtr[0] = 1;
+		enumerationServiceFlags[0] = 1;
 		// +0x05 enabled byte.
-		rsSteamServiceFlagsPtr[1] = 1;
+		enumerationServiceFlags[1] = 1;
 		EnumerationDrain::NoteManualRequest();
 	}
 }
