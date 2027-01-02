@@ -155,11 +155,57 @@ def address_in_comment(file):
 
 CLOSES_A_BLOCK = re.compile(r"\s*(?:\}[\s;),]*|#\s*(?:else|endif)\b.*)")
 TOOL_DIRECTIVE = re.compile(r"/[/*]\s*(?:NOLINT|clang-format)")
+TYPE_HEAD = re.compile(r"\b(struct|class|union|enum)\b[^(){};=]*$")
+HEAD_ATTRIBUTE = re.compile(r"\b(?:alignas|__declspec)\s*\([^()]*\)")
+TEMPLATE_ARGUMENTS = re.compile(r"<[^<>;]*>")
+# A name followed by parentheses, unless they hold the name of a function pointer.
+FUNCTION_DECLARATION = re.compile(r"\w\s*\((?!\s*(?:\w+\s+)*\*)|\boperator\b")
+
+
+def enclosing_types(code):
+    """For each line, the kind of type whose body it starts directly in, or "" in a function, namespace or file."""
+    code = NOT_STATEMENTS.sub(lambda match: blank(match[0]), code)
+    kinds, blocks, head_start = [""], [], 0
+    for match in re.finditer(r"[{};\n]", code):
+        if match[0] == "\n":
+            kinds.append(blocks[-1] if blocks else "")
+            continue
+        if match[0] == "{":
+            head = TYPE_HEAD.search(HEAD_ATTRIBUTE.sub("", code[head_start:match.start()]))
+            blocks.append(head[1] if head else "")
+        elif match[0] == "}" and blocks:
+            blocks.pop()
+        head_start = match.end()
+    return kinds
+
+
+def is_field(code, kind):
+    """Whether a line directly in the body of a type declares an enum value or a data member."""
+    if kind == "enum":
+        return True
+    if not kind or not code.rstrip().endswith(";"):
+        return False
+    inner = None
+    while inner != code:
+        inner, code = code, TEMPLATE_ARGUMENTS.sub("", code)
+    declared = re.split("[={]", HEAD_ATTRIBUTE.sub("", code), maxsplit=1)[0]
+    return not FUNCTION_DECLARATION.search(declared)
+
+
+def goes_on_below(file, comment):
+    """Whether the comment takes more than its own line: it spans lines, or an indented comment continues it."""
+    if "\n" in comment[0].rstrip():
+        return True
+    number = line_of(file.text, comment.start())
+    line, following = (file.lines[number - 1:number + 1] + [""])[:2]
+    indent = len(line) - len(line.lstrip())
+    return following.lstrip().startswith(("//", "/*")) and len(following) - len(following.lstrip()) > indent
 
 
 def trailing_comment(file):
     if not is_dll_cpp(file.path):
         return
+    kinds = enclosing_types(file.code)
     for comment in file.comments:
         before = file.code[file.code.rfind("\n", 0, comment.start()) + 1:comment.start()]
         after = re.compile(r"[^\n]*").match(file.text, comment.end())[0]
@@ -167,8 +213,12 @@ def trailing_comment(file):
             continue
         if CLOSES_A_BLOCK.fullmatch(before) or TOOL_DIRECTIVE.match(comment[0]):
             continue
-        yield Hit(line_of(file.text, comment.start()),
-                  "comment at the end of a code line. Put it on its own line above the code it explains.", comment[0].strip())
+        number = line_of(file.text, comment.start())
+        if is_field(before, kinds[number - 1]) and not goes_on_below(file, comment):
+            continue
+        yield Hit(number, (
+            "comment at the end of a code line. Put it on its own line above the code it explains. "
+            "Only a one-line note on a struct field or an enum value may stay beside it."), comment[0].strip())
 
 
 NOT_STATEMENTS = re.compile(
@@ -269,7 +319,7 @@ RULES = [
     Rule("home-folder-path", "whole tree", "a path inside somebody's home folder", home_folder_path),
     Rule("installing-build-command", "whole tree", "a documented or printed DLL build that replaces the installed DLL", installing_build_command),
     Rule("address-in-comment", "new lines", "a game address or disassembly in a C++ comment", address_in_comment),
-    Rule("trailing-comment", "new lines", "a comment at the end of a C++ code line", trailing_comment),
+    Rule("trailing-comment", "new lines", "a comment at the end of a C++ code line, except a one-line note on a field or enum value", trailing_comment),
     Rule("several-statements", "new lines", "several C++ statements on one line", several_statements),
     Rule("binary-or-local-file", "new files", "a binary, log or local profile", binary_or_local_file),
 ]

@@ -191,6 +191,40 @@ class CheckRulesTest(unittest.TestCase):
         self.write("docs/build.md", f"This installs into the game folder:\n\n{BUILD}\n")
         self.assert_found({("docs/build.md", "installing-build-command")})
 
+    def test_notes_beside_fields_and_enum_values(self):
+        self.write("DLL/a.hpp", (
+            "namespace A {\n"
+            "\tenum class Mode : int {\n\t\tOff, // Nothing runs\n\t\tOn   // Until the song ends\n\t};\n"
+            "\ttemplate <class T>\n\tstruct alignas(16) Block final : Base<T> {\n"
+            "\t\tint size = 0; // In bytes\n"
+            "\t\tstd::atomic<bool> on{ false }; /* Any thread */\n"
+            "\t\tint count = Count(3); // Players\n"
+            "\t\tstd::function<void(int)> done; // May be empty\n"
+            "\t\tvoid (*play)(int note) = nullptr; // May be null\n"
+            "\t\tRSStatus (RSMODS_CALL *stop)(void); // Never null\n"
+            "\t\tint after; // Hz\n\t\t// About the next one.\n\t\tint next;\n"
+            "\t};\n}\n"))
+        self.assert_clean()
+
+    def test_trailing_comments_that_are_no_field_notes(self):
+        refused = {
+            "a function body in a struct": "struct A {\n\tvoid F() {\n\t\tint a; // Speed\n\t}\n};\n",
+            "a function that takes a struct": "void F(struct A* a) {\n\tint b; // Speed\n}\n",
+            "a struct's initializer": "struct A a = {\n\t1, // Speed\n};\n",
+            "a function template": "template <class T> void F() {\n\tint a; // Speed\n}\n",
+            "a namespace": "namespace A {\n\tint a; // Speed\n}\n",
+            "a member function": "struct A {\n\tvoid F(); // Resets it\n};\n",
+            "a one-line member function": "struct A {\n\tint F() const { return a; } // Speed\n};\n",
+            "a struct on one line": "struct A { int a; }; // Speed\n",
+            "a line after the struct": "struct A {\n\tint a;\n};\nint b; // Speed\n",
+            "a note that goes on below": "struct A {\n\tint a; // The speed of\n\t       // the song\n};\n",
+            "a note across lines": "struct A {\n\tint a; /* The speed of\n\t the song */\n};\n",
+        }
+        for name, text in refused.items():
+            with self.subTest(name):
+                self.write("DLL/a.hpp", text)
+                self.assert_found({("DLL/a.hpp", "trailing-comment")})
+
     def test_looking_up_memory_protection_by_name(self):
         self.write("DLL/a.cpp", "auto f = GetProcAddress(h, \"VirtualProtect\");\n")
         self.assert_found({("DLL/a.cpp", "raw-memory-protection")})

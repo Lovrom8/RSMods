@@ -139,6 +139,8 @@ Write code for a human reader who follows it from top to bottom.
   are not owned, so leave them raw. Use `std::shared_ptr` only when ownership is really shared, such as a snapshot
   another thread may still be reading, and never on the audio thread.
 - Keep comments short and about the code: no investigation history, tester names or timings.
+- Put a comment on its own line above the code it explains. Only a one-line note on a struct field or an enum value may
+  stay beside it.
 
 A check that enumerates devices, reads each one and decides about it reads best as those steps,
 each in its own function, rather than as one block with the buffer handling and usage comparison
